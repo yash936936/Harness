@@ -1,3 +1,5 @@
+# Current project state
+
 ## 2026-12-01 task-execution baseline (PR #208 merged)
 
 Main baseline: `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged 2026-11-30). The preceding state/roadmap/build-plan headers were last updated on 2026-11-21 and are historical snapshots, not a current description of all merged work.
