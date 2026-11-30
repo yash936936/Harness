@@ -122,6 +122,7 @@ export class LocalTools extends Service {
   private readonly cmdTimeoutMax: number
   private readonly cmdOutput: number
   private readonly allowSecrets: boolean
+  private readonly writeQueues = new Map<string, Promise<void>>()
 
   constructor(ctx: Context, config: LocalToolsConfig = {}) {
     super(ctx, 'localTools')
@@ -191,6 +192,20 @@ export class LocalTools extends Service {
    * concurrent creators cannot both succeed (BUG-03). `create: false` (edit_file) renames over the existing file.
    */
   private async writeAtomic(abs: string, text: string, opts: { create?: boolean; expectedOriginal?: string } = {}): Promise<void> {
+    const previous = this.writeQueues.get(abs) ?? Promise.resolve()
+    let release!: () => void
+    const queued = new Promise<void>((resolve) => { release = resolve })
+    this.writeQueues.set(abs, queued)
+    await previous.catch(() => {})
+    try {
+      await this.writeAtomicUnlocked(abs, text, opts)
+    } finally {
+      release()
+      if (this.writeQueues.get(abs) === queued) this.writeQueues.delete(abs)
+    }
+  }
+
+  private async writeAtomicUnlocked(abs: string, text: string, opts: { create?: boolean; expectedOriginal?: string } = {}): Promise<void> {
     const dir = dirname(abs)
     const id = dirIdentity(dir)
     const tmp = join(dir, `.${randomBytes(6).toString('hex')}.harness-tmp`)
