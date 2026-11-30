@@ -17,7 +17,7 @@ The command factory lives in `command.ts`. Git read-command hardening remains in
 - Root paths are resolved and confined before file access.
 - Reads and outputs are bounded. Secret reads default to false; `.git` internals are inaccessible through file tools.
 - Writes use atomic/exclusive operations and reject ambiguous edits.
-- `edit_file` passes the original file contents into the atomic-write helper. The helper rechecks the current contents before publishing and refuses a stale edit rather than knowingly overwriting an already-observed concurrent change.
+- Same-process writes to the same target path are serialized. `edit_file` passes the original file contents into the atomic-write helper. The helper rechecks the current contents before publishing and refuses a stale edit rather than knowingly overwriting an already-observed concurrent change.
 - Parent-directory identity is checked before temporary-file creation, after writing the temporary file, and before publication. This narrows but does not eliminate the same-user directory-swap race: portable Node APIs do not provide a fully race-free directory-relative rename.
 - Path checks are defense-in-depth; the documented same-user parent-directory race remains a residual risk.
 - Commands accept argv only and require a registered, explicitly selected remote provider.
