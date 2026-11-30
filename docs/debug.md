@@ -2241,3 +2241,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Severity/status:** P1 policy-boundary audit incomplete; no new bypass confirmed by this review. Existing profile gates are verified by source inspection and prior CI; broader reachability is unverified.
 
 **Validation boundary:** Search results and source files were inspected through GitHub. No local process was spawned, no Crabbox/Docker/WSL probe was made, and no development command was executed. Full CI remains required for documentation updates.
+
+
+## DBG-139 — current PR head CI revalidated; transfer and sync gaps remain — 2026-12-01
+
+**Verification:** PR #209 head `0fef329b819582227a7cac42ea2e02ab2c3f65b2` passed GitHub Actions run `46539115253` (#1279). All four Ubuntu/Windows Node 20.19.0/22.12.0 verification jobs passed typecheck, lint, and tests. Documentation/component drift, failure-ledger validation, secrets/dependencies, license inventory, architecture performance baseline, and aggregate `ci-pass` also passed. The informational `acceptance gates NOT RUN` job is not live Vercel acceptance.
+
+**Disposition:** PR #209 remains open and unmerged. The current implementation narrows observed stale-edit overwrites but does not provide OS-level compare-and-swap. Workspace byte transfer and governed result synchronization remain absent from the Vercel provider; metadata enumeration and standalone stream helpers are not end-to-end acceptance. Continue the remaining script loops without marking these gaps complete.
+
+**Validation boundary:** Evidence is GitHub Actions run `46539115253` on the exact PR head above. No local development command, host process, Docker/WSL/Crabbox probe, Vercel live call, or unapproved egress action was performed.
