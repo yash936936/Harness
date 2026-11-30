@@ -2215,3 +2215,16 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Replace the double-escaped sequences with actual newline escape sequences in the TypeScript test literals. Re-read the committed test source to verify both fixtures now contain the intended `\\n` escape syntax (one backslash in source).
 
 **Validation boundary:** This was caught by source inspection before claiming CI success. No local test command was run. The current PR CI must execute the tests and verify the fixture behavior.
+
+
+## DBG-137 — workspace transfer provider integration remains absent — 2026-12-01
+
+**Finding:** The transfer contract and validation helpers exist, but the Vercel adapter still does not implement `WorkspaceTransferProvider`. `VercelWorkspaceSessionProvider` exposes metadata enumeration only; `enumerateWorkspaceTree()` returns paths, types, sizes, and modes without file hashes or bytes. The provider options do not inject `WorkspaceSnapshotStore`, and the provider client abstraction cannot restore a named snapshot. Its create path retains only the latest snapshot (`keepLastSnapshots.count = 1`) and its current create signature has no snapshot source. Therefore the existing durable manifest store and transfer stream helpers are not connected to a reproducible remote snapshot-to-manifest transfer flow.
+
+**Evidence:** `src/bundles/sandbox-vercel/workspace.ts` implements `WorkspaceSessionProvider`, not `WorkspaceTransferProvider`; `src/bundles/sandbox-vercel/workspace-filesystem.ts` performs metadata-only traversal; `src/bundles/sandbox-vercel/transfer-streams.ts` provides isolated parser/decoder/stdin helpers; `src/bundles/app-core/workspace-snapshots.ts` persists manifests but is not injected into the provider. The SDK 3.9.1 verification in `docs/architecture-vercel-workspace-api.md` records that `SandboxUser.readFile()` buffers the whole file and must not be used for bounded large-file reads.
+
+**Required correction:** Extend the provider adapter only after designing snapshot-specific restore and retention semantics, then wire the durable snapshot store, bounded no-follow byte reads, manifest hash generation, chunked upload, and interrupted-transfer recovery. Keep provider bytes and manifest metadata separate. Do not claim transfer complete from metadata enumeration or isolated stream helpers.
+
+**Severity/status:** P2 implementation gap; confirmed by source inspection. No unsafe read/write path was added. Loops 4 and 5 remain open. `COMMAND_TOOL` remains disabled under D-118.
+
+**Validation boundary:** Repository source and SDK API notes were inspected through GitHub. No guest command, live Vercel API call, host command, or test command was executed. Fake-client CI is still required after implementation; live acceptance remains owner-authorized.
