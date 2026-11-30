@@ -2178,3 +2178,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/skills-directory-symlink-boundary-2026-11-v2`:** Resolve each child directory and reject it if outside the configured root; require `SKILL.md` to be a regular non-symlink file; use `readTextFileNoFollow()` for instruction loading; and open resource files with `O_NOFOLLOW` where supported, validating the opened file identity and parent path before bounded reading. Add tests for an external child-directory symlink and an external `SKILL.md` symlink.
 
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
+
+
+## DBG-141 — in-memory semantic duplicate lookup copied and scanned all facts — 2026-12-01
+
+**Finding:** The non-persistent `SemanticFactStore.put()` duplicate check constructed `[...memoryFacts.values()]` and linearly scanned all active facts for matching text. `findByText()` repeated a linear scan. At the configured in-memory quota (up to 100,000 facts), each duplicate check allocated a full values array and performed O(n) text normalization/comparison, unlike the persistent store's `byText` index.
+
+**Correction on branch `perf/semantic-memory-inmemory-text-index`:** Add a `memoryByText` map from normalized text to fact ID. Use it for duplicate detection and `findByText()`. Update the map when a fact is replaced with different text and remove the key on delete, checking the mapped ID before removal. Add a regression test for case-insensitive duplicate detection, same-ID text replacement, deletion, and preservation of other facts. Document the index.
+
+**Expected effect:** Duplicate lookup and `findByText()` become average O(1) map lookups and no longer allocate a copy of all facts. This is an algorithmic/allocation improvement; no benchmark result is claimed yet.
+
+**Validation boundary:** Source and test were edited through GitHub. No local development command was run. PR CI must verify the regression and full matrix before this finding can be marked fixed. Persistent-store indexing is unchanged.
