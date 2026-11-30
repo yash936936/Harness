@@ -33,6 +33,7 @@ PR #187 removed three unreferenced one-off documentation migration scripts. The 
 | Append-only owner decisions | `docs/decisions.md` |
 | Current implementation roadmap | `docs/ROADMAP.md` |
 | Current task checklist | `docs/BUILD-PLAN.md` |
+| User-triggered multi-loop task workflow | `docs/script.md` (run when the user says “run script.md”) |
 | Component index and guides | `docs/components/README.md` and `docs/components/<area>.md` |
 | Append-only technical findings | `docs/debug.md` |
 | Command/review event history | `docs/logs/events.jsonl` |
