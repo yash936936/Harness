@@ -1,27 +1,41 @@
-{"ts":"2026-11-08T00:00:00.000Z","kind":"backfill","actor":"backfill","area":"S0","outcome":"failure","signature":"crabbox doctor: host rsync missing","summary":"Crabbox doctor reported host rsync missing on Windows (backfilled from docs; occurrence count is a lower bound)","ref":"docs/evidence/PHASE-5.1.md"}
-{"ts":"2026-11-08T00:00:01.000Z","kind":"backfill","actor":"backfill","area":"S0","outcome":"failure","signature":"local-container exited <n> during apt bootstrap","summary":"Container exited 255 while unpacking python3-minimal; Docker Desktop restarted (backfilled from docs; occurrence count is a lower bound)","ref":"docs/RECURRING-FAILURE-AUDIT.md"}
-{"ts":"2026-11-08T00:00:02.000Z","kind":"backfill","actor":"backfill","area":"S0","outcome":"failure","signature":"crabbox: cannot create : directory nonexistent","summary":"crabbox run failed writing private WSL SSH transport file (empty path) (backfilled from docs; occurrence count is a lower bound)","ref":"docs/evidence/S0-ARCH-01-TRANSPORT-INCIDENT-REPORT-2026-11-08.md"}
-{"ts":"2026-11-08T00:00:03.000Z","kind":"backfill","actor":"backfill","area":"S0","outcome":"failure","signature":"crabbox: cannot create : directory nonexistent","summary":"Second run attempt, same empty-path failure (backfilled from docs; occurrence count is a lower bound)","ref":"docs/evidence/S0-ARCH-01-TRANSPORT-INCIDENT-REPORT-2026-11-08.md"}
-{"ts":"2026-11-10T00:00:00.000Z","kind":"backfill","actor":"backfill","area":"CI","outcome":"failure","signature":"ci: test expectation stale after intentional behavior change","summary":"Run #369 failed on main: tools-local test still expected old string-confidence behaviour (backfilled from docs; occurrence count is a lower bound)","ref":"DBG-097"}
-{"ts":"2026-11-10T00:00:01.000Z","kind":"backfill","actor":"backfill","area":"CI","outcome":"failure","signature":"ci: test expectation stale after intentional behavior change","summary":"PR #39 merged red: orchestrator-execute test expected pre-change reason (backfilled from docs; occurrence count is a lower bound)","ref":"BUILD-PLAN section 9"}
-{"ts":"2026-11-10T00:00:02.000Z","kind":"resolution","actor":"backfill","area":"S0","signature":"crabbox: cannot create : directory nonexistent","summary":"Put on permanent hold, D-110"}
-{"ts":"2026-11-10T00:00:03.000Z","kind":"resolution","actor":"backfill","area":"S0","signature":"crabbox doctor: host rsync missing","summary":"Put on permanent hold, D-110"}
-{"ts":"2026-11-10T00:00:04.000Z","kind":"resolution","actor":"backfill","area":"S0","signature":"local-container exited <n> during apt bootstrap","summary":"Put on permanent hold, D-110"}
-{"ts":"2026-11-11T17:20:00.000Z","kind":"review","actor":"assistant","area":"DOCS","outcome":"success","summary":"Reviewed supplied agent-workflow overlay against current main after PR #64; preserving D-110 and D-114; integrating documentation and checks."}
-{"ts":"2026-11-11T17:16:00.013Z","kind":"review","actor":"assistant","area":"retrieval-rank","outcome":"success","ref":"PR #66","summary":"Recorded Step 0 measurements and extracted bounded project-file access into retrieval-rank/file-access.ts; PR CI is pending."}
-{"ts":"2026-11-11T17:18:36.545Z","kind":"command","actor":"assistant","area":"retrieval-rank","cmd":"npm run typecheck (GitHub Actions run #474)","exit":2,"outcome":"failure","signature":"src/bundles/retrieval-rank/index.ts(313,20): error TS2304: Cannot find name 'IndexSkip'.","summary":"Initial PR typecheck caught missing IndexSkip type import; restored before run #476."}
-{"ts":"2026-11-11T17:22:52.603Z","kind":"review","actor":"assistant","area":"skills","outcome":"success","summary":"Measured skills/index.ts at 397 lines and extracted keyword and embedding matcher logic into skills/matching.ts with entry-point re-exports; PR CI pending."}
-{"ts":"2026-11-11T17:35:00.000Z","kind":"review","actor":"assistant","area":"tools-local","outcome":"in_progress","ref":"branch refactor/tools-local-command-module","summary":"Measured tools-local and extracted sandbox command tool factory into command.ts; retained sandbox-only execution and service-owned Git hardening. CI pending."}
-{"ts":"2026-11-11T17:37:08.844Z","kind":"review","actor":"assistant","area":"orchestrator","outcome":"in_progress","ref":"branch refactor/orchestrator-prompt-module","summary":"After PR #72 merged, remeasured orchestrator/execute.ts and extracted dependency-result fencing and subtask prompt formatting into prompt.ts; execution policy and public entry point unchanged. CI pending."}
-{"ts":"2026-11-11T17:40:23.932Z","kind":"review","actor":"assistant","area":"cli","outcome":"in_progress","ref":"branch refactor/cli-docker-detection-module","summary":"Measured cli/code.ts at 215 lines and isolated dockerEngineAvailable into cli/docker.ts with compatibility re-export. Re-reviewed model-adapter and found no justified split beyond existing provider, budget, and rate-limiter modules. CI pending."}
-{"ts":"2026-11-11T17:42:24.364Z","kind":"review","actor":"assistant","area":"profiles","outcome":"in_progress","ref":"branch refactor/profiles-guard-selftest-module","summary":"Measured profile-coding.ts at 268 lines and extracted the boot-time policy self-test and SELFTEST_SESSION into verify-gates.ts with compatibility re-exports. Existing profile-coding tests exercise the public path. CI pending."}
-{"ts":"2026-11-11T17:45:17.181Z","kind":"review","actor":"assistant","area":"agent-loop","outcome":"in_progress","ref":"branch refactor/agent-loop-response-guards","summary":"Measured agent-loop/index.ts at 329 lines and extracted the two pure required-sequence response classifiers into response-guards.ts. Re-measured tool-registry and retained its single enforcement choke-point service without splitting. CI pending."}
-{"ts":"2026-11-11T17:47:30.088Z","kind":"review","actor":"assistant","area":"tool-registry","outcome":"no-split","ref":"branch docs/tool-registry-component","summary":"Measured ToolRegistry at 230 lines with 4 exports and types.ts at 84 lines with 11 exports. Kept the single call choke-point service intact; added component documentation and recorded why no source split is justified."}
-{"ts":"2026-11-11T17:51:36.069Z","kind":"resolution","actor":"assistant","area":"REFACTOR-PLAN","outcome":"success","ref":"main 58b340c7dee08fec9552b1fb026dfae247f1ba66; CI run #508","summary":"Completed all measured refactor-plan candidates. Justified extractions and component docs merged; model-adapter and tool-registry no-split decisions documented. Full Ubuntu/Windows CI passed. D-110 and D-114 unchanged; no live acceptance claimed."}
-{"ts":"2026-11-11T18:10:00.000Z","kind":"review","actor":"assistant","area":"BUILD-PLAN","outcome":"success","ref":"branch docs/build-plan-closeout-2026-11-11","summary":"Audited current build plan and decisions; consolidated the acceptance ledger and safe next actions. No local commands or external acceptance run; D-110/D-114 preserved."}
-{"ts":"2026-11-11T18:30:00.000Z","kind":"review","actor":"assistant","area":"BUILD-PLAN","outcome":"success","ref":"branch docs/prototype-scope-2026-11-11; decision D-115","summary":"Recorded sample-prototype scope: no distributable artifact planned; S5/ENG-04 release acceptance deferred rather than passed; retained focused S6/S7 and full-CI verification; D-110/D-112/D-114/D-109 unchanged."}
-{"ts":"2026-11-14T15:48:51.981Z","kind":"review","actor":"assistant","area":"session-log","outcome":"success","ref":"branch fix/session-log-parent-symlink-2026-11","summary":"Reviewed session-log path handling; found missing parent-directory symlink validation after final-file checks. Added parent validation and regression coverage on the branch. No local tests run; CI pending."}
-{"ts":"2026-11-14T15:55:39.252Z","kind":"review","actor":"assistant","area":"memory-compaction","outcome":"success","ref":"branch fix/session-log-parent-symlink-2026-11","summary":"Found unsafe compaction ledger persistence: symlink-following read and predictable overwriteable temp path. Added no-follow reads, parent validation, random exclusive temp writes, and three regression tests. No local tests run; CI pending."}
-{"ts":"2026-11-14T16:00:19.100Z","kind":"review","actor":"assistant","area":"persistent-state-paths","outcome":"success","ref":"PR #101 head 022ae2725cf4575d0a4fbf00370ab2aceabbdf4d; CI run #768","summary":"Verified session-log and compaction-ledger symlink protections. Full Ubuntu/Windows Node matrix, docs drift, secrets/dependencies, license inventory, architecture benchmarks, and ci-pass all succeeded. PR remains open and unmerged."}
-{"ts":"2026-11-14T16:08:21.838Z","kind":"review","actor":"assistant","area":"skills","outcome":"success","ref":"branch fix/skills-directory-symlink-boundary-2026-11-v2","summary":"Found skill directory and SKILL.md symlink escapes plus resource open identity gap. Added configured-root containment, no-follow instruction reads, resource handle identity validation, and two regression tests. No local tests run; CI pending."}
-{"ts":"2026-11-30T22:17:00.000Z","kind":"review","actor":"assistant","area":"task-execution","outcome":"in_progress","ref":"PR #209; main f10b42d431d1def70272ffd543945ea078340f48","summary":"Ran docs/script.md through repository-state reconciliation. Confirmed merged PRs #197-208 and opened PR #209 for filesystem optimistic conflict checks and bounded JSONL record lines. PR CI pending; no local commands or live provider actions run."}
+# Build plan
+
+Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged). Current task PR #209 is open; its latest known GitHub Actions run is pending. Do not infer test success from a pending run. The active nine-loop queue is summarized below; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), verified state and blockers in [STATE.md](STATE.md).
+
+## Current work queue (2026-12-01)
+
+- [~] **Loop 1: Filesystem security.** PR #209 adds earlier directory identity checks and optimistic stale-edit detection with a concurrent edit test. Residual same-user TOCTOU remains. Await CI and complete remaining path/symlink audit.
+- [~] **Loop 2: Phase 3 recovery.** Existing PRs #170, #174, #201, and #206 cover partial semantic append, session-log cursor invalidation, sidecar recovery, and cross-process churn. Continue only missing reindex/restart/large-store evidence.
+- [~] **Loop 3: Memory scalability.** PRs #177, #182, #198, #199 and #202 add indexing bounds, semantic quotas, allocation reduction and a 12 MiB retrieval benchmark. PR #209 adds a 1 MiB JSONL line cap. Await CI; inspect semantic metadata scans and near-limit peak-memory evidence.
+- [~] **Loop 4: Workspace transfer.** PR #207 adds provider-backed metadata enumeration and bounded transfer primitives. Implement actual byte reads/uploads, hash checks, quotas and interrupted transfer recovery.
+- [ ] **Loop 5: Workspace synchronization.** Implement staging, result collection, hash-based conflict detection, governed atomic apply, rollback and restart-safe apply recovery.
+- [~] **Loop 6: Workspace recovery/lifecycle.** PRs #203-205 add provider-validated recovery, SQLite adoption and durable snapshot metadata. Finish uncertain remote-state reconciliation, consent-revoked cleanup and live acceptance.
+- [~] **Loop 7: D-110/D-117 security audit.** PR #197 adds direct-import guards and profiles omit host Subprocess. Complete all indirect execution paths across source, scripts, desktop and downstream consumers.
+- [ ] **Loop 8: Live Vercel acceptance.** Owner-run only after explicit project egress authorization and credentials. Fake-client tests and CI do not satisfy this gate.
+- [ ] **Loop 9: Final audit/release.** Full file-by-file audit, cross-platform CI, regression/security/performance evidence, docs reconciliation and final report.
+
+## Guardrails
+
+- D-110: no Docker, WSL, Crabbox, or host execution.
+- D-117: cloud sandbox only; no local or host fallback.
+- D-118: Vercel Sandbox is the first provider, not yet end-to-end accepted.
+- Never enable `COMMAND_TOOL` before workspace transfer, result sync, lifecycle audit, and policy tests pass.
+- D-119: one SQLite DB per project, supported local filesystems only, durable history retained indefinitely by default, guarded workspace recovery.
+- Do not weaken policy, suppress dependency audit, or fabricate acceptance evidence.
+
+## Completion reporting
+
+Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
+
+## Guardrails
+
+- D-110: no Docker, WSL, Crabbox, or host execution.
+- D-117: cloud sandbox only; no local or host fallback.
+- D-118: Vercel Sandbox is the first provider, not yet end-to-end accepted.
+- Never enable `COMMAND_TOOL` before workspace transfer, result sync, lifecycle audit, and policy tests pass.
+- D-119: one SQLite DB per project, supported local filesystems only, durable history retained indefinitely by default, guarded workspace recovery.
+- Do not weaken policy, suppress dependency audit, or fabricate acceptance evidence.
+
+## Completion reporting
+
+Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
