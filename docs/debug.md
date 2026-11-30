@@ -2189,3 +2189,11 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Residual limitation:** This is optimistic conflict detection, not an OS-level compare-and-swap. A hostile same-user process can still modify or replace the target between the final content/identity check and the rename syscall. Portable Node APIs do not provide the directory-relative atomic operations needed to eliminate that race. Do not describe NEW-01 or NEW-05 as fully eliminated; retain the residual-risk boundary documented in DBG-120.
 
 **Validation boundary:** Source and test changes were made through the GitHub API. No local development command was run under D-117. The new regression, typecheck, lint, full Ubuntu/Windows Node matrix, docs drift, security/dependency audit, license inventory, and architecture baseline require PR CI. No live provider or host execution was performed.
+
+## DBG-134 — bound UTF-8 record size in no-follow line reader — 2026-12-01
+
+**Finding:** `readTextLinesNoFollow()` read the source in 64 KiB chunks but accumulated an unterminated line in `pending` without a maximum. A malformed or attacker-controlled JSONL record could therefore consume memory proportional to the entire file during session-log, episodic, or semantic recovery/index rebuild.
+
+**Correction on branch `fix/filesystem-edit-conflicts-script-run`:** Add a default 1 MiB UTF-8 byte limit per line, with a positive safe-integer override for callers that require a smaller limit. The reader checks completed and pending records as it decodes each 64 KiB chunk, preserves UTF-8 and newline boundaries, and throws before continuing to accumulate an oversized record. Add tests for multi-byte UTF-8/newline handling and an oversized unterminated record.
+
+**Validation boundary:** Source, tests, and component documentation were edited through the GitHub API. No local command was run under D-117. PR CI must verify all JSONL consumers remain compatible, including Ubuntu/Windows Node 20/22, typecheck, lint, full tests, docs, security/dependencies, license inventory, and architecture benchmarks. This bounds line accumulation; it does not bound the total in-memory indexes/maps built by consumers.
