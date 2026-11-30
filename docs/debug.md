@@ -2228,3 +2228,16 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Severity/status:** P2 implementation gap; confirmed by source inspection. No unsafe read/write path was added. Loops 4 and 5 remain open. `COMMAND_TOOL` remains disabled under D-118.
 
 **Validation boundary:** Repository source and SDK API notes were inspected through GitHub. No guest command, live Vercel API call, host command, or test command was executed. Fake-client CI is still required after implementation; live acceptance remains owner-authorized.
+
+
+## DBG-138 — D-110/D-117 execution reachability audit is only partially closed — 2026-12-01
+
+**Review evidence:** Repository search on the PR branch found the only direct `child_process` import under `src/` in `src/bundles/subprocess/index.ts`. The source-level D-117 test also finds only that direct import and identifies `src/bundles/sandbox-crabbox/index.ts` as the sole source consumer of the generic Subprocess service. The two built-in profiles do not register Subprocess; `profile-coding` rejects sandbox configuration and host-backed retrieval options, and `profile-minimal` rejects a subprocess config. The runtime router no longer exports the command backend; `scripts/router-command-backend.ts` is separately described as evaluation-only.
+
+**Remaining paths:** The generic Subprocess bundle still exports a Cordis plugin, the Crabbox adapter still accepts an injected Subprocess instance, and direct source imports remain possible outside the built-in profiles. Repository search also found host process imports in CI/evaluation scripts, tests, and desktop benchmark scripts. Those paths have different purposes, but this search did not establish all their invocation guards, import reachability, package/build entrypoints, dynamic imports, desktop release wiring, or downstream construction. The source-only regex test does not inspect `scripts/` or `app/desktop/`, and it does not build a complete import/call graph.
+
+**Disposition:** No new host execution path was added. Keep D-110's S0 permanent hold and D-117's cloud-only rule. Do not probe Crabbox or execute local subprocesses. Complete a separate static reachability pass across source exports, CLI/desktop entrypoints, scripts, dynamic imports, and downstream plugin construction before closing Loop 7.
+
+**Severity/status:** P1 policy-boundary audit incomplete; no new bypass confirmed by this review. Existing profile gates are verified by source inspection and prior CI; broader reachability is unverified.
+
+**Validation boundary:** Search results and source files were inspected through GitHub. No local process was spawned, no Crabbox/Docker/WSL probe was made, and no development command was executed. Full CI remains required for documentation updates.
