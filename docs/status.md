@@ -1,3 +1,11 @@
+## 2026-12-01 script audit addendum
+
+- DBG-137 confirms the Vercel workspace provider does not implement `WorkspaceTransferProvider`; metadata enumeration and isolated transfer helpers are not an end-to-end byte-transfer path. The provider also lacks a durable snapshot-store integration and named-snapshot restore contract. Loops 4-5 remain open.
+- DBG-138 records a partial D-110/D-117 reachability review: only `src/bundles/subprocess/index.ts` directly imports `child_process` under `src/`; `src/bundles/sandbox-crabbox/index.ts` is the only source consumer found; built-in profiles exclude the service. Scripts, tests, desktop benchmarks, dynamic imports, and downstream construction still require static reachability review. No process or Crabbox command was executed.
+- Documentation and append-only event-log changes after the previously green PR #209 run require a fresh CI run; run `46526361474` does not validate these later commits.
+
+---
+
 ## 2026-12-01 script execution continuation (PR #209)
 
 - PR #209 head `6fc9841774ed676c8649fb90b9463596fe47783f` passed GitHub Actions run `46526361474`. The aggregate `ci-pass` job succeeded. Ubuntu and Windows Node 20.19.0/22.12.0, typecheck, lint, tests, documentation/component drift, failure-ledger validation, secrets/dependencies, license inventory, and architecture performance baseline all passed.
