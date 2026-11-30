@@ -41,7 +41,7 @@ describe('persistent state no-follow helpers', () => {
   it('bounds individual streamed lines while preserving UTF-8 and newline boundaries', async () => {
     const dir = temp()
     const file = join(dir, 'records.jsonl')
-    writeFileSync(file, 'αβ\\nshort\\n終')
+    writeFileSync(file, 'αβ\nshort\n終')
     const records: Array<{ line: string; newline: boolean }> = []
     for await (const record of readTextLinesNoFollow(file, { maxLineBytes: 5 })) records.push(record)
     expect(records).toEqual([
@@ -54,7 +54,7 @@ describe('persistent state no-follow helpers', () => {
   it('rejects an oversized record before buffering the rest of the file', async () => {
     const dir = temp()
     const file = join(dir, 'oversized.jsonl')
-    writeFileSync(file, 'x'.repeat(1024 * 1024 + 100) + '\\nnext')
+    writeFileSync(file, 'x'.repeat(1024 * 1024 + 100) + '\nnext')
     const iterator = readTextLinesNoFollow(file, { maxLineBytes: 1024 })
     await expect(iterator.next()).rejects.toThrow(/exceeds the 1024-byte line limit/)
   })
