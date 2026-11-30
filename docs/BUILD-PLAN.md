@@ -27,15 +27,3 @@ Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #
 
 Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
 
-## Guardrails
-
-- D-110: no Docker, WSL, Crabbox, or host execution.
-- D-117: cloud sandbox only; no local or host fallback.
-- D-118: Vercel Sandbox is the first provider, not yet end-to-end accepted.
-- Never enable `COMMAND_TOOL` before workspace transfer, result sync, lifecycle audit, and policy tests pass.
-- D-119: one SQLite DB per project, supported local filesystems only, durable history retained indefinitely by default, guarded workspace recovery.
-- Do not weaken policy, suppress dependency audit, or fabricate acceptance evidence.
-
-## Completion reporting
-
-Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
