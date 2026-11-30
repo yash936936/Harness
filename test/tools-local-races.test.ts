@@ -64,6 +64,22 @@ describe('BUG-04: the byte limit holds while reading', () => {
   })
 })
 
+describe('BUG-06: edit_file detects concurrent content changes', () => {
+  it('does not silently apply two edits based on the same original file contents', async () => {
+    const root = tmp()
+    writeFileSync(join(root, 'shared.txt'), 'original')
+    const ctx = await boot(root)
+    const results = await Promise.all([
+      ctx.tools.call('edit_file', { path: 'shared.txt', old_string: 'original', new_string: 'writer-a' }, { sessionId: 's' }),
+      ctx.tools.call('edit_file', { path: 'shared.txt', old_string: 'original', new_string: 'writer-b' }, { sessionId: 's' }),
+    ])
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+    expect(readFileSync(join(root, 'shared.txt'), 'utf8')).toMatch(/^writer-[ab]$/)
+    expect(readdirSync(root)).toEqual(['shared.txt'])
+    expect(results.filter((result) => !result.ok).every((result) => /changed after it was read|old_string was not found/.test(String(result.content)))).toBe(true)
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('BUG-05: a directory swapped for a symlink after validation is caught', () => {
   it('assertSameDir refuses once the directory has been replaced by a link to the outside', () => {
     const root = tmp(); const outside = tmp()
