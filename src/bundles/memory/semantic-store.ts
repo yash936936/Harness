@@ -39,6 +39,7 @@ function validFact(fact: any): fact is SemanticFact {
 export class SemanticFactStore {
   private cache?: SemanticIndex
   private readonly memoryFacts = new Map<string, SemanticFact>()
+  private readonly memoryByText = new Map<string, string>()
   private readonly memoryOrder: string[] = []
   private readonly memoryPositions = new Map<string, number>()
   private memoryRevision = 0
@@ -289,9 +290,9 @@ export class SemanticFactStore {
   }
   async findByText(text: string) {
     if (!this.dir) {
-      const key = textKey(text)
-      for (const fact of this.memoryFacts.values()) if (textKey(fact.text) === key) return structuredClone(fact)
-      return undefined
+      const id = this.memoryByText.get(textKey(text))
+      const fact = id === undefined ? undefined : this.memoryFacts.get(id)
+      return fact ? structuredClone(fact) : undefined
     }
     const index = await this.ensureIndex(), id = index.byText.get(textKey(text))
     return id ? this.getFrom(id, index) : undefined
@@ -299,7 +300,9 @@ export class SemanticFactStore {
 
   async put(fact: SemanticFact, limits: { maxFacts: number; maxFactBytes: number }): Promise<{ fact: SemanticFact; created: boolean }> {
     if (!this.dir) {
-      const duplicate = [...this.memoryFacts.values()].find((item) => textKey(item.text) === textKey(fact.text) && item.id !== fact.id)
+      const key = textKey(fact.text)
+      const duplicateId = this.memoryByText.get(key)
+      const duplicate = duplicateId === undefined || duplicateId === fact.id ? undefined : this.memoryFacts.get(duplicateId)
       if (duplicate) return { fact: structuredClone(duplicate), created: false }
       const previous = this.memoryFacts.get(fact.id)
       if (!previous && this.memoryFacts.size >= limits.maxFacts) throw new MemoryError(`memory: semantic searchable fact quota reached (maxFacts=${limits.maxFacts}); remove or revise an existing fact before adding another`)
@@ -309,7 +312,12 @@ export class SemanticFactStore {
         this.memoryPositions.set(stored.id, this.memoryOrder.length)
         this.memoryOrder.push(stored.id)
       }
+      if (previous) {
+        const previousKey = textKey(previous.text)
+        if (previousKey !== key && this.memoryByText.get(previousKey) === stored.id) this.memoryByText.delete(previousKey)
+      }
       this.memoryFacts.set(stored.id, structuredClone(stored))
+      this.memoryByText.set(key, stored.id)
       this.memoryRevision++
       return { fact: structuredClone(stored), created: true }
     }
@@ -342,6 +350,8 @@ export class SemanticFactStore {
       const previous = this.memoryFacts.get(id)
       if (!previous) return undefined
       this.memoryFacts.delete(id)
+      const key = textKey(previous.text)
+      if (this.memoryByText.get(key) === id) this.memoryByText.delete(key)
       const position = this.memoryPositions.get(id)
       if (position !== undefined) this.memoryOrder[position] = ''
       this.memoryPositions.delete(id)
