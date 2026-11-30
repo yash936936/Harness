@@ -190,13 +190,22 @@ export class LocalTools extends Service {
    * `create: true` (write_file) moves it with `link()`, which fails with EEXIST instead of replacing, so two
    * concurrent creators cannot both succeed (BUG-03). `create: false` (edit_file) renames over the existing file.
    */
-  private async writeAtomic(abs: string, text: string, opts: { create?: boolean } = {}): Promise<void> {
+  private async writeAtomic(abs: string, text: string, opts: { create?: boolean; expectedOriginal?: string } = {}): Promise<void> {
     const dir = dirname(abs)
     const id = dirIdentity(dir)
     const tmp = join(dir, `.${randomBytes(6).toString('hex')}.harness-tmp`)
+    const assertUnchanged = async () => {
+      if (opts.expectedOriginal === undefined) return
+      const current = await this.readText(abs, abs)
+      if (current !== opts.expectedOriginal) throw new Error(`\"${abs}\" changed after it was read; refusing to overwrite a concurrent modification`)
+    }
     try {
+      // Validate before creating the temporary file as well as before publishing it.
+      assertSameDir(this.realRoot, dir, id)
+      await assertUnchanged()
       await writeFile(tmp, text, { encoding: 'utf8', flag: 'wx' })
-      assertSameDir(this.realRoot, dir, id) // BUG-05
+      assertSameDir(this.realRoot, dir, id)
+      await assertUnchanged()
       if (opts.create) {
         try {
           await link(tmp, abs)
@@ -215,6 +224,10 @@ export class LocalTools extends Service {
         }
         await unlink(tmp).catch(() => {})
       } else {
+        // Narrow the lost-update window: refuse to replace a file whose contents changed
+        // since editTool read it. This is optimistic conflict detection, not an OS-level CAS.
+        assertSameDir(this.realRoot, dir, id)
+        await assertUnchanged()
         await rename(tmp, abs)
       }
     } catch (e) {
@@ -301,7 +314,7 @@ export class LocalTools extends Service {
         if (oldS === '') {
           // The one empty-old_string case that is unambiguous: filling a file that is empty (otherwise an empty file could never be edited, D-086).
           if (text !== '') throw new Error(`old_string is empty but "${input.path}" is not empty. To replace all of it, give its whole current text as old_string.`)
-          await this.writeAtomic(abs, newS)
+          await this.writeAtomic(abs, newS, { expectedOriginal: text })
           return `Edited ${input.path}: it was empty; wrote ${newS.length} characters.`
         }
         let at = text.indexOf(oldS)
@@ -326,7 +339,7 @@ export class LocalTools extends Service {
           const n = text.split(oldS).length - 1
           throw new Error(`old_string appears ${n} times in "${input.path}"; it must appear exactly once. Include more surrounding lines to make it unique.`)
         }
-        await this.writeAtomic(abs, text.slice(0, at) + replacement + text.slice(at + len))
+        await this.writeAtomic(abs, text.slice(0, at) + replacement + text.slice(at + len), { expectedOriginal: text })
         return `Edited ${input.path}: replaced ${len} characters with ${replacement.length}${note}.`
       },
     }
