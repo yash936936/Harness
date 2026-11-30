@@ -2178,3 +2178,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/skills-directory-symlink-boundary-2026-11-v2`:** Resolve each child directory and reject it if outside the configured root; require `SKILL.md` to be a regular non-symlink file; use `readTextFileNoFollow()` for instruction loading; and open resource files with `O_NOFOLLOW` where supported, validating the opened file identity and parent path before bounded reading. Add tests for an external child-directory symlink and an external `SKILL.md` symlink.
 
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
+
+
+## DBG-133 — optimistic edit conflict detection and temporary-write path revalidation — 2026-12-01
+
+**Review:** The tools-local write path originally validated the parent directory identity only after creating the temporary file. The edit path also replaced the file based on a previously read version without checking whether another writer had changed its contents in the meantime.
+
+**Change on branch `fix/filesystem-edit-conflicts-script-run`:** Revalidate the parent directory before creating the temporary file, after writing it, and immediately before publishing. For `edit_file`, pass the original contents into the atomic-write helper and compare the current file contents before creating/publishing the replacement. A stale edit now fails instead of knowingly overwriting an already-observed concurrent modification. Added a concurrent edit regression test requiring one of two same-base edits to fail and no temporary files to remain.
+
+**Residual limitation:** This is optimistic conflict detection, not an OS-level compare-and-swap. A hostile same-user process can still modify or replace the target between the final content/identity check and the rename syscall. Portable Node APIs do not provide the directory-relative atomic operations needed to eliminate that race. Do not describe NEW-01 or NEW-05 as fully eliminated; retain the residual-risk boundary documented in DBG-120.
+
+**Validation boundary:** Source and test changes were made through the GitHub API. No local development command was run under D-117. The new regression, typecheck, lint, full Ubuntu/Windows Node matrix, docs drift, security/dependency audit, license inventory, and architecture baseline require PR CI. No live provider or host execution was performed.
