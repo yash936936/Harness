@@ -2206,3 +2206,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Disposition:** Do not implement automatic metadata pruning under the current decision. Keep the concern as a retained-history scaling measurement: benchmark SQLite database reload/export and query costs as workspace/session/capability/snapshot rows grow. Any retention, archival, or deletion policy requires an explicit owner decision that supersedes or amends D-119, with recovery and audit requirements defined first.
 
 **Related external constraint:** Remote cleanup after egress consent is revoked cannot be performed by silently bypassing the consent gate. Require an explicit owner-authorized cleanup mechanism or record the remote cleanup as unconfirmed and retain the lease/state for reconciliation.
+
+
+## DBG-136 — correct escaped-newline fixtures in bounded line-reader tests — 2026-12-01
+
+**Finding:** Source review found the new secure-file tests had double-escaped newline sequences, so the UTF-8 boundary fixture would create one literal backslash-containing line instead of three JSONL lines. The oversized fixture also appended a literal `\\n` rather than a newline.
+
+**Correction:** Replace the double-escaped sequences with actual newline escape sequences in the TypeScript test literals. Re-read the committed test source to verify both fixtures now contain the intended `\\n` escape syntax (one backslash in source).
+
+**Validation boundary:** This was caught by source inspection before claiming CI success. No local test command was run. The current PR CI must execute the tests and verify the fixture behavior.
