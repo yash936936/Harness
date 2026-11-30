@@ -107,20 +107,49 @@ Do not mark a loop complete because code was written. It is complete only after 
 
 ## State 6: Run the debug workflow
 
-Follow the repository's debug instructions and authorized debug/check commands. `docs/debug.md` is the append-only technical debug history; it is not itself an executable command. Determine the actual commands from the current `AGENTS.md`, `package.json`, scripts, and CI workflow.
+Run a structured debug and code-quality review for both the current/most recently implemented feature and the wider repository. `docs/debug.md` is the append-only technical findings history, not an executable command. Determine actual diagnostic commands from the current `AGENTS.md`, `package.json`, scripts, and CI workflows.
 
-1. Run the narrowest relevant diagnostics first, then the required broader checks.
-2. If a check fails, capture the exact command, environment, failure output, and affected loop.
-3. Append a concise, evidence-based finding to `docs/debug.md` when it is a meaningful technical finding. Record the failure event in `docs/logs/events.jsonl` using the repository's event format.
-4. Review `docs/FAILURE-LEDGER.md` and its HOLD rules. It is generated from the event log: never edit it by hand. Do not retry a held failure or work around a hard boundary.
-5. Find the root cause, fix it in the current loop when appropriate, add a regression test, and rerun the relevant debug checks.
-6. Repeat until the debug checks pass or a documented external blocker prevents them.
+### 6.1 Check current state and conditions
 
-Do not claim a debug command ran unless its output is available. Do not run prohibited commands locally or use an unapproved execution environment.
+- Confirm the current branch, commit, working-tree/diff state, relevant PR and CI status, and the exact feature/task version under review.
+- Check the feature's expected behavior, contracts, configuration, dependencies, lifecycle, supported platforms, and documented constraints.
+- Compare the implementation with current owner decisions, architecture contracts, component documentation, and acceptance criteria.
+- Identify what can be tested in the available authorized environment and what requires CI, a remote sandbox, credentials, or owner approval.
 
-**If debug fails:** return to State 5 for the affected loop, make the correction, then repeat State 6. Do not proceed to the PR gate with unresolved required debug failures.
+### 6.2 Review the implementation and the wider codebase
 
-**Exit condition:** All required debug checks for the loop pass, with failures and their resolutions recorded as required.
+Review the changed feature first, then trace its callers, dependencies, related components, and integration paths. Also perform a repository-wide review at a depth appropriate to the task. Check for:
+
+- Inconsistencies between code, types, interfaces, schemas, configuration, docs, generated files, and tests.
+- Broken or unreachable code, incorrect control flow, invalid assumptions, error handling gaps, swallowed errors, race conditions, and state/lifecycle bugs.
+- Boundary and edge cases: empty, missing, null, malformed, oversized, truncated, duplicate, stale, concurrent, interrupted, expired, revoked, and partial-failure inputs or states, where relevant.
+- Security and policy issues: trust boundaries, authorization, capability scope, path traversal, symlinks, secrets, egress, unsafe execution, logging, and fail-open behavior.
+- Resource and performance problems: unbounded reads/writes, allocations, loops, caches, queues, metadata scans, repeated work, unnecessary I/O, and avoidable latency.
+- Extra, duplicated, dead, unused, over-generalized, or unnecessary code and dependencies.
+- Opportunities to simplify control flow, remove redundant work, reduce allocations, and improve maintainability without changing behavior or weakening safety.
+
+Do not optimize for fewer lines or compressed syntax. Prefer clear code. Make an optimization only when there is evidence of redundant work, measurable cost, a concrete maintainability gain, or a correctness/security benefit. Preserve public behavior and compatibility unless a permitted decision explicitly changes them.
+
+For the whole-codebase pass, use repository search, dependency/call-graph tracing, component guides, tests, CI configuration, and audit checklists. Prioritize high-risk execution, filesystem, persistence, memory, provider, policy, and cross-process paths. Record the scope actually inspected; do not claim every file was audited if only selected paths were reviewed.
+
+### 6.3 Record findings and resolve them
+
+- Record each actionable finding in the appropriate documentation identified by `context.md`. Use `docs/debug.md` for append-only technical findings, `docs/logs/events.jsonl` for structured failure/review events, and current state/roadmap/component docs when the finding changes status, scope, contracts, or known limitations.
+- Include a stable finding ID where the repository convention supports it, severity/priority, affected path and location, evidence/reproduction, impact, recommended correction, owner/authorization dependency, and status.
+- Separate confirmed defects from hypotheses, optimization ideas, historical findings, and items not reproduced. Do not label an unverified suspicion as a vulnerability or defect.
+- Review `docs/FAILURE-LEDGER.md` and its HOLD rules. It is generated from the event log: never edit it by hand. Do not retry a held failure or work around a hard boundary.
+- Fix confirmed in-scope issues with focused regression tests. Remove unnecessary code only after checking references, compatibility, generated outputs, and tests.
+- Rerun the relevant diagnostics and regression tests after each correction. Re-review the changed diff and affected call paths for regressions.
+
+### 6.4 Repeat the debug loop
+
+If any required debug check fails, or a confirmed in-scope issue remains unresolved, return to the relevant implementation/review state, refresh repository context, fix the root cause, update the finding and event records, and run the debug review again. Repeat this cycle until the required checks pass and no unresolved in-scope finding remains.
+
+Do not blindly rerun an unchanged failing command. If the same failure reaches a documented HOLD threshold, stop retrying that failure, record the hold, and continue independent safe work. If a finding requires unavailable owner credentials, consent, live provider access, or human approval, mark it blocked with the exact requirement; do not claim the debug loop is fully clean.
+
+Do not claim a debug command, file review, whole-repository audit, or test ran unless its output or inspected evidence is available. Do not run prohibited commands locally or use an unapproved execution environment.
+
+**Exit condition:** The current feature and the defined repository-wide review scope have been inspected; confirmed actionable findings are fixed or explicitly blocked; relevant findings and evidence are documented; and required debug checks pass.
 
 ## State 7: Run tests and verification
 
