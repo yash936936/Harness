@@ -27,6 +27,8 @@ Composes the episodic and hot memory tiers behind `ctx.memory`. It records one l
 - Scoped actors with no live memory grant fail closed. Their episode queries are forced to their own actor ID.
 - `MemoryAccess.grant` accepts only `subagent:<id>` actors with a 1-64 character `[A-Za-z0-9_-]` identifier. Malformed actor names cannot be granted memory visibility.
 
+- Persistent episodic and semantic JSONL readers use `readTextLinesNoFollow()`, which rejects records larger than the shared 1 MiB UTF-8 line limit before unbounded accumulation.
+
 ## Known limits
 
 - Episodic memory is a record of turns, not evidence that a real model learns from it.
