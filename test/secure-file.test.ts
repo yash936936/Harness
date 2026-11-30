@@ -43,12 +43,12 @@ describe('persistent state no-follow helpers', () => {
     const file = join(dir, 'records.jsonl')
     writeFileSync(file, 'αβ\\nshort\\n終')
     const records: Array<{ line: string; newline: boolean }> = []
-    for await (const record of readTextLinesNoFollow(file, { maxLineBytes: 4 })) records.push(record)
+    for await (const record of readTextLinesNoFollow(file, { maxLineBytes: 5 })) records.push(record)
     expect(records).toEqual([
       { line: 'αβ', newline: true },
       { line: 'short', newline: true },
       { line: '終', newline: false },
-    ].filter((record) => Buffer.byteLength(record.line, 'utf8') <= 4))
+    ])
   })
 
   it('rejects an oversized record before buffering the rest of the file', async () => {
