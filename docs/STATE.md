@@ -1,5 +1,34 @@
 # Current project state
 
+## 2026-12-01 current verified state
+
+- Default branch baseline: `main` at `f10b42d431d1def70272ffd543945ea078340f48`. PR #209 is open and unmerged; do not treat its branch changes as main.
+- PRs #197-208 are merged. They add the D-117 direct import guard, semantic quotas and sidecar compaction/recovery tests, retrieval allocation improvements, 12 MiB retrieval benchmark evidence, provider-validated workspace recovery/fencing, durable snapshot-to-manifest metadata storage, bounded workspace metadata enumeration and stream primitives, and `docs/script.md`.
+- PR #209 head `6fc9841774ed676c8649fb90b9463596fe47783f` passed GitHub Actions run `46526361474`, including aggregate `ci-pass`, Ubuntu/Windows Node 20.19.0/22.12.0, typecheck, lint, tests, docs/component drift, failure-ledger validation, secrets/dependencies, license inventory, and architecture baseline. Later documentation-only audit commits on the same PR branch moved the head to `9c9aea3f7bc7ae1094a29ced52880bb22c31789b`; fresh run `46539013146` is pending and must be checked before claiming the current PR head is green.
+- PR #209 adds same-instance per-target write serialization, parent identity rechecks around temporary writes, optimistic stale-content detection for `edit_file`, concurrent edit regression coverage, and a default 1 MiB UTF-8 record-line cap. The cap is checked incrementally while decoding. The edit check is not an OS-level compare-and-swap: same-user cross-process changes and directory replacement can still race the final check and rename. The line cap does not bound complete consumer indexes/maps. See DBG-133 and DBG-134.
+- Phase 2 SQLite coordination is complete through PR #140.
+- Phase 3 remains open. Existing evidence includes partial append-crash recovery, deletion-heavy sidecar rebuild, cross-process semantic writer/deletion churn, session-log cursor invalidation, quotas, checkpointed batched reindex, retrieval preparation bounds, and the 12 MiB retrieval benchmark. Remaining work includes semantic reindex metadata/large-store memory analysis, peak-memory evidence, additional failure/restart cases, and the full audit. D-119 retains durable history indefinitely by default; do not add automatic pruning.
+- Phase 4 remains open. SQLite sessions/capabilities/leases, provider-validated recovery, snapshot metadata storage, metadata-only workspace enumeration, and isolated bounded stream helpers exist. The Vercel session provider does not implement `WorkspaceTransferProvider`; provider-backed byte reads/uploads, snapshot restore/manifest integration, staging, conflict-safe apply, rollback, and interrupted-transfer recovery remain unimplemented. See DBG-137.
+- D-110/D-117 reachability is only partially closed. Built-in profiles exclude host Subprocess and direct imports under `src/` are limited to the generic Subprocess service; Crabbox remains a held adapter. Scripts, desktop paths, dynamic loading, and downstream construction still need a complete static reachability audit. See DBG-138.
+- Live Vercel acceptance requires explicit owner authorization for project egress and credentials. No live provider acceptance was performed. CI fake-client tests and the informational `acceptance gates NOT RUN` job are not live acceptance.
+- Keep `COMMAND_TOOL` disabled until workspace transfer, safe result synchronization, lifecycle audit, and policy integration pass.
+
+## Remaining execution queue
+
+1. Reconcile PR #209 current-head CI run `46539013146`; address any failure and re-run the required matrix.
+2. Finish Loop 1's broader filesystem/path/symlink audit and explicitly disposition the residual same-user TOCTOU.
+3. Finish Loop 2 recovery/reindex failure-injection and Loop 3 peak-memory/large-store evidence without violating D-119.
+4. Implement Loop 4 provider-backed bounded transfer, including snapshot-specific restore/retention semantics, durable manifest association, byte hashing, quotas, and interrupted-transfer recovery.
+5. Implement Loop 5 staging, exact manifest matching, conflict detection, governed atomic apply, rollback, and restart-safe recovery.
+6. Finish Loop 6 uncertain remote-state reconciliation, cancellation, and consent-revoked cleanup design; do not bypass egress consent.
+7. Finish Loop 7 static reachability across source exports, CLI/desktop entrypoints, scripts, dynamic imports, and downstream construction.
+8. Run Loop 8 only after explicit owner authorization for Vercel project egress and credentials.
+9. Complete Loop 9 full file/cross-folder audit, docs reconciliation, final CI, and acceptance report.
+
+---
+
+# Current project state
+
 ## 2026-12-01 task-execution baseline (PR #208 merged)
 
 Main baseline: `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged 2026-11-30). The preceding state/roadmap/build-plan headers were last updated on 2026-11-21 and are historical snapshots, not a current description of all merged work.
