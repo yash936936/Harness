@@ -2197,3 +2197,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction on branch `fix/filesystem-edit-conflicts-script-run`:** Add a default 1 MiB UTF-8 byte limit per line, with a positive safe-integer override for callers that require a smaller limit. The reader checks completed and pending records as it decodes each 64 KiB chunk, preserves UTF-8 and newline boundaries, and throws before continuing to accumulate an oversized record. Add tests for multi-byte UTF-8/newline handling and an oversized unterminated record.
 
 **Validation boundary:** Source, tests, and component documentation were edited through the GitHub API. No local command was run under D-117. PR CI must verify all JSONL consumers remain compatible, including Ubuntu/Windows Node 20/22, typecheck, lint, full tests, docs, security/dependencies, license inventory, and architecture benchmarks. This bounds line accumulation; it does not bound the total in-memory indexes/maps built by consumers.
+
+
+## DBG-135 — workspace metadata retention is governed by D-119 — 2026-12-01
+
+**Audit disposition:** The earlier review suggested pruning expired workspace session/capability metadata as a P2 performance improvement. Rechecking accepted decision D-119 shows durable history is retained indefinitely by default. Automatically deleting closed sessions, revoked capabilities, or snapshot mappings would conflict with that decision and could remove recovery/audit evidence.
+
+**Disposition:** Do not implement automatic metadata pruning under the current decision. Keep the concern as a retained-history scaling measurement: benchmark SQLite database reload/export and query costs as workspace/session/capability/snapshot rows grow. Any retention, archival, or deletion policy requires an explicit owner decision that supersedes or amends D-119, with recovery and audit requirements defined first.
+
+**Related external constraint:** Remote cleanup after egress consent is revoked cannot be performed by silently bypassing the consent gate. Require an explicit owner-authorized cleanup mechanism or record the remote cleanup as unconfirmed and retain the lease/state for reconciliation.
