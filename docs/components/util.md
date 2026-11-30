@@ -20,6 +20,8 @@ Persistent store implementations import `withFileLock()` from `src/util/filelock
 - SQLite migrations are ordered and checksummed. Stale plans and ledger drift fail closed.
 - SQLite writes serialize across local processes and replace the database atomically. The current implementation reloads and exports the full database per write, so use it only for bounded coordination metadata.
 
+- `readTextLinesNoFollow()` enforces a default 1 MiB UTF-8 byte limit per line/record; callers may supply a smaller positive safe-integer limit. Oversized unterminated records fail before unbounded accumulation.
+
 ## Known limits
 
 - Locks are advisory and protect only callers that use the same lock protocol.
