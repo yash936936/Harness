@@ -2250,3 +2250,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Disposition:** PR #209 remains open and unmerged. The current implementation narrows observed stale-edit overwrites but does not provide OS-level compare-and-swap. Workspace byte transfer and governed result synchronization remain absent from the Vercel provider; metadata enumeration and standalone stream helpers are not end-to-end acceptance. Continue the remaining script loops without marking these gaps complete.
 
 **Validation boundary:** Evidence is GitHub Actions run `46539115253` on the exact PR head above. No local development command, host process, Docker/WSL/Crabbox probe, Vercel live call, or unapproved egress action was performed.
+
+
+## DBG-140 — cross-folder process-import audit scope — 2026-12-01
+
+**Search evidence:** Repository-wide GitHub code search found direct `child_process` imports in the generic runtime `src/bundles/subprocess/index.ts`; the only source consumer located is `src/bundles/sandbox-crabbox/index.ts`, which remains held by D-110. Other matches are in CI/maintenance/evaluation scripts (`scripts/ci/secret-scan.mjs`, `scripts/eval-label-provenance.ts`, `scripts/router-command-backend.ts`, `scripts/architecture-reservation-baseline.ts`, and `scripts/diagnose-windows-env.cjs`), tests, and desktop benchmark utilities. Two desktop benchmark scripts use dynamic imports of `node:child_process` to launch benchmark-built apps.
+
+**Disposition:** This search did not reveal a new runtime process consumer beyond the already identified generic Subprocess service/held Crabbox adapter, but GitHub code search is not a complete import graph. It does not establish all package exports, build inclusion, runtime reachability, downstream plugin construction, or whether every script/desktop benchmark is gated and invoked only as intended. Loop 7 remains partial. Do not run any of these process paths as an audit probe; continue static tracing only. Preserve D-110/D-117 and keep `COMMAND_TOOL` disabled.
+
+**Validation boundary:** Search results and source snippets were inspected through GitHub. No process was spawned, no desktop app was launched, and no Docker/WSL/Crabbox command was executed. This is a bounded static search, not a completed codebase audit.
