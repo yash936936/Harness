@@ -2687,3 +2687,19 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Validation:** Source/test edits committed. No local tests/typecheck or live Vercel calls were run. Fresh GitHub Actions is required. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
 
 **Commits:** `3e5b1ab83bfeaa2ba9e1cff9f70fc0060282f2c9`, `54a6021b5cb61e816b20b8598d9125d262ff98a8`.
+
+
+## DBG-203 — Validated snapshot upload — 2026-12-02
+
+**Severity:** P1 workspace transfer integrity
+**Status:** Provider implementation and regression tests committed; CI verification pending.
+
+**Change:** Added `uploadSnapshot()` to the Vercel workspace provider. It validates the manifest and exact project/task/session/fence, requires write plus list/collect capabilities, checks every path against the write capability, and consumes exactly one ordered byte stream for each manifest file. Each file is streamed through the bounded stdin writer into private staging, rehashed and size-checked by the guest, then installed through descriptor-relative `O_NOFOLLOW` parent traversal and rename. The installed tree is re-enumerated and rehashed; only an exact match to the submitted manifest is snapshotted, persisted, and published through checkpoint generation CAS.
+
+**Transaction boundary:** Upload is performed in a fresh disposable restore of the current checkpoint. The full-snapshot import is currently restricted to an empty checkpoint. Any validation, transfer, or installation failure discards the operation VM and leaves the prior checkpoint pointer unchanged. A new checkpoint is published only after the resulting immutable snapshot and manifest validate. Snapshot retention is preserved during VM cleanup.
+
+**Regression coverage:** Added guest-level tests for staged install, mode preservation, and symlink-parent rejection; added provider-level coverage for exact manifest bytes and generation advancement.
+
+**Limitations and follow-up:** Non-empty checkpoint imports are rejected deliberately; incremental changes belong to DBG-204 atomic apply. Staging leftovers exist only inside the disposable operation VM and are discarded with it. Persistent orphan/staging cleanup across a crash still requires loop 16. No local tests/typecheck or live Vercel calls were run. Fresh CI is required; live acceptance remains deferred and `COMMAND_TOOL` remains disabled.
+
+**Commits:** `2285e664da1bd7127656b853d211fc68807e9c50`, `5bca4710a00d6dc71a1ae6b2f01eb7616137b5c6`, `e23f78318350f3e61635dad98dc1bcf67f6ff684`, `41a23b795a4e6f67fd977e4b40514a7a1dcfc05d`, `d79fcec19a9a20c1205e021937a1f1e99f05c1df`, `42a1288a758dad1fffa00835b254110d39e4363b`, `ff28ee336944c2019eed6c55f9f50da6a589c06b`, `8a4a46fa241496e2d31b8a48e8149096897a1d40`.
