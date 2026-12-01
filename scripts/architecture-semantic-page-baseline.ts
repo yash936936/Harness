@@ -7,6 +7,7 @@ import type { SemanticFact } from '../src/bundles/memory/types.js'
 
 const FACTS = 100_000
 const DELETIONS = 25_000
+const REINSERTIONS = DELETIONS
 const SAMPLES = 3
 const PAGE_SIZE = 50
 const CURSORS = [49_999, 89_999, 99_899]
@@ -42,7 +43,7 @@ async function runSample(root: string, sample: number) {
   const source = [
     ...Array.from({ length: FACTS }, (_, id) => JSON.stringify({ op: 'put', fact: fact(id) })),
     ...Array.from({ length: DELETIONS }, (_, id) => JSON.stringify({ op: 'delete', id: fact(id).id })),
-    JSON.stringify({ op: 'put', fact: fact(0, 1) }),
+    ...Array.from({ length: REINSERTIONS }, (_, id) => JSON.stringify({ op: 'put', fact: fact(id, 1) })),
   ].join('\n') + '\n'
   await writeFile(join(dir, 'semantic.events.jsonl'), source, { encoding: 'utf8', mode: 0o600 })
   const sourceBytes = (await stat(join(dir, 'semantic.events.jsonl'))).size
@@ -57,7 +58,7 @@ async function runSample(root: string, sample: number) {
     if (!last) throw new Error('index build failed to recover the final semantic fact')
     const revision = await store.revision()
     const liveCount = await store.count()
-    if (liveCount !== FACTS - DELETIONS + 1) throw new Error(`expected ${FACTS - DELETIONS + 1} live facts, got ${liveCount}`)
+    if (liveCount !== FACTS - DELETIONS + REINSERTIONS) throw new Error(`expected ${FACTS - DELETIONS + REINSERTIONS} live facts, got ${liveCount}`)
 
     const pageResults: Record<string, { timings: number[]; firstId: string; lastId: string }> = {}
     for (const cursor of CURSORS) {
@@ -80,7 +81,7 @@ async function runSample(root: string, sample: number) {
 
     return {
       sample,
-      factsWritten: FACTS + DELETIONS + 1,
+      factsWritten: FACTS + DELETIONS + REINSERTIONS,
       factsDeleted: DELETIONS,
       liveFacts: liveCount,
       sourceBytes,
@@ -123,10 +124,11 @@ try {
       cpus: (await import('node:os')).cpus().length,
     },
     workload: {
-      factsWritten: FACTS,
+      factsWritten: FACTS + DELETIONS + REINSERTIONS,
       deletes: DELETIONS,
-      reinsertions: 1,
-      liveFacts: FACTS - DELETIONS + 1,
+      reinsertions: REINSERTIONS,
+      liveFacts: FACTS,
+      activeFactTarget: 100_000,
       pageSize: PAGE_SIZE,
       cursorPositions: CURSORS,
       tailCursorPosition: FACTS - 1,
@@ -143,7 +145,7 @@ try {
       indexBytes: samples.map((sample) => sample.indexBytes),
       samples,
     },
-    interpretation: 'This measures persistent semantic index rebuild and indexed warm keyset pages on a 100k-event store with 25k deletes and one delete/reinsert. Warm pages use a cursor near the beginning, middle, and end. RSS is process-wide and sampled; three samples are not a stable tail estimate. It does not measure embedding quality or claim constant-memory identity indexing.',
+    interpretation: 'This measures persistent semantic index rebuild and indexed warm keyset pages on a 150k-event store with 100k live facts, 25k deletions, and 25k reinserts (returning to the 100k active-fact target). Warm pages use a cursor near the beginning, middle, and end. RSS is process-wide and sampled; three samples are not a stable tail estimate. It does not measure embedding quality or claim constant-memory identity indexing.',
   }
   const output = JSON.stringify(report, null, 2)
   console.log(output)
