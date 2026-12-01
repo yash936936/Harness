@@ -759,21 +759,21 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     if (!await this.leases.isCurrent(input.leaseId, input.ownerId, input.fencingToken)) {
       throw new Error('vercel-workspace: lease fencing token is stale before remote creation')
     }
-    const tags = scopeTags(session)
+    const name = 'harness-workspace-operation-' + randomUUID()
     await this.assertEgress(input.projectId)
-    const client = await this.getClient()
-    const sandbox = await client.create({
-      name: input.workspaceId,
-      persistent: true,
+    const sandbox = await (await this.getClient()).create({
+      name,
+      persistent: false,
       networkPolicy: 'deny-all',
-      timeout: Math.min(this.sandboxTimeoutMs, input.ttlMs),
+      timeout: Math.min(this.sandboxTimeoutMs, input.ttlMs, DEFAULT_SANDBOX_TIMEOUT_MS),
       snapshotExpiration: this.snapshotExpirationMs,
       keepLastSnapshots: { count: 1, deleteEvicted: true },
-      tags,
+      tags: scopeTags(session),
       signal: input.signal,
     })
+    let operationFailure: unknown
     try {
-      this.assertSandboxScope(sandbox, session)
+      this.assertEphemeralWorkspaceScope(sandbox, session, name)
       await this.assertEgress(input.projectId)
       await sandbox.update({ networkPolicy: 'deny-all' })
       await this.assertEgress(input.projectId)
@@ -781,6 +781,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       await this.assertEgress(input.projectId)
       await user.mkDir('workspace', { signal: input.signal })
       input.signal?.throwIfAborted()
+      if (!await this.leases.isCurrent(input.leaseId, input.ownerId, input.fencingToken)) {
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: creation lease expired before initial checkpoint')
+      }
       const snapshotId = await this.stopSandbox(sandbox, input.projectId)
       const createdAt = new Date(this.now()).toISOString()
       const emptyTree: WorkspaceTreeEnumeration = { entries: [], fileCount: 0, totalBytes: 0 }
@@ -821,16 +824,23 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         fencingToken: session.fencingToken!,
       })
       if (!advanced) throw new Error('vercel-workspace: initial checkpoint compare-and-set did not advance generation zero')
-      return { ...session, state: 'ready' }
+      if (!await this.leases.isCurrent(input.leaseId, input.ownerId, input.fencingToken)) {
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: creation lease expired after initial checkpoint publication')
+      }
     } catch (error) {
+      operationFailure = error
+      throw error
+    } finally {
       try {
-        await this.assertEgress(input.projectId)
         await sandbox.delete({ deleteOrphanSnapshots: false })
       } catch (cleanupError) {
-        throw new Error(`vercel-workspace: creation failed (${detail(error)}); sandbox cleanup was not confirmed (${detail(cleanupError)})`)
+        throw new WorkspaceTransferUnsafeError(
+          'vercel-workspace: initial operation sandbox cleanup was not confirmed (' +
+          detail(cleanupError) + (operationFailure ? '; creation also failed: ' + detail(operationFailure) : '') + ')',
+        )
       }
-      throw error
     }
+    return { ...session, state: 'ready' }
   }
 
   async issueCapability(input: {
