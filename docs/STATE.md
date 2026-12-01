@@ -1,6 +1,6 @@
 ## 2026-12-01 PR #215 Windows CI correction
 
-CI #1649 failed only on Windows Node 20.19.0 because the semantic sidecar compaction test exceeded 60 seconds at 1,200 writes. The other 1,442 tests passed. The test fixture is now reduced to 900 writes while guaranteeing compaction via a 24-character revision suffix and asserting `compactSidecar()` was called. It still verifies all durable events, the 64 KiB sidecar bound, and restart recovery. No production behavior changed. Fresh full CI is pending.
+CI #1649 failed only on Windows Node 20.19.0 because the semantic sidecar compaction test exceeded 60 seconds. The final fixture uses 600 writes with a 64-character suffix, asserts compaction was called, checks the exact 600-event history and sidecar bound, and verifies restart recovery of revision 599. The test timeout is 120 seconds. The failure-ledger reducer now uses whole-word `hold` matching so `threshold` is not misclassified as an on-hold decision. No production memory behavior changed. Fresh full CI is pending.
 
 ## 2026-12-01 PR #215 production-default verification
 
