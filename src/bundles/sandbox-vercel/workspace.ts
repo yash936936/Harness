@@ -863,7 +863,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
           tags,
           signal: input.signal,
         })
-        let failed = false
+        let transferFailure: unknown
         try {
           provider.assertSnapshotReaderScope(sandbox, current, input.snapshotId, readerName)
           await provider.assertEgress(current.projectId)
@@ -913,13 +913,37 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
           })
           if (!finalAllowed) throw new Error('vercel-workspace: snapshot read capability expired before completion')
         } catch (error) {
-          failed = true
+          transferFailure = error
           throw error
         } finally {
           try {
             await sandbox.delete()
-          } catch (error) {
-            if (!failed) throw new Error('vercel-workspace: temporary snapshot reader cleanup failed: ' + detail(error))
+          } catch (cleanupError) {
+            let quarantineFailure: unknown
+            try {
+              const latest = await provider.sessions.getSession(input.workspaceId)
+              if (!latest || latest.leaseId !== session.leaseId || latest.fencingToken !== session.fencingToken) {
+                throw new Error('current workspace fence changed; newer owner was not modified')
+              }
+              if (latest.state === 'ready' || latest.state === 'running') {
+                await provider.sessions.transitionSession({
+                  workspaceId: latest.workspaceId,
+                  ownerId: latest.ownerId,
+                  leaseId: latest.leaseId!,
+                  fencingToken: latest.fencingToken!,
+                  expectedState: latest.state,
+                  nextState: 'unknown',
+                })
+              } else if (latest.state !== 'unknown' && latest.state !== 'closing' && latest.state !== 'closed') {
+                throw new Error('workspace state cannot be quarantined from ' + latest.state)
+              }
+            } catch (error) {
+              quarantineFailure = error
+            }
+            const transferDetail = transferFailure ? '; transfer also failed: ' + detail(transferFailure) : ''
+            const quarantineDetail = quarantineFailure ? '; workspace quarantine failed: ' + detail(quarantineFailure) : ''
+            throw new Error('vercel-workspace: temporary snapshot reader cleanup was not confirmed: ' +
+              detail(cleanupError) + transferDetail + quarantineDetail)
           }
         }
       },
