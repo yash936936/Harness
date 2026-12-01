@@ -236,7 +236,8 @@ describe('semantic tier configuration and persisted data validation', () => {
   })
 
   it('uses bounded 256-fact pages by default during semantic reindex', async () => {
-    const { ctx } = await boot()
+    const dir = await tmp()
+    const { ctx } = await boot({ sem: { path: dir } })
     const store = (ctx.memorySemantic as unknown as { store: SemanticFactStore }).store
     await store.withLock(async () => {
       await store.put({
