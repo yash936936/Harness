@@ -597,7 +597,7 @@ export async function writeWorkspaceTransferFileToStdin(
 /** Create a lazy bounded read file backed by the no-follow guest reader. */
 export function createWorkspaceTransferReadFile(
   user: WorkspaceTransferRemoteUser,
-  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'>,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'> & { readonly mode?: number },
   limits: WorkspaceTransferLimits,
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): WorkspaceTransferFile {
