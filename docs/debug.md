@@ -5,9 +5,9 @@
 
 **Findings fixed:** Checkpoint reads previously trusted the JSON payload without checking its indexed SQLite columns and returned expired pointers. Advancement did not bound checkpoint expiry by the active session and lease expiry, and the allowed session states omitted `running`, preventing a completed command from publishing its snapshot before the runtime returns to `ready`.
 
-**Changes:** Reads now verify the JSON checksum, indexed scope/generation columns, canonical timestamps, and non-expired lifetime. Advancement requires checkpoint expiry to fit within both active session and lease expiry. It permits `running` in addition to `creating` and `transferring`; the provider must call it only after the command has finished and the immutable snapshot is confirmed.
+**Changes:** Reads now verify the JSON checksum, indexed scope/generation columns, canonical timestamps, and non-expired lifetime. Both manifest save and checkpoint advancement require the active owner/lease/fence and constrain expiry to the active session/lease. They permit `running` for metadata-only commit after the provider confirms command completion and immutable snapshot creation. This does not authorize starting enumeration or a snapshot while a command is active: provider snapshot collection still requires the separate `transferring` lock.
 
-**Tests added:** command-state checkpoint publication, expiry bounded by session/lease, and rejection of expired checkpoint reads.
+**Tests added:** post-command manifest and checkpoint metadata persistence in `running`, expiry bounded by session/lease, and rejection of expired checkpoint reads.
 
 **Remaining:** wire the store into provider lifecycle; restore and create only `persistent: false` sandboxes; implement snapshot publication/cleanup crash handling and test recovery before and after lease adoption. No local tests, typecheck, CI, or live Vercel acceptance have been run for this change.
 

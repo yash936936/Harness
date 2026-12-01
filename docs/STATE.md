@@ -1,6 +1,6 @@
 ## 2026-12-02 PR #218 checkpoint-store hardening
 
-DBG-187 adds indexed-column integrity checks, expired-pointer rejection, session/lease expiry bounds, and support for committing a checkpoint while a command session is `running` after execution completes. Regression tests were added. The provider must only advance after snapshot creation succeeds.
+DBG-187 adds indexed-column integrity checks, expired-pointer rejection, session/lease expiry bounds, and support for post-command manifest/checkpoint metadata persistence while the session remains `running`. This is metadata-only after the provider confirms command completion and snapshot creation; it does not permit concurrent enumeration during an active command. Provider integration remains pending.
 
 ## 2026-12-02 PR #218 checkpoint-store implementation
 
