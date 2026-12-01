@@ -215,6 +215,14 @@ function legacyScopeDigest(session: Pick<WorkspaceSession,
   }), 'utf8').digest('hex')
 }
 
+function snapshotReaderScopeDigest(session: WorkspaceSession, snapshotId: string): string {
+  return createHash('sha256').update(JSON.stringify({
+    scope: scopeDigest(session),
+    role: 'snapshot-reader',
+    snapshotId,
+  })).digest('hex')
+}
+
 function scopeTags(session: WorkspaceSession): Record<string, string> {
   if (!session.leaseId || !Number.isSafeInteger(session.fencingToken)) throw new Error('vercel-workspace: cannot tag a session without a lease fence')
   return {
@@ -351,16 +359,19 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     this.egress.assertAllowedHost('vercel.com')
   }
 
-  private assertSnapshotReaderScope(sandbox: VercelWorkspaceSandbox, session: WorkspaceSession, snapshotId: string): void {
+  private assertSnapshotReaderScope(
+    sandbox: VercelWorkspaceSandbox,
+    session: WorkspaceSession,
+    snapshotId: string,
+    expectedName: string,
+  ): void {
     const tags = sandbox.tags
     const valid = tags?.['harness_provider'] === PROVIDER_TAG &&
-      tags['harness_scope'] === scopeDigest(session) &&
+      tags['harness_scope'] === snapshotReaderScopeDigest(session, snapshotId) &&
       tags['harness_owner'] === session.ownerId &&
       tags['harness_lease'] === session.leaseId &&
-      tags['harness_fence'] === String(session.fencingToken) &&
-      tags['harness_role'] === 'snapshot-reader' &&
-      tags['harness_snapshot'] === snapshotId
-    if (!valid || sandbox.name === session.workspaceId) {
+      tags['harness_fence'] === String(session.fencingToken)
+    if (!valid || sandbox.name !== expectedName || sandbox.name === session.workspaceId) {
       throw new Error('vercel-workspace: temporary snapshot reader identity does not match the durable workspace scope')
     }
   }
@@ -841,8 +852,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         const readerName = 'harness-snapshot-reader-' + randomUUID()
         const tags = {
           ...scopeTags(current),
-          harness_role: 'snapshot-reader',
-          harness_snapshot: input.snapshotId,
+          harness_scope: snapshotReaderScopeDigest(current, input.snapshotId),
         }
         const sandbox = await client.create({
           name: readerName,
@@ -855,7 +865,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         })
         let failed = false
         try {
-          provider.assertSnapshotReaderScope(sandbox, current, input.snapshotId)
+          provider.assertSnapshotReaderScope(sandbox, current, input.snapshotId, readerName)
           await provider.assertEgress(current.projectId)
           const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
           const file = createWorkspaceTransferReadFile(user, {
