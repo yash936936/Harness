@@ -10,6 +10,7 @@ import {
   runGuestWorkspaceRead,
   runGuestWorkspaceWrite,
   runGuestWorkspaceInstall,
+  runGuestWorkspaceDelete,
 } from '../src/bundles/sandbox-vercel/guest-transfer.js'
 import {
   createWorkspaceTransferFileFromLogs,
@@ -289,6 +290,25 @@ describe('guest no-follow workspace transfer helpers', () => {
     } finally {
       rmSync(temp, { recursive: true, force: true })
       rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
+
+  it.skipIf(process.platform !== 'linux')('deletes only a regular file whose base digest still matches', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(join(workspace, 'src'), { recursive: true })
+      const bytes = Buffer.from('base version')
+      const path = join(workspace, 'src', 'file.txt')
+      writeFileSync(path, bytes)
+      await expect(runGuestWorkspaceDelete(fs, crypto, [temp, 'src/file.txt', '0'.repeat(64)]))
+        .rejects.toThrow(/base digest conflict/)
+      expect(readFileSync(path)).toEqual(bytes)
+      await runGuestWorkspaceDelete(fs, crypto, [temp, 'src/file.txt', sha256(bytes)])
+      expect(fs.existsSync(path)).toBe(false)
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
     }
   })
 
