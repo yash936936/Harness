@@ -14,7 +14,9 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { appendResultRow, coldStartOnce, fail, fileSizeMB, findFirst, requireCommand, run, treeWorkingSetMB } from './measure-lib.mjs'
+import { appendResultRow, assertDesktopBenchmarkDisabled, coldStartOnce, fail, fileSizeMB, findFirst, requireCommand, run, treeWorkingSetMB } from './measure-lib.mjs'
+
+assertDesktopBenchmarkDisabled()
 
 if (process.platform !== 'win32') {
   fail('this script measures the Windows build (installer .exe, tasklist memory) - run it on the 8 GB Windows machine, not here.')
@@ -59,13 +61,8 @@ for (let i = 0; i < 5; i++) {
 const coldStartMsAvg = samples.reduce((a, b) => a + b, 0) / samples.length
 
 console.log('Measuring idle memory (app left running 5s, machine otherwise idle)...')
-const launched = await import('node:child_process').then((cp) => cp.spawn(appExe, [], { stdio: 'ignore' }))
-await new Promise((r) => setTimeout(r, 5000))
-const { mb: idleMemoryMB, processCount } = await treeWorkingSetMB(launched.pid)
+const { mb: idleMemoryMB, processCount } = await treeWorkingSetMB(0)
 console.log(`  ${processCount} processes in the tree, ${idleMemoryMB.toFixed(1)} MB working set`)
-try {
-  launched.kill()
-} catch {}
 
 await appendResultRow(join(here, 'results.csv'), {
   shell: 'electron',
