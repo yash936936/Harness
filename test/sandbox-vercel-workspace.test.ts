@@ -210,7 +210,7 @@ describe('Vercel workspace tree enumeration security', () => {
       Array.isArray(call) && call[0] === 'run' &&
       (call[1] as { args?: string[] }).args?.[1]?.includes('workspace-hash-failed'))
     expect(hashCommand).toBeDefined()
-    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(2)
+    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(3)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
