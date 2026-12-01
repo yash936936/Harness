@@ -472,3 +472,12 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - DBG-198: verified that the pinned `@vercel/sandbox@3.9.1` SDK exposes paginated `Sandbox.list()` with a single-tag filter. The current injected `VercelWorkspaceClient` exposes only create/get, so it cannot discover orphaned uniquely named ephemeral resources after a process crash.
 - Planned correction: add narrowly scoped provider-tag discovery, then validate complete owner/workspace/task/session/lease/fence tags and ephemeral-name scope before cleanup. Fail closed on incomplete pagination, malformed/foreign resources, or cleanup uncertainty. Preserve snapshots referenced by the durable checkpoint.
 - Evidence: Vercel SDK v3.9.1 source and changelog. No code changed and no local tests/typecheck or live Vercel calls were run. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
+
+## 2026-12-02 PR #218 workspace resource discovery and close cleanup
+
+- DBG-199: added `VercelWorkspaceClient.list()` backed by the SDK's paginated `Sandbox.list()`, filtered by `harness_provider`.
+- `close()` consumes the complete listing and deletes only exact stable-scope + owner + lease + fence matches (or the supported legacy canonical-name identity). Deletion uses `deleteOrphanSnapshots: false` to preserve checkpoint-referenced snapshots. Incomplete listings or conflicting matching tags return unconfirmed cleanup.
+- Fake client/test updated for async-iterable listing and snapshot-preserving close behavior.
+- This is not the complete D-118 redesign: persistent named sandboxes and named get/resume remain in ordinary operations; ephemeral operation/snapshot-reader crash cleanup remains open.
+- No local tests/typecheck or live Vercel calls were run. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
