@@ -4,6 +4,16 @@
 
 ---
 
+## DBG-139 — disable obsolete host process diagnostic under D-117 — 2026-12-01
+
+**Finding:** `scripts/diagnose-windows-env.cjs` still executed `child_process.spawnSync()` directly on the host. The diagnostic's historical result is already recorded in `docs/code_logic.md`; rerunning it is unnecessary and conflicts with D-117's cloud-only execution boundary.
+
+**Correction:** Replace the probe with a fail-closed message and nonzero exit status. Extend `test/d117-host-execution-boundary.test.ts` to assert the script has no `child_process` import and remains explicitly disabled.
+
+**Validation boundary:** Source and regression test were updated through the GitHub API. No host process was executed. PR CI must verify the test and the full matrix. Other scripts/desktop benchmark entrypoints that can spawn host processes remain under static reachability review; this change does not close Loop 7.
+
+---
+
 ## DBG-127 — first PR CI exposed a shebang and committed-doc gaps — 2026-11-13
 
 **Observed:** PR #86 CI run #546 exposed two real issues. Ubuntu typecheck failed because the new CLI responsibility comment had been inserted before the `#!/usr/bin/env node` shebang. The docs job failed because the committed tree has 20 missing component docs, 20 component docs with unfilled hand-written sections, and missing generated blocks in several existing component docs. It also found a stale CLI generated block and component index.
