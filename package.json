@@ -53,6 +53,7 @@
     },
     "guarded-fetch": {
       "undici": "7.30.2"
-    }
+    },
+    "cross-spawn": "7.1.0"
   }
 }

@@ -14,13 +14,9 @@ Date: 2026-11-06
 | Tauri desktop | **DEFERRED / NOT IMPLEMENTED** as a product. `app/desktop/bench/hello-tauri` is only a shell benchmark. | `app/desktop/bench/README.md`, `app/desktop/bench/hello-tauri/src-tauri/src/lib.rs`, D-048 | Implement the Node sidecar, random per-launch token, loopback-only JSON-RPC, authenticated request validation, real core start/approval/replay APIs, three live screens, sidecar lifecycle, and packaging. Then run on the target Windows machine. |
 | 1B.4 | **PARTIAL**. The desktop application acceptance criteria are not met. | `docs/decisions.md` D-025/D-048; benchmark files under `app/desktop/bench/` | Complete the real desktop integration above; measure cold start and idle memory with Node core on target machine; record results and a new decision before choosing/falling back to Electron. |
 
-## Windows acceptance run
+## Historical Windows acceptance run
 
-Command:
-
-```powershell
-.\scripts\test-windows-paused-lock.ps1 -PsSuspendPath "C:\Tools\PsSuspend64.exe"
-```
+The owner-run result below remains historical evidence for the specific 2026-11-06 scenario. The helper `scripts/test-windows-paused-lock.ps1` is now disabled under D-117 because it invoked `npm run test` on the developer host. Do not rerun this experiment on a developer machine. Ordinary cross-process regression tests continue through GitHub Actions; any renewed OS-suspension experiment requires an explicitly approved remote execution design.
 
 Tool:
 - Sysinternals PsSuspend v1.09

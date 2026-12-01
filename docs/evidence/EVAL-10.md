@@ -6,9 +6,19 @@ Create at least 10 distinct real model-driven sessions through npm run harness -
 
 1. Record the real session IDs and short task summaries without project secrets.
 2. Label using the schema accepted by scripts/eval-calibrate.ts, with both good and bad classes.
-3. Run `powershell -ExecutionPolicy Bypass -File scripts/commit-eval-labels.ps1 -LabelsPath <path-to-labels.json>`. The script computes SHA-256, writes a sidecar, commits both, and verifies the committed bytes.
-4. Only after the script succeeds, run the scorer. Do not inspect scorer output before the label commit.
-5. Only after that commit, run npm run eval -- <logDir> labels.json; preserve complete output and scorer version.
+3. Perform the Git and hashing steps only inside an explicitly selected remote cloud sandbox. The host-side PowerShell wrapper `scripts/commit-eval-labels.ps1` is disabled under D-117. From the repository root in the remote sandbox, stage the labels file, calculate the staged Git-blob hash, write the sidecar, and commit both files:
+   ```sh
+   labels="path/to/labels.json"
+   git add -- "$labels"
+   hash="$(npx tsx scripts/eval-label-provenance.ts --hash-index "$labels")"
+   printf '%s  %s\n' "$hash" "$(basename "$labels")" > "$labels.sha256"
+   git add -- "$labels.sha256"
+   git commit -m "data(eval): commit blinded labels and SHA-256" -- "$labels" "$labels.sha256"
+   git status --porcelain -- "$labels" "$labels.sha256"
+   ```
+   Confirm the final status output is empty. Do not run these commands on the developer host.
+4. Only after the commit is clean, run the scorer inside the same remote sandbox. The scorer calls `verifyCommittedLabels()` before producing output; do not inspect scorer output before the label commit.
+5. Run `npm run eval -- <logDir> labels.json`; preserve complete output and scorer version.
 6. Report raw agreement, class counts, and the human-label-versus-scorer confusion table as **prototype-grade, not calibrated**. There is no minimum agreement percentage.
 
 ## Evidence

@@ -6,12 +6,10 @@
 
 # Electron vs Tauri measurement (1B.4, D-025)
 
-**Nothing here is measured yet.** D-025 requires both to be measured on
-your actual 8 GB machine before either is chosen - a number typed in by
+**Nothing here is measured yet.** D-025's historical measurement plan requires both to be measured before either is chosen - a number typed in by
 me, on hardware I don't have, would be exactly the kind of fabricated
 claim this project's `docs/decisions.md` repeatedly refuses to make
-elsewhere (D-020, D-037, D-041). This folder is the tool to produce real
-numbers; it produces none on its own.
+elsewhere (D-020, D-037, D-041). This folder retains the historical measurement design; its host-execution scripts are disabled under D-117.
 
 ## What "measured" means here
 
@@ -30,20 +28,11 @@ logic is added:
    running the Node core) is also running alongside it - this is the
    number that actually matters for the 8 GB budget, not the shell alone.
 
-## How to run it
+## Execution status under D-117
 
-```powershell
-cd app\desktop\bench
-npm install
-npm run measure:electron
-npm run measure:tauri    # needs the Rust toolchain; the script tells you if it's missing
-```
+These scripts are **disabled**. They previously built and launched Electron/Tauri applications and invoked host tools such as npm, npx, Cargo, and PowerShell on the Windows host. D-117 prohibits host command execution and local fallback. Both entrypoints now contain only a fail-closed guard. The shared helper retains only that guard and a pure process-tree aggregation function for caller-supplied snapshots; all host command, app-launch, PowerShell, and filesystem build helpers have been removed.
 
-Each command builds a minimal hello-world shell, measures it, and appends
-one row to `results.csv` in this folder with a timestamp, so re-runs don't
-overwrite history. Nothing here uploads anywhere or calls any network
-endpoint beyond `npm install`'s own registry access, which you already
-trust for the rest of this project.
+Do not run these benchmarks on a developer machine. If desktop measurements are reopened, the workflow must be redesigned to execute inside an explicitly selected remote cloud sandbox and must satisfy the separate platform requirements there. Until then, the historical measurement plan below is documentation only, not runnable instructions.
 
 ## What was actually verified, and what wasn't (D-045)
 

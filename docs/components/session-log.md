@@ -22,6 +22,8 @@ Profiles install the service as `ctx.log`. Bundles append events through the ser
 - Torn trailing records are handled by the file store's recovery logic; malformed interior records remain errors.
 - Forking copies a bounded event prefix into a new session and leaves the source unchanged.
 
+- Session JSONL recovery uses the shared `readTextLinesNoFollow()` reader and therefore rejects individual records larger than the shared 1 MiB UTF-8 line limit.
+
 ## Known limits
 
 - The log is an audit trail, not a tamper-proof external ledger.

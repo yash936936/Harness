@@ -18,6 +18,34 @@ The local transfer validators enforce hard ceilings independent of caller config
 
 
 
+### Fresh-process semantic reindex memory benchmark
+
+CI run #1528 (workflow run ID `46573022719`), PR #209 merge ref `10175a08fa71cefaa90687f29a5dd9e7a1a64d62`, Ubuntu 26.04 x64, Node v22.12.0, 4 CPUs. Three 100,000-fact reindex samples each ran in a separate child process. Fixture generation and LanceDB module loading were outside the timed interval; RSS sampling ran every 5 ms during setup and reindex.
+
+| Sample | Elapsed | Throughput | RSS before | Peak RSS | RSS delta |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 125,849.593 ms | 794.6 facts/s | 256,540,672 B | 1,152,012,288 B | 895,471,616 B |
+| 1 | 126,587.027 ms | 790.0 facts/s | 251,355,136 B | 1,156,845,568 B | 905,490,432 B |
+| 2 | 126,685.025 ms | 789.4 facts/s | 258,228,224 B | 1,162,371,072 B | 904,142,848 B |
+
+Across three samples, elapsed p50/p95 was 126,587.027/126,685.025 ms, throughput p50/p95 was 790.0/794.6 facts/s, and sampled RSS-delta p50/p95 was 904,142,848/905,490,432 bytes. Each sample indexed 100,000 facts and vectors through 1,563 embedding requests and 1,563 vector upserts, each with a maximum batch size of 64.
+
+Fresh processes remove the prior cross-sample retained-RSS baseline effect: all three began near 240-246 MiB and independently peaked near 1.07-1.08 GiB. This is repeatable high peak memory, not evidence of a leak. The 5 ms RSS sampler can miss short-lived peaks, and three samples do not establish a stable tail percentile. Loop 3 remains open for allocation attribution and reduction, semantic metadata-scan analysis, concurrent-reader stress, and crash/restart evidence.
+
+#### Independent repeat: CI run #1548
+
+Ubuntu 26.04 x64, Node v22.12.0, 4 CPUs. The same three-sample, 100,000-fact workload ran in fresh child processes. All samples indexed 100,000 facts and vectors, with 1,563 embedding requests and 1,563 vector upserts per sample, capped at 64 items.
+
+| Sample | Elapsed | Throughput | RSS before | Peak RSS | RSS delta |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 70,271.322 ms | 1,423.1 facts/s | 252,174,336 B | 1,152,126,976 B | 899,952,640 B |
+| 1 | 71,394.546 ms | 1,400.7 facts/s | 252,469,248 B | 1,152,344,064 B | 899,874,816 B |
+| 2 | 71,591.525 ms | 1,396.8 facts/s | 260,653,056 B | 1,182,289,920 B | 921,636,864 B |
+
+Elapsed p50/p95 was 71,394.546/71,591.525 ms, throughput p50/p95 was 1,400.7/1,423.1 facts/s, and sampled RSS-delta p50/p95 was 899,952,640/921,636,864 bytes. The event log was 34,229,020 bytes, identity index 18,920,862 bytes, manifest 58 bytes, and checkpoint 0 bytes after completion.
+
+This independent CI run reproduces the roughly 900 MB RSS increase from run #1528. Runtime varied substantially between runs (about 71 seconds here versus about 126 seconds in #1528), while the memory peak remained similar. Do not infer a speed improvement from the cross-run difference. Both runs used three samples; p95 is the maximum observation, and 5 ms RSS sampling can miss short-lived peaks. The high peak is repeatable, not proof of a leak or constant-memory behavior. Allocation attribution and reduction remain open.
+ 
 ### Large-file retrieval memory benchmark
 
 `scripts/architecture-retrieval-memory-baseline.ts` exercises the real lexical `RetrievalRank.search` path against one 12 MiB text file containing 196,608 fixed-width lines and a single matching line. It uses the configured 16 MiB per-file, 200,000-line, 5,000-chunk, and 5,000-candidate limits, then reports five-sample p50/p95 latency and sampled deltas for process RSS, V8 heap, external memory, and array buffers. The architecture CI job runs it through `npm run bench:architecture` and publishes the raw JSON to the job summary. Sampling every 1 ms is observational, process-wide, and can miss short-lived allocation peaks; the workload is lexical-only and does not establish semantic-vector or concurrent-search memory bounds.
@@ -276,6 +304,18 @@ The fixture contains 2,000 persisted facts and verifies 2,000 vectors. Embedding
 
 The source event log is authoritative; the identity index and manifest are rebuildable. Reindex reads indexed fact pages, processes bounded embedding/upsert batches, and persists restart checkpoints after successful idempotent upserts. RSS is sampled every 5 ms during setup and reindex, so it is process-wide and can miss short-lived peaks. Three samples are not a stable tail estimate.
 
+#### Latest semantic reindex sample: CI run #46558030371
+
+The same 2,000-fact fixture ran on Ubuntu x64 with Node v22.12.0 and 4 CPUs. It verified 2,000 vectors using 64-record embedding and vector-upsert batches (32 requests/upserts per sample). Fixture generation and LanceDB module loading were outside the timed interval.
+
+| Measurement | p50 | p95 (maximum of 3 samples) |
+|---|---:|---:|
+| Reindex elapsed time | 791.892 ms | 829.396 ms |
+| Throughput | 2,525.6 facts/s | 2,626.2 facts/s |
+| Sampled process RSS delta | 1,347,584 bytes | 68,341,760 bytes |
+
+The RSS p95 is the maximum of only three samples and includes setup; the large gap between p50 and p95 shows substantial run-to-run variance. It is not a stable tail estimate or an isolated measure of the reindex function. The benchmark confirms bounded 64-record batches and checkpointed page reads at 2,000 facts, but does not characterize 100k-fact reindex memory, concurrent readers, or near-limit workloads.
+
 ### Session-log and episodic hot paths
 
 | Operation | Dataset | p50 | p95 |
@@ -308,6 +348,38 @@ Ubuntu x64, Node v22.12.0, 4 CPUs. Three index-build samples and fifteen warm-pa
 Warm-page percentiles use 15 timings per cursor. Index-build and RSS percentiles use three samples, so p95 is the maximum observed sample, not a stable tail estimate. RSS is process-wide, sampled every 5 ms, and can miss short-lived peaks. Fixture creation is outside the timed interval. The benchmark also verifies that a deleted-and-reinserted fact moves to the end of insertion order.
 
 These results show that warm cursor page latency is similar at early, middle, and late positions for this workload. They do not establish constant-memory identity indexing: the semantic ID/text projection is still loaded in memory. Crash-during-append recovery, process-restart recovery, cross-process session-log recovery, and large-file memory bounds remain separate requirements.
+
+### Semantic keyset page benchmark at 100k live facts: CI run #46555165713
+
+Ubuntu Linux x64, Node v22.12.0, 4 CPUs. The fixture writes 100,000 facts, deletes 25,000, then reinserts all 25,000 deleted IDs, returning the active projection to 100,000 facts. The event log contains 150,000 operations and is 26,350,000 bytes; the rebuilt compact sidecar is 9,973,979 bytes. Three index-build/RSS samples and fifteen warm-page timings per cursor were collected.
+
+| Measurement | p50 | p95 |
+|---|---:|---:|
+| Cold sidecar index rebuild | 3,610.508 ms | 3,678.053 ms (max of 3) |
+| Sampled process RSS delta during rebuild and warm reads | 28,139,520 bytes | 31,985,664 bytes (max of 3) |
+| Warm 50-record page after cursor 49,999 | 22.042 ms | 22.956 ms |
+| Warm 50-record page after cursor 89,999 | 20.475 ms | 24.950 ms |
+| Warm 50-record page after cursor 99,899 | 18.413 ms | 25.360 ms |
+
+Warm-page percentiles use 15 timings per cursor. Index-build and RSS percentiles use three samples, so p95 is the maximum observed sample, not a stable tail estimate. RSS is process-wide, sampled every 5 ms, and can miss short-lived peaks. Fixture creation is outside the timed interval. The benchmark verifies that reinserting deleted facts moves them to the end of insertion order.
+
+This workload reaches the 100,000 active-fact target after deletion/reinsertion churn. It strengthens the prior 75,001-live-fact benchmark but is not directly comparable across CI runs. It still does not establish constant-memory identity indexing: the semantic ID/text projection remains in memory. Concurrent page readers, long retained-history growth, and reindex metadata-scan memory remain separate work.
+
+### Semantic keyset page benchmark after five full churn cycles: CI run #46556545479
+
+Ubuntu Linux x64, Node v22.12.0, 4 CPUs. The fixture starts with 100,000 facts, performs five full delete/reinsert cycles over all 100,000 IDs, then performs one final delete/reinsert to verify insertion-order movement. The workload contains 1,100,002 total events: 600,001 puts (including 500,001 reinsertions) and 500,001 deletes, returning to 100,000 live facts. The append-only source is 154,600,270 bytes; the compact searchable sidecar is 10,100,000 bytes.
+
+| Measurement | p50 | p95 |
+|---|---:|---:|
+| Cold sidecar index rebuild | 3,933.808 ms | 3,959.779 ms (max of 3) |
+| Sampled process RSS delta during rebuild and warm reads | 70,746,112 bytes | 126,083,072 bytes (max of 3) |
+| Warm 50-record page after cursor 49,999 | 12.289 ms | 13.167 ms |
+| Warm 50-record page after cursor 89,999 | 11.653 ms | 13.761 ms |
+| Warm 50-record page after cursor 99,899 | 11.338 ms | 12.321 ms |
+
+Warm-page percentiles use 15 timings per cursor. Rebuild and RSS percentiles use three samples, so p95 is the maximum observed sample, not a stable tail estimate. RSS is process-wide and sampled every 5 ms; short-lived peaks can be missed. Fixture generation is streamed to disk and is outside the timed interval.
+
+This workload demonstrates bounded searchable sidecar size after 1.1 million durable events and repeated deletion/reinsertion churn, but it does not establish constant-memory rebuild: the 154.6 MB event history produced a sampled RSS delta as high as 126.1 MB. Long-lived retained-history scaling, concurrent readers during rebuild, and near-limit peak memory remain open.
 
 ### Cross-process semantic-store acceptance: PR #158
 
@@ -344,6 +416,22 @@ PR #174 adds a regression test that warms a JsonlStore instance's lastSeq cursor
 
 PR #177 adds hard ceilings to retrieval-rank indexing: 20,000 raw paths, 128 MiB source bytes, 25,000 prepared chunks, 128 MiB prepared UTF-8 chunk text, 5,000 chunks per file, 1 MiB per file, and 100,000 lines per file by default. Configurable ceilings cannot exceed 50,000 paths, 512 MiB source/prepared bytes, 100,000 chunks, 20,000 chunks per file, 16 MiB per file, or 250,000 lines. Chunk generation enforces both per-file count and byte budgets as it emits chunks. Truncated ripgrep file listings and over-budget indexing return a limit error before vector-store mutation; excessive line counts are rejected before splitting into a line array. These limits bound retrieval-rank preparation, not semantic reindex metadata scans or all process-wide memory.
 
+### Semantic reindex at the configured fact quota: DBG-156
+
+PR #209 branch run #1493 (GitHub Actions run #46561721726, Ubuntu Node 22.12.0) completed a three-sample `MemorySemantic.reindex({ reset: true })` benchmark at the configured 100,000 active-fact ceiling. Fixture generation and LanceDB module loading are outside the timed interval. The benchmark uses deterministic 64-dimensional hashing embeddings, with 64-fact embedding and vector-upsert batches; it measures throughput and process RSS, not semantic quality.
+
+| Measure | p50 | p95 / maximum | Samples |
+|---|---:|---:|---:|
+| Reindex elapsed time | 98,243 ms | 100,138 ms | 3 |
+| Facts per second | 1,017.9 | 1,032.1 | 3 |
+| Sampled peak RSS delta | 65,683,456 bytes | 892,276,736 bytes | 3 |
+
+Each sample indexed 100,000 facts and 100,000 vectors using 1,563 embedding requests and 1,563 vector upserts. The durable event log was 34,229,020 bytes; the identity index was 18,920,862 bytes; the index manifest was 58 bytes; the reindex checkpoint was 0 bytes after completion.
+
+**Memory caveat:** sample 0 rose from 273,403,904 bytes RSS to 1,165,680,640 bytes (892,276,736-byte delta). Samples 1 and 2 began at 1,212,690,432 and 1,243,660,288 bytes RSS, then added 58,859,520 and 65,683,456 bytes. The sequential process did not return to its initial RSS baseline between samples. This may reflect native allocator retention or workload warm-up; the benchmark does not establish which. Three samples make p95 the maximum, and the 5 ms sampler can miss short-lived peaks. A fresh-process-per-sample comparison and repeated reindex/cleanup stress are still required before drawing a memory-leak or constant-memory conclusion.
+
+This establishes a quota-level throughput and sampled-memory datapoint only. It does not prove crash/restart recovery, concurrent-reader safety during rebuild, semantic metadata-scan bounds, or production performance.
+
 ## Approved deployment and operating policy
 
 The four D-119 owner decisions are approved and binding for the initial implementation:
@@ -354,3 +442,17 @@ The four D-119 owner decisions are approved and binding for the initial implemen
 4. **Workspace crash recovery:** another process may resume a crashed workspace only after the prior lease has expired, ownership is explicitly acquired, and the provider validates recoverability. If any condition cannot be established, create a fresh workspace. Lease expiry alone is not proof that recovery is safe.
 
 These choices are recorded as binding D-119 policy in `docs/decisions.md`. Phase 2 implementation and tests must enforce them. Changing any choice requires a new decision record and migration review.
+
+
+### 2026-12-01 semantic reindex at the 100,000-fact quota
+
+CI #1569 (`46586623560`) on PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs. Three fresh child-process samples reindexed 100,000 active facts each using 64-item embedding and vector-upsert batches, verified 100,000 vectors, and removed their fixtures. Elapsed p50/p95 was 103,859.593/108,598.253 ms; throughput p50/p95 was 962.8/968.1 facts/s; sampled RSS increase p50/p95 was 896,860,160/931,106,816 bytes. The source event log was approximately 32.6 MiB and the compact identity sidecar approximately 18.0 MiB.
+
+Fresh processes eliminate cross-sample RSS carryover, but the outer reindex-core stage retained approximately 839-872 MiB of sampled RSS growth. Nested stage deltas are per invocation and do not explain cumulative retention across 1,563 upsert batches. The result is a measured scaling risk, not proof of a native leak or constant-memory behavior. Cumulative stage attribution and a controlled vector-store comparison remain open (DBG-169).
+
+
+### Cumulative stage attribution for the 100,000-fact reindex
+
+CI #1576 (`46588306049`) passed all 10 mandatory jobs. Three fresh-process samples each made 1,563 vector-upsert calls. The vector-upsert stage accumulated 713.5-792.3 MiB net RSS change and 792.8-797.5 MiB positive end-of-invocation RSS growth; the outer reindex-core stage accumulated 841.1-846.5 MiB net RSS change. Embedding RSS change was zero, and source-page net changes were small. This locates most growth within repeated vector-upsert invocations, which use LanceDB `mergeInsert` with matched-row updates and inserts. It does not prove a native leak or distinguish LanceDB internal buffers, fragment metadata, and allocator retention.
+
+The measured reindex p50/p95 was 132.95/132.98 seconds, but this profiler version made an extra `process.memoryUsage()` call at every stage end. DBG-172 reuses the observer's sample; a fresh run is required for comparable timing.

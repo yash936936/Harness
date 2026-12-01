@@ -130,6 +130,17 @@ describe('Vercel workspace filesystem enumeration', () => {
     })).rejects.toThrow(/entry count/)
   })
 
+  it('rejects an oversized directory before copying names or inspecting children', async () => {
+    let statCalls = 0
+    const oversized = {
+      async realpath(path: string) { return path },
+      async readdir() { return Array.from({ length: limits.maxEntries + 1 }, (_, index) => ({ name: `file-${index}.txt` })) },
+      async lstat() { statCalls += 1; throw new Error('child metadata must not be read') },
+    }
+    await expect(enumerateWorkspaceTree(oversized, '/home/harness/workspace', limits)).rejects.toThrow(/entry count/)
+    expect(statCalls).toBe(0)
+  })
+
   it('honors cancellation during traversal', async () => {
     const controller = new AbortController()
     controller.abort()

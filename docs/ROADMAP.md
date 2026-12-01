@@ -1,5 +1,21 @@
 # Roadmap: Harness audit closeout and scalable architecture
 
+## 2026-12-01 refreshed execution order (main f10b42d)
+
+PRs #197-208 are merged. Reconcile implementation against those changes before repeating earlier tasks.
+
+1. Finish Loop 1 filesystem hardening and PR #209 verification. Keep the same-user parent-directory TOCTOU explicitly residual unless a platform-supported safe primitive is implemented.
+2. Finish Loop 2 recovery evidence. Partial semantic append recovery, deletion-heavy sidecar rebuild, multi-process churn, and session-log cursor invalidation already have tests; add missing restart/reindex metadata and failure-injection evidence only where gaps remain.
+3. Finish Loop 3 memory bounds. PR #202 measures a 12 MiB retrieval workload but sampled RSS is not peak memory. PR #209 adds a 1 MiB JSONL line cap; verify compatibility. Profile semantic reindex metadata scans and prepared-list memory.
+4. Finish Loop 4 provider-backed transfer. PR #207 supplies metadata enumeration and stream primitives. Implement actual bounded remote file reads and uploads, hashes, quota enforcement, durable snapshot/manifest mapping and interruption recovery.
+5. Finish Loop 5 result synchronization. Implement staging, exact manifest matching, conflict detection, governed atomic apply, rollback and interrupted-apply recovery.
+6. Finish Loop 6 lifecycle closeout. Provider-validated recovery and SQLite adoption exist (PRs #203-205); test uncertain remote tag/snapshot failures, consent-revoked cleanup, cancellation and live provider behavior. D-119's indefinite durable-history default means automatic metadata pruning is not authorized without a separate owner decision.
+7. Finish Loop 7 full D-110/D-117 reachability audit. PR #197 guards direct imports under `src/`, but audit scripts, desktop paths, generic bundle exports, dynamic loading and downstream construction.
+8. Run Loop 8 only after the owner explicitly authorizes Vercel project egress and supplies credentials. CI/fake clients are not live acceptance.
+9. Run Loop 9 final cross-platform CI, full source inventory/audit, docs synchronization and final acceptance report. Keep `COMMAND_TOOL` disabled until all D-118 gates pass.
+
+Current implementation ledger and evidence: [STATE.md](STATE.md), [BUILD-PLAN.md](BUILD-PLAN.md), [architecture-vercel-workspace-api.md](architecture-vercel-workspace-api.md), and [CODEBASE-AUDIT-CHECKLIST.md](CODEBASE-AUDIT-CHECKLIST.md). This refreshed section supersedes the older 2026-11-21 status header; later historical snapshots remain history.
+
 ## 2026-11-21 unified completion loop: current status
 
 Main baseline: `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #165 merged). Post-merge main CI run #44837164572 is in progress; PR-head CI #44836850401 passed all mandatory jobs.
@@ -11,12 +27,12 @@ Main baseline: `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #165 merged). Post
 - PR #159: D-117 restrictions across both built-in profiles. Neither profile registers host `Subprocess`; `profile-coding` also rejects `router.needle` and host-backed retrieval configuration. Tree-sitter parsing and configured semantic memory remain available. PR-head CI #44832567598 passed.
 - PR #161: semantic append recovery test. It simulates interruption after the authoritative event append but before sidecar/manifest update; a fresh service instance rebuilt the sidecar and retained both facts. Full PR-head CI #44833502733 passed.
 - Phase 2 SQLite coordination remains complete through PR #140 and its accepted cross-process/migration tests.
-- Phase 3 p50/p95 measurements are published in [architecture-contracts.md](architecture-contracts.md). The 100k semantic-page fixture included 25k deletions and one reinsertion. Cold sidecar rebuild was 4,310.982/4,404.561 ms p50/p95. Warm 50-row pages were 19.953/25.641 ms at cursor 49,999, 18.225/25.586 ms at 89,999, and 17.867/20.190 ms at 99,899. Sampled process RSS delta was 25,427,968/26,869,760 bytes p50/p95. These are small-sample benchmark results, not production guarantees.
+- Phase 3 p50/p95 measurements are published in [architecture-contracts.md](architecture-contracts.md). The latest semantic-page benchmark (CI #46556545479) exercises 1,100,002 durable events: 100k initial facts, five full 100k delete/reinsert cycles, and one final delete/reinsert, returning to 100k live facts. The append log is 154.6 MB and compact sidecar 10.1 MB. Cold rebuild p50/p95 is 3,933.808/3,959.779 ms; sampled RSS delta is 70,746,112/126,083,072 bytes; warm 50-row pages at early/middle/late cursors are 12.289/13.167, 11.653/13.761, and 11.338/12.321 ms. Three-sample p95 is the maximum and RSS sampling can miss short-lived peaks. A separate 2k-fact semantic reindex run (#46558030371) measured 791.892/829.396 ms p50/p95 and 1.35/68.34 MB sampled RSS delta p50/p95 over three samples; the high RSS variance and small fixture do not establish large-store memory behavior. These measurements demonstrate retained-history and bounded-batch workloads but do not establish constant-memory rebuild.
 
 **Still open**
 1. Phase 3: interruption during the source append itself; semantic reindex metadata scans; large prepared chunk lists outside retrieval-rank; large-store/large-file memory evidence; full semantic reindex/recovery stress; remaining source audit. PR #174 closes cross-process session-log cursor invalidation; PR #177 adds bounded retrieval-rank preparation.
 2. Phase 4: SQLite-backed workspace session metadata and ownership/fencing integration; task-scoped lifecycle; provider-enforced operation/path/expiry capabilities and revocation; byte-level secret-safe snapshot transfer; bounded result collection; hash-based conflict detection and governed apply; crash recovery and cleanup.
-3. D-110/D-117: built-in profile paths are restricted and the host-executable CommandBackend has been moved out of the runtime router bundle into an evaluation-only script. Generic Subprocess, retrieval bundles, Crabbox source, other scripts, desktop paths, and downstream direct construction still need a repository-wide reachability audit.
+3. D-110/D-117: built-in profile paths are restricted; the architecture retrieval-memory benchmark no longer launches host ripgrep; and DBG-155 disables the evaluation-only `HARNESS_ROUTER_CMD` host executable path with a fail-closed stub and regression test. Generic Subprocess, retrieval bundles, Crabbox source, other scripts, desktop paths, test runners, dynamic loading, and downstream direct construction still need a repository-wide reachability audit.
 4. Final acceptance: migration safety, crash recovery, full compatibility and cross-platform matrix, documentation consistency, and live Vercel acceptance.
 5. Live Vercel acceptance is owner-run and requires explicit project egress authorization and credentials. The CI job named `acceptance gates NOT RUN` is informational only and is never counted as live acceptance.
 
@@ -238,3 +254,8 @@ This remains separate from architecture CI and must follow D-117/D-118:
 ## Definition of done
 
 The audit is closed only when all P1 findings are fixed and verified, the remaining file inventory is actually reviewed, supported CI is green, and every P2 item is fixed or explicitly deferred with a reason and acceptance test. Architecture phases advance only on their exit evidence. Never describe CI, fake-provider tests, or a design document as live sandbox acceptance or production readiness.
+
+
+### 2026-12-01 Phase 3 benchmark refresh
+
+The semantic keyset benchmark now exercises 100,000 live facts after 25,000 deletions and 25,000 reinserts (150,000 events total). CI #1392 recorded 3,610.508/3,678.053 ms cold sidecar rebuild p50/p95, 28,139,520/31,985,664 bytes sampled RSS delta, and 22.042/22.956 ms, 20.475/24.950 ms, 18.413/25.360 ms warm 50-row pages at cursors 49,999, 89,999, and 99,899. Full methodology and limitations are in `docs/architecture-contracts.md`. This does not close in-memory identity projection, retained-history scaling, or reindex metadata memory.

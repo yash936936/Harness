@@ -14,10 +14,13 @@ The command factory lives in `command.ts`. Git read-command hardening remains in
 
 ## Config and invariants
 
-- Root paths are resolved and confined before file access.
+- Root paths are resolved and confined before file access. Ancestor discovery uses `lstatSync`, so dangling symlink parents are rejected before recursive directory creation.
+- On Windows, path segments containing alternate-data-stream separators, reserved device names, forbidden characters, or trailing dots/spaces are rejected. Standard drive prefixes remain valid; exact `.` and `..` segments still flow through normal root confinement.
 - Reads and outputs are bounded. Secret reads default to false; `.git` internals are inaccessible through file tools.
 - Writes use atomic/exclusive operations and reject ambiguous edits.
-- Path checks are defense-in-depth; the documented same-user parent-directory race remains a residual risk.
+- Writes to the same target path are serialized across all `LocalTools` instances in the same process. Windows queue keys are case-normalized. `edit_file` passes the original file contents into the atomic-write helper, rechecks current contents, and revalidates the parent after that asynchronous comparison immediately before publishing.
+- Parent-directory identity is checked before temporary-file creation, after writing the temporary file, after hard-link failure before the exclusive-create fallback, and after content comparison before rename. Temporary cleanup refuses to follow a changed parent and may leave a temp file behind.
+- The write queue is process-local, not cross-process. Path checks narrow but do not eliminate the same-user check-to-syscall directory-swap race; portable Node APIs do not provide a fully race-free directory-relative rename.
 - Commands accept argv only and require a registered, explicitly selected remote provider.
 - Missing provider, failed policy, timeout, cancellation, non-zero exit, or unconfirmed cleanup must not become success.
 - The CLI currently keeps `COMMAND_TOOL` filtered. Do not expose it until workspace transfer, safe result synchronization, lifecycle audit, and policy integration are complete.

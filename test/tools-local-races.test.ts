@@ -1,6 +1,6 @@
 /** BUG-03/04/05: filesystem races in the local tools. */
 import { Context } from 'cordis'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import { EgressPolicy } from '../src/bundles/egress/index.js'
 import { Sandbox } from '../src/bundles/sandbox/index.js'
 import { LocalTools } from '../src/bundles/tools-local/index.js'
 import { FileTooLarge, readBounded } from '../src/bundles/tools-local/bounded-read.js'
-import { assertSameDir, dirIdentity, PathRefused } from '../src/bundles/tools-local/paths.js'
+import { assertSameDir, confine, dirIdentity, PathRefused } from '../src/bundles/tools-local/paths.js'
 
 const dirs: string[] = []
 const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'races-'))); dirs.push(d); return d }
@@ -64,6 +64,23 @@ describe('BUG-04: the byte limit holds while reading', () => {
   })
 })
 
+describe('BUG-06: edit_file detects concurrent content changes across service instances', () => {
+  it('does not silently apply two edits based on the same original file contents in separate contexts', async () => {
+    const root = tmp()
+    writeFileSync(join(root, 'shared.txt'), 'original')
+    // Separate Cordis contexts create separate LocalTools instances over the same real path.
+    const [first, second] = await Promise.all([boot(root), boot(root)])
+    const results = await Promise.all([
+      first.tools.call('edit_file', { path: 'shared.txt', old_string: 'original', new_string: 'writer-a' }, { sessionId: 's' }),
+      second.tools.call('edit_file', { path: 'shared.txt', old_string: 'original', new_string: 'writer-b' }, { sessionId: 's' }),
+    ])
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+    expect(readFileSync(join(root, 'shared.txt'), 'utf8')).toMatch(/^writer-[ab]$/)
+    expect(readdirSync(root)).toEqual(['shared.txt'])
+    expect(results.filter((result) => !result.ok).every((result) => /changed after it was read|old_string was not found/.test(String(result.content)))).toBe(true)
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('BUG-05: a directory swapped for a symlink after validation is caught', () => {
   it('assertSameDir refuses once the directory has been replaced by a link to the outside', () => {
     const root = tmp(); const outside = tmp()
@@ -81,5 +98,35 @@ describe.skipIf(process.platform === 'win32')('BUG-05: a directory swapped for a
     const r = await ctx.tools.call('read_file', { path: 'link.txt' }, { sessionId: 's' })
     expect(r.ok).toBe(false)
     expect(String(r.content)).not.toContain('TOP-SECRET')
+  })
+  it('rejects a dangling symlink parent before recursive mkdir can create outside the project', async () => {
+    const root = tmp(); const outside = tmp()
+    symlinkSync(join(outside, 'missing'), join(root, 'dangling'), 'dir')
+    const ctx = await boot(root)
+    const r = await ctx.tools.call('write_file', { path: 'dangling/created/file.txt', content: 'must-not-escape' }, { sessionId: 's' })
+    expect(r.ok).toBe(false)
+    expect(existsSync(join(outside, 'missing'))).toBe(false)
+  })
+})
+
+describe.skipIf(process.platform !== 'win32')('Windows local path aliases', () => {
+  it.each([
+    'file.txt:secret',
+    '.git./config',
+    '.harness./state',
+    'NUL.txt',
+    'CON',
+    'COM1.log',
+    'folder. /file',
+    '<invalid>/file',
+  ])('rejects Windows-special path segment %s', (path) => {
+    const root = tmp()
+    expect(() => confine(root, path)).toThrow(PathRefused)
+  })
+
+  it('continues to accept ordinary absolute paths inside the project', () => {
+    const root = tmp()
+    const safe = join(root, 'ordinary.txt')
+    expect(confine(root, safe)).toBe(safe)
   })
 })

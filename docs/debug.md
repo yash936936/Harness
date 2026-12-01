@@ -1,6 +1,98 @@
+## DBG-169 — stage-level semantic reindex profiler validated by CI — 2026-12-01
+
+**Validation:** PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in GitHub Actions run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560). This includes Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, full tests, docs/component drift, secrets/dependencies, license inventory, architecture performance baseline, and aggregate `ci-pass`. The architecture benchmark step completed successfully with DBG-166's stage instrumentation and DBG-168's stack-balance guards.
+
+**Evidence boundary:** The benchmark emits its JSON report to `GITHUB_STEP_SUMMARY`. The available repository response confirms the step and job succeeded but does not expose the summary payload, so no stage-specific RSS, V8 heap, external-memory, or ArrayBuffer figures are copied or inferred here. Instrumentation validation is not yet an allocation diagnosis.
+
+**Next:** Inspect the architecture job summary and compare per-stage start baselines, absolute peaks, and invocation-relative deltas across all three fresh-process samples. Attribute retained allocations separately from per-stage growth. Only then choose a production optimization. Preserve 64-record batches, source-event durability, and checkpoint ordering. Add concurrent-reader and crash/restart coverage before closing Phase 3.
+
+**Boundary:** No local development command, host subprocess, or live Vercel call was run. Live provider acceptance remains deferred.
+
+---
+
 # Technical debug history
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
+
+## DBG-166 — instrument reindex memory by storage and vector stages — 2026-12-01
+
+**Finding:** Runs #1528 and #1548 repeat a roughly 900 MB RSS increase, but the existing benchmark groups legacy JSON migration, semantic sidecar/index loading, source paging, embedding and vector upserts too coarsely to attribute the peak.
+
+**Change:** The architecture benchmark now instruments `SemanticFactStore` legacy migration, index loading/rebuild and source-page reads separately from embedding, vector upsert and the remaining reindex core. It records per-stage start baselines and peak deltas for RSS, V8 heap, external memory and ArrayBuffers. Temporary prototype wrappers are restored in `finally`. The fixture explicitly sets `maxFacts: 100_000` so it measures the configured active-fact ceiling rather than relying on the default 10,000-fact limit.
+
+**Validation:** The change is committed on PR #209. Fresh typecheck, tests and architecture CI are pending; no new memory attribution is claimed yet. No host command or local benchmark was run.
+
+**Next:** Use the stage breakdown to identify the allocation source before changing production batching or storage behavior. Preserve source-event durability, checkpoint idempotency, and the configured hard quota.
+
+---
+
+## DBG-165 — D-109 label provenance Git calls traced to remote-only evaluator — 2026-12-01
+
+**Trace:** `scripts/eval-calibrate.ts` is the only production caller of `verifyCommittedLabels()`; tests also exercise the helper. `scripts/eval-label-provenance.ts` uses `execFileSync('git', ...)` to inspect the staged label blob, committed tree, clean status, and HEAD contents. The host-side PowerShell commit wrapper is a fail-closed D-117 stub. `docs/evidence/EVAL-10.md` explicitly requires label staging, hashing, commit, and scoring inside an explicitly selected remote cloud sandbox.
+
+**Disposition:** This is an explicitly owner-invoked remote-only evaluation path, not an automatic host fallback. The script does not independently attest its execution environment; do not run `npm run eval` or the helper on the developer host. The remote-only condition remains an operator boundary until the workspace execution integration can enforce it. No Git command or evaluation was executed during this trace.
+
+**Next:** Include this path in the remaining D-110/D-117 script and downstream reachability audit. Do not weaken D-109's committed-label/hash-before-scorer rule.
+
+---
+
+## DBG-164 — repeat isolated reindex confirms high memory peak — 2026-12-01
+
+**Finding:** Run #1528 established a roughly 900 MB RSS increase for each fresh-process 100,000-fact reindex. A repeat was required to check whether that result was specific to one CI run.
+
+**Evidence:** PR #209 merge-ref run #1548 (`46583961516`) passed all 10 mandatory CI jobs. Its three workers started at 252,174,336, 252,469,248, and 260,653,056 bytes RSS and peaked at 1,152,126,976, 1,152,344,064, and 1,182,289,920 bytes. Elapsed p50/p95 was 71,394.546/71,591.525 ms; throughput p50/p95 was 1,400.7/1,423.1 facts/s; sampled RSS-delta p50/p95 was 899,952,640/921,636,864 bytes. Each sample indexed 100,000 facts and vectors through 1,563 embedding requests and 1,563 vector upserts, capped at 64 items.
+
+**Interpretation:** The memory increase repeats across six fresh-process samples from runs #1528 and #1548. Run times differed materially (about 126.6 seconds versus 71.4 seconds), while memory peaks remained similar. Do not infer a throughput improvement from this cross-run difference. This is evidence of repeatable high memory use, not a memory leak. Three samples per run and 5 ms RSS sampling do not establish a stable p95 or true peak.
+
+**Next:** Add stage-level memory attribution around legacy migration/index construction, first-page reads, embedding batches, and LanceDB upserts. Compare bounded upsert batch sizes only after the peak stage is identified. Preserve checkpoint idempotency and the authoritative append-only event log. Then add concurrent-reader and crash/restart coverage.
+
+**Validation boundary:** Run #1548 passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0/22.12.0 and `ci-pass`. No host command or live Vercel call was run.
+
+---
+
+## DBG-163 — dependency audit fixed; failure ledger regenerated — 2026-12-01
+
+**Finding:** CI run #1535 identified GHSA-ghv9-86vm-4v8m in `cross-spawn@7.0.6`. The dependency override and lockfile were updated to `7.1.0`.
+
+**Validation:** In run #1539 (`46582864397`), the secrets/dependencies job completed `npm ci` and `npm audit --audit-level=high`; both reported 0 vulnerabilities. The docs job in that same run then failed because the generated failure ledger did not include the dependency-fix resolution event. The event stream records that resolution. The ledger has now been regenerated from the event log using the generator's summarization and rendering rules. A fresh full CI run must verify both the generated ledger and the full matrix.
+
+**Next:** Verify a new PR merge-ref CI run. Do not treat the dependency job alone as a full CI pass.
+
+---
+
+## DBG-162 — critical cross-spawn advisory surfaced in dependency audit — 2026-12-01
+
+**Finding:** GitHub Actions run #1535 (`46582603790`) failed the `npm audit --audit-level=high` step after advisory GHSA-ghv9-86vm-4v8m identified `cross-spawn@7.0.6` as vulnerable to Windows command injection when batch files are spawned. The secret scan and dependency installation steps passed; the audit reported one critical vulnerability.
+
+**Correction:** Pin the transitive dependency to patched `cross-spawn@7.1.0` using the root npm override and update the lockfile to the published tarball and integrity. The upstream advisory identifies 7.1.0 as the fixed 7.x release. This is a dependency correction only; fresh `npm ci`, `npm audit`, and full CI must verify the lockfile and override.
+
+**Validation boundary:** The failing audit is confirmed from GitHub Actions logs. The package and lockfile updates are committed on PR #209; no resolution is claimed until the new full CI run passes.
+
+---
+
+## DBG-161 — fresh-process reindex confirms repeatable high RSS peak — 2026-12-01
+
+**Finding:** The earlier three-sample benchmark ran all 100,000-fact reindexes in one process. Its first sample grew by about 892 MB RSS, while later samples inherited a roughly 1.2 GB process baseline and reported only 59-66 MB additional growth. Those later deltas understated the per-run peak.
+
+**Correction:** DBG-159 runs each sample in a fresh child process. GitHub Actions run #1528 (`46573022719`) passed the architecture benchmark and all mandatory CI jobs. Three workers began at 251-258 MB RSS and independently peaked at 1,152-1,162 MB. Elapsed p50/p95 was 126,587/126,685 ms; throughput p50/p95 was 790.0/794.6 facts/s; sampled RSS-delta p50/p95 was 904,142,848/905,490,432 bytes. Each sample indexed 100,000 facts/vectors with 1,563 embedding requests and 1,563 upserts, capped at 64 items per batch.
+
+**Interpretation:** The high memory peak is repeatable across fresh processes, so cross-sample allocator/RSS carryover does not explain it. This is not evidence of a leak. RSS sampling every 5 ms can miss transient peaks, and three samples do not establish a stable tail percentile or constant-memory behavior.
+
+**Next:** Attribute the peak across fixture/source loading, semantic identity index access, vector payload construction, embedding buffers, LanceDB native allocations and teardown. Reduce avoidable allocations without weakening durable event history, quotas, checkpoint ordering or batch bounds. Add concurrent-reader and crash/restart coverage before closing Phase 3.
+
+**Validation boundary:** PR #209 merge-ref run #1528 passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0/22.12.0 and `ci-pass`. No host command or live Vercel call was run.
+
+---
+
+---
+
+## DBG-139 — disable obsolete host process diagnostic under D-117 — 2026-12-01
+
+**Finding:** `scripts/diagnose-windows-env.cjs` still executed `child_process.spawnSync()` directly on the host. The diagnostic's historical result is already recorded in `docs/code_logic.md`; rerunning it is unnecessary and conflicts with D-117's cloud-only execution boundary.
+
+**Correction:** Replace the probe with a fail-closed message and nonzero exit status. Extend `test/d117-host-execution-boundary.test.ts` to assert the script has no `child_process` import and remains explicitly disabled.
+
+**Validation boundary:** Source and regression test were updated through the GitHub API. No host process was executed. PR CI must verify the test and the full matrix. Other scripts/desktop benchmark entrypoints that can spawn host processes remain under static reachability review; this change does not close Loop 7.
 
 ---
 
@@ -2178,3 +2270,332 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/skills-directory-symlink-boundary-2026-11-v2`:** Resolve each child directory and reject it if outside the configured root; require `SKILL.md` to be a regular non-symlink file; use `readTextFileNoFollow()` for instruction loading; and open resource files with `O_NOFOLLOW` where supported, validating the opened file identity and parent path before bounded reading. Add tests for an external child-directory symlink and an external `SKILL.md` symlink.
 
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
+
+
+## DBG-133 — optimistic edit conflict detection and temporary-write path revalidation — 2026-12-01
+
+**Review:** The tools-local write path originally validated the parent directory identity only after creating the temporary file. The edit path also replaced the file based on a previously read version without checking whether another writer had changed its contents in the meantime.
+
+**Change on branch `fix/filesystem-edit-conflicts-script-run`:** Revalidate the parent directory before creating the temporary file, after writing it, and immediately before publishing. For `edit_file`, pass the original contents into the atomic-write helper and compare the current file contents before creating/publishing the replacement. A stale edit now fails instead of knowingly overwriting an already-observed concurrent modification. Added a concurrent edit regression test requiring one of two same-base edits to fail and no temporary files to remain.
+
+**Residual limitation:** This is optimistic conflict detection, not an OS-level compare-and-swap. A hostile same-user process can still modify or replace the target between the final content/identity check and the rename syscall. Portable Node APIs do not provide the directory-relative atomic operations needed to eliminate that race. Do not describe NEW-01 or NEW-05 as fully eliminated; retain the residual-risk boundary documented in DBG-120.
+
+**Validation boundary:** Source and test changes were made through the GitHub API. No local development command was run under D-117. The new regression, typecheck, lint, full Ubuntu/Windows Node matrix, docs drift, security/dependency audit, license inventory, and architecture baseline require PR CI. No live provider or host execution was performed.
+
+## DBG-134 — bound UTF-8 record size in no-follow line reader — 2026-12-01
+
+**Finding:** `readTextLinesNoFollow()` read the source in 64 KiB chunks but accumulated an unterminated line in `pending` without a maximum. A malformed or attacker-controlled JSONL record could therefore consume memory proportional to the entire file during session-log, episodic, or semantic recovery/index rebuild.
+
+**Correction on branch `fix/filesystem-edit-conflicts-script-run`:** Add a default 1 MiB UTF-8 byte limit per line, with a positive safe-integer override for callers that require a smaller limit. The reader checks completed and pending records as it decodes each 64 KiB chunk, preserves UTF-8 and newline boundaries, and throws before continuing to accumulate an oversized record. Add tests for multi-byte UTF-8/newline handling and an oversized unterminated record.
+
+**Validation boundary:** Source, tests, and component documentation were edited through the GitHub API. No local command was run under D-117. PR CI must verify all JSONL consumers remain compatible, including Ubuntu/Windows Node 20/22, typecheck, lint, full tests, docs, security/dependencies, license inventory, and architecture benchmarks. This bounds line accumulation; it does not bound the total in-memory indexes/maps built by consumers.
+
+
+## DBG-135 — workspace metadata retention is governed by D-119 — 2026-12-01
+
+**Audit disposition:** The earlier review suggested pruning expired workspace session/capability metadata as a P2 performance improvement. Rechecking accepted decision D-119 shows durable history is retained indefinitely by default. Automatically deleting closed sessions, revoked capabilities, or snapshot mappings would conflict with that decision and could remove recovery/audit evidence.
+
+**Disposition:** Do not implement automatic metadata pruning under the current decision. Keep the concern as a retained-history scaling measurement: benchmark SQLite database reload/export and query costs as workspace/session/capability/snapshot rows grow. Any retention, archival, or deletion policy requires an explicit owner decision that supersedes or amends D-119, with recovery and audit requirements defined first.
+
+**Related external constraint:** Remote cleanup after egress consent is revoked cannot be performed by silently bypassing the consent gate. Require an explicit owner-authorized cleanup mechanism or record the remote cleanup as unconfirmed and retain the lease/state for reconciliation.
+
+
+## DBG-136 — correct escaped-newline fixtures in bounded line-reader tests — 2026-12-01
+
+**Finding:** Source review found the new secure-file tests had double-escaped newline sequences, so the UTF-8 boundary fixture would create one literal backslash-containing line instead of three JSONL lines. The oversized fixture also appended a literal `\\n` rather than a newline.
+
+**Correction:** Replace the double-escaped sequences with actual newline escape sequences in the TypeScript test literals. Re-read the committed test source to verify both fixtures now contain the intended `\\n` escape syntax (one backslash in source).
+
+**Validation boundary:** This was caught by source inspection before claiming CI success. No local test command was run. The current PR CI must execute the tests and verify the fixture behavior.
+
+
+## DBG-137 — workspace transfer provider integration remains absent — 2026-12-01
+
+**Finding:** The transfer contract and validation helpers exist, but the Vercel adapter still does not implement `WorkspaceTransferProvider`. `VercelWorkspaceSessionProvider` exposes metadata enumeration only; `enumerateWorkspaceTree()` returns paths, types, sizes, and modes without file hashes or bytes. The provider options do not inject `WorkspaceSnapshotStore`, and the provider client abstraction cannot restore a named snapshot. Its create path retains only the latest snapshot (`keepLastSnapshots.count = 1`) and its current create signature has no snapshot source. Therefore the existing durable manifest store and transfer stream helpers are not connected to a reproducible remote snapshot-to-manifest transfer flow.
+
+**Evidence:** `src/bundles/sandbox-vercel/workspace.ts` implements `WorkspaceSessionProvider`, not `WorkspaceTransferProvider`; `src/bundles/sandbox-vercel/workspace-filesystem.ts` performs metadata-only traversal; `src/bundles/sandbox-vercel/transfer-streams.ts` provides isolated parser/decoder/stdin helpers; `src/bundles/app-core/workspace-snapshots.ts` persists manifests but is not injected into the provider. The SDK 3.9.1 verification in `docs/architecture-vercel-workspace-api.md` records that `SandboxUser.readFile()` buffers the whole file and must not be used for bounded large-file reads.
+
+**Required correction:** Extend the provider adapter only after designing snapshot-specific restore and retention semantics, then wire the durable snapshot store, bounded no-follow byte reads, manifest hash generation, chunked upload, and interrupted-transfer recovery. Keep provider bytes and manifest metadata separate. Do not claim transfer complete from metadata enumeration or isolated stream helpers.
+
+**Severity/status:** P2 implementation gap; confirmed by source inspection. No unsafe read/write path was added. Loops 4 and 5 remain open. `COMMAND_TOOL` remains disabled under D-118.
+
+**Validation boundary:** Repository source and SDK API notes were inspected through GitHub. No guest command, live Vercel API call, host command, or test command was executed. Fake-client CI is still required after implementation; live acceptance remains owner-authorized.
+
+
+## DBG-138 — D-110/D-117 execution reachability audit is only partially closed — 2026-12-01
+
+**Review evidence:** Repository search on the PR branch found the only direct `child_process` import under `src/` in `src/bundles/subprocess/index.ts`. The source-level D-117 test also finds only that direct import and identifies `src/bundles/sandbox-crabbox/index.ts` as the sole source consumer of the generic Subprocess service. The two built-in profiles do not register Subprocess; `profile-coding` rejects sandbox configuration and host-backed retrieval options, and `profile-minimal` rejects a subprocess config. The runtime router no longer exports the command backend; `scripts/router-command-backend.ts` is separately described as evaluation-only.
+
+**Remaining paths:** The generic Subprocess bundle still exports a Cordis plugin, the Crabbox adapter still accepts an injected Subprocess instance, and direct source imports remain possible outside the built-in profiles. Repository search also found host process imports in CI/evaluation scripts, tests, and desktop benchmark scripts. Those paths have different purposes, but this search did not establish all their invocation guards, import reachability, package/build entrypoints, dynamic imports, desktop release wiring, or downstream construction. The source-only regex test does not inspect `scripts/` or `app/desktop/`, and it does not build a complete import/call graph.
+
+**Disposition:** No new host execution path was added. Keep D-110's S0 permanent hold and D-117's cloud-only rule. Do not probe Crabbox or execute local subprocesses. Complete a separate static reachability pass across source exports, CLI/desktop entrypoints, scripts, dynamic imports, and downstream plugin construction before closing Loop 7.
+
+**Severity/status:** P1 policy-boundary audit incomplete; no new bypass confirmed by this review. Existing profile gates are verified by source inspection and prior CI; broader reachability is unverified.
+
+**Validation boundary:** Search results and source files were inspected through GitHub. No local process was spawned, no Crabbox/Docker/WSL probe was made, and no development command was executed. Full CI remains required for documentation updates.
+
+
+## DBG-139 — current PR head CI revalidated; transfer and sync gaps remain — 2026-12-01
+
+**Verification:** PR #209 head `0fef329b819582227a7cac42ea2e02ab2c3f65b2` passed GitHub Actions run `46539115253` (#1279). All four Ubuntu/Windows Node 20.19.0/22.12.0 verification jobs passed typecheck, lint, and tests. Documentation/component drift, failure-ledger validation, secrets/dependencies, license inventory, architecture performance baseline, and aggregate `ci-pass` also passed. The informational `acceptance gates NOT RUN` job is not live Vercel acceptance.
+
+**Disposition:** PR #209 remains open and unmerged. The current implementation narrows observed stale-edit overwrites but does not provide OS-level compare-and-swap. Workspace byte transfer and governed result synchronization remain absent from the Vercel provider; metadata enumeration and standalone stream helpers are not end-to-end acceptance. Continue the remaining script loops without marking these gaps complete.
+
+**Validation boundary:** Evidence is GitHub Actions run `46539115253` on the exact PR head above. No local development command, host process, Docker/WSL/Crabbox probe, Vercel live call, or unapproved egress action was performed.
+
+
+## DBG-140 — cross-folder process-import audit scope — 2026-12-01
+
+**Search evidence:** Repository-wide GitHub code search found direct `child_process` imports in the generic runtime `src/bundles/subprocess/index.ts`; the only source consumer located is `src/bundles/sandbox-crabbox/index.ts`, which remains held by D-110. Other matches are in CI/maintenance/evaluation scripts (`scripts/ci/secret-scan.mjs`, `scripts/eval-label-provenance.ts`, `scripts/router-command-backend.ts`, `scripts/architecture-reservation-baseline.ts`, and `scripts/diagnose-windows-env.cjs`), tests, and desktop benchmark utilities. Two desktop benchmark scripts use dynamic imports of `node:child_process` to launch benchmark-built apps.
+
+**Disposition:** This search did not reveal a new runtime process consumer beyond the already identified generic Subprocess service/held Crabbox adapter, but GitHub code search is not a complete import graph. It does not establish all package exports, build inclusion, runtime reachability, downstream plugin construction, or whether every script/desktop benchmark is gated and invoked only as intended. Loop 7 remains partial. Do not run any of these process paths as an audit probe; continue static tracing only. Preserve D-110/D-117 and keep `COMMAND_TOOL` disabled.
+
+**Validation boundary:** Search results and source snippets were inspected through GitHub. No process was spawned, no desktop app was launched, and no Docker/WSL/Crabbox command was executed. This is a bounded static search, not a completed codebase audit.
+
+
+## DBG-141 — PR #209 Actions green; Vercel deployment status rate-limited — 2026-12-01
+
+**Verification:** PR head `ed9aff96a426caf72c055209ccda3514e72ae72c` passed GitHub Actions run `46543436575` (#1295). Aggregate `ci-pass`, Ubuntu/Windows Node 20.19.0/22.12.0 typecheck/lint/tests, secrets and dependency audit, docs/component drift, license inventory, and architecture performance baseline all completed successfully. The informational `acceptance gates NOT RUN` job is not provider acceptance.
+
+**Separate deployment status:** GitHub commit status context `Vercel` is failure with message `Deployment rate limited — retry in 24 hours.` This is the Vercel deployment integration status, not a failed test or live workspace acceptance result. The PR reports `mergeable_state=unstable`; do not bypass the red status or claim a successful deployment. Keep PR #209 open until the deployment status is reconciled and merge conditions are satisfied. Live Vercel workspace acceptance remains deliberately deferred until the other implementation and audit loops are complete.
+
+**Disposition:** CI verification is green on the exact head above. The PR remains open and unmerged. Continue code, tests, static audits, and documentation without triggering live Vercel acceptance. Preserve D-110/D-117/D-118 and keep `COMMAND_TOOL` disabled.
+
+**Validation boundary:** Evidence was read from GitHub Actions run `46543436575`, the commit status API, and PR #209. No Vercel API, live sandbox, host command, local process, Docker, WSL, or Crabbox action was run.
+
+
+## DBG-142 — architecture retrieval benchmark violated D-117 through host ripgrep — 2026-12-01
+
+**Finding:** Static tracing of `scripts/architecture-retrieval-memory-baseline.ts` found it booted `Subprocess` and `RetrievalGrep`. `RetrievalRank.search()` always calls `ctx.retrievalGrep.search()` for lexical candidates when query terms exist, including with embedding weight zero. The benchmark therefore launched host ripgrep through the generic host subprocess service in CI. This was missed by the earlier source-only D-117 audit because the service was wired in a script rather than under `src/`.
+
+**Fix:** Replaced the benchmark's `Subprocess` and `RetrievalGrep` plugins with a deterministic in-process `FixtureRetrievalGrep` that returns the single known benchmark fixture. The measured operation remains `RetrievalRank.search()`, including bounded file reading, line/chunk preparation, tokenization, and BM25 scoring; it no longer includes ripgrep startup/search time. Added a D-117 regression assertion that the benchmark does not import either host service. The updated timing label explicitly describes the in-process candidate lookup.
+
+**Disposition:** The identified CI benchmark path no longer launches host ripgrep. This closes that specific finding only. Other scripts, tests, desktop benchmark utilities, package/build entrypoints, dynamic imports, and downstream plugin construction still need static reachability review. Do not run host commands to investigate them. Preserve D-110/D-117 and keep `COMMAND_TOOL` disabled.
+
+**Validation boundary:** Source and import paths were inspected through GitHub. The code and regression test were committed to PR #209; fresh CI is required. No local command, child process, Docker, WSL, Crabbox, or live Vercel operation was run.
+
+
+## DBG-143 — Vercel session snapshots are created but not associated with durable manifests — 2026-12-01
+
+**Finding:** The provider's `stopSandbox()` calls `sandbox.snapshot()` and validates the returned `snapshotId`, but every caller discards that ID. This occurs after workspace creation, recovery, metadata enumeration, and command execution. `VercelWorkspaceProviderOptions` has no `WorkspaceSnapshotStore`; the provider does not implement `WorkspaceTransferProvider`; and its client interface has no named-snapshot restore method. Consequently, the durable SQLite snapshot store added earlier is not connected to the remote lifecycle. The current remote snapshot retention configuration keeps only the last snapshot and deletes evicted snapshots, while no Harness manifest association is saved.
+
+**Impact:** Current snapshots are lifecycle checkpoints only. They cannot be reliably selected by a Harness manifest, used as the source for bounded file reads, restored by snapshot ID through this provider, or used as the base for conflict-checked result collection. Metadata enumeration does not establish a transfer snapshot. This is a concrete integration gap, not just missing file-byte methods.
+
+**Required implementation order:** Inject the durable snapshot store and transfer limits; define the snapshot/manifest lifecycle and idempotent association rules; verify the exact SDK named-snapshot restore and filesystem APIs; implement bounded guest-side reads that do not use whole-file-buffering `readFile()`; hash and validate every stream; implement staged uploads and restart-safe publish; then collect changes and apply them with base-hash, capability, and fencing rechecks. Preserve uncertain outcomes for reconciliation rather than deleting or overwriting the only recoverable snapshot.
+
+**Disposition:** No provider transfer code was added because the current interface cannot restore a named snapshot and the SDK's `readFile()` buffers whole files. Do not claim snapshot persistence is integrated. Loops 4-6 remain open; `COMMAND_TOOL` stays disabled. Live Vercel acceptance remains deferred until all non-live implementation and audit work is complete.
+
+**Validation boundary:** Static source inspection only. No live Vercel SDK call, sandbox creation, guest command, or provider acceptance was performed.
+
+
+## DBG-144 — disable native desktop benchmark host execution under D-117 — 2026-12-01
+
+**Finding:** `app/desktop/bench/measure-electron.mjs` and `measure-tauri.mjs` explicitly instructed users to run native builds on a Windows developer machine. They invoked npm/npx, Cargo, PowerShell, and launched Electron/Tauri executables. Their shared `measure-lib.mjs` also exposed generic host command, app-launch, and PowerShell process helpers. These entrypoints conflict with D-117's prohibition on host execution and local fallback.
+
+**Fix:** Both benchmark entrypoints now call a fail-closed D-117 guard before filesystem setup or build steps. Removed the unreachable native build, filesystem mutation, app-launch, and PowerShell measurement code from both entrypoints. The shared helper now retains only the fail-closed guard and a pure process-tree aggregation function over supplied snapshots; it has no filesystem or process APIs. Added a regression test checking the entrypoints contain only the guard and the helper has no process-launch import or call. Updated the desktop benchmark README to mark the toolkit disabled and its former Windows instructions historical only.
+
+**Disposition:** Desktop native build/launch measurements are not available under the current D-117 policy. Reopening them requires a redesigned workflow that executes within an explicitly selected remote cloud sandbox and a separate scope decision for platform-specific measurement. The pure process-tree aggregation helper remains available for supplied snapshots; no host process is launched by it.
+
+**Validation boundary:** Static source edits and regression coverage are committed to PR #209; fresh CI is required. No npm, npx, Cargo, PowerShell, Electron, Tauri, or other host process was run.
+
+
+## DBG-145 — reject oversized workspace directories before metadata copies — 2026-12-01
+
+**Finding:** `enumerateWorkspaceTree()` checked the entry quota only after mapping every provider-returned directory entry into a second `names` array and allocating a case-collision `Set`. A directory listing larger than the remaining manifest-entry quota therefore caused avoidable extra allocations before the operation failed.
+
+**Fix:** Compare the provider-returned child count against `limits.maxEntries - entries.length` immediately after `readdir()`, before mapping names, sorting, collision checks, or lstat/realpath calls. Added a regression fixture with more entries than the quota and asserted that no child metadata lookup occurs.
+
+**Limit:** The SDK's `readdir()` has already materialized its returned array before Harness receives it. This change bounds Harness's additional allocations, not the SDK's internal directory-list allocation. A provider API that streams directory entries would be needed to bound that layer too.
+
+**Validation boundary:** Source and regression test committed to PR #209. CI run #1319 passed the previous head; fresh CI is required for this change. No live Vercel or local command was run.
+
+
+## DBG-146 — disable host-side D-109 label commit wrapper under D-117 — 2026-12-01
+
+**Finding:** `scripts/commit-eval-labels.ps1` staged and committed blinded labels by invoking Git and `npx` from a Windows developer host. That workflow conflicts with D-117's remote-cloud-only command execution rule.
+
+**Fix:** Replaced the PowerShell wrapper with a fail-closed message. Added regression coverage that it contains no executable Git/npx commands. Updated `docs/evidence/EVAL-10.md` with the equivalent staged-blob hash, sidecar, commit, and verification sequence to be performed only inside an explicitly selected remote cloud sandbox. The TypeScript provenance helper remains available for that sandbox workflow; its Git calls must not be run on the developer host.
+
+**CI failure and correction:** Run #1333 failed on Ubuntu Node 20/22 because the new static test rejected the warning's literal mention of `npx`, not an executable invocation. Replaced that assertion with checks for actual command forms (`git add`, `git commit`, `npx tsx`). No application test failed; 1,451 other tests passed in each failing Ubuntu job. Fresh CI is required for the corrected assertion.
+
+**Disposition:** The PowerShell host wrapper is disabled. D-109 still requires labels and their hash sidecar to be committed before scoring; perform those steps only in the selected remote cloud sandbox. Other evaluation-only process helpers remain under static reachability review. Keep `COMMAND_TOOL` disabled.
+
+**Validation boundary:** Source and tests were updated through GitHub. No PowerShell, Git, npx, or scorer command was run on the developer host.
+
+
+## DBG-147 — regenerate failure ledger after D-117 test-only failure resolution — 2026-12-01
+
+**Finding:** CI #1335's documentation job found `docs/FAILURE-LEDGER.md` stale. The prior D-117 test failure had been followed by a successful review event, but the ledger reducer only clears a failure signature on an event with `kind: "resolution"`. A review success does not resolve a failure in the ledger model.
+
+**Correction:** Added an explicit resolution event for the test-only assertion failure after correcting the assertion, then regenerated `docs/FAILURE-LEDGER.md` from the complete event stream using the generator's documented reducer and rendering rules. No existing failure signatures were dropped.
+
+**Validation boundary:** The stale-ledger cause was read from CI #1335's docs job log and the event reducer source. The ledger content was regenerated from the committed event log without running a host command. CI must verify exact generator parity.
+
+
+## DBG-148 — same-process local file edit races and redirected cleanup — 2026-12-01
+
+**Review findings:** The optimistic `expectedOriginal` check could race when two `edit_file` calls overlapped: both could compare the same original contents before either rename. A queue stored on each `LocalTools` instance did not coordinate separate service instances in the same process. A second parent-directory identity check was also needed after the asynchronous content comparison and immediately before rename. On filesystems that reject hard links, the exclusive-create fallback and temporary-file cleanup needed fresh parent validation after the failed link operation.
+
+**Correction in PR #209:** Move the per-path write queue to module scope so all `LocalTools` instances in the process serialize the same target. Normalize queue keys on Windows to account for case-insensitive path aliases. Recheck parent identity after the content comparison and immediately before rename; revalidate before the exclusive-create fallback; and refuse temporary-file cleanup if the parent directory identity changed. Add a two-context same-path edit regression and a fallback directory-swap test that verifies an outside decoy file is not deleted. The symlink-specific fallback test is skipped on Windows where symlink creation may require unavailable privileges.
+
+**Limitations:** The queue coordinates one process only; it is not a cross-process lock or OS-level compare-and-swap. Portable Node APIs still leave a narrow same-user check-to-syscall directory replacement race. If a directory changes, cleanup intentionally leaves the temporary file rather than following the redirected path.
+
+**Validation:** PR #209 head `8c10342ce39a1aec4b9e6772af1e031f196c4f9b` passed GitHub Actions run [#46551697291](https://github.com/yash936936/Harness/actions/runs/46551697291): all 10 jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`. The informational acceptance job did not run live Vercel checks.
+
+
+## DBG-150 — Windows path alias validation and traversal error ordering — 2026-12-01
+
+**Finding:** The Windows-invalid filename guard treated the literal parent segment `..` as a trailing-dot filename. This rejected `../outside.txt` before canonical resolution and root confinement, so Windows returned the invalid-segment error instead of the expected outside-project refusal. The path was still rejected; the failure was in validation ordering and platform-consistent error behavior.
+
+**Correction in PR #209:** Exempt only the exact `.` and `..` segments from the trailing-dot filename check. The subsequent `path.resolve()` and root-containment check still rejects traversal. Windows device names, alternate data streams, forbidden characters, and other trailing-dot/space aliases remain blocked.
+
+**Validation:** The mismatch was observed in Windows Node 22.12.0 job 142319381079 from run #46552513066. PR #209 head `936c623d938592acf741eed169643f39954f27ff` passed all 10 jobs in run [#46553015006](https://github.com/yash936936/Harness/actions/runs/46553015006), including both Windows and Ubuntu Node 20/22 jobs and `ci-pass`.
+
+## DBG-151 — reject Windows device and alternate-data-stream path aliases — 2026-12-01
+
+**Finding:** The local file tools accepted Windows path segments containing NTFS alternate-data-stream separators, reserved device names, forbidden filename characters, and trailing dots/spaces. These aliases are outside the intended project-file path model and can bypass normal internal-path/secret-path assumptions or address device streams.
+
+**Correction in PR #209:** `confine()` now validates Windows path segments before resolution. It rejects ADS separators, reserved device names, forbidden characters, and trailing dot/space aliases. Standard drive prefixes remain valid. Exact `.` and `..` segments are left to `path.resolve()` and the root-containment check; a Windows regression caught and corrected an initial overbroad rule that rejected `..` too early.
+
+**Validation:** GitHub Actions run [#46553015006](https://github.com/yash936936/Harness/actions/runs/46553015006) passed all 10 jobs on PR #209 head `936c623d938592acf741eed169643f39954f27ff`, including Windows Node 20.19.0 and 22.12.0 path tests. No live Vercel acceptance was run.
+
+**Residuals:** Cross-process write serialization and the narrow same-user check-to-syscall race remain open; see DBG-148.
+## DBG-149 — reject dangling symlink parents before recursive directory creation — 2026-12-01
+
+**Finding:** The nearest-existing-ancestor walk used `existsSync()`. A dangling symlink returns false, so the resolver treated the symlink as a missing path component. `write_file` then passed the path to recursive `mkdir()`, which could follow the link and create an outside directory before the post-creation confinement check rejected the write.
+
+**Correction in PR #209:** Use `lstatSync()` to discover existing ancestors, which detects the symlink itself even when its target is missing. `realpathSync()` then fails closed for the dangling target before `mkdir()` is called. A regression test creates a dangling directory symlink to a missing outside path and verifies that the outside directory is not created.
+
+**Validation:** The fix is included in source commit `936c623d938592acf741eed169643f39954f27ff`. Full CI run [#46553859083](https://github.com/yash936936/Harness/actions/runs/46553859083) passed all 10 jobs, including Windows and Ubuntu Node 20/22.
+
+**Residuals:** A hostile same-user process can still race a path check and the following filesystem syscall; portable Node path APIs do not provide a fully race-free directory-relative `mkdir`/rename sequence. See DBG-148.
+
+## DBG-153 — extend semantic page benchmark to 100k live facts — 2026-12-01
+
+**Finding:** The previous 100k-event semantic page benchmark deleted 25,000 of 100,000 facts and reinserted only one, leaving 75,001 active facts. It did not measure the identity projection at the configured 100,000 active-fact target after deletion-heavy churn.
+
+**Change:** The benchmark now reinserts all 25,000 deleted IDs, returning the live projection to 100,000 facts across 150,000 events. It records the event-log and compact-sidecar sizes and retains early/middle/late warm keyset page measurements.
+
+**Evidence:** CI #1392 (`46555165713`), Ubuntu Linux x64, Node v22.12.0, 4 CPUs. Cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms; sampled RSS delta 28,139,520/31,985,664 bytes; warm 50-row pages p50/p95 22.042/22.956 ms (cursor 49,999), 20.475/24.950 ms (89,999), and 18.413/25.360 ms (99,899). Source log 26,350,000 bytes; sidecar 9,973,979 bytes.
+
+**Limitations:** Three index/RSS samples make p95 the maximum, not a stable tail estimate. RSS is process-wide and sampled every 5 ms. The benchmark does not measure concurrent readers, long retained-history growth, or reindex metadata scans, and it does not prove constant-memory identity indexing. The ID/text projection remains in memory.
+
+
+## DBG-155 — disable evaluation-only host router subprocess under D-117 — 2026-12-01
+
+**Finding:** DBG-136 identified that scripts/eval-router.ts still instantiated CommandBackend when HARNESS_ROUTER_CMD was set. The adapter used child_process.spawn() and, on Windows, spawned taskkill. Moving the adapter under scripts/ did not remove the host-execution route, and the opt-in environment variable was not an authorization boundary.
+
+**Correction:** Replaced scripts/router-command-backend.ts with a fail-closed compatibility stub that contains no process APIs. scripts/eval-router.ts now rejects HARNESS_ROUTER_CMD and no longer imports or instantiates the adapter. Replaced process-spawning adapter tests with a fail-closed constructor regression and extended the D-117 source-boundary test to inspect both scripts.
+
+**Validation boundary:** Changes were written through GitHub's API. No host process or local development command was executed. Fresh PR CI must verify typecheck, lint, tests, docs, and the complete Ubuntu/Windows Node 20/22 matrix. This closes the identified eval-router route only; the complete D-110/D-117 reachability audit remains open. Keep COMMAND_TOOL disabled.
+
+
+## DBG-156 — raise semantic reindex benchmark to the configured fact quota — 2026-12-01
+
+**Finding:** The semantic reindex architecture benchmark measured only 2,000 facts, while the configured active-fact ceiling is 100,000. The separate 100,000-fact page benchmark did not measure full vector reindex memory, throughput, or the migration-to-index path at that quota.
+
+**Change:** Increased the existing three-sample semantic reindex benchmark to 100,000 facts per sample. It retains 64-fact embedding and vector-upsert batches, measures elapsed time and sampled process RSS, and records event-log/index/manifest/checkpoint sizes. This deliberately exercises the configured maximum, not constant-memory behavior.
+
+**CI evidence:** Run #46561721726 passed the architecture baseline on Ubuntu Node 22.12.0. At 100,000 facts, three samples measured reindex elapsed p50/p95 98,243/100,138 ms and throughput 1,017.9/1,032.1 facts/s. Sampled peak RSS delta p50/p95 was 65,683,456/892,276,736 bytes. Sample 0 rose from 273,403,904 to 1,165,680,640 bytes; subsequent samples began around 1.21/1.24 GB RSS and added 58.9/65.7 MB. Each sample indexed 100,000 vectors with 1,563 embedding and upsert batches of 64; event log 34,229,020 bytes, identity index 18,920,862 bytes, manifest 58 bytes, checkpoint 0 bytes after completion.
+
+**Interpretation:** The first-sample RSS spike and retained process baseline require a fresh-process/repeated-reindex investigation before attributing them to allocator retention or a leak. The 5 ms RSS sampler can miss short-lived peaks; with three samples, p95 is the maximum, not a stable tail estimate. This establishes quota-level throughput and sampled memory only, not constant-memory reindex, crash/restart recovery, or production performance. No local benchmark was run.
+
+
+## DBG-157 — remove stale fixture reference after retiring host router adapter — 2026-12-01
+
+**Finding:** PR CI run #1482 failed typecheck on all four Ubuntu/Windows Node 20.19.0/22.12.0 jobs because test/router.test.ts retained one FAKE fixture reference after the subprocess-specific test block and fixture declaration were removed.
+
+**Correction:** The remaining profile-coding rejection test now supplies a harmless literal command configuration. The profile must reject router.needle under D-117 before any backend can be constructed. No process is launched by this test.
+
+**Validation:** Fresh run #46561721726 passed typecheck, lint, and full tests on Ubuntu/Windows Node 20.19.0/22.12.0; docs/component drift, secrets/dependencies, license inventory, architecture performance baseline, and aggregate ci-pass also passed. The corrected test launches no process. The original failure is resolved in the append-only event log. No local command was run.
+
+
+## DBG-158 — disable standalone host-side Tauri benchmark under D-117 — 2026-12-01
+
+**Finding:** The repository-wide script inventory found `scripts/tauri-benchmark.ps1` still built the Tauri desktop application with `npm exec tauri build`, launched the generated executable with `Start-Process`, and terminated it with `Stop-Process`. The script was not covered by the existing D-117 source-boundary regression, which checked the desktop benchmark wrappers under `app/desktop/bench` but not this standalone root script.
+
+**Disposition:** P1 policy-boundary finding AUD-064. The historical script now fails closed with a D-117 message and contains no build or process-launch commands. Added a regression to `test/d117-host-execution-boundary.test.ts` that checks the disabled marker and absence of `Start-Process`, `Stop-Process`, `npm exec`, and `cargo`.
+
+**Audit scope:** Enumerated all 44 tracked files under `scripts/` at PR #209's prior head and inspected process-execution matches. Git metadata helpers and the independent-process reservation benchmark were not classified as violations: they serve Git provenance or CI-only concurrency measurement and require their own execution context. This does not close the full D-110/D-117 import-graph, dynamic-loading, desktop, or downstream-construction audit.
+
+**Validation boundary:** The code and regression are committed on the existing PR #209 branch. No host command, desktop build, or process was executed. Fresh GitHub Actions CI is required; until then the finding is fixed in source but not verified.
+
+
+## DBG-159 — isolate semantic reindex benchmark samples — 2026-12-01
+
+**Finding:** The 100,000-fact reindex benchmark ran three samples sequentially in one Node process. Run #1493 reported an 892 MB sampled RSS delta in the first sample, while later samples started from retained process RSS baselines around 1.21/1.24 GB and added 59/66 MB. Those later deltas could not be compared cleanly with the first because allocator/native-library state carried across samples.
+
+**Correction:** Each benchmark sample now runs in a fresh child Node process using the repository's established CI benchmark worker pattern. The child owns its fixture, vector database, RSS sampler, and teardown; it sends only the bounded JSON result to the parent. The parent computes p50/p95 after each worker exits. The workload, 100,000-fact quota, 64-item embedding/upsert batches, and timed reindex interval are unchanged.
+
+**Validation boundary:** Source change is committed on PR #209. CI run #1512 was superseded while Windows and architecture jobs were still running. Fresh full CI run #1514 (`46572315374`) is queued against the isolated-sample implementation. No new benchmark measurement is claimed until that architecture job completes. Five-millisecond RSS sampling can still miss short-lived peaks; fresh processes improve cross-sample isolation but do not prove constant-memory behavior.
+
+
+## DBG-160 — disable host-side Windows paused-lock test runner under D-117 — 2026-12-01
+
+**Finding:** The full tracked-script review found `scripts/test-windows-paused-lock.ps1` still invoked `npm run test -- --run test/session-log-multiprocess.test.ts` on the developer host after checking for a local PsSuspend executable and installed dependencies. It was a manual process-suspension test helper and was not covered by the D-117 boundary test.
+
+**Correction:** Replaced the PowerShell runner with a fail-closed D-117 message. Added a static regression asserting the script no longer invokes npm, PsSuspend, or process-launch commands. The underlying cross-process session-log tests remain part of the normal GitHub Actions test suite; the special host-suspension experiment is deferred until an authorized remote execution design exists.
+
+**Validation boundary:** Source and test are committed on PR #209. No PowerShell, npm, PsSuspend, or host process was executed. Fresh full CI is required. This does not close the complete D-110/D-117 script and downstream reachability audit.
+
+
+## DBG-167 — balance semantic reindex benchmark stage scopes — 2026-12-01
+
+**Finding:** The new nested-stage profiler correctly pops the `reindex-core` frame after `MemorySemantic.reindex()`, but then called `endStage()` a second time before post-reindex validation. That second pop operated on an empty stage stack. It did not change the measured reindex result, but it made stage lifecycle accounting unbalanced and obscured the intended scope boundaries.
+
+**Correction:** Removed the duplicate pop. The reindex-core stage now ends exactly once after the timed call; post-reindex validation begins as a separate stage. Nested store, embedding and vector-upsert frames still attribute samples to their active parents.
+
+**Validation boundary:** Corrected on PR #209 at `92dcedf90371b8389b4b6941457ac1c1ec345d43`. Run #1565 was still in progress on the preceding head; fresh CI on this commit is required. No local benchmark or host command was run.
+
+
+## DBG-168 — fail on unbalanced semantic benchmark stage stacks — 2026-12-01
+
+**Finding:** DBG-167 removed the duplicate stage pop. The profiler still silently accepted any future underflow or leaked stage frame, which could make later stage attribution misleading without failing the benchmark.
+
+**Correction:** `endStage()` now throws on an empty stack, and `runSample()` verifies that all frames are closed after post-reindex validation. This turns scope imbalance into a benchmark failure rather than silently emitting incomplete stage metrics.
+
+**Validation boundary:** Committed on PR #209 at `f0595cc9cb15956e661affc041142041709f968a`. Fresh architecture benchmark and full CI are required. No local benchmark was run.
+
+
+## DBG-169 — 100k semantic reindex memory evidence and unresolved retained RSS — 2026-12-01
+
+**Workload:** CI run #1569 (`46586623560`) ran the 100,000-active-fact semantic reindex benchmark in three fresh child processes on Ubuntu Linux x64 / Node 22.12.0. Each sample created a fresh semantic store and LanceDB collection, embedded/upserted 100,000 facts in 64-item batches (1,563 embedding requests and 1,563 vector upserts), verified 100,000 vectors, and removed its fixture. Durable source history was approximately 32.6 MiB and the compact identity sidecar approximately 18.0 MiB per sample.
+
+**Results:** Reindex elapsed p50/p95 was 103,859.593 / 108,598.253 ms; throughput p50/p95 was 962.8 / 968.1 facts/s. Sampled process RSS increase p50/p95 was 896,860,160 / 931,106,816 bytes (approximately 855.3 / 888.0 MiB). Three-sample p95 is the maximum, not a stable tail estimate. Every sample ran in a fresh process, removing the previous cross-sample RSS carryover.
+
+**Attribution finding:** The outer reindex-core stage recorded approximately 839-872 MiB of sampled RSS growth. Individual nested stage invocation deltas were much smaller: legacy migration approximately 62-64 MiB, index load/rebuild approximately 46-49 MiB, source-page reads approximately 0.4-1.8 MiB, embedding approximately 0 MiB RSS (about 0.2 MiB heap), and a single vector-upsert invocation approximately 25.4-25.6 MiB RSS. The profiler intentionally measures each repeated nested invocation against its own entry baseline, so those deltas do not account for memory retained cumulatively across 1,563 batches. Absolute stage peaks include already-retained process memory. The current evidence therefore does **not** identify a single allocating subsystem or prove a native-memory leak.
+
+**Next investigation:** Add cumulative per-phase retained-RSS accounting and a controlled vector-store comparison, then determine whether repeated LanceDB merge-upserts, fragment/compaction state, allocator retention, or another operation explains the cumulative growth. Do not increase batch sizes or replace idempotent upserts until crash/restart semantics are preserved and comparative evidence exists.
+
+**Validation:** Run #1569 passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, tests, docs/component drift, security/dependency checks, license inventory, architecture baseline, and `ci-pass`. The informational acceptance gate did not run live Vercel tests. No local benchmark or live provider call was made.
+
+
+## DBG-170 — measure cumulative memory changes across repeated reindex stages — 2026-12-01
+
+**Finding:** DBG-169 measured 839-872 MiB of outer reindex-core RSS growth at 100,000 facts, while the nested stage metrics reported only small per-invocation deltas. Those metrics intentionally reset their comparison baseline at each invocation, so they could not show cumulative positive RSS changes retained over 1,563 embedding/upsert batches. The previous report therefore left the dominant growth unattributed.
+
+**Correction:** The semantic reindex benchmark now records invocation counts, last exit RSS, cumulative net RSS/heap/external/ArrayBuffer changes, and cumulative positive end-of-invocation growth for each stage. Existing per-invocation peak deltas and absolute peaks remain. This should distinguish a stage that repeatedly leaves memory retained from a stage that has one large transient allocation.
+
+**Interpretation limits:** RSS can be affected by GC, native allocators, background compaction, and other runtime activity between stage invocations. Positive end-of-invocation growth is diagnostic evidence, not a precise allocator attribution or a hard peak guarantee. The fresh-process 100k workload and batch sizes are unchanged.
+
+**Validation:** Source update is committed on PR #209. Fresh CI must compile, execute the benchmark, and publish the new per-stage metrics. No local benchmark was run.
+
+
+## DBG-171 — cumulative RSS growth is concentrated in repeated vector upserts — 2026-12-01
+
+**Evidence:** CI run #1576 (`46588306049`) passed all 10 mandatory jobs. Three fresh-process 100,000-fact samples recorded 1,563 `vector-upsert` invocations each. The vector-upsert stage's cumulative net RSS changes were 722.1, 713.5, and 792.3 MiB; cumulative positive end-of-invocation RSS growth was 795.8, 792.8, and 797.5 MiB. The outer reindex-core net RSS changes were 844.0, 846.5, and 841.1 MiB. Embedding stages had effectively zero RSS change; source-page stages had only small net RSS changes. This places most observed cumulative RSS growth within the repeated vector-upsert calls.
+
+**Interpretation:** The current implementation routes each batch through LanceDB `mergeInsert(...).whenMatchedUpdateAll().whenNotMatchedInsertAll()`. The measurement points to the repeated merge-upsert path or native allocator/fragment retention associated with it. It does not prove a leak or identify which Rust/LanceDB allocation is retained. The 64-item batches and restart-safe upsert semantics must remain intact until a safe alternative is measured.
+
+**Timing caveat:** This run's reindex p50/p95 was 132,954.760/132,980.929 ms, slower than the preceding 64-batch baseline. The profiler revision used for this run called `process.memoryUsage()` twice at each stage end. DBG-172 removes that extra call by reusing the memory sample already taken by the peak observer. Do not compare the 132.95-second timing as production performance until the corrected profiler reruns.
+
+**Next:** Use the corrected profiler to repeat the baseline, then compare an idempotent append/insert strategy or a larger vector-upsert batch while preserving crash-after-upsert-before-checkpoint recovery. Any optimization must retain the existing same-ID replacement semantics for non-reset reindex.
+
+
+## DBG-172 — avoid duplicate memory sampling at stage end — 2026-12-01
+
+**Finding:** DBG-170's cumulative stage accounting called `observe()` to update peak metrics and then called `process.memoryUsage()` again to calculate the invocation's exit delta. The extra sample ran at every stage boundary, including 1,563 embedding and 1,563 vector-upsert calls, and may have distorted the measured reindex duration.
+
+**Fix:** `observe()` now returns the memory snapshot it already sampled. `endStage()` reuses that exact snapshot for net/positive end-of-invocation accounting, avoiding a second native memory query. Per-invocation peak metrics and cumulative stage accounting are unchanged.
+
+**Validation:** Source change committed to PR #209. Fresh full CI and architecture benchmark are required to validate compilation and quantify the timing overhead reduction.

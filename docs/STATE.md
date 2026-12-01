@@ -1,5 +1,87 @@
 # Current project state
 
+## 2026-12-01 stage-level semantic reindex profiling CI validation
+
+- PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560). The architecture performance baseline completed successfully, validating DBG-166's stage wrappers and DBG-168's underflow/end-of-sample balance assertions on the latest head.
+- The benchmark emits its structured report to `GITHUB_STEP_SUMMARY`. The connector response exposes job/step conclusions but not the summary payload, so this state update makes no claim about which stage dominates RSS, heap, external memory, or ArrayBuffer growth. Inspect the summary before selecting an allocation optimization.
+- Loop 3 remains open for stage attribution and reduction, semantic metadata-scan review, concurrent-reader rebuild stress, crash/restart failure injection, and retained-history scaling. No constant-memory claim is made.
+- PR #209 remains open and unmerged. No live Vercel acceptance was performed.
+
+---
+
+
+## 2026-12-01 latest verified branch evidence
+
+- PR #209 disables the standalone host-side Tauri benchmark (AUD-064/DBG-158) and the Windows PsSuspend test runner that invoked npm on the host (AUD-065/DBG-160), each with a D-117 regression. DBG-159 runs each 100,000-fact semantic reindex sample in a fresh child process. PR #209 merge-ref CI run #1528 (`46573022719`) and repeat run #1548 (`46583961516`) passed all 10 mandatory jobs, including both Ubuntu/Windows Node 20.19.0/22.12.0 matrices, architecture baseline, docs/security/license checks, and `ci-pass`. Run #1548's three isolated reindex samples took 70,271.322-71,591.525 ms, indexed 100,000 facts at 1,396.8-1,423.1 facts/s, and independently peaked at 1,152,126,976-1,182,289,920 bytes RSS from 252,174,336-260,653,056 bytes at start. This repeats the roughly 900 MB peak in #1528; timing varied across runs and does not establish an improvement. Loop 3 remains open for allocation attribution/reduction, metadata-scan review, concurrent-reader stress and crash/restart evidence. DBG-166 adds stage-level reindex profiling across legacy migration, index rebuild, source paging, embedding, and vector upserts; the latest profiling change requires fresh CI. No host process or live Vercel acceptance was run.
+
+- PR #209 remains open and unmerged. Its active audit branch includes filesystem hardening, D-117 host-router shutdown (DBG-155/AUD-063), the 100,000-fact semantic reindex benchmark (DBG-156), and the stale router-test fixture correction (DBG-157). The stale `FAKE` reference found in run #1482 was replaced at commit `89cd79939f0f6169be32c76a99730c4892adad46`; run #1493 (`46561721726`) then passed all 10 mandatory CI jobs. The 100k reindex measured p50/p95 98,243/100,138 ms, 1,017.9/1,032.1 facts/s, and sampled RSS delta p50/max 65.7/892.3 MB; sample 0 reached 1.166 GB RSS and later samples began around 1.21/1.24 GB. See DBG-156 for the memory caveats. Later documentation-only updates record the 100k reindex evidence, resolved DBG-157, and regenerated failure ledger. Fresh full CI is required after the latest docs-only commits; use the current Actions run for exact status.
+- PR #212 latest head `212a77b33c1ca5918145b530295cc4cf2e9f0fad` passed all 10 mandatory jobs in run [#46559362976](https://github.com/yash936936/Harness/actions/runs/46559362976), including Ubuntu/Windows Node 20.19.0/22.12.0 and `ci-pass`. It remains open and unmerged. Provider-backed byte transfer and application remain out of scope for that PR.
+- PR #213 latest head `e309be552653de3a015a0b86d39e18fa6e8c566a` passed all 10 mandatory jobs in run [#46559607614](https://github.com/yash936936/Harness/actions/runs/46559607614). Its P2 timing-provenance review finding was corrected and resolved; the benchmark now describes deterministic fixture candidate selection. It remains open and unmerged.
+- PR #210's in-memory semantic text index passed full CI run #46540968450; PR #211's Windows semantic compaction timeout fix passed full CI run #46552915874. Both remain open and unmerged.
+- Live Vercel acceptance remains deferred until non-live implementation, security, and audit work is complete. No live Vercel execution is claimed.
+
+## 2026-12-01 current verified state
+
+- Default branch baseline remains `main` at `f10b42d431d1def70272ffd543945ea078340f48`. All work described below is on open PR branches unless explicitly stated; no PR has been merged during this execution.
+- PR #209's code head passed all 10 mandatory jobs in run #1493 (`46561721726`): Ubuntu/Windows Node 20.19.0/22.12.0, typecheck, lint, full tests, docs/component drift, failure-ledger validation, secrets/dependencies, license inventory, architecture baseline, and `ci-pass`. Subsequent documentation updates record the 100k reindex evidence, resolved DBG-157, and regenerated failure ledger. Fresh full CI is required after the latest docs-only commits; use the current Actions run for exact status.
+- PR #212 latest source head passed all 10 mandatory jobs in run #1458 (`46559362976`). PR #213 latest source head passed all 10 mandatory jobs in run #1464 (`46559607614`), including the corrected benchmark timing metadata. PR #210 and #211 also have passing mandatory CI. All five PRs remain open/unmerged.
+- Phase 2 SQLite coordination is complete through PR #140.
+- Phase 3 is substantially implemented but not closed. Existing evidence includes partial append-crash recovery, deletion-heavy sidecar rebuild, cross-process semantic writer/deletion churn, session-log cursor invalidation, quotas, checkpointed batched reindex, retrieval preparation bounds, 12 MiB retrieval benchmark, and 100k-live-fact/1.1m-event retained-history page benchmark. DBG-156 adds quota-level reindex evidence from run #1493: 100,000 facts/vectors, 1,563 embedding/upsert batches of 64, elapsed p50/p95 98,243/100,138 ms, throughput 1,017.9/1,032.1 facts/s, event log 34.23 MB, identity index 18.92 MB, and checkpoint cleared after completion. Sampled RSS delta p50/max was 65.7/892.3 MB. The first sample rose from 273 MB to 1.166 GB; later samples began at 1.21/1.24 GB and added 59/66 MB. Investigate retained RSS using fresh-process samples before attributing it to a leak or allocator retention. Three samples and 5 ms sampling do not establish a stable p95 or constant-memory behavior. Semantic metadata scans, concurrent readers during rebuild, crash/restart stress, and long retained-history stress remain open. D-119 retains durable history indefinitely by default; do not add automatic pruning.
+- Phase 4 remains open. SQLite sessions/capabilities/leases, provider-validated recovery, snapshot metadata storage, metadata-only workspace enumeration, and isolated bounded stream helpers exist. PR #212's bounded enumeration and symlink/hard-link checks passed CI. The Vercel session provider still does not implement `WorkspaceTransferProvider`; provider-backed byte reads/uploads, durable snapshot-to-manifest integration, named snapshot restore, staging, conflict-safe apply, rollback, and interrupted-transfer recovery remain unimplemented. No live provider test has been performed.
+- D-110/D-117 reachability is only partially closed. Built-in profiles exclude host Subprocess and Crabbox remains held. PR #209 disables the optional `HARNESS_ROUTER_CMD` host executable route under DBG-155/AUD-063, removes host subprocess use from the retrieval benchmark, disables the obsolete host probe and native desktop benchmark host build/launch paths, and removes the host-side D-109 PowerShell label-commit wrapper. Git provenance helper reachability, test runners, dynamic loading, and downstream construction still need a complete static audit. Keep `COMMAND_TOOL` disabled.
+- Live Vercel acceptance remains deferred until transfer, sync, lifecycle, and the full security audit are complete. It requires explicit owner authorization for project egress and approved credentials. CI and fake-client tests are not live acceptance.
+
+## Remaining execution queue
+
+1. Finish Loop 1's broader filesystem/path/symlink audit and explicitly disposition the residual same-user TOCTOU and cross-process locking limits.
+2. Finish Loop 2 recovery/reindex failure-injection, concurrent-reader rebuild tests, and fresh-process memory investigation.
+3. Finish Loop 3 semantic metadata-scan analysis and retained-history scaling evidence without violating D-119.
+4. Implement Loop 4 provider-backed bounded transfer, including snapshot-specific restore/retention semantics, durable manifest association, byte hashing, quotas, and interrupted-transfer recovery.
+5. Implement Loop 5 staging, exact manifest matching, conflict detection, governed atomic apply, rollback, and restart-safe recovery.
+6. Finish Loop 6 uncertain remote-state reconciliation, cancellation, and consent-revoked cleanup design; do not bypass egress consent.
+7. Finish Loop 7 static reachability across source exports, CLI/desktop entrypoints, evaluation scripts, test runners, dynamic imports, and downstream construction.
+8. Run Loop 8 only after explicit owner authorization for Vercel project egress and credentials, after the non-live gates pass.
+9. Complete Loop 9 full file/cross-folder audit, docs reconciliation, final CI, and acceptance report.
+
+---
+
+# Current project state
+
+## 2026-12-01 task-execution baseline (PR #208 merged)
+
+Main baseline: `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged 2026-11-30). The preceding state/roadmap/build-plan headers were last updated on 2026-11-21 and are historical snapshots, not a current description of all merged work.
+
+**Recent merged work reconciled from PRs #197-208**
+- PR #197 adds a source-level D-117 guard: direct `child_process` imports under `src/` are confined to `src/bundles/subprocess/index.ts`, and its only source consumer is the D-110-held Crabbox adapter. This is not the complete indirect execution audit.
+- PR #198 hard-caps semantic fact count, serialized fact bytes, text length, and rationale length.
+- PR #199 removes duplicate large-file line-array allocations in retrieval-rank.
+- PR #201 adds deletion-heavy semantic sidecar rebuild/restart coverage.
+- PR #202 adds a 12 MiB retrieval-memory benchmark: five-sample p50/p95 latency 330.279/365.265 ms; sampled RSS delta 27,410,432/78,688,256 bytes; sampled V8 heap delta 45,273,704/60,292,040 bytes. Five-sample p95 is the maximum observed sample and sampled process memory is not a peak-memory guarantee.
+- PRs #203-204 implement provider-validated workspace recovery, higher-fence lease acquisition, remote tag rotation, durable-session identity validation, SQLite adoption, and old-capability revocation. Fake-client tests are not live provider acceptance.
+- PR #205 adds durable SQLite snapshot-to-manifest metadata and corrects the SDK 3.9.1 read-stream buffering limitation. It does not implement provider byte transfer.
+- PR #206 adds eight-process semantic writer/deletion churn and recovery coverage.
+- PR #207 adds bounded workspace metadata enumeration, secret/symlink/special-file/path checks, base64 decoding and stdin transfer primitives, and provider-backed metadata enumeration under a scoped list capability. It does not read/upload file bytes or apply results.
+- PR #208 adds and merges `docs/script.md`.
+
+**Current nine-loop ledger**
+| Loop | Status | Verified position / remaining gate |
+|---|---|---|
+| 1 Filesystem security | In progress | PR #209 adds optimistic stale-edit detection, earlier directory revalidation, and a concurrent-edit regression. Same-user final check/syscall TOCTOU remains; CI pending. |
+| 2 Phase 3 recovery | Partially implemented | PR #170 partial semantic-record crash recovery, PR #201 sidecar recovery, PR #206 cross-process churn, and PR #174 session-log cursor invalidation exist. Reindex metadata scan bounds and further restart/recovery evidence remain open. |
+| 3 Memory scalability | In progress | PR #198 quotas, PR #199 allocation reduction, PR #202 12 MiB retrieval benchmark, PR #177 retrieval-rank bounds, PR #182 operation/batch caps. PR #209 adds 1 MiB JSONL record-line cap; CI pending. Large-store/near-limit peak memory and remaining metadata/prepared-list scans remain open. |
+| 4 Workspace transfer | Partially implemented | PR #207 metadata enumeration and stream primitives exist. Provider-backed bounded file-byte reads/writes, per-file hash verification and upload are still missing. |
+| 5 Workspace synchronization | Not implemented | Durable manifest metadata exists from PR #205; staging, result collection, conflict detection, atomic apply, rollback and interrupted-apply recovery remain open. |
+| 6 Workspace recovery/lifecycle | Mostly implemented, not accepted | PRs #203-205 add fake-tested provider recovery, durable snapshot metadata and fencing. Live lifecycle, uncertain remote state reconciliation, consent-revoked cleanup and owner acceptance remain open. Automatic metadata pruning is not authorized under D-119's indefinite durable-history default; benchmark retained-history growth and obtain an owner decision before any retention/deletion policy. |
+| 7 D-110/D-117 security audit | Partially implemented | PR #197 source guard and profile restrictions exist. Full call-path review across scripts, desktop, generic bundles and downstream construction remains open. |
+| 8 Vercel acceptance | Owner-blocked | Requires owner-authorized project egress, credentials and live transfer/recovery/cleanup tests. No live acceptance is claimed. |
+| 9 Final audit/release | Open | Full file/cross-folder audit, docs reconciliation, full CI and final evidence review remain. |
+
+**Active task PR:** [PR #209](https://github.com/yash936936/Harness/pull/209) contains the current Loop 1 and Loop 3 hardening changes. Its latest known GitHub Actions run is pending; the jobs endpoint had not populated results at the time of this update. The PR is not merged. Do not mark those loops passed until required CI and review evidence are available.
+
+**Binding boundaries:** D-110 S0 remains permanently held; do not probe Docker/WSL/Crabbox. D-117 permits development commands only in an explicitly selected remote cloud sandbox; no host/local fallback. D-118 keeps `COMMAND_TOOL` disabled until transfer, safe result synchronization, lifecycle audit and policy integration pass. Live Vercel acceptance requires explicit owner authorization and credentials.
+
+---
+
 ## 2026-11-21 current verified state
 
 - Main commit: `0bbd15617f250d42484fd1164e383fda7aae7f5f`, PR #159 merged. Post-merge main CI #44832920650 passed all mandatory jobs.
@@ -167,3 +249,36 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 - No `run_command` exposure in the coding profile.
 - Keep model-provider and sandbox-provider consent separate. Sandbox network access remains deny-all by default.
 - Fake-client tests and CI do not count as live S4 acceptance.
+
+
+## 2026-12-01 Phase 3 near-quota semantic page evidence
+
+- Expanded `scripts/architecture-semantic-page-baseline.ts` from 75,001 to 100,000 live facts after 25,000 deletes and 25,000 reinserts (150,000 events total).
+- CI #1392 (`46555165713`) architecture baseline on Ubuntu Linux x64 / Node 22.12.0: cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms; sampled RSS delta 28,139,520/31,985,664 bytes; warm 50-row pages p50/p95 22.042/22.956 ms at cursor 49,999, 20.475/24.950 ms at 89,999, and 18.413/25.360 ms at 99,899. Source log 26,350,000 bytes; compact sidecar 9,973,979 bytes.
+- The three-sample index/RSS p95 values are maxima, RSS sampling can miss peaks, and the benchmark does not prove constant-memory identity indexing. The in-memory ID/text projection, long retained-history growth, concurrent readers, and reindex metadata scans remain open. See `docs/architecture-contracts.md`.
+
+
+## 2026-12-01 semantic reindex quota benchmark queued
+
+- DBG-156 expands the architecture semantic-reindex workload from 2,000 to 100,000 facts for three samples, matching the configured active-fact ceiling. It measures elapsed time, facts/second, sampled process RSS, embedding/upsert batch sizes, and durable/index/checkpoint file sizes.
+- Fresh CI run #1480 (`46560242220`) is pending. No 100k reindex performance or memory result is claimed until the architecture job completes. The 5 ms RSS sampler may miss short-lived peaks; three samples do not establish a stable p95 or constant-memory behavior.
+
+
+## 2026-12-01 fresh-process semantic reindex benchmark — CI #1569
+
+- PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run #1569 (`46586623560`), including the full Ubuntu/Windows Node 20/22 matrix and architecture baseline.
+- 100,000 active facts, three fresh child-process samples: reindex elapsed p50/p95 103,859.593/108,598.253 ms; throughput p50/p95 962.8/968.1 facts/s; sampled RSS increase p50/p95 896,860,160/931,106,816 bytes. Event log ~32.6 MiB; compact identity sidecar ~18.0 MiB. Embedding/upsert batches are 64; 100,000 vectors verified.
+- Fresh processes remove prior cross-sample memory carryover, but the 839-872 MiB outer reindex-core RSS increase remains unexplained by per-invocation nested stage deltas. The profiler must add cumulative phase attribution before identifying the source. See DBG-169. This is not constant-memory evidence.
+- Vercel live acceptance remains deferred to the final stage.
+
+
+## 2026-12-01 semantic reindex profiler follow-up
+
+DBG-170 adds cumulative per-stage end-of-invocation memory change metrics to the fresh-process 100k reindex benchmark. It is intended to identify which repeated phase retains memory across batches. Fresh CI is required; no new result is claimed yet.
+
+
+## 2026-12-01 cumulative reindex attribution — CI #1576
+
+- PR #209 head `73af864d7bc61c9892420836cdb45aeadd80666b` passed all 10 mandatory jobs in run #1576 (`46588306049`).
+- Cumulative per-invocation accounting showed 713.5-792.3 MiB net RSS growth within the 1,563 vector-upsert calls, compared with 841.1-846.5 MiB across the outer reindex core. Positive vector-upsert end-of-call growth was 792.8-797.5 MiB. Embedding stage RSS change was zero; source-page net changes were small. DBG-171 points to the repeated LanceDB merge-upsert path or native allocator/fragment retention, not a proven leak.
+- The run took 132.95 seconds; the profiler sampled process.memoryUsage twice at each stage end. DBG-172 removes the duplicate sample. Fresh benchmark CI is required for comparable timing and to verify the attribution.
