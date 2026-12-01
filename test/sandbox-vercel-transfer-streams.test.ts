@@ -16,7 +16,7 @@ describe('bounded Vercel workspace transfer streams', () => {
       async runCommand(value) {
         options = value
         return {
-          async *logs() { yield { stream: 'stdout', data: digest + '\\n' } },
+          async *logs() { yield { stream: 'stdout', data: digest + '\n' } },
           async wait() { return { exitCode: 0 } },
           async kill() {},
         }
