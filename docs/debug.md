@@ -2437,3 +2437,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Audit scope:** Enumerated all 44 tracked files under `scripts/` at PR #209's prior head and inspected process-execution matches. Git metadata helpers and the independent-process reservation benchmark were not classified as violations: they serve Git provenance or CI-only concurrency measurement and require their own execution context. This does not close the full D-110/D-117 import-graph, dynamic-loading, desktop, or downstream-construction audit.
 
 **Validation boundary:** The code and regression are committed on the existing PR #209 branch. No host command, desktop build, or process was executed. Fresh GitHub Actions CI is required; until then the finding is fixed in source but not verified.
+
+
+## DBG-159 — isolate semantic reindex benchmark samples — 2026-12-01
+
+**Finding:** The 100,000-fact reindex benchmark ran three samples sequentially in one Node process. Run #1493 reported an 892 MB sampled RSS delta in the first sample, while later samples started from retained process RSS baselines around 1.21/1.24 GB and added 59/66 MB. Those later deltas could not be compared cleanly with the first because allocator/native-library state carried across samples.
+
+**Correction:** Each benchmark sample now runs in a fresh child Node process using the repository's established CI benchmark worker pattern. The child owns its fixture, vector database, RSS sampler, and teardown; it sends only the bounded JSON result to the parent. The parent computes p50/p95 after each worker exits. The workload, 100,000-fact quota, 64-item embedding/upsert batches, and timed reindex interval are unchanged.
+
+**Validation boundary:** Source change is committed on PR #209. CI run #1512 was superseded while Windows and architecture jobs were still running. Fresh full CI run #1514 (`46572315374`) is queued against the isolated-sample implementation. No new benchmark measurement is claimed until that architecture job completes. Five-millisecond RSS sampling can still miss short-lived peaks; fresh processes improve cross-sample isolation but do not prove constant-memory behavior.
