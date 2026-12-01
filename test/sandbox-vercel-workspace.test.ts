@@ -205,11 +205,11 @@ describe('Vercel workspace tree enumeration security', () => {
   })
 
   it('creates a fenced snapshot manifest with a guest-computed file digest', async () => {
-    const digest = createHash('sha256').update('abc').digest('hex')
+    const digest = createHash('sha256').update('abcdef').digest('hex')
     const { fake, provider, runtime, snapshots } = await setup({
-      stdout: findRecord('f', '3', '644', '1', 'src/a.txt'),
+      stdout: findRecord('f', '6', '644', '1', 'src/a.txt'),
       hashOutput: digest + '\n',
-      readOutput: 'YWJj',
+      readOutput: 'YWJjZGVm',
     })
     const session = await runtime.open({
       taskId: 'task-create-snapshot',
@@ -235,9 +235,9 @@ describe('Vercel workspace tree enumeration security', () => {
     expect(manifest.snapshotId).toBe('snap_workspace_test')
     expect(await snapshots.get(session.workspaceId, manifest.snapshotId)).toEqual(manifest)
     expect(manifest.entries).toEqual([
-      { path: 'src/a.txt', kind: 'file', sizeBytes: 3, sha256: digest, mode: 0o644 },
+      { path: 'src/a.txt', kind: 'file', sizeBytes: 6, sha256: digest, mode: 0o644 },
     ])
-    expect(manifest.totalBytes).toBe(3)
+    expect(manifest.totalBytes).toBe(6)
     expect(manifest.manifestSha256).toMatch(/^[a-f0-9]{64}$/)
     const transfer = await provider.readSnapshotFile({
       workspaceId: session.workspaceId,
@@ -253,8 +253,8 @@ describe('Vercel workspace tree enumeration security', () => {
       fencingToken: session.fencingToken!,
       snapshotId: manifest.snapshotId,
       path: 'src/a.txt',
-      maxBytes: 3,
-      chunkBytes: 2,
+      maxBytes: 6,
+      chunkBytes: 3,
     })
     const transferred: Uint8Array[] = []
     const offsets: number[] = []
@@ -262,8 +262,8 @@ describe('Vercel workspace tree enumeration security', () => {
       offsets.push(chunk.offset)
       transferred.push(chunk.bytes)
     }
-    expect(offsets).toEqual([0, 2])
-    expect(Buffer.concat(transferred.map((bytes) => Buffer.from(bytes))).toString('utf8')).toBe('abc')
+    expect(offsets).toEqual([0, 3])
+    expect(Buffer.concat(transferred.map((bytes) => Buffer.from(bytes))).toString('utf8')).toBe('abcdef')
     const snapshotReaderCreate = fake.calls.find((call) =>
       Array.isArray(call) && call[0] === 'create' &&
       (call[1] as { source?: { snapshotId?: string } }).source?.snapshotId === manifest.snapshotId)
