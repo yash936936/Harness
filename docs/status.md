@@ -1,3 +1,11 @@
+## 2026-12-02 PR #219 snapshot-reader cleanup quarantine
+
+- Added a fail-closed cleanup path for temporary snapshot-reader deletion failures. The provider attempts a fenced ready/running-to-unknown transition for the matching workspace session and refuses to mutate a newer fence.
+- Preserves the original transfer error alongside cleanup/quarantine failure details.
+- Added a fake-client regression that injects snapshot-reader deletion failure and asserts the workspace becomes unknown.
+- Source and test are committed on PR #219 branch. No local tests/typecheck were run. GitHub Actions runs are not present in the inspected head response; Vercel preview status is not CI and is not live provider acceptance.
+- Next: verify PR #219 with fresh required CI, then continue the higher-level checkpoint lifecycle integration tracked by DBG-188. Keep `COMMAND_TOOL` disabled.
+
 ## 2026-12-01 PR #218 fenced snapshot creation
 
 - Draft PR #218: [hash workspace files for snapshot manifests](https://github.com/yash936936/Harness/pull/218), stacked on PR #217.
