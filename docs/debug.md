@@ -2643,3 +2643,17 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Regression:** Added an assertion that created task workspace tags include a 64-character stable workspace-scope digest. Existing tests already exercise provider-tag listing during close and preservation of snapshots by using `deleteOrphanSnapshots: false`.
 
 **Validation boundary:** Source and regression assertion committed to PR #218. No local test/typecheck run was available. Fresh GitHub Actions is required. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
+
+## DBG-200 — Recovery and command execution now restore the committed checkpoint into ephemeral sandboxes — 2026-12-02
+
+**Severity:** P1 lifecycle isolation
+**Status:** Implementation and regression coverage committed; CI verification pending.
+
+**Change:** Recovery no longer inspects, resumes, or retags the previous named sandbox. It validates the durable checkpoint and its manifest against the previous workspace/project/task/session/expiry, then restores that exact snapshot into a uniquely named `persistent:false`, deny-all recovery reader tagged with the new owner/lease/fence. It verifies the restored user's dedicated workspace root and deletes the reader without deleting snapshots. Command execution now restores the current durable checkpoint into a fresh uniquely named `persistent:false` operation sandbox, validates exact active-fence tags and workspace root, runs the command, snapshots the result, and deletes the operation VM while preserving the snapshot. Checkpoint generation CAS still occurs only after the separate immutable snapshot reader has validated and hashed the result.
+
+**Regression coverage:** Recovery test now asserts restore source equals generation-1 checkpoint, `persistent:false`, deny-all, deletion without orphan-snapshot removal, no named `get()`, and subsequent execution from a fresh operation restore of the same committed checkpoint.
+
+**Remaining D-118 work:** Workspace creation still starts a persistent named sandbox; enumeration, createSnapshot, collectChanges, changed-file reads, and other shared helpers still use named get/resume. Operation sandbox crash-orphan reconciliation also needs to discover and delete exact-fence ephemeral resources, and must be integrated before considering the lifecycle migration complete.
+
+**Validation boundary:** Source and test edits committed through GitHub. No local test/typecheck or live Vercel call was run. Fresh CI required. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
