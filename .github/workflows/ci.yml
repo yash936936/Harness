@@ -50,6 +50,21 @@ jobs:
       - name: verify the committed failure ledger
         if: always()
         run: node scripts/events/failure-report.mjs --check
+  # Temporary artifact-only generator to refresh the append-only failure ledger without host execution.
+  failure-ledger-artifact:
+    name: render failure ledger artifact
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/events/failure-report.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated-failure-ledger
+          path: docs/FAILURE-LEDGER.md
+          if-no-files-found: error
   security:
     name: secrets and dependencies
     runs-on: ubuntu-latest
