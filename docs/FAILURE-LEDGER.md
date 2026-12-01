@@ -1,7 +1,7 @@
 # Failure ledger
 
- > GENERATED from `docs/logs/events.jsonl` by `scripts/events/failure-report.mjs`. Do not edit by hand.
- > Ordered by current occurrence count (failures since the last logged resolution), highest first. HOLD threshold: 3.
+> GENERATED from `docs/logs/events.jsonl` by `scripts/events/failure-report.mjs`. Do not edit by hand.
+> Ordered by current occurrence count (failures since the last logged resolution), highest first. HOLD threshold: 3.
 
 | # | Count | Total | Status | Area | Signature | First seen | Last seen | Last command |
 |--:|--:|--:|---|---|---|---|---|---|
