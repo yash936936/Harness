@@ -220,7 +220,6 @@ function scopeTags(session: WorkspaceSession): Record<string, string> {
   if (!session.leaseId || !Number.isSafeInteger(session.fencingToken)) throw new Error('vercel-workspace: cannot tag a session without a lease fence')
   return {
     harness_provider: PROVIDER_TAG,
-    harness_workspace_scope: scopeDigest(session),
     harness_scope: scopeDigest(session),
     harness_owner: session.ownerId,
     harness_lease: session.leaseId,
@@ -1715,14 +1714,14 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         throw new Error('vercel-workspace: snapshot read session fence changed')
       }
       const allowed = await this.sessions.authorizeCapability({
-        capability,
+        token: capability.token,
         workspaceId: input.workspaceId,
         operation: 'read',
         path: input.path,
         projectId: current.projectId,
         taskId: current.taskId,
         sessionId: current.sessionId,
-        fencingToken: current.fencingToken,
+        now: provider.now(),
       })
       if (!allowed) throw new Error('vercel-workspace: snapshot read capability expired or was revoked')
     }
@@ -2287,6 +2286,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         const knownName = sandbox.name === session.workspaceId ||
           /^harness-workspace-operation-[0-9a-f-]{36}$/.test(sandbox.name) ||
           /^hwsr-[a-f0-9]{24}$/.test(sandbox.name) ||
+          /^harness-snapshot-reader-[0-9a-f-]{36}$/.test(sandbox.name) ||
           /^harness-checkpoint-reader-[0-9a-f-]{36}$/.test(sandbox.name)
         if (!knownName || (!currentFence && !legacyFence)) {
           return { confirmed: false, detail: 'matching workspace resource has an unknown name or conflicting ownership tags' }
