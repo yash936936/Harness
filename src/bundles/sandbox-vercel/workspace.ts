@@ -1041,7 +1041,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     const tree = await this.enumerateWorkspaceLocked(input.workspaceId, capability, input.limits, input.signal)
     await authorize('')
     const active = await this.assertSession(input.workspaceId, ['transferring'])
-    const sandbox = await this.getSandbox(active, true, input.signal)
+    const sandbox = await this.restoreCheckpointSandbox(active, input.signal)
     const currentFiles = new Map<string, { readonly sizeBytes: number; readonly sha256: string }>()
     try {
       const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
@@ -1056,8 +1056,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       }
       await authorize('')
     } finally {
-      try { await this.stopSandbox(sandbox, session.projectId) }
-      catch (error) { throw new WorkspaceTransferUnsafeError(`vercel-workspace: change collection stop/snapshot was not confirmed (${detail(error)})`) }
+      try { await sandbox.delete({ deleteOrphanSnapshots: false }) }
+      catch (error) { throw new WorkspaceTransferUnsafeError(`vercel-workspace: change collection sandbox cleanup was not confirmed (${detail(error)})`) }
     }
     const baseFiles = new Map(base.entries
       .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'file' }> => entry.kind === 'file')
@@ -1177,7 +1177,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
           if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
         }
         await authorize()
-        const sandbox = await provider.getSandbox(session, true, input.signal)
+        const sandbox = await provider.restoreCheckpointSandbox(session, input.signal)
         try {
           const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
           const file = createWorkspaceTransferReadFile(user, snapshotFile, limits, { signal: input.signal })
@@ -1186,9 +1186,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
             yield chunk
           }
         } finally {
-          try { await provider.stopSandbox(sandbox, session.projectId) }
+          try { await sandbox.delete({ deleteOrphanSnapshots: false }) }
           catch (error) {
-            throw new WorkspaceTransferUnsafeError(`vercel-workspace: changed-file reader stop was not confirmed (${detail(error)})`)
+            throw new WorkspaceTransferUnsafeError(`vercel-workspace: changed-file reader cleanup was not confirmed (${detail(error)})`)
           }
         }
       })
@@ -1353,8 +1353,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     const tree = await this.enumerateWorkspaceLocked(input.workspaceId, capability, input.limits, input.signal)
     input.signal?.throwIfAborted()
     const active = await this.assertSession(input.workspaceId, ['transferring'])
-    const sandbox = await this.getSandbox(active, true, input.signal)
-    let stopped = false
+    const sandbox = await this.restoreCheckpointSandbox(active, input.signal)
     try {
       const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
       const hashes = new Map<string, string>()
@@ -1366,7 +1365,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       }
       await authorize('')
       const snapshotId = await this.stopSandbox(sandbox, session.projectId)
-      stopped = true
       await authorize('')
       const manifest = await createWorkspaceSnapshotManifestFromTree({
         snapshotId,
@@ -1390,15 +1388,12 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         limits: input.limits,
       })
       return manifest
-    } catch (error) {
-      if (!stopped) {
-        try { await this.stopSandbox(sandbox, session.projectId) }
-        catch (stopError) {
-          throw new WorkspaceTransferUnsafeError('vercel-workspace: snapshot collection failed (' + detail(error) +
-            '); sandbox stop was not confirmed (' + detail(stopError) + ')')
-        }
+    } finally {
+      try { await sandbox.delete({ deleteOrphanSnapshots: false }) }
+      catch (cleanupError) {
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: snapshot collection sandbox cleanup was not confirmed (' +
+          detail(cleanupError) + ')')
       }
-      throw error
     }
   }
 
