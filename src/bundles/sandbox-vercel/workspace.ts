@@ -1823,7 +1823,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       chunkBytes: input.chunkBytes,
     }
     validateWorkspaceTransferLimits(readLimits)
-    const session = await this.assertSession(input.workspaceId, ['ready'])
+    const session = await this.assertSession(input.workspaceId, ['ready', 'running'])
     const capability = input.capability
     if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
         input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
@@ -1849,7 +1849,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     const authorize = async (): Promise<void> => {
       input.signal?.throwIfAborted()
       await this.assertEgress(session.projectId)
-      const current = await this.assertSession(input.workspaceId, ['ready'])
+      const current = await this.assertSession(input.workspaceId, ['ready', 'running'])
       if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
           current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken ||
           current.leaseId !== session.leaseId) {
@@ -1873,7 +1873,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     const chunks: AsyncIterable<WorkspaceTransferChunk> = {
       async *[Symbol.asyncIterator]() {
         await authorize()
-        const current = await provider.assertSession(input.workspaceId, ['ready'])
+        const current = await provider.assertSession(input.workspaceId, ['ready', 'running'])
         const client = await provider.getClient()
         const readerName = 'harness-snapshot-reader-' + randomUUID()
         const tags = {
