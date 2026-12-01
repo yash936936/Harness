@@ -20,6 +20,7 @@ export class WorkspaceFindRecordParser {
   private fields: string[] = []
   private readonly seenPaths = new Map<string, 'file' | 'directory'>()
   private readonly pathSpellings = new Map<string, string>()
+  private readonly pathsWithChildren = new Set<string>()
 
   constructor(private readonly maxEntries: number) {
     if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || maxEntries > 100_000) {
@@ -68,11 +69,15 @@ export class WorkspaceFindRecordParser {
               throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
             }
             this.pathSpellings.set(foldedPrefix, originalPrefix)
+            if (index < segments.length - 1) this.pathsWithChildren.add(foldedPrefix)
             if (index < segments.length - 1 && this.seenPaths.get(foldedPrefix) === 'file') {
               throw new TypeError('workspace transfer: a remote file path is also used as a directory')
             }
           }
           const folded = path.toLocaleLowerCase('en-US')
+          if (kind === 'f' && this.pathsWithChildren.has(folded)) {
+            throw new TypeError('workspace transfer: a remote file path is also used as a directory')
+          }
           if (this.seenPaths.has(folded)) {
             throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
           }
