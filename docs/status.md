@@ -1,3 +1,10 @@
+## 2026-12-02 immutable snapshot reads during command execution
+
+- Snapshot-file reads now accept both ready and running workspace sessions. Each read restores the exact immutable checkpoint snapshot into a separate non-persistent deny-all reader sandbox, so it does not access or mutate the command's active sandbox.
+- The read capability, egress consent, session fence, and workspace scope are rechecked before transfer, between chunks, and at completion. Cleanup failure still quarantines only the matching fence.
+- Added a regression that transitions the session to running, reads the immutable snapshot successfully, and restores the ready state.
+- CI remains unverified. No local tests or live provider calls were run.
+
 ## 2026-12-02 checkpoint manifest integrity audit (DBG-211)
 
 - Found that the fenced snapshot metadata delete method could delete the manifest currently referenced by the durable checkpoint pointer when called by the valid current owner.
