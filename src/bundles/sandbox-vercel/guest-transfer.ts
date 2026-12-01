@@ -27,7 +27,7 @@ export async function runGuestWorkspaceRead(
     throw new TypeError('invalid read request')
   }
   const segments = relativePath.split('/')
-  if (segments.some((segment) => !segment || segment === '.' || segment === '..' || /[\\u0000-\\u001f\\u007f]/.test(segment))) {
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..' || /[\u0000-\u001f\u007f]/.test(segment))) {
     throw new TypeError('invalid relative path')
   }
   const noFollow = fs.constants.O_NOFOLLOW
