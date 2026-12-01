@@ -2205,3 +2205,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Backport the same 1,200-to-900 semantic compaction fixture reduction used by PR #211, retaining append-only history, sidecar-size, and restart assertions. Give the two slow policy audit cases explicit 15-second timeouts. No runtime behavior or policy decisions change.
 
 **Validation boundary:** Fresh full Ubuntu/Windows Node 20/22 CI is required. The prior Windows run passed typecheck/lint and the architecture baseline; it failed only in the test suite. No host command was executed by this change.
+
+
+## DBG-154 — retrieval benchmark timing metadata overstated removed subprocess work — 2026-12-01
+
+**Finding:** After DBG-134 removed the host-backed ripgrep candidate search, the benchmark's workload.timing description still said elapsed time included ripgrep. New CI evidence would therefore misdescribe the measured workload.
+
+**Correction:** Updated scripts/architecture-retrieval-memory-baseline.ts to identify deterministic fixture candidate selection instead of ripgrep. The benchmark continues to measure RetrievalRank's bounded file read, line/chunk preparation, tokenization, and BM25 scoring. No host command is invoked.
+
+**Review:** P2 review thread on PR #213 was resolved after the correction. Fresh CI for the corrected head is required; no local command was run.
