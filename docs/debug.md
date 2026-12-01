@@ -2657,3 +2657,17 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Remaining D-118 work:** Workspace creation still starts a persistent named sandbox; enumeration, createSnapshot, collectChanges, changed-file reads, and other shared helpers still use named get/resume. Operation sandbox crash-orphan reconciliation also needs to discover and delete exact-fence ephemeral resources, and must be integrated before considering the lifecycle migration complete.
 
 **Validation boundary:** Source and test edits committed through GitHub. No local test/typecheck or live Vercel call was run. Fresh CI required. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
+
+## DBG-201 — Workspace creation and transfer reads use ephemeral checkpoint restores — 2026-12-02
+
+**Severity:** P1 lifecycle isolation
+**Status:** Implementation and regression expectation updates committed; CI verification pending.
+
+**Change:** Initial workspace creation now creates a uniquely named `persistent:false`, deny-all sandbox, provisions the isolated user/workspace, publishes the generation-1 manifest and checkpoint, and deletes the VM while preserving the committed snapshot. Enumeration, snapshot creation/hash collection, change collection, and changed-file reads now restore the current durable checkpoint into unique non-persistent operation sandboxes and delete those VMs after use. No normal operation requires named `Sandbox.get()` or resume. The provider adapter no longer requires or exposes `Sandbox.get()`; the obsolete named-resume and previous-sandbox-fence helpers were removed.
+
+**Tests updated:** Initial creation/execution test asserts ephemeral names, non-persistence, deny-all, correct initial checkpoint restore source and scope tags. Initialization-failure cleanup now expects snapshot-preserving VM deletion. Existing transfer tests exercise enumeration/snapshot/diff paths through the fake checkpoint restore client.
+
+**Remaining D-118 work:** Crash-orphan reconciliation for ephemeral operation sandboxes and snapshot readers; harden close/recovery to clean only exact-scope orphan resources without touching committed snapshots; complete validated snapshot upload, conflict-safe atomic apply, staging cleanup/restart recovery, and full security/performance audit.
+
+**Validation boundary:** Source and test edits committed through GitHub. No local test/typecheck or live Vercel call was run. Fresh CI required. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
