@@ -388,6 +388,22 @@ PR #174 adds a regression test that warms a JsonlStore instance's lastSeq cursor
 
 PR #177 adds hard ceilings to retrieval-rank indexing: 20,000 raw paths, 128 MiB source bytes, 25,000 prepared chunks, 128 MiB prepared UTF-8 chunk text, 5,000 chunks per file, 1 MiB per file, and 100,000 lines per file by default. Configurable ceilings cannot exceed 50,000 paths, 512 MiB source/prepared bytes, 100,000 chunks, 20,000 chunks per file, 16 MiB per file, or 250,000 lines. Chunk generation enforces both per-file count and byte budgets as it emits chunks. Truncated ripgrep file listings and over-budget indexing return a limit error before vector-store mutation; excessive line counts are rejected before splitting into a line array. These limits bound retrieval-rank preparation, not semantic reindex metadata scans or all process-wide memory.
 
+### Semantic reindex at the configured fact quota: DBG-156
+
+PR #209 branch run #1493 (GitHub Actions run #46561721726, Ubuntu Node 22.12.0) completed a three-sample `MemorySemantic.reindex({ reset: true })` benchmark at the configured 100,000 active-fact ceiling. Fixture generation and LanceDB module loading are outside the timed interval. The benchmark uses deterministic 64-dimensional hashing embeddings, with 64-fact embedding and vector-upsert batches; it measures throughput and process RSS, not semantic quality.
+
+| Measure | p50 | p95 / maximum | Samples |
+|---|---:|---:|---:|
+| Reindex elapsed time | 98,243 ms | 100,138 ms | 3 |
+| Facts per second | 1,017.9 | 1,032.1 | 3 |
+| Sampled peak RSS delta | 65,683,456 bytes | 892,276,736 bytes | 3 |
+
+Each sample indexed 100,000 facts and 100,000 vectors using 1,563 embedding requests and 1,563 vector upserts. The durable event log was 34,229,020 bytes; the identity index was 18,920,862 bytes; the index manifest was 58 bytes; the reindex checkpoint was 0 bytes after completion.
+
+**Memory caveat:** sample 0 rose from 273,403,904 bytes RSS to 1,165,680,640 bytes (892,276,736-byte delta). Samples 1 and 2 began at 1,212,690,432 and 1,243,660,288 bytes RSS, then added 58,859,520 and 65,683,456 bytes. The sequential process did not return to its initial RSS baseline between samples. This may reflect native allocator retention or workload warm-up; the benchmark does not establish which. Three samples make p95 the maximum, and the 5 ms sampler can miss short-lived peaks. A fresh-process-per-sample comparison and repeated reindex/cleanup stress are still required before drawing a memory-leak or constant-memory conclusion.
+
+This establishes a quota-level throughput and sampled-memory datapoint only. It does not prove crash/restart recovery, concurrent-reader safety during rebuild, semantic metadata-scan bounds, or production performance.
+
 ## Approved deployment and operating policy
 
 The four D-119 owner decisions are approved and binding for the initial implementation:
