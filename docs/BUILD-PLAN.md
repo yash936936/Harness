@@ -2,6 +2,7 @@
 
 | Loop | Goal | Status | Evidence / next check |
 |---|---|---|---|
+| MEM-COMPACTION-WIN | Keep the semantic compaction regression deterministic and within Windows CI limits | Corrected, fresh CI pending | Reduce fixture from 1,200 to 900 writes, force the 64 KiB threshold with a 24-character suffix, assert compaction was called, and verify append-only history plus restart recovery |
 | MEM-REINDEX-256 | Reduce 100k semantic reindex RSS/time with larger end-to-end page/upsert batches | Implemented, fresh CI pending | CI #1603: 256-row batches reduced p50 RSS delta from 902 MB to 193 MB and p50 time from 128.245 s to 34.056 s; production default changed and benchmark now verifies it |
 | MEM-REINDEX-READS | Reduce repeated per-fact source range-open overhead without weakening no-follow checks | Pending | Current page reads about 100k fact ranges; requires one-handle bounded range API and cross-platform security tests |
 | MEM-REINDEX-ROOT | Attribute LanceDB mergeInsert retained allocation vs. native table/cache behavior | Pending | Compare stage-level retention under the verified 256-row default and inspect memory after table close/reopen |
