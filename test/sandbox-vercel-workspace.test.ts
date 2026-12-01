@@ -388,7 +388,7 @@ describe('Vercel workspace tree enumeration security', () => {
   it('does not publish an upload checkpoint when staging cleanup is unconfirmed', async () => {
     const bytes = Buffer.from('abc')
     const digest = createHash('sha256').update(bytes).digest('hex')
-    const { fake, provider, runtime, snapshots, clock } = await setup({
+    const { fake, provider, runtime, sessions, snapshots, clock } = await setup({
       findOutput: findRecord('f', '3', '644', '1', 'a.txt'),
       hashOutput: digest + '\n',
       stagingCleanupFails: true,
