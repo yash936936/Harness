@@ -1,3 +1,14 @@
+## 2026-12-01 quota reindex evidence and CI closeout
+
+- PR #209 code head passed all 10 mandatory jobs in GitHub Actions run #1493 (`46561721726`): Ubuntu/Windows Node 20.19.0/22.12.0, typecheck, lint, full tests, docs/component drift, generated failure-ledger validation, secrets/dependencies, license inventory, architecture baseline, and aggregate `ci-pass`. The latest documentation-only head `1eb8ff4efe9e665cdeff2c886d5372e7cbd2ac79` has fresh CI queued in run #1498 (`46562769024`).
+- DBG-156's 100,000-fact semantic reindex benchmark completed in run #1493. Three samples measured elapsed p50/p95 98,243/100,138 ms, throughput 1,017.9/1,032.1 facts/s, and sampled RSS delta p50/max 65.7/892.3 MB. Each sample indexed 100,000 vectors using 1,563 embedding/upsert batches of 64. Event log 34.23 MB, identity index 18.92 MB, manifest 58 bytes, checkpoint 0 bytes after completion. Sample 0 peaked at 1.166 GB RSS from 273 MB; samples 1/2 started around 1.21/1.24 GB and added 59/66 MB. Investigate retained RSS with fresh-process samples; this does not establish a leak or constant-memory behavior.
+- DBG-157's stale test fixture reference is resolved: the profile rejection test now uses a harmless literal configuration, and all four Ubuntu/Windows Node 20/22 test matrices passed in #1493. The failure event is paired with a resolution event; the generated failure ledger must be refreshed from the event log before the next full docs check.
+- PR #212 passed all 10 mandatory jobs in run #1458 (`46559362976`). PR #213 passed all 10 mandatory jobs in run #1464 (`46559607614`), including the corrected deterministic fixture timing description and resolved P2 review.
+- PR #209's D-117 audit disables the optional `HARNESS_ROUTER_CMD` host-executable route under DBG-155/AUD-063. The full D-110/D-117 reachability audit remains open.
+- Phase 4 remains incomplete: provider-backed byte reads/uploads, durable snapshot-manifest mapping in the provider, named restore, staged conflict-safe apply, rollback, and interrupted-transfer recovery remain pending. Live Vercel acceptance stays deferred until non-live work is complete and owner egress/credentials are authorized.
+
+---
+
 ## 2026-12-01 run script.md continuation
 
 - Baseline: main `f10b42d431d1def70272ffd543945ea078340f48`. PR #209 remains the active audit branch and is not merged.
