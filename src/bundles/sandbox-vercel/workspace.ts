@@ -961,6 +961,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         capability.fencingToken !== session.fencingToken || !capability.operations.includes('write') ||
         !capability.operations.includes('list') || !capability.operations.includes('collect') ||
         input.manifest.projectId !== session.projectId || input.manifest.taskId !== session.taskId ||
+        input.manifest.entries.some((entry) => !Number.isSafeInteger(entry.mode) || entry.mode! < 0 || entry.mode! > 0o777) ||
         !Number.isFinite(Date.parse(capability.expiresAt)) || Date.parse(capability.expiresAt) <= this.now()) {
       throw new Error('vercel-workspace: upload capability or manifest scope is invalid')
     }
@@ -1003,8 +1004,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         throw new Error('vercel-workspace: upload workspace root escaped its dedicated home')
       }
       let fileIndex = 0
-      const expectedFiles = input.manifest.entries.filter((entry) => entry.kind === 'file')
-      const iterator = input.files[Symbol.asyncIterator]()
+        const iterator = input.files[Symbol.asyncIterator]()
       for (const entry of input.manifest.entries) {
         input.signal?.throwIfAborted()
         await authorize('write', entry.path)
