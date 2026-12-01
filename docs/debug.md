@@ -2189,3 +2189,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Limit:** The provider SDK has already materialized the `readdir()` result when this check runs. This bounds additional local processing and traversal, but cannot bound the SDK's internal allocation. A paged/streaming provider listing API would be needed to bound that allocation itself. No byte transfer, file-content read, hash, or apply behavior is implemented by this change.
 
 **Validation boundary:** Changes were made through the GitHub connector. No local test/typecheck/lint command was run. Full Ubuntu/Windows Node 20/22 CI is required; no live Vercel sandbox or host command was used.
+
+
+## DBG-135 — hard links could alias secret files during workspace enumeration — 2026-12-01
+
+**Finding:** Provider enumeration rejected symlinks and paths resolving outside the workspace, but a hard link to a secret file outside the workspace has an in-workspace pathname and `realpath()` does not reveal the original link path. A hard-linked `.ssh/id_rsa` or other protected file could therefore appear under an otherwise allowed filename when byte transfer is implemented.
+
+**Correction in `fix/bound-vercel-workspace-enumeration`:** Extend the provider stat contract with the Node `Stats.nlink` field and reject regular files unless their link count is exactly one. Add an integration regression with an allowed filename and `nlink: 2`; enumeration must reject it and still run the provider snapshot/stop cleanup.
+
+**Compatibility boundary:** Providers must expose a safe integer `nlink` in their stat result. Missing or malformed link counts fail closed. This is metadata protection only; bounded no-follow byte reads and writes, actual hashes, and conflict-safe apply remain unimplemented. Full Ubuntu/Windows Node 20/22 CI is required; no live Vercel call was made.
