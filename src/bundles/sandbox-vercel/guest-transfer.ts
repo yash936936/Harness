@@ -281,6 +281,8 @@ export async function runGuestWorkspaceInstall(
       hash.update(buffer.subarray(0, count))
     }
     if (total !== size || hash.digest('hex') !== expectedSha256) throw new TypeError('staged file digest mismatch')
+    fs.fchmodSync(fileFd, mode)
+    fs.fsyncSync(fileFd)
     fs.closeSync(fileFd); fileFd = -1
     workspaceFd = fs.openSync('/proc/self/fd/' + homeFd + '/workspace', dirFlags)
     destinationParentFd = workspaceFd
