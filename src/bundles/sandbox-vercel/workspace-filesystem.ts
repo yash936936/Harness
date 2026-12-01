@@ -100,6 +100,8 @@ export async function enumerateWorkspaceTree(
       if (stat.isFile() && stat.isDirectory()) throw new Error('vercel-workspace: provider returned conflicting filesystem types')
       const resolved = await fs.realpath(absolute, { signal })
       if (!inside(root, resolved)) throw new Error('vercel-workspace: filesystem entry resolves outside the workspace')
+      // Reject even an in-root link if the entry was swapped after lstat().
+      if (resolved !== absolute) throw new Error('vercel-workspace: symbolic links are not transferable')
       if (stat.isDirectory()) {
         entries.push({ path, kind: 'directory', sizeBytes: 0, mode: stat.mode & 0o777 })
         if (entries.length > limits.maxEntries) throw new RangeError('vercel-workspace: workspace entry count exceeds its limit')
