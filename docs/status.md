@@ -536,3 +536,9 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - The script inventory found `scripts/test-windows-paused-lock.ps1` still ran `npm run test` on the developer host. Disabled it with a fail-closed D-117 message and added a static regression.
 - The ordinary cross-process session-log tests remain in GitHub Actions. The special PsSuspend host experiment is deferred; no host process or test command was run.
 - Recorded AUD-065 / DBG-160 (P1). Full D-110/D-117 script and downstream reachability review remains open.
+
+
+## 2026-12-01 semantic reindex profiler scope correction
+
+- Removed a duplicate `endStage()` after the timed reindex call. The profiler now pops the reindex-core frame once and starts post-reindex validation separately. See DBG-167.
+- Commit `92dcedf90371b8389b4b6941457ac1c1ec345d43`; fresh CI is required. No local benchmark was run.
