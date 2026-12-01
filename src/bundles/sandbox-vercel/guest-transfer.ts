@@ -337,7 +337,14 @@ export async function runGuestWorkspaceInstall(
         }
       } finally { fs.closeSync(currentFd) }
     }
-    fs.renameSync('/proc/self/fd/' + stageParentFd + '/' + stagedName, destinationPath)
+    const stagedPath = '/proc/self/fd/' + stageParentFd + '/' + stagedName
+    if (operation === 'create') {
+      // link() provides an atomic no-overwrite publish for newly-created paths.
+      fs.linkSync(stagedPath, destinationPath)
+      fs.unlinkSync(stagedPath)
+    } else {
+      fs.renameSync(stagedPath, destinationPath)
+    }
     const installedFd = fs.openSync(destinationPath, fs.constants.O_RDONLY | noFollow)
     try {
       const installed = fs.fstatSync(installedFd)
