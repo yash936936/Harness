@@ -1,4 +1,6 @@
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { fork, type ChildProcess } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
@@ -9,6 +11,7 @@ import { LanceVectorStore } from '../src/bundles/vectorstore-lancedb/index.js'
 import { MemorySemantic, type SemanticFact } from '../src/bundles/memory/index.js'
 
 const SAMPLES = 3
+const WORKER = process.env.HARNESS_SEMANTIC_REINDEX_WORKER === '1'
 const FACTS = 100_000
 const EMBEDDING_BATCH_SIZE = 64
 const VECTOR_UPSERT_BATCH_SIZE = 64
@@ -133,11 +136,69 @@ async function runSample(root: string, sample: number) {
   }
 }
 
-const root = await mkdtemp(join(tmpdir(), 'harness-semantic-reindex-baseline-'))
-try {
-  await import('@lancedb/lancedb')
-  const samples = []
-  for (let sample = 0; sample < SAMPLES; sample++) samples.push(await runSample(root, sample))
+type SampleResult = Awaited<ReturnType<typeof runSample>>
+
+async function runSampleInFreshProcess(sample: number): Promise<SampleResult> {
+  return new Promise((resolve, reject) => {
+    const child: ChildProcess = fork(fileURLToPath(import.meta.url), [], {
+      execArgv: process.execArgv,
+      env: {
+        ...process.env,
+        HARNESS_SEMANTIC_REINDEX_WORKER: '1',
+        HARNESS_SEMANTIC_REINDEX_SAMPLE: String(sample),
+      },
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    })
+    let settled = false
+    const timeout = setTimeout(() => {
+      child.kill('SIGKILL')
+      finish(new Error(`semantic reindex sample ${sample} timed out after 240 seconds`))
+    }, 240_000)
+    const finish = (error?: Error, result?: SampleResult) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeout)
+      if (error) reject(error)
+      else if (result) resolve(result)
+      else reject(new Error(`semantic reindex sample ${sample} returned no result`))
+    }
+    child.on('message', (raw: unknown) => {
+      if (!raw || typeof raw !== 'object') return
+      const message = raw as { type?: unknown; result?: SampleResult; detail?: unknown }
+      if (message.type === 'result' && message.result) finish(undefined, message.result)
+      else if (message.type === 'error') finish(new Error(String(message.detail ?? 'worker failed')))
+    })
+    child.once('error', (error) => finish(error))
+    child.once('exit', (code, signal) => {
+      if (!settled) finish(new Error(`semantic reindex sample ${sample} worker exited (code=${String(code)}, signal=${String(signal)})`))
+    })
+  })
+}
+
+async function workerMain(): Promise<void> {
+  const sample = Number(process.env.HARNESS_SEMANTIC_REINDEX_SAMPLE)
+  if (!Number.isSafeInteger(sample) || sample < 0 || sample >= SAMPLES || !process.send) {
+    throw new Error('semantic reindex worker received an invalid sample index or missing IPC channel')
+  }
+  const root = await mkdtemp(join(tmpdir(), 'harness-semantic-reindex-sample-'))
+  let message: { type: 'result'; result: SampleResult } | { type: 'error'; detail: string }
+  try {
+    message = { type: 'result', result: await runSample(root, sample) }
+  } catch (error) {
+    message = { type: 'error', detail: error instanceof Error ? error.message : String(error) }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+  process.send(message, () => process.exit(message.type === 'result' ? 0 : 1))
+}
+
+if (WORKER) {
+  await workerMain()
+} else {
+  const samples: SampleResult[] = []
+  for (let sample = 0; sample < SAMPLES; sample++) {
+    samples.push(await runSampleInFreshProcess(sample))
+  }
   const report = {
     schemaVersion: 3,
     generatedAt: new Date().toISOString(),
@@ -154,7 +215,7 @@ try {
       samples: SAMPLES,
       provider: 'deterministic local hashing embeddings (not a semantic-quality benchmark)',
       timing: 'MemorySemantic.reindex({ reset: true }); fixture generation and LanceDB module loading are outside the timed interval',
-      memory: 'process RSS sampled every 5 ms during setup and reindex; process-wide, includes setup, and can miss short-lived peaks',
+      memory: 'each sample runs in a fresh child process; process RSS is sampled every 5 ms during setup and reindex within that child and can miss short-lived peaks',
       batching: 'MemorySemantic reads indexed fact pages and embeds/upserts one bounded batch at a time. Persistent reindex checkpoints are written after successful idempotent vector upserts and cleared only after a stable source version completes.',
       storage: 'Append-only semantic.events.jsonl is authoritative; semantic.index.jsonl and semantic.index.meta.json are rebuildable projections. semantic.json is retained as a one-time migration backup.',
     },
@@ -179,8 +240,6 @@ try {
   console.log(output)
   if (process.env.GITHUB_STEP_SUMMARY) {
     const { appendFile } = await import('node:fs/promises')
-    await appendFile(process.env.GITHUB_STEP_SUMMARY, ['', '## Semantic reindex baseline', '', '```json', output, '```', ''].join('\n'))
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, ['', '## Semantic reindex baseline', '', '```json', output, '```', ''].join('\\n'))
   }
-} finally {
-  await rm(root, { recursive: true, force: true })
 }
