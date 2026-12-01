@@ -18,6 +18,8 @@ import type {
   WorkspaceSnapshotStore,
   WorkspaceTransferFile,
   WorkspaceTransferChunk,
+  WorkspaceChange,
+  WorkspaceChangeSet,
 } from '../../architecture/contracts.js'
 import { canonicalWorkspacePath, isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
@@ -648,6 +650,104 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
    * Create a content-hashed snapshot under a collect capability. Enumeration
    * and each per-file hash are independently fenced and capability checked.
    */
+  async collectChanges(input: WorkspaceTransferScope & {
+    readonly snapshotId: string
+    readonly limits: WorkspaceTransferLimits
+    readonly signal?: AbortSignal
+  }): Promise<WorkspaceChangeSet> {
+    if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
+    validateWorkspaceTransferLimits(input.limits)
+    const session = await this.assertSession(input.workspaceId, ['ready', 'running'])
+    const capability = input.capability
+    if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
+        input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
+        capability.workspaceId !== input.workspaceId || capability.projectId !== session.projectId ||
+        capability.taskId !== session.taskId || capability.sessionId !== session.sessionId ||
+        capability.fencingToken !== session.fencingToken || !capability.operations.includes('list') ||
+        !capability.operations.includes('collect') || !Number.isFinite(Date.parse(capability.expiresAt)) ||
+        Date.parse(capability.expiresAt) <= this.now()) {
+      throw new Error('vercel-workspace: change collection capability or workspace scope is invalid')
+    }
+    const base = await this.snapshots.get(input.workspaceId, input.snapshotId)
+    if (!base || base.snapshotId !== input.snapshotId ||
+        base.projectId !== session.projectId || base.taskId !== session.taskId) {
+      throw new Error('vercel-workspace: base snapshot manifest is missing or belongs to another task')
+    }
+    validateWorkspaceSnapshotManifest(base, input.limits)
+    const authorize = async (path: string): Promise<void> => {
+      input.signal?.throwIfAborted()
+      await this.assertEgress(session.projectId)
+      const current = await this.assertSession(input.workspaceId, ['ready', 'running'])
+      if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
+          current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken) {
+        throw new Error('vercel-workspace: workspace fence changed during change collection')
+      }
+      const allowed = await this.sessions.authorizeCapability({
+        token: capability.token,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        workspaceId: input.workspaceId,
+        operation: 'collect',
+        path,
+        now: this.now(),
+      })
+      if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
+    }
+    await authorize('')
+    const tree = await this.enumerateWorkspace(input.workspaceId, capability, input.limits, input.signal)
+    await authorize('')
+    const active = await this.assertSession(input.workspaceId, ['ready', 'running'])
+    const sandbox = await this.getSandbox(active, true, input.signal)
+    const currentFiles = new Map<string, { readonly sizeBytes: number; readonly sha256: string }>()
+    try {
+      const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+      for (const entry of tree.entries) {
+        input.signal?.throwIfAborted()
+        if (entry.kind !== 'file') continue
+        await authorize(entry.path)
+        currentFiles.set(entry.path, {
+          sizeBytes: entry.sizeBytes,
+          sha256: await hashWorkspaceTransferFile(user, entry, input.limits, { signal: input.signal }),
+        })
+      }
+      await authorize('')
+    } finally {
+      await this.stopSandbox(sandbox, session.projectId)
+    }
+    const baseFiles = new Map(base.entries
+      .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'file' }> => entry.kind === 'file')
+      .map((entry) => [entry.path, entry]))
+    const changes: WorkspaceChange[] = []
+    let totalBytes = 0
+    for (const [path, current] of currentFiles) {
+      const previous = baseFiles.get(path)
+      if (!previous) {
+        changes.push({ path, operation: 'create', resultSha256: current.sha256, sizeBytes: current.sizeBytes })
+        totalBytes += current.sizeBytes
+      } else if (previous.sha256 !== current.sha256 || previous.sizeBytes !== current.sizeBytes) {
+        changes.push({
+          path,
+          operation: 'modify',
+          baseSha256: previous.sha256,
+          resultSha256: current.sha256,
+          sizeBytes: current.sizeBytes,
+        })
+        totalBytes += current.sizeBytes
+      }
+    }
+    for (const [path, previous] of baseFiles) {
+      if (!currentFiles.has(path)) {
+        changes.push({ path, operation: 'delete', baseSha256: previous.sha256, sizeBytes: 0 })
+      }
+    }
+    changes.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+    if (!Number.isSafeInteger(totalBytes) || totalBytes > input.limits.maxTotalBytes) {
+      throw new RangeError('vercel-workspace: changed file bytes exceed the transfer quota')
+    }
+    return { workspaceId: input.workspaceId, snapshotId: input.snapshotId, changes, totalBytes }
+  }
+
   async readSnapshotFile(input: WorkspaceTransferScope & {
     readonly snapshotId: string
     readonly path: string
