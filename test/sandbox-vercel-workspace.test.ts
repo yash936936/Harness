@@ -69,7 +69,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
         },
         async update(value) { calls.push(['update', value]); if (value.tags) tags = value.tags },
         async snapshot(value) { calls.push(['snapshot', value]); return { snapshotId: 'snap_workspace_test', status: 'created' } },
-        async delete(value) { calls.push(['delete', value]); const record = sandboxes.get(request.name); if (record) record.deleted = true },
+        async delete(value) { calls.push(['delete', request.name, value]); const record = sandboxes.get(request.name); if (record) record.deleted = true },
         fs: {
           async realpath(path) { return options.realpath ? options.realpath(path) : path },
           async readdir(path, request) { calls.push(['readdir', path, request]); return options.directoryEntries ?? [] },
@@ -292,6 +292,11 @@ describe('Vercel workspace tree enumeration security', () => {
     expect((await iterator.next()).value?.offset).toBe(0)
     await iterator.return?.()
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'kill')).toBe(true)
+    const readerCreates = fake.calls.filter((call) =>
+      Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { source?: { snapshotId?: string } }).source?.snapshotId === manifest.snapshotId)
+    const partialReaderName = (readerCreates[1]?.[1] as { name: string }).name
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete' && call[1] === partialReaderName)).toBe(true)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete')).toBe(true)
     const hashCommand = fake.calls.find((call) =>
       Array.isArray(call) && call[0] === 'run' &&
