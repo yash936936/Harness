@@ -708,11 +708,20 @@ describe('Vercel workspace tree enumeration security', () => {
       .rejects.toThrow(/exceeds the requested byte limit/)
     expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'create' &&
       (call[1] as { source?: { snapshotId?: string } }).source?.snapshotId === manifest.snapshotId)).toHaveLength(0)
+    await sessions.transitionSession({
+      workspaceId: session.workspaceId,
+      ownerId: session.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'ready',
+      nextState: 'running',
+    })
     const file = await provider.readSnapshotFile(readInput)
     const chunks = []
     for await (const chunk of file.chunks) chunks.push(Buffer.from(chunk.bytes))
     expect(Buffer.concat(chunks).toString('utf8')).toBe('abc')
     expect(chunks.map((chunk) => chunk.length)).toEqual([3])
+    expect((await sessions.getSession(session.workspaceId))?.state).toBe('running')
     const restore = fake.calls.find((call) => Array.isArray(call) && call[0] === 'create' &&
       (call[1] as { source?: { snapshotId?: string } }).source?.snapshotId === manifest.snapshotId)
     expect(restore).toBeDefined()
@@ -730,6 +739,14 @@ describe('Vercel workspace tree enumeration security', () => {
     expect(readerTags.harness_lease).toBeUndefined()
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete' &&
       (call[1] as { deleteOrphanSnapshots?: boolean }).deleteOrphanSnapshots === false)).toBe(true)
+    await sessions.transitionSession({
+      workspaceId: session.workspaceId,
+      ownerId: session.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'running',
+      nextState: 'ready',
+    })
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
