@@ -2,7 +2,7 @@
 // run end-to-end in the environment that wrote it - see README.md's "What was actually verified
 // here" section. Written carefully, not tested against a real Electron or Tauri build.
 
-import { appendFile, readFile, stat, writeFile } from 'node:fs/promises'
+import { appendFile, stat, writeFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 
 const HOST_EXECUTION_DISABLED = 'desktop benchmarks are disabled under D-117: native host builds and process launches are not permitted; run development and acceptance commands only inside an explicitly selected remote cloud sandbox.'
@@ -25,7 +25,6 @@ export async function run() {
   assertDesktopBenchmarkDisabled()
 }
 
-import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 /** Recursively finds the first file under `dir` for which `predicate(relativePath)` is true, skipping any path segment in `skipDirs`. */
