@@ -2807,3 +2807,17 @@ Recovery now fully consumes provider-tagged sandbox discovery after confirming t
 
 **Validation boundary:** Source and tests are committed on PR #218. No local test, typecheck, or memory benchmark was run. Fresh Ubuntu/Windows Node 20/22 CI and a bounded large/deep tree benchmark remain required.
 
+
+## DBG-211 — Fenced snapshot deletion could remove the active checkpoint manifest — 2026-12-02
+
+**Severity:** P1 recovery metadata integrity  
+**Status:** Corrected with regression coverage; CI verification pending.
+
+**Finding:** SQLiteWorkspaceSnapshotStore.delete() required the current owner/lease/fence but did not check whether the requested snapshot ID was the one referenced by workspace_checkpoints. A valid current owner could therefore delete the manifest needed for the next restore/recovery, leaving a durable checkpoint pointer that referenced missing metadata.
+
+**Correction:** The delete transaction now reads the workspace checkpoint under the same SQLite transaction and rejects deletion when the target snapshot is the current checkpoint. Older, unreferenced manifests remain deletable by the current fence.
+
+**Regression coverage:** Added a test that saves a manifest, advances generation 1 to reference it, attempts deletion with the valid current owner/fence, and verifies deletion is rejected and the manifest remains readable.
+
+**Validation boundary:** Source and test are committed on PR #218. No local test/typecheck or live provider call was run. Fresh Ubuntu/Windows Node 20/22 CI is required.
+
