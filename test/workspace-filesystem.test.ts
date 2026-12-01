@@ -107,6 +107,20 @@ describe('Vercel workspace filesystem enumeration', () => {
     await expect(enumerateWorkspaceTree(tooMany, '/home/harness/workspace', { ...limits, maxFiles: 1 })).rejects.toThrow(/quota/)
   })
 
+  it('rejects an oversized directory before inspecting individual entry names', async () => {
+    const children = Array.from({ length: 3 }, () => ({
+      get name(): string { throw new Error('entry name should not be inspected after quota failure') },
+    }))
+    const oversized = {
+      async realpath(path: string) { return path },
+      async readdir() { return children },
+      async lstat() { return stat('file', 1) },
+    }
+    await expect(enumerateWorkspaceTree(oversized, '/home/harness/workspace', {
+      ...limits, maxEntries: 2,
+    })).rejects.toThrow(/entry count/)
+  })
+
   it('rejects duplicate and case-colliding names returned by the provider', async () => {
     const duplicate = {
       async realpath(path: string) { return path },
