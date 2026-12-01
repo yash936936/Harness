@@ -723,6 +723,7 @@ describe('Vercel task-scoped workspace provider', () => {
     }
     await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits)).rejects.toThrow(/list capability/)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'readdir')).toBe(false)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(false)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
