@@ -1529,11 +1529,11 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
             }
           }
         }
-        const [result] = await Promise.all([wait, consume()])
+        const [commandResult] = await Promise.all([wait, consume()])
         if (terminationFailure) throw new Error(`vercel-workspace: timed-out command termination was not confirmed (${detail(terminationFailure)})`)
         const captured = finalizeCapture(capture.result(), (value) => this.egress.redact(value), command.maxOutputBytes)
         result = {
-          exitCode: timedOut ? null : result.exitCode,
+          exitCode: timedOut ? null : commandResult.exitCode,
           ...captured,
           timedOut,
           aborted: false,
