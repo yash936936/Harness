@@ -2188,7 +2188,7 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Limit:** The provider SDK has already materialized the `readdir()` result when this check runs. This bounds additional local processing and traversal, but cannot bound the SDK's internal allocation. A paged/streaming provider listing API would be needed to bound that allocation itself. No byte transfer, file-content read, hash, or apply behavior is implemented by this change.
 
-**Validation boundary:** Changes were made through the GitHub connector. No local test/typecheck/lint command was run. Full Ubuntu/Windows Node 20/22 CI is required; no live Vercel sandbox or host command was used.
+**Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466, including Ubuntu/Windows Node 20.19.0/22.12.0. No live Vercel sandbox or host command was used.
 
 
 ## DBG-135 — hard links could alias secret files during workspace enumeration — 2026-12-01
@@ -2206,7 +2206,7 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Correction:** Update the hand-written guide to describe the capability-checked metadata enumeration path, its secret/symlink/special-file/case-collision/root-containment/hard-link checks, quota enforcement, and the remaining Vercel SDK `readdir()` allocation limit. State explicitly that byte reads, hashes, and governed apply remain unimplemented. Generated content between markers was not edited.
 
-**Validation boundary:** Documentation check is part of the PR CI matrix; no local commands or live Vercel calls were run.
+**Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs, including docs/component drift. No live Vercel calls were run.
 
 
 ## DBG-139 — standalone workspace enumerator trusted a symlinked root — 2026-12-01
@@ -2215,7 +2215,7 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Correction:** Require the helper's resolved root to equal the supplied canonical absolute root path, not merely be absolute. Add a regression proving a root that resolves to `/etc` is rejected before `readdir()` is called. The provider wrapper retains its own root identity check as defense in depth.
 
-**Validation boundary:** Full Ubuntu/Windows Node 20/22 CI required. No live Vercel call or host command was used.
+**Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466. No live Vercel call or host command was used.
 
 
 ## DBG-140 — in-root symlink swaps could bypass secret-path names — 2026-12-01
