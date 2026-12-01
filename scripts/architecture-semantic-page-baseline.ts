@@ -91,7 +91,8 @@ async function runSample(root: string, sample: number) {
 
     return {
       sample,
-      factsWritten: FACTS + DELETIONS + REINSERTIONS,
+      eventsWritten: FACTS + DELETIONS + REINSERTIONS,
+      factsWritten: FACTS + REINSERTIONS,
       factsDeleted: DELETIONS,
       liveFacts: liveCount,
       sourceBytes,
