@@ -1,6 +1,14 @@
+## 2026-12-01 PR #215 full CI and production-default benchmark verified
+
+CI #1672 (`46596498199`) passed all 10 mandatory jobs, including the full Ubuntu/Windows Node 20.19.0/22.12.0 matrix, docs/failure-ledger, dependency/security, license inventory, architecture benchmark, and `ci-pass`.
+
+The 100,000-fact production-default benchmark used `reindexBatchSize=256` and embedding batches of 64. It measured elapsed p50/p95 55.482/56.072 seconds, sampled RSS-delta p50/p95 196,923,392/198,684,672 bytes, 1,563 embedding requests, and 391 vector upserts with a maximum batch of 256. Compared with the 64-row baseline in CI #1581, p50 elapsed is 56.7% lower and p50 sampled RSS delta is 78.2% lower. This is an end-to-end batch-size comparison; it changes page size and page/lock/checkpoint frequency as well as upsert rows. It does not prove constant-memory behavior or isolate the source of the improvement.
+
+The final Windows compaction test fixture (600 writes, 64-character suffix) passed in 19.462 seconds. It verifies compaction invocation, the 64 KiB sidecar bound, exact 600-event durable history, and restart recovery. The failure-ledger reducer now requires a whole-word `hold`; its regression tests and generated ledger passed CI. No live provider execution was performed.
+
 ## 2026-12-01 PR #215 Windows CI correction
 
-CI #1649 failed only on Windows Node 20.19.0 because the semantic sidecar compaction test exceeded 60 seconds. The final fixture uses 600 writes with a 64-character suffix, asserts compaction was called, checks the exact 600-event history and sidecar bound, and verifies restart recovery of revision 599. The test timeout is 120 seconds. The failure-ledger reducer now uses whole-word `hold` matching so `threshold` is not misclassified as an on-hold decision. No production memory behavior changed. Fresh full CI is pending.
+CI #1649 failed only on Windows Node 20.19.0 because the semantic sidecar compaction test exceeded 60 seconds. The final fixture uses 600 writes with a 64-character suffix, asserts compaction was called, checks the exact 600-event history and sidecar bound, and verifies restart recovery of revision 599. The test timeout is 120 seconds. The failure-ledger reducer now uses whole-word `hold` matching so `threshold` is not misclassified as an on-hold decision. No production memory behavior changed. The final fixture passed CI #1672; no production memory behavior changed.
 
 ## 2026-12-01 PR #215 production-default verification
 

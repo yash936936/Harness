@@ -26,6 +26,19 @@
 
 ---
 
+## DBG-177 — PR #215 production-default and Windows compaction verification — 2026-12-01
+
+**Status:** Verified; CI #1672 passed all 10 mandatory jobs.
+
+The full Ubuntu/Windows Node 20.19.0/22.12.0 matrix, docs/failure-ledger, dependency/security, license inventory, architecture benchmark, and `ci-pass` succeeded. Windows Node 20 passed 1,445 tests (29 skipped); the semantic compaction regression completed in 19.462 seconds. The 600-write fixture with a 64-character suffix explicitly observes `compactSidecar()`, preserves exactly 600 durable events, keeps the sidecar under 64 KiB, and recovers revision 599 after restart.
+
+The production-default 100k reindex benchmark confirmed batch size 256, 64-text embedding requests, 1,563 embedding requests, 391 vector upserts, and maximum upsert size 256. Elapsed p50/p95 was 55.482/56.072 s; sampled RSS-delta p50/p95 was 196,923,392/198,684,672 B. The result is an end-to-end batch-size comparison, not proof of constant-memory behavior or causal attribution.
+
+No local commands or live provider execution were run.
+
+
+---
+
 ## DBG-175 — make the Windows compaction fixture exact and fix failure-ledger hold matching — 2026-12-01
 
 **Severity:** P2 test reliability and generated-status correctness  

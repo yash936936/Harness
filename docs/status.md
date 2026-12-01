@@ -1,3 +1,10 @@
+## 2026-12-01 PR #215 full CI verification
+
+- CI #1672 (`46596498199`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/failure-ledger checks, dependency/security, licenses, architecture benchmark, and `ci-pass`.
+- Windows Node 20 ran 1,445 tests successfully (29 skipped). The corrected semantic compaction regression completed in 19.462 seconds with 600 writes, a 64-character suffix, explicit compaction assertion, exact durable-event count, and restart recovery.
+- The production-default 100,000-fact reindex benchmark used batch size 256 and 64-text embedding requests: elapsed p50/p95 55.482/56.072 s; sampled RSS-delta p50/p95 196,923,392/198,684,672 B; 1,563 embedding requests and 391 vector upserts, maximum upsert 256.
+- Failure-ledger generation and docs checks passed. No local command or live provider execution was run.
+
 ## 2026-12-01 PR #215 final Windows compaction and ledger corrections
 
 - Final compaction regression fixture: 600 writes with a 64-character suffix, explicit `compactSidecar()` invocation assertion, fewer than 600 sidecar rows, exactly 600 durable events, and restart recovery of revision 599. The test timeout is 120 seconds.

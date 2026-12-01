@@ -29,8 +29,10 @@ Default-branch baseline: `main` at `f10b42d431d1def70272ffd543945ea078340f48`. T
 - **PR #212** adds bounded workspace metadata enumeration, exact root/entry realpath identity checks, hard-link exclusion, secret-path and case-collision checks, and cleanup regressions. Latest source CI run #1458 (`46559362976`) passed all 10 mandatory jobs. It does not implement provider-backed byte transfer or apply.
 - **PR #213** removes host subprocess use from the architecture retrieval-memory benchmark, adds deterministic fixture candidate selection, and guards the source boundary. Its timing-provenance P2 finding was fixed and resolved; latest source CI run #1464 (`46559607614`) passed all 10 mandatory jobs.
 - **PR #210** adds an in-memory semantic text-to-ID index; full CI run #46540968450 passed.
-- **PR #211** reduces a Windows Node 22 semantic compaction fixture from 1,200 to 900 writes; full CI run #46552915874 passed.
-- All five PRs remain open and unmerged. Do not merge without an explicit owner request.
+- **PR #211** reduces a Windows Node 22 semantic compaction fixture from 1,200 to 900 writes; full CI run #46591822209 passed.
+- **PR #215** sets the semantic reindex batch default to 256 and verifies the production default with a 100,000-fact architecture benchmark. CI #1672 (`46596498199`) passed all 10 mandatory jobs, including Windows Node 20/22. The latest benchmark measured 55.482 s p50 and 196,923,392 B p50 sampled RSS delta; 1,563 embedding requests and 391 vector upserts. It is stacked on PR #209.
+- **PR #216** replaces SDK `readdir()` workspace enumeration with a bounded remote `find -P workspace` stream, NUL-delimited parser, quotas, hard-link checks, and canonical sorting. CI #1673 (`46596679938`) passed all 10 mandatory jobs, including Windows Node 20/22. Live Vercel acceptance remains deferred. It is stacked on PR #212.
+- All seven PRs remain open and unmerged. Do not merge without an explicit owner request.
 
 ## Phase 3: memory and retrieval
 
