@@ -10,11 +10,11 @@ Snapshot reads now use explicit `read` capability, bind the temporary reader sco
 
 ## Remaining Phase 4 execution queue
 
-1. Obtain fresh full Ubuntu/Windows Node 20/22 CI for the complete PR #218 head, including the latest reader-hardening changes.
-2. Run the whole-repository D-110/D-117 reachability, security, edge-case, and performance audit.
-3. Regenerate component documentation through the approved documentation workflow and reconcile any generated drift.
-4. Obtain fresh full CI and resolve all failures on the complete PR stack.
-5. Defer live Vercel acceptance until all implementation, automated verification, and documentation gates pass. Keep `COMMAND_TOOL` disabled.
+1. Run the whole-repository D-110/D-117 reachability, security, edge-case, and performance audit.
+2. Use an approved remote runner to regenerate component docs and append implementation/review events with the repository scripts. D-117 forbids substituting local host commands; no event is fabricated.
+3. Obtain fresh full Ubuntu/Windows Node 20/22 CI for the complete PR #218 head and resolve every failure.
+4. Reconcile stacked PR base/mergeability and merge only complete, CI-passing PRs that are mergeable.
+5. Run live Vercel acceptance last, under the previously granted authorization. Keep `COMMAND_TOOL` disabled until policy integration and all acceptance gates pass.
 
 ## 2026-12-02 PR #218 command checkpoint advancement
 
