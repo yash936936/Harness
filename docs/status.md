@@ -1,3 +1,14 @@
+## 2026-12-01 PR #209 full CI closeout and repeat reindex evidence
+
+- PR #209 merge-ref run #1548 (`46583961516`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, full tests, docs/component drift, generated failure-ledger validation, secrets/dependencies, license inventory, architecture baseline, and aggregate `ci-pass`. The informational acceptance job did not run Vercel acceptance.
+- The dependency fix for GHSA-ghv9-86vm-4v8m pins `cross-spawn@7.1.0`. The run's secrets/dependencies job completed `npm ci` and `npm audit --audit-level=high` with 0 vulnerabilities. The generated failure ledger matches the event log and its generator output.
+- The fresh-process 100,000-fact reindex benchmark repeated the high RSS peak. Run #1548's three workers started at 252,174,336, 252,469,248, and 260,653,056 bytes and peaked at 1,152,126,976, 1,152,344,064, and 1,182,289,920 bytes. Elapsed p50/p95 was 71,394.546/71,591.525 ms; throughput 1,400.7/1,423.1 facts/s; sampled RSS-delta p50/p95 899,952,640/921,636,864 bytes. Run #1528 independently showed a similar roughly 900 MB RSS increase but took about 126.6 seconds. Do not infer a speed improvement across runs. Three samples and 5 ms RSS sampling do not establish a stable tail or true peak.
+- Loop 3 remains open for allocation attribution/reduction, semantic metadata-scan review, concurrent-reader rebuild stress, and crash/restart failure injection. The high memory peak is repeatable, not evidence of a leak.
+- AUD-064/065 host-side benchmark/test runners are disabled under D-117 and their regressions passed in this run. The complete dynamic/import/downstream execution-reachability audit remains open.
+- PR #209 remains open and unmerged. Vercel's separate deployment status remains rate-limited; no live Vercel acceptance is claimed.
+
+---
+
 ## 2026-12-01 dependency advisory remediation
 
 - Run #1535 (`46582603790`) exposed GHSA-ghv9-86vm-4v8m in `cross-spawn@7.0.6`. PR #209 pins `cross-spawn@7.1.0` through npm overrides and updates the lockfile tarball and integrity.
