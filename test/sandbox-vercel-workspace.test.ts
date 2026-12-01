@@ -270,6 +270,28 @@ describe('Vercel workspace tree enumeration security', () => {
     expect(snapshotReaderCreate).toBeDefined()
     expect((snapshotReaderCreate?.[1] as { persistent: boolean }).persistent).toBe(false)
     expect(Object.keys((snapshotReaderCreate?.[1] as { tags: Record<string, string> }).tags)).toHaveLength(5)
+
+    const partial = await provider.readSnapshotFile({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability: await runtime.issueCapability({
+        workspaceId: session.workspaceId,
+        operations: ['read'],
+        pathPrefixes: ['src'],
+        ttlMs: 30_000,
+      }),
+      fencingToken: session.fencingToken!,
+      snapshotId: manifest.snapshotId,
+      path: 'src/a.txt',
+      maxBytes: 6,
+      chunkBytes: 3,
+    })
+    const iterator = partial.chunks[Symbol.asyncIterator]()
+    expect((await iterator.next()).value?.offset).toBe(0)
+    await iterator.return?.()
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'kill')).toBe(true)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete')).toBe(true)
     const hashCommand = fake.calls.find((call) =>
       Array.isArray(call) && call[0] === 'run' &&
