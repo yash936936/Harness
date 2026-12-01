@@ -1416,10 +1416,12 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
   }
 
   async execute(workspaceId: string, capability: WorkspaceCapability, command: WorkspaceCommand): Promise<WorkspaceCommandResult> {
+    if (!this.snapshots || !this.checkpoints) throw new Error('vercel-workspace: snapshot and checkpoint stores are required for command execution')
     const session = await this.assertSession(workspaceId, ['running'])
     if (!capability || capability.workspaceId !== workspaceId || capability.projectId !== session.projectId ||
         capability.taskId !== session.taskId || capability.sessionId !== session.sessionId ||
         capability.fencingToken !== session.fencingToken || !capability.operations.includes('execute') ||
+        !capability.operations.includes('list') || !capability.operations.includes('collect') ||
         !Number.isFinite(Date.parse(capability.expiresAt)) || Date.parse(capability.expiresAt) <= this.now() ||
         !canonicalWorkspacePath(command.cwd)) {
       throw new Error('vercel-workspace: command capability or working directory is invalid')
@@ -1435,6 +1437,19 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       now: this.now(),
     })
     if (!allowed) throw new Error('vercel-workspace: command capability denied')
+    for (const operation of ['list', 'collect'] as const) {
+      const scoped = await this.sessions.authorizeCapability({
+        token: capability.token,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        workspaceId,
+        operation,
+        path: '',
+        now: this.now(),
+      })
+      if (!scoped) throw new Error('vercel-workspace: command checkpoint ' + operation + ' capability denied')
+    }
     if (!Number.isSafeInteger(command.timeoutMs) || command.timeoutMs < 1 || command.timeoutMs > MAX_SESSION_COMMAND_TIMEOUT_MS ||
         !Number.isSafeInteger(command.maxOutputBytes) || command.maxOutputBytes < 1 || command.maxOutputBytes > MAX_COMMAND_OUTPUT_BYTES ||
         typeof command.command !== 'string' || !command.command.trim() || command.command.includes('\0') ||
@@ -1443,6 +1458,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       throw new TypeError('vercel-workspace: invalid command request')
     }
     const sandbox = await this.getSandbox(session, true, command.signal)
+    let result: WorkspaceCommandResult | undefined
+    let snapshotId: string | undefined
     try {
       const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
       const root = posix.join(user.homeDir, 'workspace')
@@ -1515,7 +1532,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         const [result] = await Promise.all([wait, consume()])
         if (terminationFailure) throw new Error(`vercel-workspace: timed-out command termination was not confirmed (${detail(terminationFailure)})`)
         const captured = finalizeCapture(capture.result(), (value) => this.egress.redact(value), command.maxOutputBytes)
-        return {
+        result = {
           exitCode: timedOut ? null : result.exitCode,
           ...captured,
           timedOut,
@@ -1532,21 +1549,24 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         if (command.signal?.aborted) {
           if (!remoteCommand) throw new Error(`vercel-workspace: abort occurred before a remote command handle was returned; termination cannot be confirmed (${detail(error)})`)
           const captured = finalizeCapture(capture.result(), (value) => this.egress.redact(value), command.maxOutputBytes)
-          return { exitCode: null, ...captured, timedOut: false, aborted: true }
+          result = { exitCode: null, ...captured, timedOut: false, aborted: true }
         }
         if (timedOut || executionSignal.aborted || /timeout|timed out|deadline/i.test(detail(error))) {
           if (!remoteCommand) throw new Error(`vercel-workspace: timeout occurred before a remote command handle was returned; termination cannot be confirmed (${detail(error)})`)
           const captured = finalizeCapture(capture.result(), (value) => this.egress.redact(value), command.maxOutputBytes)
-          return { exitCode: null, ...captured, timedOut: true, aborted: false }
+          result = { exitCode: null, ...captured, timedOut: true, aborted: false }
         }
         throw error
       } finally {
         clearTimeout(deadline)
       }
       } finally {
-      try { await this.stopSandbox(sandbox, session.projectId) }
+      try { snapshotId = await this.stopSandbox(sandbox, session.projectId) }
       catch (stopError) { throw new Error(`vercel-workspace: sandbox stop/snapshot was not confirmed (${detail(stopError)})`) }
     }
+    if (!result || !snapshotId) throw new Error('vercel-workspace: command completed without a result or confirmed snapshot')
+    await this.commitCheckpointFromSnapshot(session, capability, snapshotId, command.signal)
+    return result
   }
 
   async revoke(capabilityId: string, reason: string): Promise<void> {
