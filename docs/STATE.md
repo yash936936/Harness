@@ -2,7 +2,7 @@
 
 ## 2026-12-01 latest audit and CI state
 
-- PR #209 filesystem branch head `dffc333d32ae92749ebeb284f48f8923e6697c33` passed all 10 mandatory jobs in run #46553859083. Same-process edit serialization, Windows path-case queue keys, parent identity checks, and guarded fallback cleanup are implemented. Cross-process edit CAS and the narrow portable-Node TOCTOU boundary remain explicit limits.
+- PR #209 filesystem branch head `31602eaac1b195523c42937487161007f533d92c` includes the dangling-symlink parent guard and the 100k-live-fact semantic page benchmark refresh. Earlier filesystem code head `936c623d938592acf741eed169643f39954f27ff` passed all 10 jobs in run #46553015006; dangling-symlink/docs evidence head `dffc333d32ae92749ebeb284f48f8923e6697c33` passed all 10 jobs in run #46553859083. The latest 3160 head is under CI run #46555865923. Same-process edit serialization, Windows path-case queue keys, parent identity checks, and guarded fallback cleanup are implemented. Cross-process edit CAS and the narrow portable-Node TOCTOU boundary remain explicit limits.
 - PR #210 semantic text index passed full CI run #46540968450 and remains open/unmerged.
 - PR #211's 900-update Windows semantic compaction test correction passed all 10 jobs in run #46552915874. The failure-ledger whole-word resolution fix and regression tests are included in that passing head.
 - PR #212 adds early local `maxEntries` enforcement after provider `readdir()`, hard-link rejection (`nlink === 1` for regular files), and tests for symlink, special-file, secret-path, case-collision, outside-root, hard-link, and quota behavior. Current head `0226b89a0657b3a4c06b3c1a31794f16197c481f` is under full CI run #46555863585. SDK-internal `readdir()` allocation remains unbounded.
