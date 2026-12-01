@@ -2411,3 +2411,15 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Regression:** Snapshot operations reject a running session before contacting the Vercel client. Snapshot-store tests cover transfer-state persistence and rejection while running. Snapshot creation, change collection, and enumeration execute under the transfer state.
 
 **Validation boundary:** Source, tests, and documentation were committed to PR #218. No local typecheck or test command was run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred.
+
+
+## DBG-183 — changed-file reads must revalidate the diff while streaming — 2026-12-01
+
+**Severity:** P1 transfer consistency/security boundary  
+**Status:** Implemented on PR #218 branch; fresh CI pending.
+
+**Implementation:** `readChangeFile()` first collects the diff against the persisted base manifest and rejects deleted, missing, or oversized paths. The returned file is lazy. When iteration begins, it acquires the `transferring` session state, recomputes the complete diff, and requires the selected path's operation, size, and SHA-256 to match the metadata returned to the caller. It then reopens the live workspace through the fenced provider, reads with the no-follow guest reader, verifies byte count and digest, and rechecks collect authorization and the lease fence before each yielded chunk. Sandbox stop is confirmed before the transfer lock is released; early iterator closure also runs cleanup.
+
+**Regression:** Fake-client test creates a base snapshot, changes a file digest, collects the diff twice (before returning metadata and again under the streaming lock), streams three bytes in two-byte chunks, and checks the workspace returns to `ready`.
+
+**Validation boundary:** Source and regression test committed to PR #218. No local typecheck or tests were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred.
