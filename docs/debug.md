@@ -2616,3 +2616,15 @@ No local benchmark or development command was run. GitHub Actions is the only au
 
 ---
 
+
+## DBG-162 — 256-row semantic reindex batches reduce measured peak RSS — 2026-12-01
+
+**Severity:** P2 performance finding  
+**Status:** Controlled experiment passed in CI #1603; production default changed on PR #215; fresh verification pending.
+
+On the same 100,000-fact workload, changing only vector upsert batches from 64 to 256 reduced p50 reindex time from 128.245 s to 34.056 s and p50 sampled RSS delta from 902,221,824 bytes to 193,249,280 bytes. p95 time changed from 128.626 s to 34.972 s; p95 RSS delta changed from 904,548,352 bytes to 194,736,128 bytes. Vector upsert calls fell from 1,563 to 391 per sample. Embedding provider batches stayed at 64.
+
+The experiment supports a reduction in repeated small LanceDB merge-upsert overhead. It does not prove a native leak. The production default is now 256; the benchmark was changed to use the default and assert its observed maximum batch size, and a focused test checks the default page size. Fresh full CI is required before closure.
+
+---
+
