@@ -49,7 +49,7 @@ export async function enumerateWorkspaceTreeFromFindOutput(
   }
   const parser = new WorkspaceFindRecordParser(limits.maxEntries)
   const entries: WorkspaceTreeEntry[] = []
-  const maxOutputBytes = Math.min(128 * 1024 * 1024, limits.maxEntries * 1_100)
+  const maxOutputBytes = Math.min(128 * 1024 * 1024, limits.maxEntries * 4_200)
   let outputBytes = 0
   let fileCount = 0
   let totalBytes = 0
