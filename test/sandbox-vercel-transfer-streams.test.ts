@@ -4,8 +4,8 @@ import { BoundedBase64Decoder, WorkspaceFindRecordParser, writeWorkspaceTransfer
 import type { WorkspaceTransferFile, WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 
 const nul = String.fromCharCode(0)
-const record = (kind: string, size: string, mode: string, path: string) =>
-  [kind, size, mode, path, ''].join(nul)
+const record = (kind: string, size: string, mode: string, path: string, nlink = kind === 'f' ? '1' : '2') =>
+  [kind, size, mode, nlink, path, ''].join(nul)
 
 describe('bounded Vercel workspace transfer streams', () => {
   it('enforces hard ceilings when constructing stream parsers', () => {
@@ -41,7 +41,14 @@ describe('bounded Vercel workspace transfer streams', () => {
     expect(() => parse(record('f', '1', '600', '.env.local'))).toThrow(/remote path is not allowed/)
     expect(() => parse(record('f', '1', '600', 'a') + record('f', '1', '600', 'b'), 1)).toThrow(/entry count/)
     expect(() => parse('f' + nul + '1')).toThrow(/truncated record/)
-    expect(() => parse(record('f', '1', '600', 'b') + record('f', '1', '600', 'a'))).toThrow(/not unique and lexicographically sorted/)
+    const unsorted = new WorkspaceFindRecordParser(10)
+    const entries: Array<{ path: string }> = []
+    unsorted.push(record('f', '1', '600', 'b') + record('f', '1', '600', 'a'), (entry) => entries.push(entry))
+    unsorted.finish()
+    entries.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+    expect(entries.map((entry) => entry.path)).toEqual(['a', 'b'])
+    expect(() => parse(record('f', '1', '600', 'hardlink', '2'))).toThrow(/hard-linked files/)
+
     expect(() => parse(record('f', '1', '600', 'a') + record('f', '1', '600', 'a/child'))).toThrow(/file path is also used as a directory/)
     expect(() => parse(record('d', '0', '755', 'Src') + record('f', '1', '600', 'src/file'))).toThrow(/case-insensitive collision/)
   })
