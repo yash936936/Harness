@@ -2,6 +2,20 @@
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
+## DBG-164 — repeat isolated reindex confirms high memory peak — 2026-12-01
+
+**Finding:** Run #1528 established a roughly 900 MB RSS increase for each fresh-process 100,000-fact reindex. A repeat was required to check whether that result was specific to one CI run.
+
+**Evidence:** PR #209 merge-ref run #1548 (`46583961516`) passed all 10 mandatory CI jobs. Its three workers started at 252,174,336, 252,469,248, and 260,653,056 bytes RSS and peaked at 1,152,126,976, 1,152,344,064, and 1,182,289,920 bytes. Elapsed p50/p95 was 71,394.546/71,591.525 ms; throughput p50/p95 was 1,400.7/1,423.1 facts/s; sampled RSS-delta p50/p95 was 899,952,640/921,636,864 bytes. Each sample indexed 100,000 facts and vectors through 1,563 embedding requests and 1,563 vector upserts, capped at 64 items.
+
+**Interpretation:** The memory increase repeats across six fresh-process samples from runs #1528 and #1548. Run times differed materially (about 126.6 seconds versus 71.4 seconds), while memory peaks remained similar. Do not infer a throughput improvement from this cross-run difference. This is evidence of repeatable high memory use, not a memory leak. Three samples per run and 5 ms RSS sampling do not establish a stable p95 or true peak.
+
+**Next:** Add stage-level memory attribution around legacy migration/index construction, first-page reads, embedding batches, and LanceDB upserts. Compare bounded upsert batch sizes only after the peak stage is identified. Preserve checkpoint idempotency and the authoritative append-only event log. Then add concurrent-reader and crash/restart coverage.
+
+**Validation boundary:** Run #1548 passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0/22.12.0 and `ci-pass`. No host command or live Vercel call was run.
+
+---
+
 ## DBG-163 — dependency audit fixed; failure ledger regenerated — 2026-12-01
 
 **Finding:** CI run #1535 identified GHSA-ghv9-86vm-4v8m in `cross-spawn@7.0.6`. The dependency override and lockfile were updated to `7.1.0`.
