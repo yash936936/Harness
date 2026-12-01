@@ -459,7 +459,7 @@ The measured reindex p50/p95 was 132.95/132.98 seconds, but this profiler versio
 
 ### Controlled semantic reindex batch-size comparison: CI run #1603
 
-A controlled experiment on PR #215 used the same 100,000-fact fixture, real LanceDB, deterministic 64-dimensional hashing embeddings, three fresh child processes, and 5 ms RSS sampling. Only the vector upsert batch changed from 64 to 256; embedding provider batches remained 64.
+An end-to-end reindex batch-size comparison on PR #215 used the same 100,000-fact fixture, real LanceDB, deterministic 64-dimensional hashing embeddings, three fresh child processes, and 5 ms RSS sampling. The configured `reindexBatchSize` changed from 64 to 256. This setting controls source-page size and vector-upsert rows per call, so it also reduces page, lock, and checkpoint cycles. The embedding provider independently chunks inputs to at most 64 texts.
 
 | Measurement | 64-row batches, CI #1581 | 256-row batches, CI #1603 |
 |---|---:|---:|
@@ -471,7 +471,7 @@ A controlled experiment on PR #215 used the same 100,000-fact fixture, real Lanc
 | Sampled RSS delta p95 | 904,548,352 B | 194,736,128 B |
 | Vector upsert calls per sample | 1,563 | 391 |
 
-The 256-row experiment reduced sampled peak RSS delta by approximately 78.6% and elapsed time by approximately 73.5% versus the 64-row baseline. The embedding provider still received 1,563 requests of at most 64 texts; the reduction was in vector upsert calls, not model/embedding batch size. This is strong evidence that repeated small LanceDB merge-upserts were a major source of allocation and runtime overhead in this workload. It does not prove a native memory leak or generalize to other dimensions, providers, or hardware.
+The 256-row experiment reduced sampled peak RSS delta by approximately 78.6% and elapsed time by approximately 73.5% versus the 64-row baseline. The embedding provider still processed texts in chunks of at most 64, while the larger reindex page reduced repeated page/lock/checkpoint cycles and the number of vector-upsert calls. The result supports the 256-row end-to-end reindex setting for this workload, but does not isolate how much of the gain comes from fewer upsert calls versus fewer page and checkpoint cycles. It does not prove a native memory leak or generalize to other dimensions, providers, or hardware.
 
-The production default is now 256. The benchmark no longer overrides `reindexBatchSize`; it asserts that the observed maximum vector upsert batch equals the production default. A focused test also asserts the default page size. Fresh full CI must verify the production-default change.
+The production default is now 256. The benchmark no longer overrides `reindexBatchSize`; it asserts that the observed maximum vector upsert batch equals the production default. A focused test also asserts the configured default reindex batch size. Fresh full CI must verify the production-default change.
 
