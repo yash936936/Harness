@@ -2,7 +2,7 @@
 
 | Loop | Goal | Status | Evidence / next check |
 |---|---|---|---|
-| WS-CHECKPOINT | Add durable, fenced checkpoint pointer with generation CAS | Implemented, CI pending | DBG-186/187/188/200/203/204. Provider creation publishes generation 1; command, upload, and apply publish immutable manifests and advance the pointer with generation CAS under the active fence. |
+| WS-CHECKPOINT | Add durable, fenced checkpoint pointer with generation CAS | Implemented, CI pending | DBG-186/187/188/200/203/204/205/206. Provider creation publishes generation 1; command, upload, and apply publish immutable manifests and advance the pointer with generation CAS under the active fence. |
 | WS-EPHEMERAL | Replace persistent named sandboxes with fresh non-persistent restores | Implemented, CI pending | DBG-195 through DBG-202. Create, command execution, enumeration, snapshot/diff reads and recovery use exact checkpoint restores; close reconciles exact-fence ephemeral resources while preserving snapshots. |
 
 ## 2026-12-01 Vercel workspace transfer loop
@@ -15,11 +15,14 @@
 | WS-UPLOAD | Upload a validated full snapshot into an empty checkpoint | Implemented, CI pending | DBG-203. Requires write plus list/collect capabilities, streams exact manifest files into private staging, re-hashes and re-enumerates the installed tree, then publishes a new snapshot/manifest/checkpoint. Non-empty imports are rejected. |
 | WS-STAGING | Reconcile staging and orphaned operation sandboxes across crashes | Implemented, CI pending | DBG-206. Upload/apply remove the private staging directory before snapshot publication. Recovery discovers provider-tagged resources, matches stable scope and exact previous owner/lease/fence, deletes known old-fence VMs while preserving checkpoint snapshots, bounds discovery to 10,000 resources, and fails closed on incomplete discovery or cleanup. |
 | WS-CONCURRENCY | Prove cross-process transfer locking and stale-fence rejection | Implemented, CI pending | DBG-207. Independent Node worker holds the durable SQLite transfer-state CAS while a second process is rejected; a stale previous owner/fence is rejected after recovery adoption. Fresh full CI is required. |
+| WS-AUDIT | Complete whole-repository security, edge-case, reachability, and performance review | Pending | Apply D-110/D-117 checks to the full repository and all touched paths; log only evidence-backed findings. |
+| WS-DOCS | Regenerate component docs and append implementation events | Blocked on approved remote runner | Use `npm run docs:components` and `scripts/events/log-event.mjs`; do not run local host commands under D-117. |
+| WS-CI | Verify the complete PR stack on Ubuntu/Windows Node 20/22 | Pending | Latest head has no GitHub Actions run; Vercel rate-limit status is not test evidence. |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | Implemented, CI pending | DBG-204. Preflights base hashes and all paths before mutation; applies in a disposable restore with no-follow staging/install, verifies the final file set, and publishes only through checkpoint generation CAS. |
 
 # Build plan
 
-Updated 2026-12-02 on the PR #218 workspace-transfer branch. PR #217's low-level transfer primitives passed full CI #1689. PR #218 now includes checkpointed ephemeral lifecycle, snapshot reads/diffs, validated full-snapshot upload, conflict-safe atomic apply, and reader-cleanup quarantine; Loop 16 staging/orphan reconciliation is implemented; Loop 17 cross-process acceptance remains. The latest combined head still requires fresh full CI. This is the active execution queue; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), with evidence and blockers in [STATE.md](STATE.md).
+Updated 2026-12-02 on the PR #218 workspace-transfer branch. PR #217's low-level transfer primitives passed full CI #1689. PR #218 now includes checkpointed ephemeral lifecycle, snapshot reads/diffs, validated full-snapshot upload, conflict-safe atomic apply, and reader-cleanup quarantine; Loops 16 and 17 are implemented with regression coverage; fresh CI, repository audit, and generated-doc refresh remain. The latest combined head still requires fresh full CI. This is the active execution queue; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), with evidence and blockers in [STATE.md](STATE.md).
 
 ## Current work queue
 
