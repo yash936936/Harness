@@ -1,3 +1,12 @@
+## DBG-180 — Enumeration and byte-reader path-policy mismatch — 2026-12-01
+
+**Severity:** P2 correctness/security-boundary consistency  
+**Status:** Corrected on PR #217; full CI pending.
+
+The streaming `find -printf` parser accepted filenames containing ASCII control characters, while the guest no-follow reader rejected those same path segments. A workspace could therefore enumerate successfully but fail later during byte transfer. The parser now rejects U+0000 through U+001F and U+007F before emitting metadata. Regression cases cover newline, tab, and DEL characters. This keeps the metadata and byte-transfer path policies aligned; it does not alter the existing allowance for spaces or ordinary Unicode names.
+
+---
+
 ## DBG-179 — PR #217 bounded guest byte-transfer primitives and CI closeout — 2026-12-01
 
 **Severity:** P1 security boundary implementation  
