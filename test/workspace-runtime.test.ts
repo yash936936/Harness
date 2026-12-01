@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import type {
   CreateWorkspaceSessionInput,
@@ -15,6 +16,7 @@ import type {
 import { SQLiteLeaseStore, SQLiteWorkspaceStore, WorkspaceRuntime } from '../src/bundles/app-core/index.js'
 
 const NOW = Date.UTC(2026, 10, 21, 13, 0, 0)
+const testDirectory = dirname(fileURLToPath(import.meta.url))
 const directories: string[] = []
 
 afterEach(async () => {
@@ -123,7 +125,7 @@ async function fixture(
 const openInput = { taskId: 'task-runtime', sessionId: 'session-runtime', idempotencyKey: 'open-runtime-1', ttlMs: 60_000 }
 
 function spawnWorkspaceTransferLockWorker(args: string[]) {
-  const workerPath = join(__dirname, 'fixtures', 'workspace-transfer-lock-worker.ts')
+  const workerPath = join(testDirectory, 'fixtures', 'workspace-transfer-lock-worker.ts')
   const child = spawn(process.execPath, ['--import', 'tsx', workerPath, ...args], {
     stdio: ['ignore', 'pipe', 'pipe'],
   })
