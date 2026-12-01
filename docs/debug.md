@@ -2214,3 +2214,18 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Updated scripts/architecture-retrieval-memory-baseline.ts to identify deterministic fixture candidate selection instead of ripgrep. The benchmark continues to measure RetrievalRank's bounded file read, line/chunk preparation, tokenization, and BM25 scoring. No host command is invoked.
 
 **Review:** P2 review thread on PR #213 was resolved after the correction. Fresh CI for the corrected head is required; no local command was run.
+
+
+## DBG-155 — router evaluation host executable adapter disabled — 2026-12-01
+
+**Severity:** P1  
+**Status:** Fix implemented on PR #213 branch; fresh CI pending.
+
+The old `scripts/eval-router.ts` read `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES`, then used `CommandBackend` to launch a configured executable through `child_process.spawn()`. The adapter was not exported from the runtime router bundle, but it remained directly importable and the evaluation script exposed a host-command route, contrary to D-117.
+
+The updated branch removes both environment-variable paths, replaces the adapter with a fail-closed compatibility stub, removes the process-launch tests and fake executable fixture, and adds regression coverage that checks the stub and scans the evaluation entrypoint for host-process access. The in-process rules and worker evaluation paths are unchanged.
+
+No local command or test was run. The new code requires fresh GitHub Actions verification. This finding closes only the router evaluation adapter; generic subprocess bundles, direct downstream construction, other scripts, and held Crabbox source remain under repository-wide reachability audit.
+
+---
+
