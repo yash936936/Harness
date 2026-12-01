@@ -2505,3 +2505,17 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Regression requirements:** Assert that create cannot return ready without generation 1; each successful command advances exactly one generation; failed snapshot/manifest/CAS leaves the prior pointer intact; crash windows before snapshot, after snapshot before CAS, and after CAS recover deterministically; stale fences cannot publish; recovery never calls named-sandbox get/resume; all created task sandboxes use `persistent: false`; cleanup failure leaves the session unknown.
 
 **Validation boundary:** This is a source-level finding from the current PR head. No code was changed for the lifecycle in this loop. No local tests, typecheck, GitHub Actions CI, or live Vercel acceptance were run. Live Vercel testing remains deferred until the other implementation and verification work is complete.
+
+
+## DBG-189 — Snapshot file readers must be ephemeral — 2026-12-02
+
+**Severity:** P1 D-118 policy compliance  
+**Status:** Implemented; test execution pending.
+
+**Finding:** `readSnapshotFile()` restored immutable snapshots into temporary reader sandboxes but requested `persistent: true`. These readers do not need durable mutable state: they exist only for one bounded file stream and are deleted when the iterator completes or is cancelled. Persisting them violated D-118 and increased the impact of interrupted cleanup.
+
+**Correction:** Snapshot reader creation now requests `persistent: false`. The injected client contract accepts the boolean so it can represent both this compliant ephemeral reader and the still-unconverted task workspace. The reader regression now asserts the false persistence setting alongside the snapshot source and deny-all network policy.
+
+**Remaining:** The task workspace still requests `persistent: true` and still uses named sandbox reattachment. This change is a narrow correction, not completion of DBG-185/188. The full lifecycle must still be redesigned around the durable checkpoint pointer before COMMAND_TOOL can be enabled.
+
+**Validation boundary:** Source and regression assertion committed as `4320f854e53bc109f7ca45bfb820eaa37b874d4c`. No local tests/typecheck or fresh GitHub Actions run were available. Live Vercel acceptance remains deferred.
