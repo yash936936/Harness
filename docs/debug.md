@@ -2616,3 +2616,15 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Required correction:** Extend the injected client contract with a narrowly scoped list/discovery operation and model the SDK's paginated result. Reconciliation must fail closed on incomplete listing, malformed tags, foreign resources, or cleanup uncertainty. Do not delete a snapshot referenced by the durable checkpoint; do not infer ownership from a name alone. Add tests for pagination, provider-tag discovery, exact scope filtering, foreign-resource preservation, stale-fence handling, and listing/cleanup failure. Do not broaden listing to unrelated sandboxes.
 
 **Validation boundary:** This loop verified upstream SDK source and the repository's pinned version only. No code was changed, no local tests/typecheck were run, and no live Vercel calls were made. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
+
+## DBG-199 — Close discovers and deletes only exact-fence workspace sandboxes — 2026-12-02
+
+**Severity:** P1 crash cleanup and resource ownership
+**Status:** Implementation committed; CI verification pending.
+
+**Change:** Extended `VercelWorkspaceClient` with a provider-tag-filtered, async-iterable `list()` operation and wired it to the pinned SDK's `Sandbox.list()`. `close()` now fully consumes the paginated listing, selects only resources whose stable workspace scope and owner/lease/fence tags exactly match the durable closing session (or the explicitly supported legacy identity on the canonical workspace name), then deletes those VM resources with `deleteOrphanSnapshots: false`. Snapshot objects are preserved because the durable checkpoint may still reference them. Listing or iteration failure returns unconfirmed cleanup; conflicting/incomplete tags for a matching stable scope also fail closed. Resources from other workspaces and isolated snapshot readers are not selected.
+
+**Tests updated:** Fake client now models tag-filtered async iteration; close asserts provider-tag discovery and snapshot-preserving deletion. Existing direct create-failure cleanup retains its explicit orphan-snapshot behavior.
+
+**Limits:** This is the first lifecycle slice, not the full D-118 redesign. Normal operations still use persistent named sandboxes and named get/resume. Crash cleanup of uniquely named operation sandboxes and snapshot readers is not implemented yet. No local test/typecheck was run. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
