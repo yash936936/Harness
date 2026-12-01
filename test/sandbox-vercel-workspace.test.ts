@@ -25,7 +25,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean } = {}) {
   const calls: unknown[] = []
   let stdoutIndex = 0
   let hashIndex = 0
@@ -115,6 +115,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
     },
     async list(request) {
       calls.push(['list', request])
+      if (options.listFails) throw new Error('provider resource listing failed')
       return (async function* () {
         for (const [name, sandbox] of sandboxes) {
           if (!deleted.has(name) && sandbox.tags?.harness_provider === request.tags.harness_provider) yield sandbox
@@ -852,6 +853,29 @@ describe('Vercel task-scoped workspace provider', () => {
       keepLastSnapshots: { count: 1, deleteEvicted: true },
       tags: initialCreate[1].tags,
     })
+    const stableScope = createHash('sha256').update(JSON.stringify({
+      version: 2,
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+    }), 'utf8').digest('hex')
+    const readerDigest = createHash('sha256').update(JSON.stringify({
+      scope: stableScope,
+      role: 'snapshot-reader',
+      snapshotId: checkpoint!.snapshotId,
+    }), 'utf8').digest('hex')
+    const orphanReaderName = 'harness-snapshot-reader-00000000-0000-4000-8000-000000000003'
+    await fake.client.create({
+      name: orphanReaderName,
+      persistent: false,
+      source: { type: 'snapshot', snapshotId: checkpoint!.snapshotId },
+      networkPolicy: 'deny-all',
+      timeout: 60_000,
+      snapshotExpiration: 120_000,
+      keepLastSnapshots: { count: 1, deleteEvicted: true },
+      tags: { ...initialCreate[1].tags, harness_scope: stableScope + ':' + readerDigest },
+    })
     const foreignName = 'harness-workspace-operation-00000000-0000-4000-8000-000000000002'
     await fake.client.create({
       name: foreignName,
@@ -911,6 +935,7 @@ describe('Vercel task-scoped workspace provider', () => {
     })
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'get')).toBe(false)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === orphanName)).toBe(true)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === orphanReaderName)).toBe(true)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === foreignName)).toBe(false)
     expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
     expect(await sessions.authorizeCapability({
