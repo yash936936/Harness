@@ -2,31 +2,27 @@
 // run end-to-end in the environment that wrote it - see README.md's "What was actually verified
 // here" section. Written carefully, not tested against a real Electron or Tauri build.
 
-import { spawn } from 'node:child_process'
 import { appendFile, readFile, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
+
+const HOST_EXECUTION_DISABLED = 'desktop benchmarks are disabled under D-117: native host builds and process launches are not permitted; run development and acceptance commands only inside an explicitly selected remote cloud sandbox.'
+
+export function assertDesktopBenchmarkDisabled() {
+  throw new Error(HOST_EXECUTION_DISABLED)
+}
 
 export function fail(message) {
   console.error(`\nmeasurement aborted: ${message}\n`)
   process.exit(1)
 }
 
-export function requireCommand(cmd, args, installHint) {
-  return new Promise((resolve) => {
-    const p = spawn(cmd, args, { stdio: 'ignore', shell: process.platform === 'win32' })
-    p.on('error', () => fail(`"${cmd}" isn't on PATH. ${installHint}`))
-    p.on('exit', (code) => (code === 0 ? resolve() : fail(`"${cmd} ${args.join(' ')}" exited ${code}. ${installHint}`)))
-  })
+export async function requireCommand() {
+  assertDesktopBenchmarkDisabled()
 }
 
-/** Runs a command, streaming its output live (these builds can take minutes and give no other feedback). */
-export function run(cmd, args, opts = {}) {
-  return new Promise((resolve, reject) => {
-    console.log(`  $ ${cmd} ${args.join(' ')}`)
-    const p = spawn(cmd, args, { stdio: 'inherit', shell: process.platform === 'win32', ...opts })
-    p.on('error', reject)
-    p.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} exited ${code}`))))
-  })
+/** Host process execution is prohibited by D-117. */
+export async function run() {
+  assertDesktopBenchmarkDisabled()
 }
 
 import { readdir } from 'node:fs/promises'
@@ -65,32 +61,8 @@ export async function fileSizeMB(path) {
  * is responsible for a fresh spawn per sample, since a warm second launch is a different number
  * (Electron/Tauri both cache things between runs of the same installed app).
  */
-export async function coldStartOnce(exePath, exeArgs, markerPath) {
-  try {
-    await import('node:fs').then((fs) => fs.promises.rm(markerPath, { force: true }))
-  } catch {}
-  const start = performance.now()
-  const child = spawn(exePath, exeArgs, { stdio: 'ignore', detached: false })
-  const pid = child.pid
-  const deadline = start + 15_000
-  while (performance.now() < deadline) {
-    if (existsSync(markerPath)) {
-      const elapsed = performance.now() - start
-      try {
-        child.kill()
-      } catch {}
-      return { ms: Math.round(elapsed), pid }
-    }
-    await new Promise((r) => setTimeout(r, 25))
-  }
-  try {
-    child.kill()
-  } catch {}
-  fail(
-    `no ready marker appeared at ${markerPath} within 15s. Either the app failed to start (run it ` +
-      `manually to see why) or its instrumentation patch didn't take - check that the patch step actually ` +
-      `modified the template file (template layouts change between CLI versions).`,
-  )
+export async function coldStartOnce() {
+  assertDesktopBenchmarkDisabled()
 }
 
 /**
@@ -132,25 +104,8 @@ export function sumTreeWorkingSetMB(procs, rootPid) {
  * Fails loudly on an empty result instead of returning 0 - a silent 0 is what produced the
  * invalid first-run rows.
  */
-export async function treeWorkingSetMB(rootPid) {
-  if (process.platform !== 'win32') {
-    fail('treeWorkingSetMB only implements the Windows path - the target machine for 1B.4 is Windows.')
-  }
-  const cmd =
-    'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize | ConvertTo-Json -Compress'
-  const out = await new Promise((resolve, reject) => {
-    const p = spawn('powershell', ['-NoProfile', '-Command', cmd])
-    let buf = ''
-    p.stdout.on('data', (d) => (buf += d))
-    p.on('error', reject)
-    p.on('exit', () => resolve(buf))
-  })
-  const procs = JSON.parse(out)
-  const r = sumTreeWorkingSetMB(Array.isArray(procs) ? procs : [procs], rootPid)
-  if (r.processCount === 0 || r.mb <= 0) {
-    fail(`process ${rootPid} not found in the process list (it may have exited before sampling) - idle memory not recorded.`)
-  }
-  return r
+export async function treeWorkingSetMB() {
+  assertDesktopBenchmarkDisabled()
 }
 
 export async function appendResultRow(csvPath, row) {
