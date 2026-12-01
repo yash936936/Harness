@@ -2,6 +2,20 @@
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
+## DBG-161 — fresh-process reindex confirms repeatable high RSS peak — 2026-12-01
+
+**Finding:** The earlier three-sample benchmark ran all 100,000-fact reindexes in one process. Its first sample grew by about 892 MB RSS, while later samples inherited a roughly 1.2 GB process baseline and reported only 59-66 MB additional growth. Those later deltas understated the per-run peak.
+
+**Correction:** DBG-159 runs each sample in a fresh child process. GitHub Actions run #1528 (`46573022719`) passed the architecture benchmark and all mandatory CI jobs. Three workers began at 251-258 MB RSS and independently peaked at 1,152-1,162 MB. Elapsed p50/p95 was 126,587/126,685 ms; throughput p50/p95 was 790.0/794.6 facts/s; sampled RSS-delta p50/p95 was 904,142,848/905,490,432 bytes. Each sample indexed 100,000 facts/vectors with 1,563 embedding requests and 1,563 upserts, capped at 64 items per batch.
+
+**Interpretation:** The high memory peak is repeatable across fresh processes, so cross-sample allocator/RSS carryover does not explain it. This is not evidence of a leak. RSS sampling every 5 ms can miss transient peaks, and three samples do not establish a stable tail percentile or constant-memory behavior.
+
+**Next:** Attribute the peak across fixture/source loading, semantic identity index access, vector payload construction, embedding buffers, LanceDB native allocations and teardown. Reduce avoidable allocations without weakening durable event history, quotas, checkpoint ordering or batch bounds. Add concurrent-reader and crash/restart coverage before closing Phase 3.
+
+**Validation boundary:** PR #209 merge-ref run #1528 passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0/22.12.0 and `ci-pass`. No host command or live Vercel call was run.
+
+---
+
 ---
 
 ## DBG-139 — disable obsolete host process diagnostic under D-117 — 2026-12-01
