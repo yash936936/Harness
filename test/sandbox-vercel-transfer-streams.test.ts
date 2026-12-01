@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { BoundedBase64Decoder, WorkspaceFindRecordParser, writeWorkspaceTransferFileToStdin, type WorkspaceRemoteEntry, type WorkspaceStdinCommand } from '../src/bundles/sandbox-vercel/transfer-streams.js'
+import { BoundedBase64Decoder, WorkspaceFindRecordParser, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceRemoteEntry, type WorkspaceStdinCommand, type WorkspaceTransferRemoteUser } from '../src/bundles/sandbox-vercel/transfer-streams.js'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 
 const nul = String.fromCharCode(0)
@@ -8,6 +8,37 @@ const record = (kind: string, size: string, mode: string, path: string, nlink = 
   [kind, size, mode, nlink, path, ''].join(nul)
 
 describe('bounded Vercel workspace transfer streams', () => {
+  it('hashes remote files with a no-follow guest script and digest-only output', async () => {
+    const digest = 'a'.repeat(64)
+    let options: Record<string, unknown> | undefined
+    const user: WorkspaceTransferRemoteUser = {
+      homeDir: '/home/harness',
+      async runCommand(value) {
+        options = value
+        return {
+          async *logs() { yield { stream: 'stdout', data: digest + '\\n' } },
+          async wait() { return { exitCode: 0 } },
+          async kill() {},
+        }
+      },
+    }
+    await expect(hashWorkspaceTransferFile(user, { path: 'src/file.bin', sizeBytes: 17 }, limits)).resolves.toBe(digest)
+    expect(options?.cmd).toBe('node')
+    expect(options?.cwd).toBe('/home/harness')
+    expect((options?.args as string[])[1]).toContain('O_NOFOLLOW')
+    expect((options?.args as string[])[5]).toBe('-')
+  })
+
+  it('rejects secret paths before starting a remote hash command', async () => {
+    let started = false
+    const user: WorkspaceTransferRemoteUser = {
+      homeDir: '/home/harness',
+      async runCommand() { started = true; throw new Error('must not start') },
+    }
+    await expect(hashWorkspaceTransferFile(user, { path: '.env', sizeBytes: 0 }, limits)).rejects.toThrow(/hash path is not allowed/)
+    expect(started).toBe(false)
+  })
+
   it('enforces hard ceilings when constructing stream parsers', () => {
     expect(() => new WorkspaceFindRecordParser(100_001)).toThrow(/maxEntries/)
     expect(() => new BoundedBase64Decoder(1_048_577, 10)).toThrow(/invalid base64 decoder limits/)
