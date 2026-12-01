@@ -9,7 +9,7 @@
 - Existing test/d117-host-execution-boundary.test.ts scans src/ for child_process imports and Subprocess consumers. It does not scan scripts/ or app/desktop; this is a deliberate scope limitation, not proof that those folders contain no host process execution.
 - DBG-208: SQLite session transitions now require changes() === 1 after the conditional UPDATE. The independent-process lock test exercises a second process attempting the same ready-to-transferring CAS while the first process holds it.
 - DBG-209: recovery and close no longer accept a reader-shaped sandbox with a standalone scope digest but no stable workspace-scope tag. A regression fixture verifies such a resource is preserved.
-- Remaining audit work: trace the other 372-file repository inventory by source folder and entry point, verify every direct command/process execution path and dynamic import, review profile/CLI reachability, inspect desktop and scripts invocation policy against D-110/D-117/D-115, and reconcile audit results with current docs. No claim of repository-wide completion is made.
+- Remaining audit work: refresh the tracked-file inventory, then trace the repository by source folder and entry point, verify every direct command/process execution path and dynamic import, review profile/CLI reachability, inspect desktop and scripts invocation policy against D-110/D-117/D-115, and reconcile audit results with current docs. No claim of repository-wide completion is made.
 - Verification: no local commands were run. PR #218 has no fresh GitHub Actions runs on its latest head; live Vercel acceptance remains deferred.
 
 # Full codebase audit checklist
