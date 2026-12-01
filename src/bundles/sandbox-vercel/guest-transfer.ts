@@ -423,6 +423,52 @@ export async function runGuestWorkspaceDelete(
   }
 }
 
+/** Remove the private staging directory only when every staged file was consumed. */
+export async function runGuestWorkspaceCleanupStaging(
+  fs: GuestFs,
+  args: readonly string[],
+): Promise<void> {
+  const [homePath] = args
+  if (!homePath || homePath.length > 1_024) throw new TypeError('invalid staging cleanup home')
+  const noFollow = fs.constants.O_NOFOLLOW
+  const directory = fs.constants.O_DIRECTORY
+  if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
+  const flags = fs.constants.O_RDONLY | directory | noFollow
+  let homeFd = -1
+  let stagingFd = -1
+  try {
+    homeFd = fs.openSync(homePath, flags)
+    if (!fs.fstatSync(homeFd).isDirectory()) throw new TypeError('staging cleanup home is not a directory')
+    const stagingPath = '/proc/self/fd/' + homeFd + '/.harness-transfer'
+    try {
+      stagingFd = fs.openSync(stagingPath, flags)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw error
+    }
+    const opened = fs.fstatSync(stagingFd)
+    const current = fs.lstatSync(stagingPath)
+    if (!opened.isDirectory() || (opened.mode & 0o077) !== 0 ||
+        !current.isDirectory() || current.isSymbolicLink() ||
+        current.dev !== opened.dev || current.ino !== opened.ino) {
+      throw new TypeError('staging directory identity or permissions changed')
+    }
+    fs.closeSync(stagingFd)
+    stagingFd = -1
+    // rmdir is intentionally non-recursive: any leftover staged file fails the operation.
+    fs.rmdirSync(stagingPath)
+    try {
+      fs.lstatSync(stagingPath)
+      throw new TypeError('staging directory still exists after cleanup')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  } finally {
+    if (stagingFd >= 0) fs.closeSync(stagingFd)
+    if (homeFd >= 0) fs.closeSync(homeFd)
+  }
+}
+
 export const WORKSPACE_READ_SCRIPT =
   `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), process.stdout, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-read-failed\\n'); process.exitCode = 1 })`
 
@@ -437,3 +483,6 @@ export const WORKSPACE_INSTALL_SCRIPT =
 
 export const WORKSPACE_DELETE_SCRIPT =
   `(${runGuestWorkspaceDelete.toString()})(require('node:fs'), require('node:crypto'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-delete-failed\\n'); process.exitCode = 1 })`
+
+export const WORKSPACE_CLEANUP_STAGING_SCRIPT =
+  `(${runGuestWorkspaceCleanupStaging.toString()})(require('node:fs'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-staging-cleanup-failed\\n'); process.exitCode = 1 })`
