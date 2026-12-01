@@ -2590,3 +2590,15 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Correction:** Added a stable SHA-256 scope digest binding workspace, project, task, session, and exact snapshot ID. Added strict reader validation for the unique sandbox name, provider tag, digest, owner, lease, and fencing token.
 
 **Validation boundary:** Source-level symbol check confirms both definitions and their call sites now exist. No local typecheck/tests were run, and fresh GitHub Actions CI remains pending. Live Vercel acceptance remains deferred; keep `COMMAND_TOOL` disabled.
+
+
+## DBG-197 — Duplicate canonical workspace path binding blocks TypeScript compilation — 2026-12-02
+
+**Severity:** P1 build correctness
+**Status:** Source correction committed; verification pending.
+
+**Finding:** `workspace.ts` imported `canonicalWorkspacePath` from `app-core/workspace-transfer.js` and also declared a local function with the same name. Both bindings occupy the module scope, so TypeScript reports a duplicate identifier. The local implementation is used by workspace command validation and differs in scope from the imported transfer helper, so replacing the local function would risk changing behavior.
+
+**Correction:** Removed only the unused imported binding. The local canonical workspace path validator and all call sites remain unchanged.
+
+**Validation boundary:** Static source inspection confirms the import no longer conflicts with the local declaration. No local typecheck or tests were run. Fresh GitHub Actions typecheck and test jobs are required before marking this loop passed. D-118 ephemeral workspace redesign remains the next major implementation loop; live Vercel acceptance remains deferred and `COMMAND_TOOL` stays disabled.
