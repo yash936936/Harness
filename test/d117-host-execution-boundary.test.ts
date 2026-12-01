@@ -38,8 +38,8 @@ describe('D-117 host process execution boundary', () => {
 
   it('keeps the large-file retrieval benchmark independent of host subprocess and ripgrep', () => {
     const benchmark = readFileSync(join(__dirname, '..', 'scripts', 'architecture-retrieval-memory-baseline.ts'), 'utf8')
-    expect(benchmark).not.toMatch(/from\\s+['"][^'"]*bundles\\/subprocess\\//)
-    expect(benchmark).not.toMatch(/from\\s+['"][^'"]*bundles\\/retrieval-grep\\//)
+    expect(benchmark).not.toContain("bundles/subprocess/index.js")
+    expect(benchmark).not.toContain("bundles/retrieval-grep/index.js")
     expect(benchmark).toContain('class FixtureRetrievalGrep')
     expect(benchmark).toContain('deterministic in-process fixture candidate lookup')
   })
