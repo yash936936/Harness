@@ -19,11 +19,14 @@ export async function runGuestWorkspaceRead(
   const expectedSize = Number(sizeText)
   const maxFileBytes = Number(maxFileText)
   const chunkBytes = Number(chunkText)
+  const expectedModeText = args[6]
+  const expectedMode = expectedModeText === undefined || expectedModeText === '-' ? undefined : Number(expectedModeText)
   if (!rootPath || !relativePath || relativePath.length > 1_024 || relativePath.startsWith('/') ||
       relativePath.includes('\\') || !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
       !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 || expectedSize > maxFileBytes ||
       !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 1_048_576 ||
-      (expectedSha256 !== '-' && !/^[a-f0-9]{64}$/.test(expectedSha256 ?? ''))) {
+      (expectedSha256 !== '-' && !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) ||
+      (expectedMode !== undefined && (!Number.isSafeInteger(expectedMode) || expectedMode < 0 || expectedMode > 0o777))) {
     throw new TypeError('invalid read request')
   }
   const segments = relativePath.split('/')
@@ -55,7 +58,8 @@ export async function runGuestWorkspaceRead(
     }
     fileFd = fs.openSync(`/proc/self/fd/${parentFd}/${segments.at(-1)}`, fileFlags)
     const before = fs.fstatSync(fileFd)
-    if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o7000) !== 0 || before.size !== expectedSize) {
+    if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o7000) !== 0 || before.size !== expectedSize ||
+        (expectedMode !== undefined && (before.mode & 0o777) !== expectedMode)) {
       throw new TypeError('workspace file metadata changed or is not transferable')
     }
     const digest = crypto.createHash('sha256')
@@ -85,9 +89,9 @@ export async function runGuestWorkspaceRead(
     const after = fs.fstatSync(fileFd)
     const currentLeaf = fs.lstatSync(`/proc/self/fd/${parentFd}/${segments.at(-1)}`)
     if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size ||
-        after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs ||
+        after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || after.mode !== before.mode ||
         !currentLeaf.isFile() || currentLeaf.dev !== before.dev || currentLeaf.ino !== before.ino ||
-        currentLeaf.nlink !== 1 || total !== expectedSize) {
+        currentLeaf.nlink !== 1 || currentLeaf.mode !== before.mode || total !== expectedSize) {
       throw new TypeError('workspace file changed during transfer or failed integrity validation')
     }
     verifyFd = fs.openSync(rootPath, directoryFlags)
