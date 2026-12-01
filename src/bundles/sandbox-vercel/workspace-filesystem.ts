@@ -59,6 +59,10 @@ export async function enumerateWorkspaceTree(
   const walk = async (absoluteDirectory: string, relativeDirectory: string): Promise<void> => {
     signal?.throwIfAborted()
     const children = await fs.readdir(absoluteDirectory, { withFileTypes: true, signal })
+    // Reject an oversized directory before copying names or allocating the collision set.
+    if (children.length > limits.maxEntries - entries.length) {
+      throw new RangeError('vercel-workspace: workspace entry count exceeds its limit')
+    }
     const names = children.map((entry) => entry.name)
     if (names.some((name) => typeof name !== 'string' || !name || name === '.' || name === '..' || name.includes('/') || name.includes('\\') || name.includes('\0'))) {
       throw new Error('vercel-workspace: provider returned an invalid directory entry')
