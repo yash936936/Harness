@@ -1,12 +1,5 @@
-// See README.md - this scaffolds and builds a real, minimal Electron app using Electron's own
-// `create-electron-app` CLI (not a hand-written Cargo/Forge config), so correctness comes from
-// the official tool rather than from me guessing a config shape I can't compile-check here.
-//
-// NOT VERIFIED END TO END in the environment that wrote this: this sandbox's network allowlist
-// blocks Electron's own binary download (confirmed by hand - `npm install electron` here
-// installs a 1.2 MB JS wrapper with no actual binary, silently). The scaffolding step (an npm
-// package, not a native binary) was confirmed to run. Everything from "npm run make" onward is
-// unverified. Read errors carefully; they're more likely to be real problems than in code that's
+// Disabled under D-117. This historical benchmark would build and launch a native desktop app
+// and invoke host tools on the developer machine. The guard below fails closed before any work.
 // actually been run.
 
 import { readFile, writeFile, rm, mkdir } from 'node:fs/promises'
