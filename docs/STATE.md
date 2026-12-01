@@ -1,5 +1,13 @@
 # Current project state
 
+## 2026-12-01 latest verified branch evidence
+
+- PR #209 head `8c10342ce39a1aec4b9e6772af1e031f196c4f9b` passed all 10 mandatory CI jobs in run #46551697291. This is PR-branch evidence, not main-branch state; PR #209 remains open and unmerged.
+- PR #209's local filesystem loop now serializes same-process same-path writes across service instances, handles Windows path-case aliases, rechecks parent identity after asynchronous edit comparison, and hardens unsupported-hard-link fallback and temporary cleanup. Regression tests cover separate contexts and an outside-symlink directory swap. Cross-process writes and the narrow portable-Node TOCTOU boundary remain open; see DBG-148.
+- PR #211 addresses main's Windows Node 22.12.0 semantic sidecar compaction test timeout from main CI run #46523165506. It reduces the repeated-update test from 1,200 to 900 writes while retaining durable-event, sidecar-size, and restart assertions. Its latest full CI run is pending; no fix is claimed until that matrix passes.
+- PR #210's in-memory semantic text index passed full CI run #46540968450 and remains open/unmerged.
+- Live Vercel acceptance remains deferred until non-live implementation, security, and audit work is complete. No live Vercel execution is claimed.
+
 ## 2026-12-01 current verified state
 
 - Default branch baseline: `main` at `f10b42d431d1def70272ffd543945ea078340f48`. PR #209 is open and unmerged; do not treat its branch changes as main.
