@@ -369,6 +369,63 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     }
   }
 
+  private async *withTransferLockStream<T>(
+    workspaceId: string,
+    operation: () => AsyncIterable<T>,
+  ): AsyncGenerator<T> {
+    const session = await this.assertSession(workspaceId, ['ready'])
+    const transfer = await this.sessions.transitionSession({
+      workspaceId,
+      ownerId: this.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'ready',
+      nextState: 'transferring',
+    })
+    let finalized = false
+    try {
+      for await (const value of operation()) yield value
+      if (!await this.leases.isCurrent(transfer.leaseId!, this.ownerId, transfer.fencingToken!)) {
+        throw new Error('vercel-workspace: transfer lease expired before stream completion')
+      }
+      await this.sessions.transitionSession({
+        workspaceId,
+        ownerId: this.ownerId,
+        leaseId: transfer.leaseId!,
+        fencingToken: transfer.fencingToken!,
+        expectedState: 'transferring',
+        nextState: 'ready',
+      })
+      finalized = true
+    } catch (error) {
+      if (await this.leases.isCurrent(transfer.leaseId!, this.ownerId, transfer.fencingToken!)) {
+        try {
+          await this.sessions.transitionSession({
+            workspaceId,
+            ownerId: this.ownerId,
+            leaseId: transfer.leaseId!,
+            fencingToken: transfer.fencingToken!,
+            expectedState: 'transferring',
+            nextState: error instanceof WorkspaceTransferUnsafeError ? 'unknown' : 'ready',
+          })
+        } catch { /* retain a newer fence or an independently closing session */ }
+      }
+      finalized = true
+      throw error
+    } finally {
+      if (!finalized && await this.leases.isCurrent(transfer.leaseId!, this.ownerId, transfer.fencingToken!)) {
+        await this.sessions.transitionSession({
+          workspaceId,
+          ownerId: this.ownerId,
+          leaseId: transfer.leaseId!,
+          fencingToken: transfer.fencingToken!,
+          expectedState: 'transferring',
+          nextState: 'ready',
+        })
+      }
+    }
+  }
+
   private async assertSession(
     workspaceId: string,
     states: readonly WorkspaceSession['state'][],
@@ -816,6 +873,110 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       throw new RangeError('vercel-workspace: changed file bytes exceed the transfer quota')
     }
     return { workspaceId: input.workspaceId, snapshotId: input.snapshotId, changes, totalBytes }
+  }
+
+  async readChangeFile(input: WorkspaceTransferScope & {
+    readonly snapshotId: string
+    readonly path: string
+    readonly maxBytes: number
+    readonly chunkBytes: number
+    readonly signal?: AbortSignal
+  }): Promise<WorkspaceTransferFile> {
+    const path = canonicalWorkspacePath(input.path)
+    if (!path || path !== input.path || !isWorkspaceTransferPathAllowed(path)) {
+      throw new TypeError('vercel-workspace: changed file path is not allowed')
+    }
+    if (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 1 || input.maxBytes > 64 * 1024 * 1024 ||
+        !Number.isSafeInteger(input.chunkBytes) || input.chunkBytes < 1 ||
+        input.chunkBytes > 1024 * 1024 || input.chunkBytes > input.maxBytes) {
+      throw new RangeError('vercel-workspace: changed file read limits are invalid')
+    }
+    const limits: WorkspaceTransferLimits = {
+      maxFiles: 50_000,
+      maxEntries: 100_000,
+      maxFileBytes: 64 * 1024 * 1024,
+      maxTotalBytes: 512 * 1024 * 1024,
+      chunkBytes: input.chunkBytes,
+    }
+    validateWorkspaceTransferLimits(limits)
+    const initial = await this.collectChanges({
+      workspaceId: input.workspaceId,
+      projectId: input.projectId,
+      taskId: input.taskId,
+      sessionId: input.sessionId,
+      capability: input.capability,
+      fencingToken: input.fencingToken,
+      snapshotId: input.snapshotId,
+      limits,
+      signal: input.signal,
+    })
+    const change = initial.changes.find((candidate) => candidate.path === path)
+    if (!change || change.operation === 'delete' || change.sizeBytes > input.maxBytes) {
+      throw new Error('vercel-workspace: changed file is missing, deleted, or exceeds the requested byte limit')
+    }
+    const snapshotFile = {
+      path,
+      sizeBytes: change.sizeBytes,
+      sha256: change.resultSha256,
+    }
+    const provider = this
+    async function* readChunks(): AsyncGenerator<WorkspaceTransferChunk> {
+      yield* provider.withTransferLockStream(input.workspaceId, async function* () {
+        const current = await provider.collectChangesLocked({
+          workspaceId: input.workspaceId,
+          projectId: input.projectId,
+          taskId: input.taskId,
+          sessionId: input.sessionId,
+          capability: input.capability,
+          fencingToken: input.fencingToken,
+          snapshotId: input.snapshotId,
+          limits,
+          signal: input.signal,
+        })
+        const verified = current.changes.find((candidate) => candidate.path === path)
+        if (!verified || verified.operation === 'delete' ||
+            verified.resultSha256 !== snapshotFile.sha256 || verified.sizeBytes !== snapshotFile.sizeBytes) {
+          throw new Error('vercel-workspace: changed file no longer matches its collected metadata')
+        }
+        const session = await provider.assertSession(input.workspaceId, ['transferring'])
+        const authorize = async (): Promise<void> => {
+          input.signal?.throwIfAborted()
+          await provider.assertEgress(session.projectId)
+          const active = await provider.assertSession(input.workspaceId, ['transferring'])
+          if (active.projectId !== session.projectId || active.taskId !== session.taskId ||
+              active.sessionId !== session.sessionId || active.fencingToken !== session.fencingToken) {
+            throw new Error('vercel-workspace: workspace fence changed during changed-file read')
+          }
+          const allowed = await provider.sessions.authorizeCapability({
+            token: input.capability.token,
+            projectId: session.projectId,
+            taskId: session.taskId,
+            sessionId: session.sessionId,
+            workspaceId: input.workspaceId,
+            operation: 'collect',
+            path,
+            now: provider.now(),
+          })
+          if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
+        }
+        await authorize()
+        const sandbox = await provider.getSandbox(session, true, input.signal)
+        try {
+          const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+          const file = createWorkspaceTransferReadFile(user, snapshotFile, limits, { signal: input.signal })
+          for await (const chunk of file.chunks) {
+            await authorize()
+            yield chunk
+          }
+        } finally {
+          try { await provider.stopSandbox(sandbox, session.projectId) }
+          catch (error) {
+            throw new WorkspaceTransferUnsafeError(`vercel-workspace: changed-file reader stop was not confirmed (${detail(error)})`)
+          }
+        }
+      })
+    }
+    return { ...snapshotFile, chunks: readChunks() }
   }
 
   async readSnapshotFile(input: WorkspaceTransferScope & {
