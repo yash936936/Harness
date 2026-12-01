@@ -1,12 +1,5 @@
-// See README.md - this scaffolds and builds a real, minimal Tauri app using Tauri's own
-// `create-tauri-app` CLI (not hand-written Cargo.toml/tauri.conf.json), so correctness comes
-// from the official tool rather than from me guessing Rust project files I cannot compile-check
-// here.
-//
-// NOT VERIFIED AT ALL in the environment that wrote this: this sandbox has no Rust/Cargo
-// installed, and its network allowlist blocks rustup's own install host (confirmed: a request
-// to static.rust-lang.org returned host_not_allowed). Nothing below - not the scaffold step, not
-// the Rust source patch, not the build - has actually been run or compile-checked. Treat every
+// Disabled under D-117. This historical benchmark would build and launch a native desktop app
+// and invoke host tools on the developer machine. The guard below fails closed before any work.
 // error message from this script as more likely a real bug than in the Electron script, which at
 // least got its scaffold step verified.
 
