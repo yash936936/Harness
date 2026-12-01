@@ -340,4 +340,4 @@ export const WORKSPACE_WRITE_SCRIPT =
   `(${runGuestWorkspaceWrite.toString()})(require('node:fs'), require('node:crypto'), process.stdin, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-write-failed\\n'); process.exitCode = 1 })`
 
 export const WORKSPACE_INSTALL_SCRIPT =
-  `(${runGuestWorkspaceInstall.toString()})(require('node:fs'), require('node:crypto'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-install-failed\\\\n'); process.exitCode = 1 })`
+  `(${runGuestWorkspaceInstall.toString()})(require('node:fs'), require('node:crypto'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-install-failed\\n'); process.exitCode = 1 })`
