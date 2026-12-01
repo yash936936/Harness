@@ -17,7 +17,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean } = {}) {
   const calls: unknown[] = []
   let sandbox: VercelWorkspaceSandbox | undefined
   let deleted = false
@@ -65,7 +65,18 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
         fs: {
           async realpath(path) { return options.realpath ? options.realpath(path) : path },
           async readdir(path, request) { calls.push(['readdir', path, request]); return options.directoryEntries ?? [] },
-          async lstat(path) { calls.push(['lstat', path]); throw new Error('unexpected lstat for empty workspace') },
+          async lstat(path) {
+            calls.push(['lstat', path])
+            if (options.directoryEntries?.length) return {
+              size: 1,
+              mode: 0o100644,
+              nlink: options.entryNlink ?? 1,
+              isFile: () => true,
+              isDirectory: () => false,
+              isSymbolicLink: () => false,
+            }
+            throw new Error('unexpected lstat for empty workspace')
+          },
         },
       }
       sandbox = created
@@ -626,6 +637,37 @@ describe('Vercel task-scoped workspace provider', () => {
     await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits))
       .rejects.toThrow(/entry count exceeds its limit/)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'lstat')).toBe(false)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'snapshot')).toBe(true)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
+  it('rejects hard-linked files that could alias secret paths outside the workspace', async () => {
+    const { fake, provider, runtime } = await setup({
+      directoryEntries: [{ name: 'src.ts' }],
+      entryNlink: 2,
+    })
+    const session = await runtime.open({
+      taskId: 'task-list-hardlink',
+      sessionId: 'session-list-hardlink',
+      idempotencyKey: 'open-list-hardlink',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const limits: WorkspaceTransferLimits = {
+      maxFiles: 2,
+      maxEntries: 2,
+      maxFileBytes: 1_024,
+      maxTotalBytes: 4_096,
+      chunkBytes: 256,
+    }
+
+    await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits))
+      .rejects.toThrow(/hard-linked files are not transferable/)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'snapshot')).toBe(true)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
