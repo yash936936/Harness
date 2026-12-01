@@ -9,6 +9,7 @@ import type { WorkspaceTransferFile, WorkspaceTransferLimits } from '../src/arch
 import { runGuestWorkspaceCleanupStaging } from '../src/bundles/sandbox-vercel/guest-transfer.js'
 
 const nul = String.fromCharCode(0)
+const supportsNoFollowDirectories = fs.constants.O_NOFOLLOW !== undefined && fs.constants.O_DIRECTORY !== undefined
 const record = (kind: string, size: string, mode: string, path: string, nlink = kind === 'f' ? '1' : '2') =>
   [kind, size, mode, nlink, path, ''].join(nul)
 
@@ -21,7 +22,7 @@ const limits: WorkspaceTransferLimits = {
 }
 
 describe('bounded Vercel workspace transfer streams', () => {
-  it('removes an empty private staging directory before snapshot publication', async () => {
+  it.skipIf(!supportsNoFollowDirectories)('removes an empty private staging directory before snapshot publication', async () => {
     const home = await mkdtemp(join(tmpdir(), 'workspace-stage-clean-'))
     try {
       await mkdir(join(home, '.harness-transfer'), { mode: 0o700 })
@@ -32,7 +33,7 @@ describe('bounded Vercel workspace transfer streams', () => {
     }
   })
 
-  it('fails closed and preserves leftover staged files instead of snapshotting them', async () => {
+  it.skipIf(!supportsNoFollowDirectories)('fails closed and preserves leftover staged files instead of snapshotting them', async () => {
     const home = await mkdtemp(join(tmpdir(), 'workspace-stage-leftover-'))
     const staging = join(home, '.harness-transfer')
     try {
@@ -45,7 +46,7 @@ describe('bounded Vercel workspace transfer streams', () => {
     }
   })
 
-  it('does not follow a staging-directory symlink during cleanup', async () => {
+  it.skipIf(!supportsNoFollowDirectories)('does not follow a staging-directory symlink during cleanup', async () => {
     const home = await mkdtemp(join(tmpdir(), 'workspace-stage-link-'))
     const outside = await mkdtemp(join(tmpdir(), 'workspace-stage-outside-'))
     try {
