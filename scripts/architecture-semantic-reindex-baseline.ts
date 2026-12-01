@@ -179,7 +179,6 @@ async function runSample(root: string, sample: number) {
     const result = await ctx.memorySemantic.reindex({ reset: true })
     endStage()
     const elapsedMs = performance.now() - started
-    endStage()
     if (!result.ok) throw new Error(`semantic reindex failed: ${result.error.kind}: ${result.error.detail}`)
     if (result.indexed !== FACTS) throw new Error(`expected ${FACTS} facts, indexed ${result.indexed}`)
 
