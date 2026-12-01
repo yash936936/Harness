@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { SQLiteLeaseStore, SQLiteWorkspaceStore, WorkspaceRuntime } from '../src/bundles/app-core/index.js'
+import { SQLiteLeaseStore, SQLiteWorkspaceSnapshotStore, SQLiteWorkspaceStore, WorkspaceRuntime } from '../src/bundles/app-core/index.js'
 import type { WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 import {
   VercelWorkspaceSessionProvider,
@@ -114,11 +114,13 @@ async function setup(
   const now = () => clock.value
   const leases = new SQLiteLeaseStore(databasePath, { now, maxLeaseTtlMs: 300_000 })
   const sessions = new SQLiteWorkspaceStore(databasePath, { now })
+  const snapshots = new SQLiteWorkspaceSnapshotStore(databasePath, { now })
   const fake = fakeClient(options)
   const provider = new VercelWorkspaceSessionProvider({
     client: fake.client,
     egress,
     sessions,
+    snapshots,
     leases,
     ownerId: 'owner-1',
     now,
@@ -136,7 +138,7 @@ async function setup(
     maxOutputBytes: 1_024,
     maxCapabilityTtlMs: 60_000,
   })
-  return { fake, provider, runtime, sessions, leases, clock, egress }
+  return { fake, provider, runtime, sessions, snapshots, leases, clock, egress }
 }
 
 
@@ -228,6 +230,7 @@ describe('Vercel workspace tree enumeration security', () => {
       limits: TREE_LIMITS,
     })
     expect(manifest.snapshotId).toBe('snap_workspace_test')
+    expect(await snapshots.get(session.workspaceId, manifest.snapshotId)).toEqual(manifest)
     expect(manifest.entries).toEqual([
       { path: 'src/a.txt', kind: 'file', sizeBytes: 3, sha256: digest, mode: 0o644 },
     ])
