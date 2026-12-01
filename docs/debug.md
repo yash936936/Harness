@@ -2385,3 +2385,15 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Correction:** Permit `running` in both fenced snapshot save and delete state checks. Keep the existing active-lease, owner, lease-ID, fencing-token, manifest-validation, and idempotency checks unchanged. Add a regression that transitions a valid session from `ready` to `running`, persists and retrieves a manifest, then deletes it under the same fence.
 
 **Validation boundary:** Source, test, and documentation changes were committed through the GitHub Git data API. No local typecheck or tests were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred to the final owner-authorized stage.
+
+
+## DBG-181 — bounded snapshot file read integration — 2026-12-01
+
+**Severity:** P1 transfer correctness/security boundary  
+**Status:** Implemented on PR #218 branch; CI pending.
+
+**Implementation:** `VercelWorkspaceSessionProvider.readSnapshotFile()` verifies the active workspace/task/session/fence, validates the persisted manifest and selected file entry, enforces the caller's maximum byte and chunk limits, and requires collect capability for the exact path. It restores the requested Vercel snapshot into a uniquely named sandbox with `networkPolicy: 'deny-all'` and the current workspace scope tags. The existing guest no-follow reader streams Base64 logs into bounded chunks and verifies exact size and SHA-256. Capability, lease, and fence are rechecked for each yielded chunk. The temporary reader sandbox is deleted when the async iterator completes or closes.
+
+**Regression:** Fake-client test creates and persists a snapshot, reads a three-byte file using two-byte chunks, verifies the reconstructed bytes and chunk boundaries, checks the snapshot source and deny-all policy, and asserts temporary sandbox deletion.
+
+**Validation boundary:** GitHub source and tests were updated. No local typecheck or test command was run; fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel snapshot restore acceptance remains deferred to the final authorized stage.
