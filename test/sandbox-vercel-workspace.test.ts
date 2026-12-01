@@ -75,7 +75,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
           return options.asUserHomeDir ? { ...user, homeDir: options.asUserHomeDir } : user
         },
         async update(value) { calls.push(['update', value]); if (value.tags) tags = value.tags },
-        async snapshot(value) { calls.push(['snapshot', value]); return { snapshotId: 'snap_workspace_test', status: 'created' } },
+        async snapshot(value) { calls.push(['snapshot', value]); snapshotCount += 1; return { snapshotId: `snap_workspace_test_${snapshotCount}`, status: 'created' } },
         async delete(value) { calls.push(['delete', value]); deleted.add(request.name) },
         fs: {
           async realpath(path) { return options.realpath ? options.realpath(path) : path },
@@ -274,7 +274,7 @@ describe('Vercel workspace tree enumeration security', () => {
       fencingToken: session.fencingToken!,
       limits: TREE_LIMITS,
     })
-    expect(manifest.snapshotId).toBe('snap_workspace_test')
+    expect(manifest.snapshotId).toBe('snap_workspace_test_2')
     expect(await snapshots.get(session.workspaceId, manifest.snapshotId)).toEqual(manifest)
     expect((await sessions.getSession(session.workspaceId))?.state).toBe('ready')
     expect(manifest.entries).toEqual([
