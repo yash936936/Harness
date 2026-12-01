@@ -2359,3 +2359,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Limitations:** The queue coordinates one process only; it is not a cross-process lock or OS-level compare-and-swap. Portable Node APIs still leave a narrow same-user check-to-syscall directory replacement race. If a directory changes, cleanup intentionally leaves the temporary file rather than following the redirected path.
 
 **Validation:** PR #209 head `8c10342ce39a1aec4b9e6772af1e031f196c4f9b` passed GitHub Actions run [#46551697291](https://github.com/yash936936/Harness/actions/runs/46551697291): all 10 jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`. The informational acceptance job did not run live Vercel checks.
+
+
+## DBG-150 — Windows path alias validation and traversal error ordering — 2026-12-01
+
+**Finding:** The Windows-invalid filename guard treated the literal parent segment `..` as a trailing-dot filename. This rejected `../outside.txt` before canonical resolution and root confinement, so Windows returned the invalid-segment error instead of the expected outside-project refusal. The path was still rejected; the failure was in validation ordering and platform-consistent error behavior.
+
+**Correction in PR #209:** Exempt only the exact `.` and `..` segments from the trailing-dot filename check. The subsequent `path.resolve()` and root-containment check still rejects traversal. Windows device names, alternate data streams, forbidden characters, and other trailing-dot/space aliases remain blocked.
+
+**Validation:** The mismatch was observed in Windows Node 22.12.0 job 142319381079 from run #46552513066. PR #209 head `936c623d938592acf741eed169643f39954f27ff` passed all 10 jobs in run [#46553015006](https://github.com/yash936936/Harness/actions/runs/46553015006), including both Windows and Ubuntu Node 20/22 jobs and `ci-pass`.
