@@ -158,6 +158,8 @@ describe('bounded Vercel workspace transfer streams', () => {
     expect(() => parse(record('f', '1', '600', 'a') + record('f', '1', '600', 'a/child'))).toThrow(/file path is also used as a directory/)
     expect(() => parse(record('f', '1', '600', 'a/child') + record('f', '1', '600', 'a'))).toThrow(/file path is also used as a directory/)
     expect(() => parse(record('d', '0', '755', 'Src') + record('f', '1', '600', 'src/file'))).toThrow(/case-insensitive collision/)
+    expect(() => parse(record('f', '1', '600', 'missing/file'))).toThrow(/missing its parent directory/)
+    expect(() => parse(record('d', '0', '755', 'src') + record('f', '1', '600', 'src/nested/file'))).toThrow(/missing its parent directory/)
   })
 
   it('decodes base64 incrementally into chunks no larger than the configured byte limit', () => {
