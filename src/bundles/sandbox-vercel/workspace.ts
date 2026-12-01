@@ -1289,6 +1289,13 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         const findResult = await find.wait({ signal: input.signal })
         if (findResult.exitCode !== 0) throw new Error('vercel-workspace: apply base enumeration failed')
         const currentEntries = new Map(tree.entries.map((entry) => [entry.path, entry]))
+        for (const [path, expected] of expectedFiles) {
+          const prior = baseEntries.get(path)
+          const current = currentEntries.get(path)
+          if (prior?.kind === 'file' && prior.mode === undefined && current?.kind === 'file') {
+            expected.mode = current.mode
+          }
+        }
         const conflicts: string[] = []
         for (const change of input.changes) {
           await authorize('write', change.path)
