@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import {
   runGuestWorkspaceRead,
   runGuestWorkspaceWrite,
+  runGuestWorkspaceInstall,
 } from '../src/bundles/sandbox-vercel/guest-transfer.js'
 import {
   createWorkspaceTransferFileFromLogs,
@@ -243,6 +244,51 @@ describe('guest no-follow workspace transfer helpers', () => {
       expect(readFileSync(staged)).toEqual(bytes)
     } finally {
       rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+
+  it.skipIf(process.platform !== 'linux')('installs a verified staged file without following destination symlinks', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(workspace)
+      const bytes = Buffer.from('verified staged install')
+      const stagingPath = 'upload-1'
+      await runGuestWorkspaceWrite(fs, crypto, Readable.from([bytes]), [
+        temp, stagingPath, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
+      ])
+      await runGuestWorkspaceInstall(fs, crypto, [
+        temp, stagingPath, 'src/nested/file.txt', String(bytes.length), sha256(bytes), String(0o644),
+      ])
+      const installed = join(workspace, 'src', 'nested', 'file.txt')
+      expect(readFileSync(installed)).toEqual(bytes)
+      expect(statSync(installed).mode & 0o777).toBe(0o644)
+      expect(fs.existsSync(join(temp, '.harness-transfer', stagingPath))).toBe(false)
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('rejects staged installs through a symlinked workspace parent', async () => {
+    const temp = temporaryDirectory()
+    const outside = temporaryDirectory()
+    try {
+      mkdirSync(join(temp, 'workspace'))
+      mkdirSync(outside)
+      symlinkSync(outside, join(temp, 'workspace', 'linked'), 'dir')
+      const bytes = Buffer.from('must not escape')
+      const stagingPath = 'upload-2'
+      await runGuestWorkspaceWrite(fs, crypto, Readable.from([bytes]), [
+        temp, stagingPath, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
+      ])
+      await expect(runGuestWorkspaceInstall(fs, crypto, [
+        temp, stagingPath, 'linked/escaped.txt', String(bytes.length), sha256(bytes), String(0o644),
+      ])).rejects.toThrow()
+      expect(fs.existsSync(join(outside, 'escaped.txt'))).toBe(false)
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+      rmSync(outside, { recursive: true, force: true })
     }
   })
 
