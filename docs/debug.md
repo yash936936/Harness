@@ -2,6 +2,20 @@
 
 ---
 
+## DBG-179 — PR #217 bounded no-follow workspace byte-transfer primitives — 2026-12-01
+
+**Status:** Primitive layer verified by full required CI run #1689; provider integration and live acceptance remain pending.
+
+The guest reader opens the workspace root and every parent segment with directory descriptors and `O_NOFOLLOW` through `/proc/self/fd`. It rejects symlinks, non-regular files, hard links and privileged mode bits; checks exact size and SHA-256; and revalidates the leaf and parent path after the read. The host consumes Base64 command logs incrementally, caps decoded chunks and stderr, checks exact encoded length and digest, and terminates the remote reader if the consumer stops early.
+
+The writer streams stdin to a mode-0700 `.harness-transfer` tree under the dedicated `/home/harness` user, outside the workspace root. It uses no-follow directory opens, an exclusive temporary file, exact byte/hash checks, fsync, and a no-overwrite hard-link publication. This is same-user staging, not an isolation boundary against same-user processes. The future apply path must re-open and re-hash staged files before use.
+
+CI #1687 caught a stale test expectation: upload metadata validation now terminates, closes and waits for an already-started remote writer rather than leaving it blocked on stdin. The test was updated; CI #1689 passed Ubuntu and Windows on Node 20.19.0 and 22.12.0, typecheck, lint, tests, docs/component drift, security/dependency checks, license inventory, architecture benchmark, and `ci-pass`.
+
+Not implemented by this loop: provider lifecycle wiring, initial snapshot hash/manifest generation, aggregate quotas, diff collection, staging cleanup/restart reconciliation, conflict-safe atomic apply, or live Vercel acceptance. The guest scripts depend on Linux `O_NOFOLLOW`, `O_DIRECTORY`, and `/proc/self/fd`; these remain part of final authorized Vercel acceptance.
+
+---
+
 ## DBG-178 — PR #216 bounded streaming enumeration passed full CI — 2026-12-01
 
 **Status:** Verified by CI #1673; live Vercel acceptance remains deferred.

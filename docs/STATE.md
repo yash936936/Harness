@@ -1,3 +1,15 @@
+## 2026-12-01 bounded workspace byte-transfer primitives
+
+Draft PR #217 is stacked on PR #216. It adds reusable transfer I/O primitives, not a complete `WorkspaceTransferProvider`:
+
+- Reads run a fixed guest Node script from the dedicated workspace user's home. The script opens the workspace root and each parent component without following symlinks, rejects special files and hard links, and revalidates the parent path and leaf inode after reading.
+- The guest reader emits Base64 through the command log stream. The host decodes incrementally into bounded chunks and checks the exact encoded/decoded length, SHA-256, exit code, stderr cap, and cancellation.
+- Writes stream host chunks through command stdin into a mode-0700 `.harness-transfer` directory under `/home/harness`, outside the workspace tree. The guest writer uses no-follow directory opens, exclusive temporary files, size/hash validation, and no-overwrite publication.
+- The staging directory is owned by the same dedicated user, so it is not a boundary against same-user processes. Before any future apply, the provider must re-open staged files without following symlinks and verify their hashes while holding the transfer lifecycle lock.
+- Full required CI passed in run #1689 (`46600698393`), including Ubuntu/Windows Node 20 and 22, tests, typecheck, lint, docs, security, license, architecture, and `ci-pass`. Live Vercel acceptance was not run.
+
+Still pending: provider lifecycle wiring, actual-byte snapshot manifest/hash production, aggregate quotas, diff collection, staging cleanup and restart reconciliation, conflict checks, atomic apply, and final owner-authorized Vercel acceptance.
+
 ## 2026-12-01 provider enumeration continuation
 
 PR #212 passed full CI #1612 with bounded SDK readdir enumeration, but the SDK still materializes one complete directory array. Follow-up PR #216 replaces the provider's list path with a remote argv-only find command and incremental NUL-delimited metadata parser. The parser rejects symlinks, special files, hard links, secret paths, collisions and over-limit records; the collector enforces output-byte, entry, file-count, per-file and total-byte limits and sorts the bounded metadata before returning it.

@@ -1,3 +1,11 @@
+## 2026-12-01 PR #217 bounded workspace byte-transfer primitives
+
+- Draft PR #217 is stacked on PR #216. It adds a no-follow guest reader, bounded Base64 log decoding, exact size/SHA-256 verification, a streamed stdin writer, and mode-0700 staging under the dedicated `/home/harness` user.
+- The reader opens each path component through held directory descriptors with `O_NOFOLLOW`, rejects symlinks, special files and hard links, and revalidates the path and inode after reading.
+- The staging tree is outside the workspace root but owned by the same dedicated user. It is not an isolation boundary against same-user processes; the future apply path must re-open and re-hash every staged file before applying.
+- CI #1689 (`46600698393`) passed the full required matrix: Ubuntu and Windows on Node 20.19.0 and 22.12.0, typecheck, lint, tests, docs/component drift, security/dependency checks, license inventory, architecture benchmark, and `ci-pass`. The acceptance-gates job remains informational and was not run.
+- Provider lifecycle integration, snapshot manifests, aggregate quotas, diff collection, staging cleanup/restart recovery, atomic apply, and live Vercel acceptance remain pending. No local commands or live Vercel calls were run.
+
 ## 2026-12-01 PR #216 full CI verification
 
 - CI #1673 (`46596679938`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`.

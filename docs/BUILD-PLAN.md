@@ -1,15 +1,15 @@
-## 2026-12-01 streaming provider enumeration loop
+## 2026-12-01 Vercel workspace transfer loop
 
 | Loop | Goal | Status | Evidence / next check |
 |---|---|---|---|
-| WS-STREAM-216 | Replace provider SDK readdir enumeration with bounded remote find stream | Verified, CI #1673 passed | Uses `find -P workspace` from the dedicated home directory, `%#m`, NUL-delimited parsing, link-count validation, output/entry/file/byte quotas and canonical sorting. Regression tests cover root-path anchoring, unpadded modes, unsorted output, spaces, hardlinks and overflow |
-| WS-TRANSFER-READ | Implement bounded no-follow remote byte reads/writes | Pending | Use remote file handles or a verified guest-side streaming helper; do not use host paths or local fallback |
+| WS-STREAM-216 | Replace provider SDK readdir enumeration with bounded remote find stream | Verified, CI #1675 passed | Uses `find -P workspace` from the dedicated home directory, `%#m`, NUL-delimited parsing, link-count validation, output/entry/file/byte quotas and canonical sorting. Regression tests cover root-path anchoring, unpadded modes, unsorted output, spaces, hardlinks and overflow |
+| WS-TRANSFER-READ | Implement bounded no-follow remote byte reads/writes | Primitive layer implemented in draft PR #217; provider integration pending | Guest reader uses `O_NOFOLLOW` and `/proc/self/fd` path traversal with post-read inode/path checks; host logs are decoded into bounded chunks with exact size/SHA-256 verification. Guest writes stream stdin into mode-0700 `.harness-transfer` staging under `/home/harness` using exclusive temp files and no-overwrite publication. Staging is same-user data, so apply must re-open and re-hash it. Provider wiring, cleanup/restart recovery and live acceptance remain pending |
 | WS-MANIFEST | Add snapshot manifests, content hashes, secret exclusion and quotas | Pending | Must bind metadata to the active task/session/fencing scope |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | Pending | Must compare base hashes and apply no paths on any conflict |
 
 # Build plan
 
-Updated 2026-11-21 against main `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #165 merged). Post-merge main CI #44837164572 is in progress. This is the active execution queue; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), with evidence and blockers in [STATE.md](STATE.md).
+Updated 2026-12-01 on top of PR #216 (`feat/vercel-streaming-workspace-enumeration`), whose full CI follow-up passed in run #1675. Draft PR #217 (`feat/vercel-bounded-workspace-byte-transfer`) adds the low-level transfer primitives and passed its full required CI matrix in run #1689. This is the active execution queue; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), with evidence and blockers in [STATE.md](STATE.md).
 
 ## Current work queue
 
