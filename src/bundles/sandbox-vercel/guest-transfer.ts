@@ -238,7 +238,7 @@ export const WORKSPACE_READ_SCRIPT =
   `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), process.stdout, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-read-failed\\n'); process.exitCode = 1 })`
 
 export const WORKSPACE_HASH_SCRIPT =
-  `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), new (require('node:stream').Writable)({ write(_chunk, _encoding, callback) { callback() } }), process.argv.slice(1)).then((sha256) => process.stdout.write(sha256 + 'sha256 + '\n')).catch(() => { process.stderr.write('workspace-hash-failed\\n'); process.exitCode = 1 })`
+  `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), new (require('node:stream').Writable)({ write(_chunk, _encoding, callback) { callback() } }), process.argv.slice(1)).then((sha256) => process.stdout.write(sha256 + '\n')).catch(() => { process.stderr.write('workspace-hash-failed\\n'); process.exitCode = 1 })`
 
 export const WORKSPACE_WRITE_SCRIPT =
   `(${runGuestWorkspaceWrite.toString()})(require('node:fs'), require('node:crypto'), process.stdin, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-write-failed\\n'); process.exitCode = 1 })`
