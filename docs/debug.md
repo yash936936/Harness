@@ -2196,3 +2196,16 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Require a whole-word `hold` match when deriving the `on-hold` status. Added `test/events.test.ts` to prove that “threshold” resolves normally while an explicit “Put on hold” summary remains `on-hold`. Updated the resolution wording and regenerated the failure ledger from the full event stream.
 
 **Validation boundary:** The timeout correction passed full CI run #46552049115 before this reducer fix. The reducer correction and new tests are committed to PR #211 and require a fresh full CI run. No live Vercel test was performed.
+
+
+## DBG-156 — compaction regression test did not guarantee threshold crossing — 2026-12-01
+
+**Severity:** P2  
+**Status:** Corrected on the PR branch; CI run #1593 is pending.
+
+The original 900-update fixture used short text. Its un-compacted index could remain below the 64 KiB trigger, and the loose sidecar-entry assertion could pass without compaction. The fixture now adds a 24-character suffix to each revision, spies on `compactSidecar()`, requires the compacted sidecar to contain fewer than 900 rows, and checks restart recovery of the exact suffixed revision. This preserves the 900-write runtime reduction while making the trigger observable.
+
+The first run of this stricter fixture failed only because the restart assertion still expected the old short text. That expected value was corrected. The current CI run must pass before the finding is verified.
+
+---
+
