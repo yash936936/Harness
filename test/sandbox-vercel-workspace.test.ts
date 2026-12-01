@@ -23,7 +23,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean; hashOutput?: string } = {}) {
   const calls: unknown[] = []
   let sandbox: VercelWorkspaceSandbox | undefined
   let deleted = false
@@ -34,7 +34,8 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
       calls.push(['run', request])
       const command: VercelWorkspaceCommand = {
         async *logs() {
-          yield { stream: 'stdout', data: options.stdout ?? 'ok' }
+          const hashing = request.args[1]?.includes('workspace-hash-failed') === true
+          yield { stream: 'stdout', data: hashing ? options.hashOutput ?? 'a'.repeat(64) + '\n' : options.stdout ?? 'ok' }
           yield { stream: 'stderr', data: options.stderr ?? 'warn' }
         },
         async wait() {
@@ -172,6 +173,47 @@ const TREE_LIMITS: WorkspaceTransferLimits = {
 }
 
 describe('Vercel workspace tree enumeration security', () => {
+  it('creates a fenced snapshot manifest with a guest-computed file digest', async () => {
+    const digest = 'b'.repeat(64)
+    const { fake, provider, runtime } = await setup({
+      stdout: findRecord('f', '3', '644', '1', 'src/a.txt'),
+      hashOutput: digest + '\n',
+    })
+    const session = await runtime.open({
+      taskId: 'task-create-snapshot',
+      sessionId: 'session-create-snapshot',
+      idempotencyKey: 'open-create-snapshot',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const manifest = await provider.createSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      limits: TREE_LIMITS,
+    })
+    expect(manifest.snapshotId).toBe('snap_workspace_test')
+    expect(manifest.entries).toEqual([
+      { path: 'src/a.txt', kind: 'file', sizeBytes: 3, sha256: digest, mode: 0o644 },
+    ])
+    expect(manifest.totalBytes).toBe(3)
+    expect(manifest.manifestSha256).toMatch(/^[a-f0-9]{64}$/)
+    const hashCommand = fake.calls.find((call) =>
+      Array.isArray(call) && call[0] === 'run' &&
+      (call[1] as { args?: string[] }).args?.[1]?.includes('workspace-hash-failed'))
+    expect(hashCommand).toBeDefined()
+    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(2)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
   it('rejects a workspace root that resolves through a symlink before reading children', async () => {
     let readdirCalls = 0
     const fs: VercelWorkspaceFileSystem = {
