@@ -908,7 +908,7 @@ describe('Vercel task-scoped workspace provider', () => {
     })
 
     await expect(provider.execute(session.workspaceId, capability, {
-      command: 'node', args: [], cwd: 'other', timeoutMs: 1_000, maxOutputBytes: 100,
+      command: 'node', args: [], cwd: 'src', timeoutMs: 1_000, maxOutputBytes: 100,
     })).rejects.toThrow(/command checkpoint list capability denied/)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(false)
     await runtime.close(session.workspaceId, 'test cleanup')
