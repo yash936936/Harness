@@ -4,17 +4,9 @@ PR #218 adds a digest-only guest hash mode using the existing no-follow reader. 
 
 `VercelWorkspaceSessionProvider.createSnapshot()` now requires a matching workspace/task/session/fence and both list and collect capability operations. It authorizes collect at the workspace root and each file path, enumerates bounded metadata, hashes files sequentially, seals the sandbox, and binds the manifest to the confirmed Vercel snapshot ID. File contents never enter host memory through the hash path.
 
-The first PR #218 CI run #1706 (`46602427653`) found a stale generated component inventory; the docs were updated. Static review also found and corrected the guest script's newline escaping. Full CI on the corrected head remains pending. The Vercel status check reports the account's daily deployment cap; this is separate from GitHub Actions CI and live Vercel acceptance remains deferred.
+The first PR #218 CI run found a stale generated component inventory and test-fixture issues; generated docs and fixtures were updated. Static review also corrected the guest script's newline escaping. A further state-guard regression was found: provider snapshot creation allows running sessions, so the SQLite store must allow them too. Fresh full CI on the latest branch head remains pending. The Vercel status check reports the account's daily deployment cap; this is separate from GitHub Actions CI and live Vercel acceptance remains deferred.
 
-Snapshot persistence through `WorkspaceSnapshotStore`, bounded `readSnapshotFile`/upload, diff collection, staging cleanup/restart reconciliation, conflict-safe atomic apply/recovery, and live Vercel acceptance remain open. No local commands or live Vercel calls were run. Keep `COMMAND_TOOL` disabled.
-
-## 2026-12-01 PR #218 no-follow hashing and snapshot manifest primitives
-
-PR #218 adds a digest-only guest hash mode using the existing no-follow reader. It uses a fixed-size buffer, emits only SHA-256, checks exact size and metadata stability, and revalidates root, parent and leaf identities. The host adapter bounds output, validates the digest and exit code, and terminates/waits for failed or cancelled remote commands. A deterministic manifest builder hashes one file at a time from sorted metadata, enforces secret-path and canonical-path policy, checks modes and file/entry/per-file/aggregate quotas, reconciles metadata totals, and computes canonical manifest SHA-256.
-
-The first PR #218 CI run #1706 (`46602427653`) found a stale generated component inventory; the docs were updated. Static review also found and corrected the guest script's newline escaping. Full CI on the corrected head remains pending. The Vercel status check reports the account's daily deployment cap; this is separate from GitHub Actions CI and live Vercel acceptance remains deferred.
-
-The new helpers are not yet wired into `VercelWorkspaceSessionProvider` or persisted through `WorkspaceSnapshotStore`. Capability/fencing orchestration, snapshot collection and persistence, diff collection, staging cleanup/restart reconciliation, conflict-safe atomic apply/recovery, and live Vercel acceptance remain open. No local commands or live Vercel calls were run. Keep `COMMAND_TOOL` disabled.
+`SQLiteWorkspaceSnapshotStore` persists validated manifests with a checksum and enforces the current owner, lease, and fencing token. Its save path accepts ready, running, and transferring sessions. Provider-level bounded `readSnapshotFile`/upload, diff collection, staging cleanup/restart reconciliation, conflict-safe atomic apply/recovery, and live Vercel acceptance remain open. No local commands or live Vercel calls were run. Keep `COMMAND_TOOL` disabled.
 
 ## 2026-12-01 bounded workspace byte-transfer primitives
 

@@ -98,8 +98,8 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore {
       if (!session || String(session['project_id']) !== manifest.projectId || String(session['task_id']) !== manifest.taskId ||
           String(session['owner_id']) !== ownerId || String(session['lease_id']) !== leaseId ||
           Number(session['fencing_token']) !== input.fencingToken || Number(session['expires_at']) <= now ||
-          !['ready', 'transferring'].includes(String(session['state']))) {
-        throw new Error('workspace snapshot store: manifest does not belong to the current ready workspace fence')
+          !['ready', 'running', 'transferring'].includes(String(session['state']))) {
+        throw new Error('workspace snapshot store: manifest does not belong to the current active workspace fence')
       }
       const prior = query(db, 'SELECT owner_id, lease_id, fencing_token, manifest_json, manifest_sha256 FROM workspace_snapshots WHERE workspace_id = ? AND snapshot_id = ?', [workspaceId, manifest.snapshotId])[0]
       if (prior) {
@@ -171,7 +171,7 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore {
       const session = query(db, `SELECT s.owner_id, s.lease_id, s.fencing_token, s.expires_at, s.state\n        FROM workspace_sessions s JOIN resource_leases l ON l.lease_id = s.lease_id\n        WHERE s.workspace_id = ? AND l.owner_id = s.owner_id AND l.fencing_token = s.fencing_token\n          AND l.state = 'active' AND l.expires_at > ?`, [workspaceId, now])[0]
       if (!session || String(session['owner_id']) !== ownerId || String(session['lease_id']) !== leaseId ||
           Number(session['fencing_token']) !== input.fencingToken || Number(session['expires_at']) <= now ||
-          !['ready', 'transferring'].includes(String(session['state']))) {
+          !['ready', 'running', 'transferring'].includes(String(session['state']))) {
         throw new Error('workspace snapshot store: stale owner cannot delete snapshot metadata')
       }
       const prior = query(db, 'SELECT snapshot_id FROM workspace_snapshots WHERE workspace_id = ? AND snapshot_id = ?', [workspaceId, snapshotId])[0]

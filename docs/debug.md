@@ -2373,3 +2373,15 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 
 ---
 
+
+
+## DBG-169 — snapshot persistence rejected active running sessions — 2026-12-01
+
+**Severity:** P1 correctness  
+**Status:** Corrected on PR #218 branch; fresh CI pending.
+
+**Finding:** `VercelWorkspaceSessionProvider.createSnapshot()` accepts workspace sessions in `ready` or `running` state, but `SQLiteWorkspaceSnapshotStore.save()` accepted only `ready` and `transferring`. A valid snapshot requested during an active coding session could therefore complete remote hashing and Vercel snapshot creation, then fail when persisting its manifest. The store's fenced delete path had the same state restriction.
+
+**Correction:** Permit `running` in both fenced snapshot save and delete state checks. Keep the existing active-lease, owner, lease-ID, fencing-token, manifest-validation, and idempotency checks unchanged. Add a regression that transitions a valid session from `ready` to `running`, persists and retrieves a manifest, then deletes it under the same fence.
+
+**Validation boundary:** Source, test, and documentation changes were committed through the GitHub Git data API. No local typecheck or tests were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred to the final owner-authorized stage.

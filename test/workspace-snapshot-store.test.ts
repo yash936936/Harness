@@ -99,6 +99,34 @@ describe('SQLite workspace snapshot metadata', () => {
     await expect(reopened.list('workspace-1')).resolves.toEqual([value])
   })
 
+  it('persists snapshots while the fenced workspace session is running', async () => {
+    const state = await setup()
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1',
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+      expectedState: 'ready',
+      nextState: 'running',
+    })
+    await expect(state.snapshots.save({
+      workspaceId: 'workspace-1',
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+      manifest: manifest('snapshot-running'),
+      limits,
+    })).resolves.toBeUndefined()
+    await expect(state.snapshots.get('workspace-1', 'snapshot-running')).resolves.toEqual(manifest('snapshot-running'))
+    await expect(state.snapshots.delete({
+      workspaceId: 'workspace-1',
+      snapshotId: 'snapshot-running',
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+    })).resolves.toBe(true)
+  })
+
   it('rejects snapshot ID reuse with different manifest bytes', async () => {
     const state = await setup()
     await state.snapshots.save({
@@ -129,7 +157,7 @@ describe('SQLite workspace snapshot metadata', () => {
       fencingToken: state.lease.fencingToken,
       manifest: value,
       limits,
-    })).rejects.toThrow(/current ready workspace fence/)
+    })).rejects.toThrow(/current active workspace fence/)
 
     await state.snapshots.save({
       workspaceId: 'workspace-1',
