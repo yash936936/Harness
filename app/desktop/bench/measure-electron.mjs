@@ -1,7 +1,5 @@
 // Disabled under D-117. This historical benchmark would build and launch a native desktop app
 // and invoke host tools on the developer machine. The guard below fails closed before any work.
-// actually been run.
-
 import { readFile, writeFile, rm, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
