@@ -62,6 +62,15 @@ describe('D-117 host process execution boundary', () => {
     }
   })
 
+  it('disables the host-side D-109 label commit wrapper under D-117', () => {
+    const wrapper = readFileSync(join(__dirname, '..', 'scripts', 'commit-eval-labels.ps1'), 'utf8')
+    expect(wrapper).toContain('disabled under D-117')
+    expect(wrapper).toContain('remote cloud sandbox')
+    expect(wrapper).not.toMatch(/(?im)^\\s*(?:git|npx)\\s/)
+    expect(wrapper).not.toContain('Start-Process')
+    expect(wrapper).not.toContain('child_process')
+  })
+
   it('disables the historical Windows environment probe under D-117', () => {
     const diagnostic = readFileSync(join(__dirname, '..', 'scripts', 'diagnose-windows-env.cjs'), 'utf8')
     expect(diagnostic).not.toMatch(/(?:from\s+|import\s*\(|require\s*\()\s*['"](?:node:)?child_process/)
