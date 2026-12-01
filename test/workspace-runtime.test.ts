@@ -129,7 +129,7 @@ function spawnWorkspaceTransferLockWorker(args: string[]) {
   })
   let stdout = ''
   let stderr = ''
-  const marker = args[0] === 'hold' ? 'locked\n' : 'rejected\\n'
+  const marker = args[0] === 'hold' ? 'locked\n' : 'rejected\n'
   const markerPromise = new Promise<void>((resolve, reject) => {
     child.stdout?.on('data', (chunk) => {
       stdout += String(chunk)
