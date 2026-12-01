@@ -9,6 +9,7 @@ import { EgressPolicy } from '../src/bundles/egress/index.js'
 import { Embeddings, HashingEmbeddingProvider } from '../src/bundles/embeddings/index.js'
 import { LanceVectorStore } from '../src/bundles/vectorstore-lancedb/index.js'
 import { MemorySemantic, type SemanticFact } from '../src/bundles/memory/index.js'
+import { SemanticFactStore } from '../src/bundles/memory/semantic-store.js'
 
 const SAMPLES = 3
 const WORKER = process.env.HARNESS_SEMANTIC_REINDEX_WORKER === '1'
@@ -62,6 +63,8 @@ async function runSample(root: string, sample: number) {
   let activeStage = 'setup'
   let stageStartRss = rssBefore
   let stageStartHeapUsed = process.memoryUsage().heapUsed
+  const stageStartRssBytes: Record<string, number> = { setup: rssBefore }
+  const stageStartHeapUsedBytes: Record<string, number> = { setup: stageStartHeapUsed }
   const stagePeakRssBytes: Record<string, number> = {}
   const stagePeakRssDeltaBytes: Record<string, number> = {}
   const stagePeakHeapUsedBytes: Record<string, number> = {}
@@ -79,6 +82,8 @@ async function runSample(root: string, sample: number) {
     activeStage = name
     stageStartRss = usage.rss
     stageStartHeapUsed = usage.heapUsed
+    stageStartRssBytes[name] = usage.rss
+    stageStartHeapUsedBytes[name] = usage.heapUsed
     observe()
   }
   const endStage = () => observe()
@@ -103,7 +108,22 @@ async function runSample(root: string, sample: number) {
       },
     })
     fibers.push(await ctx.plugin(LanceVectorStore, { path: dbDir }))
-    fibers.push(await ctx.plugin(MemorySemantic, { path: dataDir, reindexBatchSize: VECTOR_UPSERT_BATCH_SIZE }))
+
+    const storePrototype = SemanticFactStore.prototype as any
+    const originalStoreMethods = new Map<string, (...args: any[]) => any>()
+    const wrapStoreMethod = (method: string, stage: string) => {
+      const original = storePrototype[method]
+      if (typeof original !== 'function') throw new Error(`semantic benchmark: missing store method ${method}`)
+      originalStoreMethods.set(method, original)
+      storePrototype[method] = function (...args: any[]) {
+        return withStage(stage, () => original.apply(this, args))
+      }
+    }
+    wrapStoreMethod('migrateLegacy', 'legacy-migration')
+    wrapStoreMethod('ensureIndex', 'index-load')
+    wrapStoreMethod('rebuildIndex', 'index-rebuild')
+    wrapStoreMethod('page', 'source-page')
+    fibers.push(await ctx.plugin(MemorySemantic, { path: dataDir, reindexBatchSize: VECTOR_UPSERT_BATCH_SIZE, maxFacts: FACTS }))
 
     const vectorStore = ctx.vectorstore as any
     const originalOpen = vectorStore.open.bind(vectorStore)
@@ -160,6 +180,8 @@ async function runSample(root: string, sample: number) {
       rssBeforeBytes: rssBefore,
       peakRssBytes: peakRss,
       peakRssDeltaBytes: Math.max(0, peakRss - rssBefore),
+      stageStartRssBytes,
+      stageStartHeapUsedBytes,
       stagePeakRssBytes,
       stagePeakRssDeltaBytes,
       stagePeakHeapUsedBytes,
@@ -235,7 +257,7 @@ if (WORKER) {
     samples.push(await runSampleInFreshProcess(sample))
   }
   const report = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     generatedAt: new Date().toISOString(),
     environment: {
       node: process.version,
@@ -250,7 +272,7 @@ if (WORKER) {
       samples: SAMPLES,
       provider: 'deterministic local hashing embeddings (not a semantic-quality benchmark)',
       timing: 'MemorySemantic.reindex({ reset: true }); fixture generation and LanceDB module loading are outside the timed interval',
-      memory: 'each sample runs in a fresh child process; RSS and heap are sampled every 5 ms. Stage RSS/heap deltas are measured from each stage invocation baseline; stage absolute peaks include retained allocations and sampling can miss short-lived peaks',
+      memory: 'each sample runs in a fresh child process; RSS and heap are sampled every 5 ms. Stage start baselines and peak RSS/heap deltas are recorded separately for legacy migration, index loading/rebuild, source paging, embedding, vector upsert, and the reindex core; stage absolute peaks include retained allocations and sampling can miss short-lived peaks',
       batching: 'MemorySemantic reads indexed fact pages and embeds/upserts one bounded batch at a time. Persistent reindex checkpoints are written after successful idempotent vector upserts and cleared only after a stable source version completes.',
       storage: 'Append-only semantic.events.jsonl is authoritative; semantic.index.jsonl and semantic.index.meta.json are rebuildable projections. semantic.json is retained as a one-time migration backup.',
     },
@@ -269,7 +291,7 @@ if (WORKER) {
       checkpointBytesAfterCompletion: samples.map((s) => s.checkpointBytes),
       samples,
     },
-    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage absolute peaks are process-wide; stage delta peaks compare each invocation against its own start baseline and are more useful for incremental allocation attribution, but retained allocations are not charged again. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
+    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage start baselines and stage delta peaks distinguish one-time legacy migration/index construction from source-page reads, embedding and vector upserts. Stage absolute peaks are process-wide; delta peaks compare each invocation against its own start baseline and do not charge retained allocations again. The benchmark explicitly configures the 100,000-fact quota. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
   }
   const output = JSON.stringify(report, null, 2)
   console.log(output)
