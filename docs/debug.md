@@ -2300,3 +2300,13 @@ Regression tests cover child-before-file parent conflicts, native directory size
 
 ---
 
+
+## DBG-168 — Windows SQLite budget worker exceeded the 5-second test timeout — 2026-12-01
+
+**Severity:** P2 CI reliability  
+**Status:** Corrected on PR #216 branch; fresh CI pending.
+
+CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and architecture checks. Windows Node 20 timed out test/sqlite-budget-store.test.ts while spawning its SQLite worker; cleanup then saw the still-active worker's temp directory. The file now uses a 30-second test timeout and 60-second hook timeout. Test logic and cross-process assertions are unchanged. Fresh CI is required.
+
+---
+
