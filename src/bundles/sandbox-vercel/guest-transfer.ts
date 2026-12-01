@@ -24,7 +24,7 @@ export async function runGuestWorkspaceRead(
   if (!rootPath || !relativePath || relativePath.length > 1_024 || relativePath.startsWith('/') ||
       relativePath.includes('\\') || !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
       !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 || expectedSize > maxFileBytes ||
-      !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 1_048_576 ||
+      !Number.isSafeInteger(chunkBytes) || chunkBytes < 3 || chunkBytes > 1_048_576 ||
       (expectedSha256 !== '-' && !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) ||
       (expectedMode !== undefined && (!Number.isSafeInteger(expectedMode) || expectedMode < 0 || expectedMode > 0o777))) {
     throw new TypeError('invalid read request')
