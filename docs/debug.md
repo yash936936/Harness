@@ -2326,3 +2326,16 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Limit:** The SDK's `readdir()` has already materialized its returned array before Harness receives it. This change bounds Harness's additional allocations, not the SDK's internal directory-list allocation. A provider API that streams directory entries would be needed to bound that layer too.
 
 **Validation boundary:** Source and regression test committed to PR #209. CI run #1319 passed the previous head; fresh CI is required for this change. No live Vercel or local command was run.
+
+
+## DBG-146 — disable host-side D-109 label commit wrapper under D-117 — 2026-12-01
+
+**Finding:** `scripts/commit-eval-labels.ps1` staged and committed blinded labels by invoking Git and `npx` from a Windows developer host. That workflow conflicts with D-117's remote-cloud-only command execution rule.
+
+**Fix:** Replaced the PowerShell wrapper with a fail-closed message. Added regression coverage that it contains no executable Git/npx commands. Updated `docs/evidence/EVAL-10.md` with the equivalent staged-blob hash, sidecar, commit, and verification sequence to be performed only inside an explicitly selected remote cloud sandbox. The TypeScript provenance helper remains available for that sandbox workflow; its Git calls must not be run on the developer host.
+
+**CI failure and correction:** Run #1333 failed on Ubuntu Node 20/22 because the new static test rejected the warning's literal mention of `npx`, not an executable invocation. Replaced that assertion with checks for actual command forms (`git add`, `git commit`, `npx tsx`). No application test failed; 1,451 other tests passed in each failing Ubuntu job. Fresh CI is required for the corrected assertion.
+
+**Disposition:** The PowerShell host wrapper is disabled. D-109 still requires labels and their hash sidecar to be committed before scoring; perform those steps only in the selected remote cloud sandbox. Other evaluation-only process helpers remain under static reachability review. Keep `COMMAND_TOOL` disabled.
+
+**Validation boundary:** Source and tests were updated through GitHub. No PowerShell, Git, npx, or scorer command was run on the developer host.

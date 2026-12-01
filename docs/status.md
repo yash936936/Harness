@@ -405,3 +405,10 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 
 - `enumerateWorkspaceTree()` now checks the remaining manifest-entry quota immediately after `readdir()`, before copying child names, sorting, allocating the collision set, or inspecting children. A regression test verifies an oversized listing fails before any lstat call.
 - This bounds Harness-side duplicate metadata allocations only; the SDK has already materialized the `readdir()` result. Streaming directory enumeration remains an SDK-level limitation. See DBG-145. Fresh CI is required.
+
+
+## 2026-12-01 D-109 label commit workflow under D-117
+
+- Disabled `scripts/commit-eval-labels.ps1`, which invoked Git and npx from the Windows developer host. D-109 label staging, SHA-256 sidecar creation, commit, and verification remain required, but must be performed inside an explicitly selected remote cloud sandbox.
+- Updated `docs/evidence/EVAL-10.md` with the remote-sandbox sequence. The TypeScript provenance helper remains for that workflow and must not be run on the developer host.
+- CI #1333 found one faulty test assertion: the test mistook the wrapper's warning text mentioning `npx` for a command invocation. The assertion now checks actual command forms. No application tests failed; fresh CI is required.
