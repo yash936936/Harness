@@ -1,3 +1,10 @@
+## 2026-12-02 PR stack and CI checkpoint
+
+- PR #218 latest head: d16ce67e0ca335a3f2c8c0b44754db1ca47ce8f1. GitHub Actions returned no workflow runs for this SHA. Its only commit status is a Vercel build-rate-limit failure, not CI evidence.
+- PR #217 remains a draft stacked on the PR #216 feature branch. Its latest recorded CI run #1705 passed, but it is not a safe direct-to-main merge. PR #212's current head has no fresh Actions run and is not mergeable.
+- PR #216 is merged into the PR #212 branch, not main. PR #219's snapshot-reader cleanup/running-read work is included in PR #218 and should not be merged as a separate stack.
+- No local tests/typecheck, generated-doc command, event-log command, or live Vercel call was run. Generated component inventory and append-only event log remain to be refreshed through an approved remote runner. COMMAND_TOOL remains disabled.
+
 ## 2026-12-02 snapshot list read-amplification optimization (DBG-213)
 
 - Snapshot-store list previously loaded IDs and then called get() once per ID. Each read reloads the SQLite database, creating an N+1 full-database read pattern for up to 100 manifests.
