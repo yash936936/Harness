@@ -325,6 +325,22 @@ Warm-page percentiles use 15 timings per cursor. Index-build and RSS percentiles
 
 This workload reaches the 100,000 active-fact target after deletion/reinsertion churn. It strengthens the prior 75,001-live-fact benchmark but is not directly comparable across CI runs. It still does not establish constant-memory identity indexing: the semantic ID/text projection remains in memory. Concurrent page readers, long retained-history growth, and reindex metadata-scan memory remain separate work.
 
+### Semantic keyset page benchmark after five full churn cycles: CI run #46556545479
+
+Ubuntu Linux x64, Node v22.12.0, 4 CPUs. The fixture starts with 100,000 facts, performs five full delete/reinsert cycles over all 100,000 IDs, then performs one final delete/reinsert to verify insertion-order movement. The workload contains 1,100,002 total events: 600,001 puts (including 500,001 reinsertions) and 500,001 deletes, returning to 100,000 live facts. The append-only source is 154,600,270 bytes; the compact searchable sidecar is 10,100,000 bytes.
+
+| Measurement | p50 | p95 |
+|---|---:|---:|
+| Cold sidecar index rebuild | 3,933.808 ms | 3,959.779 ms (max of 3) |
+| Sampled process RSS delta during rebuild and warm reads | 70,746,112 bytes | 126,083,072 bytes (max of 3) |
+| Warm 50-record page after cursor 49,999 | 12.289 ms | 13.167 ms |
+| Warm 50-record page after cursor 89,999 | 11.653 ms | 13.761 ms |
+| Warm 50-record page after cursor 99,899 | 11.338 ms | 12.321 ms |
+
+Warm-page percentiles use 15 timings per cursor. Rebuild and RSS percentiles use three samples, so p95 is the maximum observed sample, not a stable tail estimate. RSS is process-wide and sampled every 5 ms; short-lived peaks can be missed. Fixture generation is streamed to disk and is outside the timed interval.
+
+This workload demonstrates bounded searchable sidecar size after 1.1 million durable events and repeated deletion/reinsertion churn, but it does not establish constant-memory rebuild: the 154.6 MB event history produced a sampled RSS delta as high as 126.1 MB. Long-lived retained-history scaling, concurrent readers during rebuild, and near-limit peak memory remain open.
+
 ### Cross-process semantic-store acceptance: PR #158
 
 PR #158 adds an independent-process test using four Node workers. Each worker writes 50 unique facts and acquires the store lock per operation. A separate worker deletes 50 facts. The test verifies 200 initial facts, invalidation of a cursor created before the external-process deletion, 150 remaining facts, rebuild of the missing sidecar index and manifest, and reinsertion of a deleted ID at the end of the ordered projection. The test passed in PR-head CI run #44831362470 on Ubuntu and Windows with Node 20.19 and 22.12; post-merge main CI run #44831864535 also passed.
