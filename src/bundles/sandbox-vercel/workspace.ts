@@ -489,8 +489,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
 
   private assertSandboxScope(sandbox: VercelWorkspaceSandbox, session: WorkspaceSession): void {
     const tags = sandbox.tags
-    const stableScope = tags?.['harness_workspace_scope'] === scopeDigest(session) ||
-      tags?.['harness_scope'] === scopeDigest(session)
+    const stableScope = tags?.['harness_scope'] === scopeDigest(session) &&
+      (tags?.['harness_workspace_scope'] === undefined || tags['harness_workspace_scope'] === scopeDigest(session))
     const currentOwnerLease = tags?.['harness_owner_lease'] === ownerLeaseDigest(session) ||
       (tags?.['harness_owner'] === session.ownerId && tags?.['harness_lease'] === session.leaseId)
     const current = stableScope && currentOwnerLease &&
@@ -529,8 +529,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     name: string,
   ): void {
     const tags = sandbox.tags
-    const stableScope = tags?.['harness_workspace_scope'] === scopeDigest(session) ||
-      tags?.['harness_scope'] === scopeDigest(session)
+    const stableScope = tags?.['harness_scope'] === scopeDigest(session) &&
+      (tags?.['harness_workspace_scope'] === undefined || tags['harness_workspace_scope'] === scopeDigest(session))
     const currentOwnerLease = tags?.['harness_owner_lease'] === ownerLeaseDigest(session) ||
       (tags?.['harness_owner'] === session.ownerId && tags?.['harness_lease'] === session.leaseId)
     if (sandbox.name !== name || !name.startsWith('harness-workspace-operation-') ||
