@@ -103,6 +103,14 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
       if (!found || deleted.has(request.name)) throw Object.assign(new Error('not found'), { status: 404 })
       return found
     },
+    async list(request) {
+      calls.push(['list', request])
+      return (async function* () {
+        for (const [name, sandbox] of sandboxes) {
+          if (!deleted.has(name) && sandbox.tags?.harness_provider === request.tags.harness_provider) yield sandbox
+        }
+      })()
+    },
   }
   return { client, calls }
 }
@@ -796,7 +804,9 @@ describe('Vercel task-scoped workspace provider', () => {
 
     const closed = await runtime.close(session.workspaceId, 'test complete')
     expect(closed.confirmed).toBe(true)
-    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: true }])
+    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'list' &&
+      (call[1] as { tags?: Record<string, string> }).tags?.harness_provider === 'harness-vercel-workspace')).toBe(true)
   })
 
   it('preserves the prior checkpoint and quarantines the workspace when command snapshot collection fails', async () => {
