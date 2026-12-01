@@ -44,6 +44,20 @@ describe('D-117 host process execution boundary', () => {
     expect(benchmark).toContain('deterministic in-process fixture candidate lookup')
   })
 
+  it('disables desktop benchmark host builds and process launches under D-117', () => {
+    const desktopRoot = join(__dirname, '..', 'app', 'desktop', 'bench')
+    const helper = readFileSync(join(desktopRoot, 'measure-lib.mjs'), 'utf8')
+    expect(helper).not.toMatch(/(?:from\\s+|import\\s*\\(|require\\s*\\()\\s*['"](?:node:)?child_process/)
+    expect(helper).not.toMatch(/\\bspawn\\s*\\(/)
+    expect(helper).toContain('assertDesktopBenchmarkDisabled')
+    expect(helper).toContain('disabled under D-117')
+    for (const name of ['measure-electron.mjs', 'measure-tauri.mjs']) {
+      const source = readFileSync(join(desktopRoot, name), 'utf8')
+      expect(source).not.toMatch(/(?:from\\s+|import\\s*\\(|require\\s*\\()\\s*['"](?:node:)?child_process/)
+      expect(source.indexOf('assertDesktopBenchmarkDisabled()')).toBeLessThan(source.indexOf('await requireCommand('))
+    }
+  })
+
   it('disables the historical Windows environment probe under D-117', () => {
     const diagnostic = readFileSync(join(__dirname, '..', 'scripts', 'diagnose-windows-env.cjs'), 'utf8')
     expect(diagnostic).not.toMatch(/(?:from\s+|import\s*\(|require\s*\()\s*['"](?:node:)?child_process/)
