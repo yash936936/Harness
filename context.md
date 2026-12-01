@@ -24,6 +24,10 @@ The target is a governed coding agent that uses cloud-hosted model inference and
 
 PR #187 removed three unreferenced one-off documentation migration scripts. The current Git tree contains 372 tracked files; this is an inventory count, not proof of complete file review.
 
+## Workspace transfer update (2026-12-02)
+
+PR #218 now contains DBG-202 through DBG-204. Loop 13 adds exact-fence reconciliation for orphaned ephemeral operation sandboxes. Loop 14 adds validated full snapshot upload using bounded private staging, no-follow installation, complete tree verification, manifest persistence, and checkpoint CAS; full import is restricted to an empty checkpoint. Loop 15 adds conflict-safe incremental create/modify/delete apply in a disposable restore, with base-hash validation, no-follow guest operations, final-tree verification, and checkpoint generation CAS. Regression tests were added for these paths. Latest GitHub Actions run list is empty, so these changes are implementation-complete but not CI-verified. Loop 16 staging cleanup/restart reconciliation, cross-process stale-fence acceptance, whole-repository audit, and live Vercel acceptance remain pending. Live Vercel testing stays last; keep `COMMAND_TOOL` disabled.
+
 ## Source of truth
 
 | Topic | Authoritative file |
