@@ -235,6 +235,23 @@ describe('semantic tier configuration and persisted data validation', () => {
     expect(recoveredEvents.map((line) => JSON.parse(line).fact.id)).toEqual(['committed', 'after-recovery'])
   })
 
+  it('uses bounded 256-fact pages by default during semantic reindex', async () => {
+    const { ctx } = await boot()
+    const store = (ctx.memorySemantic as unknown as { store: SemanticFactStore }).store
+    await store.withLock(async () => {
+      await store.put({
+        tier: 'semantic',
+        id: 'default-batch',
+        text: 'default reindex batch fact',
+        why: WHY,
+        ts: '2026-11-21T00:00:00.000Z',
+      }, { maxFacts: 10, maxFactBytes: 8_192 })
+    })
+    const page = vi.spyOn(store, 'page')
+    await expect(ctx.memorySemantic.reindex({ reset: true })).resolves.toEqual({ ok: true, indexed: 1 })
+    expect(page.mock.calls[0]).toEqual([undefined, 256])
+  })
+
   it('rebuilds the disposable index when a process stops after appending the durable event', async () => {
     const dir = await tmp()
     const opts = { sem: { path: dir }, dbPath: join(dir, 'db') }
