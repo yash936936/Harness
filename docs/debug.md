@@ -2196,3 +2196,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Current containment:** The environment variable is opt-in; no command was executed during this audit. The adapter remains outside `src/` and is not registered by either built-in profile. The normal router evaluation without `HARNESS_ROUTER_CMD` uses the in-process rules backend and the configured model worker.
 
 **Disposition:** Keep `HARNESS_ROUTER_CMD` unset and do not run the local command backend under D-117. Before re-enabling it, the owner must either authorize a narrowly scoped exception in a new decision or replace the adapter with an explicitly selected remote evaluation service. Do not treat moving code under `scripts/` as equivalent to eliminating host execution.
+
+
+## DBG-142 — Windows Node 22 exposed two test-timeout assumptions in the host-free benchmark PR — 2026-12-01
+
+**Finding:** PR #213 CI run #46557844244 attempt 2 failed only on Windows Node 22.12.0. The semantic sidecar compaction test still used the 1,200-update fixture from main and exceeded 60 seconds; PR #211 had already shown that 900 updates retain the 64 KiB compaction regression while fitting the Windows budget. Two expensive `profile-coding.test.ts` policy audit cases also exceeded Vitest's default 5-second per-test timeout under the Windows runner.
+
+**Correction:** Backport the same 1,200-to-900 semantic compaction fixture reduction used by PR #211, retaining append-only history, sidecar-size, and restart assertions. Give the two slow policy audit cases explicit 15-second timeouts. No runtime behavior or policy decisions change.
+
+**Validation boundary:** Fresh full Ubuntu/Windows Node 20/22 CI is required. The prior Windows run passed typecheck/lint and the architecture baseline; it failed only in the test suite. No host command was executed by this change.
