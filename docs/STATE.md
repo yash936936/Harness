@@ -257,3 +257,8 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 - No `run_command` exposure in the coding profile.
 - Keep model-provider and sandbox-provider consent separate. Sandbox network access remains deny-all by default.
 - Fake-client tests and CI do not count as live S4 acceptance.
+
+
+## Phase 4 workspace transfer update — 2026-12-02
+
+PR #218 now implements the ephemeral checkpoint restore lifecycle and loops 13-15: exact-fence orphan operation-sandbox reconciliation (DBG-202), validated full snapshot upload into empty checkpoints (DBG-203), and conflict-safe incremental create/modify/delete apply with final-tree verification and checkpoint CAS (DBG-204). Regression tests are committed. The latest branch head has no GitHub Actions workflow runs; do not count the implementation as CI-verified. Loop 16 staging cleanup/restart reconciliation, cross-process concurrency/stale-fence acceptance, full audit, and live Vercel acceptance remain pending. Vercel preview build-rate-limit status is not test evidence. Keep `COMMAND_TOOL` disabled and run live Vercel acceptance only after all other work.
