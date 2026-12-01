@@ -2628,3 +2628,15 @@ The experiment supports a reduction in repeated small LanceDB merge-upsert overh
 
 ---
 
+
+## DBG-163 — default-batch regression test initially used the non-persistent store path — 2026-12-01
+
+**Severity:** P2 test setup  
+**Status:** Corrected on PR #215 branch; fresh CI pending.
+
+The first production-default CI run failed because the test booted `MemorySemantic` without a persistent path. That selects the in-memory `iterate()` reindex path, which does not call the paginated `SemanticFactStore.page()` method being asserted. The test now supplies a temporary persistent path, so it exercises the same paginated code path as the 100,000-fact benchmark.
+
+The production default itself was not implicated. Fresh CI must pass before the change is verified.
+
+---
+
