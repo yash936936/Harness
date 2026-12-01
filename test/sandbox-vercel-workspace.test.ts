@@ -292,7 +292,7 @@ describe('Vercel workspace tree enumeration security', () => {
       fencingToken: session.fencingToken!,
       limits: TREE_LIMITS,
     })
-    const file = await provider.readSnapshotFile({
+    const readInput = {
       workspaceId: session.workspaceId,
       projectId: session.projectId,
       taskId: session.taskId,
@@ -303,7 +303,12 @@ describe('Vercel workspace tree enumeration security', () => {
       path: 'src/a.txt',
       maxBytes: 3,
       chunkBytes: 2,
-    })
+    }
+    await expect(provider.readSnapshotFile({ ...readInput, maxBytes: 2 }))
+      .rejects.toThrow(/exceeds the requested byte limit/)
+    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { source?: { snapshotId?: string } }).source?.snapshotId === manifest.snapshotId)).toHaveLength(0)
+    const file = await provider.readSnapshotFile(readInput)
     const chunks = []
     for await (const chunk of file.chunks) chunks.push(Buffer.from(chunk.bytes))
     expect(Buffer.concat(chunks).toString('utf8')).toBe('abc')
