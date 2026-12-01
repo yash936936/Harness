@@ -1,3 +1,4 @@
+/** Guest-side no-follow workspace byte transfer scripts. */
 import type { Writable } from 'node:stream'
 
 type GuestFs = typeof import('node:fs')
