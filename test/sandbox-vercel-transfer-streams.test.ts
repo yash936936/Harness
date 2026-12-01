@@ -30,11 +30,12 @@ describe('bounded Vercel workspace transfer streams', () => {
         }
       },
     }
-    await expect(hashWorkspaceTransferFile(user, { path: 'src/file.bin', sizeBytes: 17 }, limits)).resolves.toBe(digest)
+    await expect(hashWorkspaceTransferFile(user, { path: 'src/file.bin', sizeBytes: 17, mode: 0o644 }, limits)).resolves.toBe(digest)
     expect(options?.cmd).toBe('node')
     expect(options?.cwd).toBe('/home/harness')
     expect((options?.args as string[])[1]).toContain('O_NOFOLLOW')
     expect((options?.args as string[])[5]).toBe('-')
+    expect((options?.args as string[])[7]).toBe(String(0o644))
   })
 
   it('rejects secret paths before starting a remote hash command', async () => {
@@ -43,7 +44,7 @@ describe('bounded Vercel workspace transfer streams', () => {
       homeDir: '/home/harness',
       async runCommand() { started = true; throw new Error('must not start') },
     }
-    await expect(hashWorkspaceTransferFile(user, { path: '.env', sizeBytes: 0 }, limits)).rejects.toThrow(/hash path is not allowed/)
+    await expect(hashWorkspaceTransferFile(user, { path: '.env', sizeBytes: 0, mode: 0o600 }, limits)).rejects.toThrow(/hash path is not allowed/)
     expect(started).toBe(false)
   })
 
