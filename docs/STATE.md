@@ -1,3 +1,11 @@
+## 2026-12-01 provider enumeration continuation
+
+PR #212 passed full CI #1612 with bounded SDK readdir enumeration, but the SDK still materializes one complete directory array. Follow-up PR #216 replaces the provider's list path with a remote argv-only find command and incremental NUL-delimited metadata parser. The parser rejects symlinks, special files, hard links, secret paths, collisions and over-limit records; the collector enforces output-byte, entry, file-count, per-file and total-byte limits and sorts the bounded metadata before returning it.
+
+PR #216 review follow-up anchors the command at the dedicated user's home directory and uses `find -P workspace`, avoiding the mutable workspace root as the process cwd. It also uses `%#m` and accepts valid one-to-four digit octal modes while retaining the privileged-mode rejection. Directory metadata size is normalized to zero. The three automated review threads are resolved. CI #1673 (`46596679938`) passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, docs, security, license, architecture, and `ci-pass`. No local command or live Vercel test was run; GNU `find -printf` and SDK NUL preservation remain live acceptance checks.
+
+The local SDK readdir helper remains for isolated unit tests; the provider no longer uses it. GNU find -printf support and preservation of NUL bytes through SDK logs must be verified only during the final authorized Vercel acceptance stage.
+
 # Current project state
 
 ## 2026-12-01 provider workspace enumeration audit

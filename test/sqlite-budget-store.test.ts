@@ -2,9 +2,11 @@ import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SQLiteBudgetReservationStore } from '../src/bundles/app-core/budgets.js'
 import type { BudgetReservationRequest } from '../src/architecture/contracts.js'
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 })
 
 const dirs: string[] = []
 const temp = () => {

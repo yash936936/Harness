@@ -1,3 +1,40 @@
+## 2026-12-01 PR #216 full CI verification
+
+- CI #1673 (`46596679938`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`.
+- The streaming enumeration path runs `find -P workspace` from the dedicated user's home directory, uses `%#m`, parses NUL-delimited metadata incrementally, and retains entry/output/file/byte quotas, secret-path rejection, hard-link rejection, and canonical sorting.
+- Automated review threads for the root-path race, directory-size normalization, and mode formatting are resolved. No local commands or live Vercel test were run. GNU `find -printf` availability and SDK log NUL preservation remain final owner-authorized acceptance checks.
+
+## 2026-12-01 PR #216 full-matrix verification restart
+
+- CI #1648 exposed only a Windows Node 20.19.0 timeout in the SQLite budget-reservation worker test. The test file now allows 30 seconds per test and 60 seconds for hooks; this is test-only.
+- The later run #1658 was cancelled during the matrix. Its single-job rerun passed Ubuntu Node 20, while the other matrix jobs remained cancelled. It is not full-CI evidence.
+- Fresh full Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred.
+
+## 2026-12-01 PR #216 Windows test follow-up
+
+CI #1648 passed both Ubuntu Node versions, Windows Node 22, docs/security/license checks and the architecture benchmark. Windows Node 20 timed out the unrelated SQLite budget reservation worker test at 5 seconds; cleanup then saw the still-active worker's temp directory. The test file now has a 30-second test timeout and 60-second hook timeout. Fresh CI is pending.
+
+## 2026-12-01 PR #216 review corrections
+
+- Bound the enumeration command to the dedicated user's home directory: it now runs `find -P workspace` with `cwd: user.homeDir`, rather than making the mutable workspace directory the process cwd. A workspace-root symlink swap is therefore not followed as the starting point.
+- Switched GNU find mode output to `%#m` and expanded parser coverage for one-to-four octal digits, including zero-padded and unpadded zero modes. Privileged modes remain rejected. Confirmed the parser already normalizes nonzero directory sizes to zero.
+- Resolved all three automated review threads after verifying the code changes or existing correction. Fresh CI is pending; no local command or live Vercel test was run.
+
+## 2026-12-01 PR #216 parser edge-case follow-up
+
+- Hardened streaming find parsing for unsorted traversal: file-parent collisions are rejected regardless of whether the child or parent record arrives first.
+- Accept native nonzero directory size from GNU find while returning directory sizeBytes as zero.
+- Reject U+FFFD in decoded paths to avoid silent invalid-UTF-8 path substitution.
+- Added regression tests. Latest full CI run is pending; no live Vercel command was run.
+
+## 2026-12-01 PR #216 streaming enumeration
+
+- Provider list now uses remote argv-only find with NUL-delimited metadata, parsed incrementally.
+- Added link-count parsing and hard-link rejection; the parser accepts filesystem traversal order and the collector sorts the bounded entries.
+- Added output-byte, entry, file-count, per-file and total-byte limits.
+- Mock tests cover unsorted records, paths with spaces, hard links, entry overflow and list-capability gating.
+- CI pending. No live Vercel command was run; GNU find -printf and NUL preservation through SDK logs remain final acceptance checks.
+
 # Historical status log
 
 ## 2026-12-01 provider workspace enumeration review

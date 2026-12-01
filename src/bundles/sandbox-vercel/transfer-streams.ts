@@ -10,16 +10,17 @@ export interface WorkspaceRemoteEntry {
 }
 
 /**
- * Incrementally parses find -printf '%y\\0%s\\0%m\\0%P\\0' output.
+ * Incrementally parses find -printf '%y\\0%s\\0%m\\0%n\\0%P\\0' output.
  * Fields are NUL-delimited so filenames containing spaces, tabs, or newlines
- * cannot corrupt the record boundaries. The caller must invoke finish().
+ * cannot corrupt record boundaries. Entries are emitted in provider order;
+ * callers sort them before constructing a canonical manifest.
  */
 export class WorkspaceFindRecordParser {
   private field = ''
   private fields: string[] = []
-  private previousPath?: string
   private readonly seenPaths = new Map<string, 'file' | 'directory'>()
   private readonly pathSpellings = new Map<string, string>()
+  private readonly pathsWithChildren = new Set<string>()
 
   constructor(private readonly maxEntries: number) {
     if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || maxEntries > 100_000) {
@@ -34,25 +35,27 @@ export class WorkspaceFindRecordParser {
       if (char === '\0') {
         this.fields.push(this.field)
         this.field = ''
-        if (this.fields.length === 4) {
-          const [kind, sizeText, modeText, path] = this.fields
+        if (this.fields.length === 5) {
+          const [kind, sizeText, modeText, linkCountText, path] = this.fields
           this.fields = []
           if (kind !== 'f' && kind !== 'd') {
             throw new TypeError('workspace transfer: symlinks and special files are not transferable')
           }
-          if (!/^(0|[1-9][0-9]*)$/.test(sizeText!) || !Number.isSafeInteger(Number(sizeText)) ||
-              (kind === 'd' && sizeText !== '0')) {
+          if (!/^(0|[1-9][0-9]*)$/.test(sizeText!) || !Number.isSafeInteger(Number(sizeText))) {
             throw new TypeError('workspace transfer: invalid remote file size')
           }
-          if (!/^[0-7]{3,4}$/.test(modeText!) || Number.parseInt(modeText!, 8) > 0o777) {
+          if (!/^[0-7]{1,4}$/.test(modeText!) || Number.parseInt(modeText!, 8) > 0o777) {
             throw new TypeError('workspace transfer: invalid or privileged remote file mode')
           }
-          if (!path || path.length > 1_024 || canonicalWorkspacePath(path) !== path ||
+          if (!/^[1-9][0-9]*$/.test(linkCountText!) || !Number.isSafeInteger(Number(linkCountText))) {
+            throw new TypeError('workspace transfer: invalid remote link count')
+          }
+          if (kind === 'f' && Number(linkCountText) !== 1) {
+            throw new TypeError('workspace transfer: hard-linked files are not transferable')
+          }
+          if (!path || path.length > 1_024 || path.includes('\uFFFD') || canonicalWorkspacePath(path) !== path ||
               !isWorkspaceTransferPathAllowed(path)) {
             throw new TypeError('workspace transfer: remote path is not allowed')
-          }
-          if (this.previousPath !== undefined && this.previousPath >= path) {
-            throw new TypeError('workspace transfer: remote paths are not unique and lexicographically sorted')
           }
           const segments = path.split('/')
           let foldedPrefix = ''
@@ -65,15 +68,18 @@ export class WorkspaceFindRecordParser {
               throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
             }
             this.pathSpellings.set(foldedPrefix, originalPrefix)
+            if (index < segments.length - 1) this.pathsWithChildren.add(foldedPrefix)
             if (index < segments.length - 1 && this.seenPaths.get(foldedPrefix) === 'file') {
               throw new TypeError('workspace transfer: a remote file path is also used as a directory')
             }
           }
           const folded = path.toLocaleLowerCase('en-US')
+          if (kind === 'f' && this.pathsWithChildren.has(folded)) {
+            throw new TypeError('workspace transfer: a remote file path is also used as a directory')
+          }
           if (this.seenPaths.has(folded)) {
             throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
           }
-          this.previousPath = path
           this.seenPaths.set(folded, kind === 'f' ? 'file' : 'directory')
           this.entryCount += 1
           if (this.entryCount > this.maxEntries) {
@@ -89,7 +95,7 @@ export class WorkspaceFindRecordParser {
         }
       } else {
         this.field += char
-        const fieldLimit = this.fields.length === 0 ? 1 : this.fields.length === 1 ? 20 : this.fields.length === 2 ? 4 : 1_024
+        const fieldLimit = this.fields.length === 0 ? 1 : this.fields.length === 1 ? 20 : this.fields.length === 2 ? 4 : this.fields.length === 3 ? 10 : 1_024
         if (this.field.length > fieldLimit) throw new RangeError('workspace transfer: remote metadata field exceeds its limit')
       }
     }
