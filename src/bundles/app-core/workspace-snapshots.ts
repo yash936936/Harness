@@ -176,6 +176,10 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
           !['ready', 'transferring'].includes(String(session['state']))) {
         throw new Error('workspace snapshot store: stale owner cannot delete snapshot metadata')
       }
+      const checkpoint = query(db, 'SELECT snapshot_id FROM workspace_checkpoints WHERE workspace_id = ?', [workspaceId])[0]
+      if (checkpoint && String(checkpoint['snapshot_id']) === snapshotId) {
+        throw new Error('workspace snapshot store: cannot delete the snapshot referenced by the current checkpoint')
+      }
       const prior = query(db, 'SELECT snapshot_id FROM workspace_snapshots WHERE workspace_id = ? AND snapshot_id = ?', [workspaceId, snapshotId])[0]
       if (!prior) return false
       db.run('DELETE FROM workspace_snapshots WHERE workspace_id = ? AND snapshot_id = ?', [workspaceId, snapshotId])
