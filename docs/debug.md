@@ -1,19 +1,3 @@
-## DBG-155 — router evaluation exposed an arbitrary host executable path — 2026-12-01
-
-**Severity:** P1  
-**Status:** Fix implemented on `fix/d117-disable-router-host-exec`; CI verification pending.
-
-**Baseline:** Default branch `main` at `f10b42d431d1def70272ffd543945ea078340f48`.
-
-**Confirmed behavior:** `scripts/eval-router.ts` read `HARNESS_ROUTER_CMD`, split it into an executable and arguments, and constructed `CommandBackend`. `scripts/router-command-backend.ts` used `child_process.spawn()` to run that executable on the host. Moving the adapter outside the runtime bundle did not satisfy D-117, which prohibits host command execution and local fallback.
-
-**Correction:** Removed `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES` handling from the evaluation script. Replaced the old process adapter with a fail-closed compatibility stub that always throws a D-117 error. Replaced process-launch tests with a constructor-denial regression test and static checks that guard the evaluation script and adapter from reintroducing host process execution. Removed the now-unused fake executable fixture. The in-process rules and worker evaluation paths remain unchanged.
-
-**Verification boundary:** No local command or test was run. No host executable was launched. GitHub Actions must run the focused router tests, D-117 boundary tests, typecheck, lint, documentation checks, security/dependency checks, and full cross-platform matrix before this finding can be marked verified. Live model and Vercel acceptance are not part of this fix.
-
-**Residual scope:** This resolves only the router evaluation route. It does not close the broader D-110/D-117 audit of generic subprocess consumers, retrieval bundles, CI/test subprocesses, Git metadata helpers, and any downstream direct construction. Keep `COMMAND_TOOL` disabled.
-
----
 
 # Technical debug history
 
@@ -2195,3 +2179,32 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/skills-directory-symlink-boundary-2026-11-v2`:** Resolve each child directory and reject it if outside the configured root; require `SKILL.md` to be a regular non-symlink file; use `readTextFileNoFollow()` for instruction loading; and open resource files with `O_NOFOLLOW` where supported, validating the opened file identity and parent path before bounded reading. Add tests for an external child-directory symlink and an external `SKILL.md` symlink.
 
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
+
+## DBG-155 — router evaluation exposed an arbitrary host executable path — 2026-12-01
+
+**Severity:** P1  
+**Status:** Fix implemented on `fix/d117-disable-router-host-exec`; CI verification pending.
+
+**Baseline:** Default branch `main` at `f10b42d431d1def70272ffd543945ea078340f48`.
+
+**Confirmed behavior:** `scripts/eval-router.ts` read `HARNESS_ROUTER_CMD`, split it into an executable and arguments, and constructed `CommandBackend`. `scripts/router-command-backend.ts` used `child_process.spawn()` to run that executable on the host. Moving the adapter outside the runtime bundle did not satisfy D-117, which prohibits host command execution and local fallback.
+
+**Correction:** Removed `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES` handling from the evaluation script. Replaced the old process adapter with a fail-closed compatibility stub that always throws a D-117 error. Replaced process-launch tests with a constructor-denial regression test and static checks that guard the evaluation script and adapter from reintroducing host process execution. Removed the now-unused fake executable fixture. The in-process rules and worker evaluation paths remain unchanged.
+
+**Verification boundary:** No local command or test was run. No host executable was launched. GitHub Actions must run the focused router tests, D-117 boundary tests, typecheck, lint, documentation checks, security/dependency checks, and full cross-platform matrix before this finding can be marked verified. Live model and Vercel acceptance are not part of this fix.
+
+**Residual scope:** This resolves only the router evaluation route. It does not close the broader D-110/D-117 audit of generic subprocess consumers, retrieval bundles, CI/test subprocesses, Git metadata helpers, and any downstream direct construction. Keep `COMMAND_TOOL` disabled.
+
+---
+
+## DBG-158 — initial router-boundary CI failures were test/fixture defects — 2026-12-01
+
+**Severity:** P2  
+**Status:** Corrected in the task branch; latest GitHub Actions run #1599 is pending.
+
+The first PR #214 CI run exposed a stale `FAKE` fixture reference in `test/router.test.ts`; after that was removed, the next run showed the static boundary regex matching the word "executables" in a comment rather than a process invocation. The guard now matches only `child_process` imports and actual `spawn(...)`, `exec(...)`, or `execFile(...)` call syntax. The first CI run also overlapped with the cross-spawn dependency override update; the manifest, lockfile and generated license inventory now pin 7.1.0 consistently.
+
+No product process execution was involved. These were CI-discovered test and dependency-state issues; the corrections require the current run to pass before this loop is verified.
+
+---
+
