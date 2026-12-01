@@ -583,7 +583,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     if (!previous.leaseId || !Number.isSafeInteger(previous.fencingToken)) {
       throw new WorkspaceTransferUnsafeError('vercel-workspace: previous workspace fence is incomplete')
     }
-    if (await this.leases.isCurrent(previous.leaseId, previous.ownerId, previous.fencingToken)) {
+    if (await this.leases.isCurrent(previous.leaseId, previous.ownerId, previous.fencingToken!)) {
       throw new WorkspaceTransferUnsafeError('vercel-workspace: previous workspace lease became current during orphan reconciliation')
     }
     if (!await this.leases.isCurrent(next.leaseId, next.ownerId, next.fencingToken)) {
