@@ -89,4 +89,14 @@ describe('D-117 host process execution boundary', () => {
     expect(diagnostic).toContain('diagnose-windows-env is disabled')
     expect(diagnostic).toContain('D-117')
   })
+
+  it('disables the standalone host-side Tauri build and startup benchmark under D-117', () => {
+    const benchmark = readFileSync(join(__dirname, '..', 'scripts', 'tauri-benchmark.ps1'), 'utf8')
+    expect(benchmark).toContain('disabled')
+    expect(benchmark).toContain('D-117')
+    expect(benchmark).not.toContain('Start-Process')
+    expect(benchmark).not.toContain('Stop-Process')
+    expect(benchmark).not.toContain('npm exec')
+    expect(benchmark).not.toContain('cargo')
+  })
 })
