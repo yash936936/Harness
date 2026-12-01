@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, lstat, rm, symlink, readdir } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BoundedBase64Decoder, WorkspaceFindRecordParser, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceRemoteEntry, type WorkspaceStdinCommand, type WorkspaceTransferRemoteUser } from '../src/bundles/sandbox-vercel/transfer-streams.js'
+import { BoundedBase64Decoder, WorkspaceFindRecordParser, createWorkspaceTransferReadFile, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceRemoteEntry, type WorkspaceStdinCommand, type WorkspaceTransferRemoteUser } from '../src/bundles/sandbox-vercel/transfer-streams.js'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 import { runGuestWorkspaceCleanupStaging } from '../src/bundles/sandbox-vercel/guest-transfer.js'
 
@@ -22,6 +22,23 @@ const limits: WorkspaceTransferLimits = {
 }
 
 describe('bounded Vercel workspace transfer streams', () => {
+  it('rejects remote Base64 reader chunks smaller than three bytes before starting a command', () => {
+    let started = false
+    const user: WorkspaceTransferRemoteUser = {
+      homeDir: '/home/harness',
+      async runCommand() {
+        started = true
+        throw new Error('must not start')
+      },
+    }
+    expect(() => createWorkspaceTransferReadFile(user, {
+      path: 'src/file.bin',
+      sizeBytes: 0,
+      sha256: '0'.repeat(64),
+    }, { ...limits, chunkBytes: 2 })).toThrow(/at least 3/)
+    expect(started).toBe(false)
+  })
+
   it.skipIf(!supportsNoFollowDirectories)('removes an empty private staging directory before snapshot publication', async () => {
     const home = await mkdtemp(join(tmpdir(), 'workspace-stage-clean-'))
     try {
