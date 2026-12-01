@@ -2423,4 +2423,4 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Correction:** The remaining profile-coding rejection test now supplies a harmless literal command configuration. The profile must reject router.needle under D-117 before any backend can be constructed. No process is launched by this test.
 
-**Validation boundary:** The typecheck failure is confirmed by run #46560561511 logs. The architecture benchmark in that run was still running when the correction was made; the run is not a pass. Fresh full PR CI is required. No local command was run.
+**Validation:** Fresh run #46561721726 passed typecheck, lint, and full tests on Ubuntu/Windows Node 20.19.0/22.12.0; docs/component drift, secrets/dependencies, license inventory, architecture performance baseline, and aggregate ci-pass also passed. The corrected test launches no process. The original failure is resolved in the append-only event log. No local command was run.
