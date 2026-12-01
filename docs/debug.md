@@ -2703,3 +2703,17 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Limitations and follow-up:** Non-empty checkpoint imports are rejected deliberately; incremental changes belong to DBG-204 atomic apply. Staging leftovers exist only inside the disposable operation VM and are discarded with it. Persistent orphan/staging cleanup across a crash still requires loop 16. No local tests/typecheck or live Vercel calls were run. Fresh CI is required; live acceptance remains deferred and `COMMAND_TOOL` remains disabled.
 
 **Commits:** `2285e664da1bd7127656b853d211fc68807e9c50`, `5bca4710a00d6dc71a1ae6b2f01eb7616137b5c6`, `e23f78318350f3e61635dad98dc1bcf67f6ff684`, `41a23b795a4e6f67fd977e4b40514a7a1dcfc05d`, `d79fcec19a9a20c1205e021937a1f1e99f05c1df`, `42a1288a758dad1fffa00835b254110d39e4363b`, `ff28ee336944c2019eed6c55f9f50da6a589c06b`, `8a4a46fa241496e2d31b8a48e8149096897a1d40`.
+
+## DBG-204 — Snapshot reads require read authority and cleanup quarantine — 2026-12-02
+
+**Severity:** P1 transfer authorization and resource lifecycle  
+**Status:** Implemented on PR #218 branch; CI verification pending.
+
+**Finding:** The earlier snapshot reader reused `collect` authority, did not distinguish the reader role in its scope digest, and did not quarantine the active workspace when deletion of the temporary reader could not be confirmed. A failed reader cleanup could therefore leave an untracked remote resource while the workspace remained executable.
+
+**Correction:** Snapshot reads now require the explicit `read` operation for the exact canonical manifest path. The temporary reader scope digest binds the active workspace scope, the `snapshot-reader` role, and the exact immutable snapshot ID. Reads enforce hard byte/chunk limits, require Base64-aligned chunks of at least three bytes, and recheck session fencing, egress consent, and capability validity between chunks and at completion. If reader deletion fails, the provider attempts a fence-checked transition of only the matching active session to `unknown`; it preserves transfer and quarantine failure details and never changes a newer fence.
+
+**Regression coverage:** Updated read tests to issue a separate read capability, verify exact-snapshot restore and bounded chunks, and inject reader deletion failure to assert quarantine. Added hard-limit tests for Base64 chunk alignment.
+
+**Validation boundary:** Source, tests, and this finding are committed on the PR #218 branch. No local typecheck/tests or live Vercel calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
