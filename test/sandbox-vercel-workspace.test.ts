@@ -383,7 +383,7 @@ describe('Vercel workspace tree enumeration security', () => {
     const digest = createHash('sha256').update(bytes).digest('hex')
     const { fake, provider, runtime, snapshots } = await setup({
       stdoutOutputs: ['', findRecord('f', String(bytes.length), '644', '1', 'new.txt')],
-      hashOutput: digest + '\\n',
+      hashOutput: digest + '\n',
     })
     const session = await runtime.open({
       taskId: 'task-atomic-apply',
