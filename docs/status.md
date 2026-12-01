@@ -1,3 +1,9 @@
+## 2026-12-01 PR #216 full CI verification
+
+- CI #1673 (`46596679938`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`.
+- The streaming enumeration path runs `find -P workspace` from the dedicated user's home directory, uses `%#m`, parses NUL-delimited metadata incrementally, and retains entry/output/file/byte quotas, secret-path rejection, hard-link rejection, and canonical sorting.
+- Automated review threads for the root-path race, directory-size normalization, and mode formatting are resolved. No local commands or live Vercel test were run. GNU `find -printf` availability and SDK log NUL preservation remain final owner-authorized acceptance checks.
+
 ## 2026-12-01 PR #216 full-matrix verification restart
 
 - CI #1648 exposed only a Windows Node 20.19.0 timeout in the SQLite budget-reservation worker test. The test file now allows 30 seconds per test and 60 seconds for hooks; this is test-only.

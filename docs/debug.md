@@ -2,6 +2,17 @@
 
 ---
 
+## DBG-178 — PR #216 bounded streaming enumeration passed full CI — 2026-12-01
+
+**Status:** Verified by CI #1673; live Vercel acceptance remains deferred.
+
+CI #1673 (`46596679938`) passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`. The provider's enumeration command is anchored at the dedicated user's home and uses `find -P workspace`; mode formatting uses `%#m`, and the parser accepts valid one-to-four digit octal modes while rejecting privileged modes. Directory size normalization and all three automated review dispositions were verified against the current branch.
+
+The CI result covers mock-client tests and repository checks only. It does not prove the deployed Vercel image supports GNU `find -printf` or that the SDK logs stream preserves embedded NUL bytes. Those remain final owner-authorized live acceptance checks. No local commands or live Vercel calls were run.
+
+
+---
+
 ## DBG-176 — Windows Node 20 SQLite worker timeout in PR #216 verification — 2026-12-01
 
 **Severity:** P2 CI reliability  

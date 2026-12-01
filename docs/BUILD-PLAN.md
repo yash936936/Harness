@@ -2,7 +2,7 @@
 
 | Loop | Goal | Status | Evidence / next check |
 |---|---|---|---|
-| WS-STREAM-216 | Replace provider SDK readdir enumeration with bounded remote find stream | Implemented, fresh CI pending | Uses `find -P workspace` from the dedicated home directory, `%#m`, NUL-delimited parsing, link-count validation, output/entry/file/byte quotas and canonical sorting. Regression tests cover root-path anchoring, unpadded modes, unsorted output, spaces, hardlinks and overflow |
+| WS-STREAM-216 | Replace provider SDK readdir enumeration with bounded remote find stream | Verified, CI #1673 passed | Uses `find -P workspace` from the dedicated home directory, `%#m`, NUL-delimited parsing, link-count validation, output/entry/file/byte quotas and canonical sorting. Regression tests cover root-path anchoring, unpadded modes, unsorted output, spaces, hardlinks and overflow |
 | WS-TRANSFER-READ | Implement bounded no-follow remote byte reads/writes | Pending | Use remote file handles or a verified guest-side streaming helper; do not use host paths or local fallback |
 | WS-MANIFEST | Add snapshot manifests, content hashes, secret exclusion and quotas | Pending | Must bind metadata to the active task/session/fencing scope |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | Pending | Must compare base hashes and apply no paths on any conflict |
