@@ -1,3 +1,11 @@
+## 2026-12-01 dependency advisory remediation
+
+- Run #1535 (`46582603790`) exposed GHSA-ghv9-86vm-4v8m in `cross-spawn@7.0.6`. PR #209 pins `cross-spawn@7.1.0` through npm overrides and updates the lockfile tarball and integrity.
+- Run #1539 (`46582864397`) verified `npm ci` and `npm audit --audit-level=high` in the secrets/dependencies job; both reported 0 vulnerabilities. The same run's docs job failed because `docs/FAILURE-LEDGER.md` was stale after the dependency resolution event. The ledger has been regenerated from `docs/logs/events.jsonl`; a fresh full CI run is required.
+- PR #209 remains open and unmerged. Do not call the dependency fix fully CI-verified until the regenerated ledger and complete platform matrix pass.
+
+---
+
 ## 2026-12-01 fresh-process semantic reindex result and CI closeout
 
 - PR #209 merge-ref GitHub Actions run #1528 (`46573022719`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, full typecheck/lint/tests, docs/component drift, failure-ledger validation, secrets/dependencies, license inventory, architecture performance baseline, and aggregate `ci-pass`.
