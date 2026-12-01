@@ -1,3 +1,7 @@
+### Fenced workspace checkpoint primitive (DBG-186)
+
+`WorkspaceCheckpointStore` provides a durable current-snapshot pointer with a monotonic generation. SQLite advancement is a transaction fenced by the active session and lease; it only accepts a snapshot manifest written by the same owner, lease and fencing token. A SHA-256 checksum protects the serialized checkpoint record. The primitive is not yet wired into the Vercel provider and does not by itself satisfy D-118.
+
 ### D-118-compliant workspace lifecycle redesign
 
 DBG-185 confirms D-118 already requires `persistent: false`; the current task-workspace provider's persistent creation and named-sandbox reattachment are implementation non-compliance. Vercel's public snapshot documentation supports creating explicit snapshots from non-persistent sandboxes and restoring them into fresh non-persistent sandboxes. The provider must replace named-sandbox resume with a fenced durable checkpoint pointer and ephemeral restore/cleanup for every operation. The checkpoint record must use compare-and-set fencing and preserve the previous known-good snapshot until a replacement is durably committed. Recovery must validate and restore the checkpoint under a new lease fence. Upload, staging recovery, and atomic apply remain blocked until these lifecycle guarantees are implemented and tested.
