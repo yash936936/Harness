@@ -1,6 +1,6 @@
 # Build plan
 
-Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged). PR #209 remains open and unmerged. Latest PR #209 merge-ref CI run #1528 (`46573022719`) passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0/22.12.0, the fresh-process architecture benchmark, docs/security/license checks, and `ci-pass`. The separate Vercel deployment status is rate-limited and is not live acceptance. The active nine-loop queue is summarized below; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), verified state and blockers in [STATE.md](STATE.md).
+Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged). PR #209 remains open and unmerged. PR #209 merge-ref CI run #1528 (`46573022719`) passed all 10 mandatory jobs, including the fresh-process architecture benchmark. Run #1539 (`46582864397`) verified `npm ci` and `npm audit --audit-level=high` with 0 vulnerabilities after pinning `cross-spawn@7.1.0`, but its docs job found the generated failure ledger stale after the resolution event. The ledger has since been regenerated; fresh full CI is required. The separate Vercel deployment status is rate-limited and is not live acceptance. The active nine-loop queue is summarized below; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), verified state and blockers in [STATE.md](STATE.md).
 
 ## Current work queue (2026-12-01)
 
