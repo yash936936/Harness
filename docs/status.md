@@ -1,3 +1,7 @@
+## 2026-12-01 PR #216 Windows test follow-up
+
+CI #1648 passed both Ubuntu Node versions, Windows Node 22, docs/security/license checks and the architecture benchmark. Windows Node 20 timed out the unrelated SQLite budget reservation worker test at 5 seconds; cleanup then saw the still-active worker's temp directory. The test file now has a 30-second test timeout and 60-second hook timeout. Fresh CI is pending.
+
 ## 2026-12-01 PR #216 review corrections
 
 - Bound the enumeration command to the dedicated user's home directory: it now runs `find -P workspace` with `cwd: user.homeDir`, rather than making the mutable workspace directory the process cwd. A workspace-root symlink swap is therefore not followed as the starting point.
