@@ -1,4 +1,4 @@
-/** Persistent, task-scoped Vercel Sandbox workspace session provider. */
+/** Checkpointed, task-scoped Vercel Sandbox workspace session provider. */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
 import type {
@@ -28,7 +28,7 @@ import type {
 } from '../../architecture/contracts.js'
 import { isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits, WORKSPACE_TRANSFER_HARD_LIMITS } from '../app-core/workspace-transfer.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
-import { createWorkspaceTransferReadFile, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceStdinCommand } from './transfer-streams.js'
+import { cleanupWorkspaceTransferStaging, createWorkspaceTransferReadFile, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceStdinCommand } from './transfer-streams.js'
 import { WORKSPACE_DELETE_SCRIPT, WORKSPACE_INSTALL_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
 
 const PROVIDER_TAG = 'harness-workspace-v1'
@@ -1183,6 +1183,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         await authorize('collect', entry.path)
         hashes.set(entry.path, await hashWorkspaceTransferFile(user, entry, input.limits, { signal: input.signal }))
       }
+      await cleanupWorkspaceTransferStaging(user, input.signal)
       const snapshotId = await this.stopSandbox(sandbox, session.projectId)
       const manifest = await createWorkspaceSnapshotManifestFromTree({
         snapshotId, projectId: session.projectId, taskId: session.taskId,
@@ -1504,6 +1505,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
           }
           hashes.set(entry.path, expected.sha256)
         }
+        await cleanupWorkspaceTransferStaging(user, input.signal)
         const snapshotId = await this.stopSandbox(sandbox, active.projectId)
         const manifest = await createWorkspaceSnapshotManifestFromTree({
           snapshotId, projectId: active.projectId, taskId: active.taskId,
