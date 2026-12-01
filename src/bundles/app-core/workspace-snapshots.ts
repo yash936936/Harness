@@ -100,7 +100,7 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
       if (!session || String(session['project_id']) !== manifest.projectId || String(session['task_id']) !== manifest.taskId ||
           String(session['owner_id']) !== ownerId || String(session['lease_id']) !== leaseId ||
           Number(session['fencing_token']) !== input.fencingToken || Number(session['expires_at']) <= now ||
-          !['ready', 'transferring', 'running'].includes(String(session['state']))) {
+          !['creating', 'ready', 'transferring', 'running'].includes(String(session['state']))) {
         throw new Error('workspace snapshot store: manifest does not belong to the current active workspace fence')
       }
       const prior = query(db, 'SELECT owner_id, lease_id, fencing_token, manifest_json, manifest_sha256 FROM workspace_snapshots WHERE workspace_id = ? AND snapshot_id = ?', [workspaceId, manifest.snapshotId])[0]
