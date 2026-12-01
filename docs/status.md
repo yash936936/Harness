@@ -1,3 +1,10 @@
+## 2026-12-01 D-117 static audit correction
+
+- Disabled `scripts/diagnose-windows-env.cjs`, which still invoked `child_process.spawnSync()` on the host despite its historical result already being documented. Added a regression to `test/d117-host-execution-boundary.test.ts` asserting that the script cannot launch a process.
+- This closes that obsolete diagnostic entrypoint only. The evaluation-only router backend, evaluation provenance Git helper, desktop benchmark scripts, test runners, and generic Subprocess bundle still require distinct reachability/authorization dispositions. No host process was executed.
+
+---
+
 ## 2026-12-01 PR #209 latest-head CI verification
 
 - Branch head `dfb453f85064ce52b3dfcd6172a53c9f41ef42d6` passed GitHub Actions run #1286 (`46540620068`). All 10 jobs succeeded: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, failure-ledger validation, secrets/dependencies, license inventory, architecture performance baseline, aggregate `ci-pass`, and the informational acceptance job.
