@@ -229,14 +229,6 @@ describe('Vercel workspace tree enumeration security', () => {
       pathPrefixes: [''],
       ttlMs: 30_000,
     })
-    await sessions.transitionSession({
-      workspaceId: session.workspaceId,
-      ownerId: session.ownerId,
-      leaseId: session.leaseId!,
-      fencingToken: session.fencingToken!,
-      expectedState: 'ready',
-      nextState: 'running',
-    })
     const manifest = await provider.createSnapshot({
       workspaceId: session.workspaceId,
       projectId: session.projectId,
@@ -282,14 +274,6 @@ describe('Vercel workspace tree enumeration security', () => {
       operations: ['list', 'collect'],
       pathPrefixes: [''],
       ttlMs: 30_000,
-    })
-    await sessions.transitionSession({
-      workspaceId: session.workspaceId,
-      ownerId: session.ownerId,
-      leaseId: session.leaseId!,
-      fencingToken: session.fencingToken!,
-      expectedState: 'ready',
-      nextState: 'running',
     })
     const base = await provider.createSnapshot({
       workspaceId: session.workspaceId,
@@ -340,14 +324,6 @@ describe('Vercel workspace tree enumeration security', () => {
       operations: ['list', 'collect'],
       pathPrefixes: [''],
       ttlMs: 30_000,
-    })
-    await sessions.transitionSession({
-      workspaceId: session.workspaceId,
-      ownerId: session.ownerId,
-      leaseId: session.leaseId!,
-      fencingToken: session.fencingToken!,
-      expectedState: 'ready',
-      nextState: 'running',
     })
     const manifest = await provider.createSnapshot({
       workspaceId: session.workspaceId,
