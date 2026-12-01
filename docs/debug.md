@@ -2280,3 +2280,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Disposition:** CI verification is green on the exact head above. The PR remains open and unmerged. Continue code, tests, static audits, and documentation without triggering live Vercel acceptance. Preserve D-110/D-117/D-118 and keep `COMMAND_TOOL` disabled.
 
 **Validation boundary:** Evidence was read from GitHub Actions run `46543436575`, the commit status API, and PR #209. No Vercel API, live sandbox, host command, local process, Docker, WSL, or Crabbox action was run.
+
+
+## DBG-142 — architecture retrieval benchmark violated D-117 through host ripgrep — 2026-12-01
+
+**Finding:** Static tracing of `scripts/architecture-retrieval-memory-baseline.ts` found it booted `Subprocess` and `RetrievalGrep`. `RetrievalRank.search()` always calls `ctx.retrievalGrep.search()` for lexical candidates when query terms exist, including with embedding weight zero. The benchmark therefore launched host ripgrep through the generic host subprocess service in CI. This was missed by the earlier source-only D-117 audit because the service was wired in a script rather than under `src/`.
+
+**Fix:** Replaced the benchmark's `Subprocess` and `RetrievalGrep` plugins with a deterministic in-process `FixtureRetrievalGrep` that returns the single known benchmark fixture. The measured operation remains `RetrievalRank.search()`, including bounded file reading, line/chunk preparation, tokenization, and BM25 scoring; it no longer includes ripgrep startup/search time. Added a D-117 regression assertion that the benchmark does not import either host service. The updated timing label explicitly describes the in-process candidate lookup.
+
+**Disposition:** The identified CI benchmark path no longer launches host ripgrep. This closes that specific finding only. Other scripts, tests, desktop benchmark utilities, package/build entrypoints, dynamic imports, and downstream plugin construction still need static reachability review. Do not run host commands to investigate them. Preserve D-110/D-117 and keep `COMMAND_TOOL` disabled.
+
+**Validation boundary:** Source and import paths were inspected through GitHub. The code and regression test were committed to PR #209; fresh CI is required. No local command, child process, Docker, WSL, Crabbox, or live Vercel operation was run.
