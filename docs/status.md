@@ -1,3 +1,10 @@
+## 2026-12-02 checkpoint manifest integrity audit (DBG-211)
+
+- Found that the fenced snapshot metadata delete method could delete the manifest currently referenced by the durable checkpoint pointer when called by the valid current owner.
+- The delete transaction now checks the current checkpoint snapshot ID and rejects deletion of that manifest. Older unreferenced snapshots remain deletable under the current fence.
+- Added a regression that advances generation 1, attempts to delete its manifest, and verifies the checkpoint target remains readable.
+- CI remains unverified; no local tests/typecheck or live Vercel calls were run.
+
 ## 2026-12-02 workspace enumeration memory audit (DBG-210)
 
 - WorkspaceFindRecordParser previously retained a map and set entry for every ancestor prefix, multiplying memory use for deep paths beyond the stream's entry/output bounds.
