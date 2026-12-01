@@ -729,12 +729,12 @@ describe('Vercel task-scoped workspace provider', () => {
       projectId: session.projectId,
       taskId: session.taskId,
       sessionId: session.sessionId,
-      snapshotId: 'snap_workspace_test',
+      snapshotId: 'snap_workspace_test_1',
       generation: 1,
       expiresAt: session.expiresAt,
     })
-    expect(await snapshots.get(session.workspaceId, 'snap_workspace_test')).toMatchObject({
-      snapshotId: 'snap_workspace_test',
+    expect(await snapshots.get(session.workspaceId, 'snap_workspace_test_1')).toMatchObject({
+      snapshotId: 'snap_workspace_test_1',
       projectId: session.projectId,
       taskId: session.taskId,
       entries: [],
