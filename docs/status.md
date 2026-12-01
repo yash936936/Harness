@@ -465,3 +465,10 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - DBG-197: removed the unused imported `canonicalWorkspacePath` binding from `workspace.ts`. The module also declares its own local validator with that name, creating a TypeScript duplicate identifier. The local validator and behavior were preserved.
 - Commit: `7bf52b521aee792b3d05af2ce41f811f6ffb09f6`.
 - Status: source correction only. No local typecheck/tests were run; fresh Actions CI is required. The D-118 ephemeral sandbox lifecycle redesign remains open. Live Vercel testing remains deferred; `COMMAND_TOOL` remains disabled.
+
+
+## 2026-12-02 PR #218 ephemeral cleanup discovery
+
+- DBG-198: verified that the pinned `@vercel/sandbox@3.9.1` SDK exposes paginated `Sandbox.list()` with a single-tag filter. The current injected `VercelWorkspaceClient` exposes only create/get, so it cannot discover orphaned uniquely named ephemeral resources after a process crash.
+- Planned correction: add narrowly scoped provider-tag discovery, then validate complete owner/workspace/task/session/lease/fence tags and ephemeral-name scope before cleanup. Fail closed on incomplete pagination, malformed/foreign resources, or cleanup uncertainty. Preserve snapshots referenced by the durable checkpoint.
+- Evidence: Vercel SDK v3.9.1 source and changelog. No code changed and no local tests/typecheck or live Vercel calls were run. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
