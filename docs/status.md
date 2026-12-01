@@ -508,3 +508,12 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Removed the obsolete named-resume/fence helpers and removed the SDK adapter's `Sandbox.get()` dependency. Updated lifecycle tests for ephemeral creation and cleanup.
 - Remaining D-118: crash-orphan reconciliation for operation sandboxes/readers; exact-scope close cleanup; validated snapshot upload, conflict-safe atomic apply, staging cleanup/restart recovery, full security/performance audit.
 - No local tests/typecheck or live Vercel calls were run. Fresh Actions CI required. Live acceptance deferred; `COMMAND_TOOL` disabled.
+
+
+## 2026-12-02 PR #218 crash-orphan reconciliation (loop 13)
+
+- DBG-202: close-time provider-tag discovery now recognizes ephemeral checkpoint-operation sandbox names in addition to snapshot readers and the canonical workspace resource.
+- Cleanup still requires exact stable workspace scope, owner, lease, and fencing token. It preserves immutable snapshots with `deleteOrphanSnapshots: false` and fails closed on conflicting ownership tags or unknown names.
+- Added a regression fixture that simulates an operation sandbox left behind by a process crash and verifies exact-fence cleanup.
+- Stale-fence resources are deliberately not deleted by guessing: they remain unconfirmed for explicit reconciliation under their recorded lease identity.
+- No local tests/typecheck or live Vercel calls were run. Fresh Actions CI required. Live acceptance deferred; `COMMAND_TOOL` disabled.
