@@ -248,9 +248,10 @@ describe('semantic tier configuration and persisted data validation', () => {
         ts: '2026-11-21T00:00:00.000Z',
       }, { maxFacts: 10, maxFactBytes: 8_192 })
     })
-    const page = vi.spyOn(store, 'page')
+    const page = vi.spyOn(SemanticFactStore.prototype, 'page')
     await expect(ctx.memorySemantic.reindex({ reset: true })).resolves.toEqual({ ok: true, indexed: 1 })
-    expect(page.mock.calls[0]).toEqual([undefined, 256])
+    expect(page).toHaveBeenCalledWith(undefined, 256)
+    page.mockRestore()
   })
 
   it('rebuilds the disposable index when a process stops after appending the durable event', async () => {
