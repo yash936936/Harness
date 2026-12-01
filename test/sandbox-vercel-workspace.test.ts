@@ -17,7 +17,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean } = {}) {
   const calls: unknown[] = []
   let sandbox: VercelWorkspaceSandbox | undefined
   let deleted = false
@@ -64,7 +64,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
         async delete(value) { calls.push(['delete', value]); deleted = true },
         fs: {
           async realpath(path) { return options.realpath ? options.realpath(path) : path },
-          async readdir(path, request) { calls.push(['readdir', path, request]); return [] },
+          async readdir(path, request) { calls.push(['readdir', path, request]); return options.directoryEntries ?? [] },
           async lstat(path) { calls.push(['lstat', path]); throw new Error('unexpected lstat for empty workspace') },
         },
       }
@@ -598,6 +598,37 @@ describe('Vercel task-scoped workspace provider', () => {
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
+
+  it('rejects an oversized directory before sorting names or issuing per-entry metadata calls', async () => {
+    const { fake, provider, runtime } = await setup({
+      directoryEntries: [{ name: 'a.ts' }, { name: 'b.ts' }, { name: 'c.ts' }],
+    })
+    const session = await runtime.open({
+      taskId: 'task-list-entry-overflow',
+      sessionId: 'session-list-entry-overflow',
+      idempotencyKey: 'open-list-entry-overflow',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const limits: WorkspaceTransferLimits = {
+      maxFiles: 10,
+      maxEntries: 2,
+      maxFileBytes: 1_024,
+      maxTotalBytes: 4_096,
+      chunkBytes: 256,
+    }
+
+    await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits))
+      .rejects.toThrow(/entry count exceeds its limit/)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'lstat')).toBe(false)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'snapshot')).toBe(true)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
 
   it('rejects invalid transfer limits before contacting the remote sandbox', async () => {
     const { fake, provider, runtime } = await setup()
