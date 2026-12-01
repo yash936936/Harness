@@ -1682,6 +1682,31 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     }
     await authorize('')
     const tree = await this.enumerateWorkspaceLocked(input.workspaceId, capability, input.limits, input.signal)
+    const baseFiles = new Map(base.entries
+      .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'file' }> => entry.kind === 'file')
+      .map((entry) => [entry.path, entry]))
+    const baseDirectories = new Map<string, number | undefined>(base.entries
+      .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'directory' }> => entry.kind === 'directory')
+      .map((entry) => [entry.path, entry.mode] as const))
+    const currentDirectories = new Map<string, number>(tree.entries
+      .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'directory' }> => entry.kind === 'directory')
+      .map((entry) => [entry.path, entry.mode] as const))
+    for (const [path, mode] of baseDirectories) {
+      const currentMode = currentDirectories.get(path)
+      if (currentMode === undefined || (mode !== undefined && currentMode !== mode)) {
+        throw new TypeError('vercel-workspace: directory removals and mode changes are not supported by incremental transfer')
+      }
+    }
+    const createdFiles = tree.entries
+      .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'file' }> => entry.kind === 'file')
+      .filter((entry) => !baseFiles.has(entry.path))
+      .map((entry) => entry.path)
+    for (const [path, mode] of currentDirectories) {
+      if (baseDirectories.has(path)) continue
+      if (mode !== 0o755 || !createdFiles.some((filePath) => filePath.startsWith(path + '/'))) {
+        throw new TypeError('vercel-workspace: empty directory creation or non-default directory modes are not supported by incremental transfer')
+      }
+    }
     await authorize('')
     const active = await this.assertSession(input.workspaceId, ['transferring'])
     const sandbox = await this.restoreCheckpointSandbox(active, input.signal)
@@ -1702,9 +1727,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       try { await sandbox.delete({ deleteOrphanSnapshots: false }) }
       catch (error) { throw new WorkspaceTransferUnsafeError(`vercel-workspace: change collection sandbox cleanup was not confirmed (${detail(error)})`) }
     }
-    const baseFiles = new Map(base.entries
-      .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'file' }> => entry.kind === 'file')
-      .map((entry) => [entry.path, entry]))
     const changes: WorkspaceChange[] = []
     let totalBytes = 0
     for (const [path, current] of currentFiles) {
@@ -1729,25 +1751,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       }
     }
     changes.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
-    const baseDirectories = new Map<string, number | undefined>(base.entries
-      .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'directory' }> => entry.kind === 'directory')
-      .map((entry) => [entry.path, entry.mode] as const))
-    const currentDirectories = new Map<string, number>(tree.entries
-      .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'directory' }> => entry.kind === 'directory')
-      .map((entry) => [entry.path, entry.mode] as const))
-    for (const [path, mode] of baseDirectories) {
-      const currentMode = currentDirectories.get(path)
-      if (currentMode === undefined || (mode !== undefined && currentMode !== mode)) {
-        throw new TypeError('vercel-workspace: directory removals and mode changes are not supported by incremental transfer')
-      }
-    }
-    const createdFiles = changes.filter((change) => change.operation === 'create').map((change) => change.path)
-    for (const [path, mode] of currentDirectories) {
-      if (baseDirectories.has(path)) continue
-      if (mode !== 0o755 || !createdFiles.some((filePath) => filePath.startsWith(path + '/'))) {
-        throw new TypeError('vercel-workspace: empty directory creation or non-default directory modes are not supported by incremental transfer')
-      }
-    }
     if (!Number.isSafeInteger(totalBytes) || totalBytes > input.limits.maxTotalBytes) {
       throw new RangeError('vercel-workspace: changed file bytes exceed the transfer quota')
     }
