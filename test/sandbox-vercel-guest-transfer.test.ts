@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, linkSync, writeFileSync, renameSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, chmodSync, symlinkSync, linkSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable, Writable } from 'node:stream'
@@ -77,6 +77,23 @@ describe('guest no-follow workspace transfer helpers', () => {
         workspace, 'binary.bin', String(bytes.length), '-', String(limits.maxFileBytes), '3',
       ])
       expect(digest).toBe(sha256(bytes))
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('rejects a file whose mode differs from enumerated metadata', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(workspace)
+      const filePath = join(workspace, 'mode.bin')
+      const bytes = Buffer.from('mode binding')
+      writeFileSync(filePath, bytes)
+      chmodSync(filePath, 0o644)
+      await expect(runGuestWorkspaceRead(fs, crypto, new PassThrough(), [
+        workspace, 'mode.bin', String(bytes.length), '-', String(limits.maxFileBytes), '7', String(0o600),
+      ])).rejects.toThrow(/metadata changed or is not transferable/)
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
