@@ -298,7 +298,7 @@ export function createWorkspaceTransferFileFromLogs(
     signal?.throwIfAborted()
     const command = await startCommand()
     let settled = false
-    const wait = command.wait().then(
+    const wait = Promise.resolve().then(() => command.wait()).then(
       (result) => ({ ok: true as const, result }),
       (error: unknown) => ({ ok: false as const, error }),
     )
