@@ -5,7 +5,7 @@
 
 ## 2026-12-01 PR #217 path-policy consistency follow-up
 
-- Found that streaming metadata enumeration accepted ASCII control characters that the guest byte reader rejects. The parser now rejects U+0000-U+001F and U+007F, with newline, tab, and DEL regression cases.
+- Found that streaming metadata enumeration accepted ASCII control characters that the guest byte reader rejects. Both the streaming parser and filesystem-tree helper now reject U+0000-U+001F and U+007F. Regression cases cover newline, tab, and DEL in the streaming path and newline in the helper.
 - Commits: `dbf9df7` (parser), `5b3036f` and `2d190db` (tests). Full CI for this follow-up is pending. No local commands or live Vercel calls were run.
 
 ## 2026-12-01 PR #217 bounded byte-transfer primitives verified
