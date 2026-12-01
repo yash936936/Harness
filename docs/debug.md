@@ -26,6 +26,20 @@
 
 ---
 
+## DBG-175 — make the Windows compaction fixture exact and fix failure-ledger hold matching — 2026-12-01
+
+**Severity:** P2 test reliability and generated-status correctness  
+**Status:** Corrected on PR #215; full CI pending.
+
+The first fixture port left two assertions at the old 900-write count and retained the 24-character restart suffix after the workload was reduced. Corrected the final fixture to 600 writes with a 64-character suffix, assert `compactSidecar()` was called, require fewer than 600 sidecar rows, preserve exactly 600 durable events, and verify restart restores revision 599 with the exact suffix. Set a 120-second test timeout to avoid cleanup racing a still-running writer.
+
+The generated failure ledger also classified the resolution summary's word `threshold` as an explicit hold because the reducer used a substring match. Updated the reducer to require a whole-word `hold` and added regression tests for both ordinary threshold wording and explicit on-hold decisions. This matches the correction already made on PR #211.
+
+**Validation:** PR #211's 900-write fixture passed CI #1611; the final 600-write fixture and reducer changes require fresh CI on PR #215. No local commands were run.
+
+
+---
+
 ## DBG-174 — Windows Node 20 semantic sidecar compaction test exceeded timeout — 2026-12-01
 
 **Severity:** P2 test reliability  
