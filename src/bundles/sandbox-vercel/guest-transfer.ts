@@ -245,9 +245,10 @@ export async function runGuestWorkspaceInstall(
   crypto: GuestCrypto,
   args: readonly string[],
 ): Promise<void> {
-  const [homePath, stagePath, destination, sizeText, expectedSha256, modeText] = args
+  const [homePath, stagePath, destination, sizeText, expectedSha256, modeText, operationText, baseSha256] = args
   const size = Number(sizeText)
   const mode = Number(modeText)
+  const operation = operationText ?? 'replace'
   const validRelative = (value: string, max: number) => value.length > 0 && value.length <= max &&
     !value.startsWith('/') && !value.includes('\\\\') &&
     value.split('/').every((part) => part && part !== '.' && part !== '..' &&
@@ -256,7 +257,9 @@ export async function runGuestWorkspaceInstall(
     value.split('/').every((part) => /^[A-Za-z0-9_-]{1,128}$/.test(part))
   if (!homePath || !validStage(stagePath ?? '') || !validRelative(destination ?? '', 1_024) ||
       !Number.isSafeInteger(size) || size < 0 || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
-      !Number.isSafeInteger(mode) || mode < 0 || mode > 0o777) throw new TypeError('invalid staged install request')
+      !Number.isSafeInteger(mode) || mode < 0 || mode > 0o777 ||
+      !['create', 'modify', 'replace'].includes(operation) ||
+      (operation === 'modify' && !/^[a-f0-9]{64}$/.test(baseSha256 ?? ''))) throw new TypeError('invalid staged install request')
   const noFollow = fs.constants.O_NOFOLLOW
   const directory = fs.constants.O_DIRECTORY
   if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
@@ -303,13 +306,36 @@ export async function runGuestWorkspaceInstall(
     }
     const destinationName = destination!.split('/').at(-1)!
     const destinationPath = '/proc/self/fd/' + destinationParentFd + '/' + destinationName
+    let existing: ReturnType<GuestFs['lstatSync']> | undefined
     try {
-      const existing = fs.lstatSync(destinationPath)
+      existing = fs.lstatSync(destinationPath)
       if (!existing.isFile() || existing.nlink !== 1 || (existing.mode & 0o7000) !== 0) {
         throw new TypeError('destination is not a regular transferable file')
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    if (operation === 'create' && existing) throw new TypeError('create target already exists')
+    if (operation === 'modify' && !existing) throw new TypeError('modify target is missing')
+    if (operation === 'modify') {
+      const currentFd = fs.openSync(destinationPath, fs.constants.O_RDONLY | noFollow)
+      try {
+        const current = fs.fstatSync(currentFd)
+        if (current.dev !== existing!.dev || current.ino !== existing!.ino || current.nlink !== 1) {
+          throw new TypeError('modify target changed during validation')
+        }
+        const currentHash = crypto.createHash('sha256'), currentBuffer = Buffer.alloc(64 * 1024)
+        let currentSize = 0
+        while (true) {
+          const count = fs.readSync(currentFd, currentBuffer, 0, currentBuffer.length, null)
+          if (!count) break
+          currentSize += count
+          currentHash.update(currentBuffer.subarray(0, count))
+        }
+        if (currentSize !== existing!.size || currentHash.digest('hex') !== baseSha256) {
+          throw new TypeError('modify base digest conflict')
+        }
+      } finally { fs.closeSync(currentFd) }
     }
     fs.renameSync('/proc/self/fd/' + stageParentFd + '/' + stagedName, destinationPath)
     const installedFd = fs.openSync(destinationPath, fs.constants.O_RDONLY | noFollow)
@@ -330,6 +356,66 @@ export async function runGuestWorkspaceInstall(
   }
 }
 
+
+/** Delete a file only when its current no-follow identity and digest match the supplied base. */
+export async function runGuestWorkspaceDelete(
+  fs: GuestFs,
+  crypto: GuestCrypto,
+  args: readonly string[],
+): Promise<void> {
+  const [homePath, destination, expectedSha256] = args
+  if (!homePath || !destination || destination.length > 1_024 || destination.startsWith('/') ||
+      destination.includes('\\\\') || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
+      destination.split('/').some((part) => !part || part === '.' || part === '..' || /[\\u0000-\\u001f\\u007f]/.test(part))) {
+    throw new TypeError('invalid delete request')
+  }
+  const noFollow = fs.constants.O_NOFOLLOW
+  const directory = fs.constants.O_DIRECTORY
+  if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
+  const dirFlags = fs.constants.O_RDONLY | directory | noFollow
+  let homeFd = -1, workspaceFd = -1, parentFd = -1, fileFd = -1
+  try {
+    homeFd = fs.openSync(homePath, dirFlags)
+    workspaceFd = fs.openSync('/proc/self/fd/' + homeFd + '/workspace', dirFlags)
+    parentFd = workspaceFd
+    for (const part of destination.split('/').slice(0, -1)) {
+      const next = fs.openSync('/proc/self/fd/' + parentFd + '/' + part, dirFlags)
+      if (parentFd !== workspaceFd) fs.closeSync(parentFd)
+      parentFd = next
+    }
+    const name = destination.split('/').at(-1)!
+    const path = '/proc/self/fd/' + parentFd + '/' + name
+    fileFd = fs.openSync(path, fs.constants.O_RDONLY | noFollow)
+    const before = fs.fstatSync(fileFd)
+    if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o7000) !== 0) {
+      throw new TypeError('delete target is not a regular transferable file')
+    }
+    const digest = crypto.createHash('sha256'), buffer = Buffer.alloc(64 * 1024)
+    let total = 0
+    while (true) {
+      const count = fs.readSync(fileFd, buffer, 0, buffer.length, null)
+      if (!count) break
+      total += count
+      digest.update(buffer.subarray(0, count))
+    }
+    if (total !== before.size || digest.digest('hex') !== expectedSha256) {
+      throw new TypeError('delete base digest conflict')
+    }
+    const current = fs.lstatSync(path)
+    if (!current.isFile() || current.dev !== before.dev || current.ino !== before.ino || current.nlink !== 1) {
+      throw new TypeError('delete target changed during validation')
+    }
+    fs.closeSync(fileFd); fileFd = -1
+    fs.unlinkSync(path)
+    fs.fsyncSync(parentFd)
+  } finally {
+    if (fileFd >= 0) fs.closeSync(fileFd)
+    if (parentFd >= 0 && parentFd !== workspaceFd) fs.closeSync(parentFd)
+    if (workspaceFd >= 0) fs.closeSync(workspaceFd)
+    if (homeFd >= 0) fs.closeSync(homeFd)
+  }
+}
+
 export const WORKSPACE_READ_SCRIPT =
   `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), process.stdout, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-read-failed\\n'); process.exitCode = 1 })`
 
@@ -341,3 +427,6 @@ export const WORKSPACE_WRITE_SCRIPT =
 
 export const WORKSPACE_INSTALL_SCRIPT =
   `(${runGuestWorkspaceInstall.toString()})(require('node:fs'), require('node:crypto'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-install-failed\\n'); process.exitCode = 1 })`
+
+export const WORKSPACE_DELETE_SCRIPT =
+  `(${runGuestWorkspaceDelete.toString()})(require('node:fs'), require('node:crypto'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-delete-failed\\n'); process.exitCode = 1 })`
