@@ -1,3 +1,15 @@
+## 2026-12-01 run script.md continuation
+
+- Baseline: main `f10b42d431d1def70272ffd543945ea078340f48`. PR #209 remains the active audit branch and is not merged.
+- PR #212 latest head `212a77b33c1ca5918145b530295cc4cf2e9f0fad` passed all 10 mandatory CI jobs in run #46559362976. Its bounded workspace enumeration changes are verified by Ubuntu/Windows Node 20.19.0/22.12.0, docs, security/dependencies, licenses, architecture baseline, and `ci-pass`.
+- PR #213 latest head `e309be552653de3a015a0b86d39e18fa6e8c566a` passed all 10 mandatory CI jobs in run #46559607614. Review P2 timing metadata was corrected to describe deterministic fixture selection rather than ripgrep, documented as DBG-154, and the review thread was resolved.
+- PR #209's D-117 audit now disables the optional `HARNESS_ROUTER_CMD` host-executable route: `scripts/eval-router.ts` rejects the setting, `scripts/router-command-backend.ts` is a fail-closed stub, and tests no longer spawn the fake router. DBG-155/AUD-063 record the finding and correction.
+- DBG-156 raises the semantic reindex benchmark from 2,000 to 100,000 facts for three samples. Run #1482 failed typecheck because a remaining profile rejection test referenced the removed `FAKE` fixture. DBG-157 records the correction at `89cd79939f0f6169be32c76a99730c4892adad46`. The architecture job had not completed before the run was superseded; no 100k-fact reindex result is claimed.
+- The latest PR #209 branch commits synchronize debug history, event log, build plan, state, audit checklist, and router component documentation. Fresh full CI remains required for the latest head. A generated failure-ledger refresh is also required after the recorded CI failure; do not hand-edit the ledger.
+- Phase 4 still lacks provider-backed bounded byte transfer, durable snapshot-manifest mapping in the provider, staged conflict-safe apply, rollback, and interrupted-transfer recovery. Live Vercel acceptance remains deferred and owner-authorized. Keep `COMMAND_TOOL` disabled.
+
+---
+
 ## 2026-12-01 PR #209 Windows path validation correction
 
 - Run #46552513066 exposed a Windows Node 22.12.0 test mismatch: literal `..` was treated as a trailing-dot filename before root confinement. The path was rejected, but the test expected the outside-project refusal.
