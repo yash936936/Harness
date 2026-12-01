@@ -1,3 +1,18 @@
+## DBG-190 — Snapshot-reader cleanup failure must quarantine the workspace — 2026-12-02
+
+**Severity:** P1 lifecycle and fail-closed safety  
+**Status:** Corrected on PR #219 branch; fresh CI verification pending.
+
+**Finding:** `readSnapshotFile()` suppressed a temporary snapshot-reader sandbox deletion error whenever the file transfer had already failed. The caller received only the transfer error, while remote cleanup remained unconfirmed and the durable workspace session stayed `ready` or `running`. Subsequent operations could therefore proceed without a confirmed cleanup outcome.
+
+**Correction:** Cleanup failure is now always surfaced. The provider preserves the transfer failure detail, reloads the durable session, verifies the same lease and fencing token, and compare-and-set transitions a matching `ready` or `running` session to `unknown`. A newer fence is never modified. Any quarantine failure is included in the surfaced cleanup error.
+
+**Regression:** A fake-client test forces deletion failure only for snapshot-restored reader sandboxes, consumes the stream, asserts the cleanup error, and verifies the workspace state becomes `unknown`.
+
+**Validation boundary:** The source and regression are committed on PR #219. No local test/typecheck command was run. The inspected GitHub Actions workflow-run query returned no runs for the previous PR head; the latest head must be checked again after the documentation commits. Vercel preview deployment status is not CI or live provider acceptance.
+
+---
+
 ## DBG-180 — PR #218 no-follow hashing and deterministic snapshot manifest primitives — 2026-12-01
 
 **Severity:** P1 security boundary implementation  
