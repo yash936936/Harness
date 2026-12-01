@@ -173,6 +173,33 @@ const TREE_LIMITS: WorkspaceTransferLimits = {
 }
 
 describe('Vercel workspace tree enumeration security', () => {
+  it('requires collect capability before remote snapshot enumeration', async () => {
+    const { fake, provider, runtime } = await setup()
+    const session = await runtime.open({
+      taskId: 'task-snapshot-no-collect',
+      sessionId: 'session-snapshot-no-collect',
+      idempotencyKey: 'open-snapshot-no-collect',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    await expect(provider.createSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      limits: TREE_LIMITS,
+    })).rejects.toThrow(/snapshot capability or workspace scope is invalid/)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(false)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
   it('creates a fenced snapshot manifest with a guest-computed file digest', async () => {
     const digest = 'b'.repeat(64)
     const { fake, provider, runtime } = await setup({
