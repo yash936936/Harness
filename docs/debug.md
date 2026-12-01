@@ -2315,3 +2315,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Disposition:** Desktop native build/launch measurements are not available under the current D-117 policy. Reopening them requires a redesigned workflow that executes within an explicitly selected remote cloud sandbox and a separate scope decision for platform-specific measurement. The pure process-tree aggregation helper remains available for supplied snapshots; no host process is launched by it.
 
 **Validation boundary:** Static source edits and regression coverage are committed to PR #209; fresh CI is required. No npm, npx, Cargo, PowerShell, Electron, Tauri, or other host process was run.
+
+
+## DBG-145 — reject oversized workspace directories before metadata copies — 2026-12-01
+
+**Finding:** `enumerateWorkspaceTree()` checked the entry quota only after mapping every provider-returned directory entry into a second `names` array and allocating a case-collision `Set`. A directory listing larger than the remaining manifest-entry quota therefore caused avoidable extra allocations before the operation failed.
+
+**Fix:** Compare the provider-returned child count against `limits.maxEntries - entries.length` immediately after `readdir()`, before mapping names, sorting, collision checks, or lstat/realpath calls. Added a regression fixture with more entries than the quota and asserted that no child metadata lookup occurs.
+
+**Limit:** The SDK's `readdir()` has already materialized its returned array before Harness receives it. This change bounds Harness's additional allocations, not the SDK's internal directory-list allocation. A provider API that streams directory entries would be needed to bound that layer too.
+
+**Validation boundary:** Source and regression test committed to PR #209. CI run #1319 passed the previous head; fresh CI is required for this change. No live Vercel or local command was run.
