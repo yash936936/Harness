@@ -20,9 +20,7 @@ export interface WorkspaceRemoteEntry {
 export class WorkspaceFindRecordParser {
   private field = ''
   private fields: string[] = []
-  private readonly seenPaths = new Map<string, 'file' | 'directory'>()
-  private readonly pathSpellings = new Map<string, string>()
-  private readonly pathsWithChildren = new Set<string>()
+  private readonly seenPaths = new Map<string, { readonly kind: 'file' | 'directory'; readonly path: string }>()
 
   constructor(private readonly maxEntries: number) {
     if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || maxEntries > 100_000) {
@@ -59,30 +57,11 @@ export class WorkspaceFindRecordParser {
               !isWorkspaceTransferPathAllowed(path)) {
             throw new TypeError('workspace transfer: remote path is not allowed')
           }
-          const segments = path.split('/')
-          let foldedPrefix = ''
-          let originalPrefix = ''
-          for (let index = 0; index < segments.length; index += 1) {
-            foldedPrefix = foldedPrefix ? `${foldedPrefix}/${segments[index]!.toLocaleLowerCase('en-US')}` : segments[index]!.toLocaleLowerCase('en-US')
-            originalPrefix = originalPrefix ? `${originalPrefix}/${segments[index]}` : segments[index]!
-            const previousSpelling = this.pathSpellings.get(foldedPrefix)
-            if (previousSpelling !== undefined && previousSpelling !== originalPrefix) {
-              throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
-            }
-            this.pathSpellings.set(foldedPrefix, originalPrefix)
-            if (index < segments.length - 1) this.pathsWithChildren.add(foldedPrefix)
-            if (index < segments.length - 1 && this.seenPaths.get(foldedPrefix) === 'file') {
-              throw new TypeError('workspace transfer: a remote file path is also used as a directory')
-            }
-          }
           const folded = path.toLocaleLowerCase('en-US')
-          if (kind === 'f' && this.pathsWithChildren.has(folded)) {
-            throw new TypeError('workspace transfer: a remote file path is also used as a directory')
-          }
           if (this.seenPaths.has(folded)) {
             throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
           }
-          this.seenPaths.set(folded, kind === 'f' ? 'file' : 'directory')
+          this.seenPaths.set(folded, { kind: kind === 'f' ? 'file' : 'directory', path })
           this.entryCount += 1
           if (this.entryCount > this.maxEntries) {
             throw new RangeError('workspace transfer: remote entry count exceeds its limit')
@@ -108,6 +87,24 @@ export class WorkspaceFindRecordParser {
   finish(): void {
     if (this.field.length !== 0 || this.fields.length !== 0) {
       throw new TypeError('workspace transfer: remote enumeration ended with a truncated record')
+    }
+    // find emits every directory. Validate each immediate parent after the full
+    // stream so output order is irrelevant, while retaining only one map entry
+    // per path rather than every ancestor prefix of every path.
+    for (const [foldedPath, entry] of this.seenPaths) {
+      const separator = foldedPath.lastIndexOf('/')
+      if (separator < 0) continue
+      const parentFolded = foldedPath.slice(0, separator)
+      const parent = this.seenPaths.get(parentFolded)
+      if (!parent || parent.kind !== 'directory') {
+        throw new TypeError(parent?.kind === 'file'
+          ? 'workspace transfer: a remote file path is also used as a directory'
+          : 'workspace transfer: remote path is missing its parent directory')
+      }
+      const originalParent = entry.path.slice(0, entry.path.lastIndexOf('/'))
+      if (parent.path !== originalParent) {
+        throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
+      }
     }
   }
 }
