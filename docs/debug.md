@@ -1,3 +1,16 @@
+## DBG-193 — PR #218 merge CI exposed a stale test fixture and generated export order — 2026-12-02
+
+**Severity:** P2 CI blockers  
+**Status:** Corrections present on latest PR #218 branch; fresh CI pending.
+
+**Evidence:** Historical GitHub Actions run #1709 (46602561188) failed typecheck on Windows Node 20/22 and Ubuntu Node 20/22 with TS2304 for limits at lines 25 and 38 of test/sandbox-vercel-transfer-streams.test.ts. The docs job reported docs/components/sandbox-vercel.md stale because WORKSPACE_HASH_SCRIPT appeared before WORKSPACE_READ_SCRIPT, unlike the current generator's source export order.
+
+**Correction evidence:** The latest branch file includes a module-level WorkspaceTransferLimits fixture and complete size/mode metadata arguments. The component block was regenerated from the current source inventory using the generator's export-order rules. The failure and resolution events were appended, and docs/FAILURE-LEDGER.md was regenerated using the same summarise() and renderLedger() logic as scripts/events/failure-report.mjs.
+
+**Verification boundary:** Run #1709 is an older merge commit. No Actions workflow run exists for the latest PR head, so these corrections remain unverified. No local commands were run. Do not treat Vercel preview checks as CI.
+
+---
+
 ## DBG-192 — Workspace creation must publish checkpoint generation one — 2026-12-02
 
 **Severity:** P1 durability correctness  
