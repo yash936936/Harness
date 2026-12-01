@@ -2835,3 +2835,17 @@ Recovery now fully consumes provider-tagged sandbox discovery after confirming t
 
 **Validation boundary:** Source and tests are committed on PR #218. No local test/typecheck or live provider call was run. Fresh Ubuntu/Windows Node 20/22 CI and a directory-delta integration test remain required.
 
+
+## DBG-213 — Snapshot list used an N+1 full-database read pattern — 2026-12-02
+
+**Severity:** P2 SQLite read amplification and latency  
+**Status:** Optimized; existing list integrity coverage applies; CI verification pending.
+
+**Finding:** SQLiteWorkspaceSnapshotStore.list() first loaded the snapshot IDs, then called get() once per ID. Each database.read() reloads the SQLite database into the in-memory engine, so listing up to 100 manifests repeated full database loads and checksum work setup.
+
+**Correction:** list() now performs one database.read() and steps a prepared statement row by row. It verifies each record checksum and manifest payload digest as it parses, retaining only the returned manifest objects rather than materializing a second array of raw JSON rows.
+
+**Regression coverage:** Existing snapshot-store tests cover ordered listing, persisted record checksums, and manifest payload integrity. No new behavior was introduced.
+
+**Validation boundary:** Source optimization is committed on PR #218. No local test or performance benchmark was run. Fresh CI and a large-manifest list benchmark remain required.
+
