@@ -1,3 +1,9 @@
+## 2026-12-01 PR #215 Windows Node 20 compaction timeout correction
+
+- CI #1649 (`46594932469`) failed only on Windows Node 20.19.0: the 1,200-write semantic sidecar compaction test exceeded its 60-second timeout. The remaining 1,442 tests passed; cleanup also reported `ENOTEMPTY` after the timed-out writer.
+- Ported the proven PR #211 fixture correction: 900 writes with a 24-character revision suffix, an explicit `compactSidecar()` spy assertion, 900 durable event assertions, a compacted sidecar ceiling, and restart recovery of revision 899. No production code changed.
+- Fresh full CI is pending. No local test or benchmark was run.
+
 ## 2026-12-01 PR #215 production default verified
 
 - CI #1644 passed all 10 jobs, including the fresh architecture benchmark and all four Ubuntu/Windows Node 20/22 verification jobs.
