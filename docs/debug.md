@@ -2209,3 +2209,15 @@ The first run of this stricter fixture failed only because the restart assertion
 
 ---
 
+
+## DBG-161 — unrelated profile/workspace tests exceeded the 5-second default timeout — 2026-12-01
+
+**Severity:** P2 CI reliability  
+**Status:** Corrected on PR #211 branch; fresh CI pending.
+
+CI run #1601 passed the semantic compaction test and most of the suite, but Ubuntu Node 22 timed out six tests in `test/profile-coding.test.ts` and `test/sandbox-vercel-workspace.test.ts` at the default 5-second limit. The same tests passed on Windows Node 20/22 and Ubuntu Node 20 in that run. No assertion failure or product exception was reported for these tests.
+
+Both files now use a 30-second test timeout and 60-second hook timeout. This changes only the allowed completion time, not assertions or test coverage. Fresh CI is required to verify the fix.
+
+---
+
