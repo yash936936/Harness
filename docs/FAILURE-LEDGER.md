@@ -12,6 +12,7 @@
 | 5 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
 | 6 | 0 | 1 | resolved | D-110-D-117-audit | `D-117 wrapper test rejects warning text instead of executable command` | 2026-12-01 | 2026-12-01 |  |
 | 7 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
+| 8 | 0 | 1 | resolved | CI | `Windows Node 22.12.0 path traversal test rejected by invalid-segment validation before root confinement` | 2026-12-01 | 2026-12-01 | `npm test (GitHub Actions run #46552513066, job 142319381079)` |
 
 **HOLD** = the same failure recurred at least the threshold number of times without a resolution. Stop retrying it. See AGENTS.md, "Repeated failure rule". Log a `resolution` event once the part is changed wholesale or put on hold with a decision ID.
 
