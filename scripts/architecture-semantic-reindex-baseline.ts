@@ -118,6 +118,7 @@ async function runSample(root: string, sample: number) {
     observe()
   }
   const endStage = () => {
+    if (stageStack.length === 0) throw new Error('semantic benchmark: stage stack underflow')
     observe()
     stageStack.pop()
   }
@@ -195,6 +196,7 @@ async function runSample(root: string, sample: number) {
     const indexManifestBytes = await fileBytes(join(dataDir, 'semantic.index.meta.json'))
     const checkpointBytes = await fileBytes(join(dataDir, 'semantic.reindex.checkpoint.json'))
     endStage()
+    if (stageStack.length !== 0) throw new Error(`semantic benchmark: ${stageStack.length} stage frame(s) left open`)
 
     return {
       sample,
