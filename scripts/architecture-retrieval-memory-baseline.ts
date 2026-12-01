@@ -157,7 +157,7 @@ async function main(): Promise<void> {
           maxCandidateChunks: 5_000,
         },
         memory: 'process RSS, V8 heapUsed, external and arrayBuffers sampled every 1 ms during rank.search; deltas are process-wide and sampling can miss short-lived peaks',
-        timing: 'end-to-end RetrievalRank.search including ripgrep, bounded file read, line/chunk preparation, tokenization and BM25 scoring; fixture creation excluded',
+        timing: 'end-to-end RetrievalRank.search including deterministic fixture candidate selection, bounded file read, line/chunk preparation, tokenization and BM25 scoring; fixture creation excluded',
       },
       results: {
         elapsedMs: stats(samples.map((sample) => sample.elapsedMs)),
