@@ -658,6 +658,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     }
     const authorize = async (path: string): Promise<void> => {
       input.signal?.throwIfAborted()
+      await this.assertEgress(session.projectId)
       const current = await this.assertSession(input.workspaceId, ['ready', 'running'])
       if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
           current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken) {
