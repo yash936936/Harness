@@ -2207,3 +2207,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Update the hand-written guide to describe the capability-checked metadata enumeration path, its secret/symlink/special-file/case-collision/root-containment/hard-link checks, quota enforcement, and the remaining Vercel SDK `readdir()` allocation limit. State explicitly that byte reads, hashes, and governed apply remain unimplemented. Generated content between markers was not edited.
 
 **Validation boundary:** Documentation check is part of the PR CI matrix; no local commands or live Vercel calls were run.
+
+
+## DBG-139 — standalone workspace enumerator trusted a symlinked root — 2026-12-01
+
+**Finding:** `VercelWorkspaceSessionProvider.enumerateWorkspace()` already checked that the provider root resolved to its expected dedicated-home path, but the exported `enumerateWorkspaceTree()` helper then called `realpath(rootPath)` and accepted any absolute result as its trust root. Direct callers of the helper could therefore pass a symlinked root and cause traversal outside the intended workspace. Keeping the invariant only in the provider wrapper also left a check/use gap between its first `realpath` and the helper's second lookup.
+
+**Correction:** Require the helper's resolved root to equal the supplied canonical absolute root path, not merely be absolute. Add a regression proving a root that resolves to `/etc` is rejected before `readdir()` is called. The provider wrapper retains its own root identity check as defense in depth.
+
+**Validation boundary:** Full Ubuntu/Windows Node 20/22 CI required. No live Vercel call or host command was used.
