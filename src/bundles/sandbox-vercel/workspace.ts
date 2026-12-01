@@ -1727,6 +1727,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         const legacyFence = legacyScope && tags['harness_owner'] === undefined &&
           tags['harness_lease'] === undefined && tags['harness_fence'] === undefined
         const knownName = sandbox.name === session.workspaceId ||
+          /^harness-workspace-operation-[0-9a-f-]{36}$/.test(sandbox.name) ||
           /^hwsr-[a-f0-9]{24}$/.test(sandbox.name) ||
           /^harness-checkpoint-reader-[0-9a-f-]{36}$/.test(sandbox.name)
         if (!knownName || (!currentFence && !legacyFence)) {
