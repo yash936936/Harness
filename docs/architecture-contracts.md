@@ -456,3 +456,22 @@ Fresh processes eliminate cross-sample RSS carryover, but the outer reindex-core
 CI #1576 (`46588306049`) passed all 10 mandatory jobs. Three fresh-process samples each made 1,563 vector-upsert calls. The vector-upsert stage accumulated 713.5-792.3 MiB net RSS change and 792.8-797.5 MiB positive end-of-invocation RSS growth; the outer reindex-core stage accumulated 841.1-846.5 MiB net RSS change. Embedding RSS change was zero, and source-page net changes were small. This locates most growth within repeated vector-upsert invocations, which use LanceDB `mergeInsert` with matched-row updates and inserts. It does not prove a native leak or distinguish LanceDB internal buffers, fragment metadata, and allocator retention.
 
 The measured reindex p50/p95 was 132.95/132.98 seconds, but this profiler version made an extra `process.memoryUsage()` call at every stage end. DBG-172 reuses the observer's sample; a fresh run is required for comparable timing.
+
+### Controlled semantic reindex batch-size comparison: CI run #1603
+
+A controlled experiment on PR #215 used the same 100,000-fact fixture, real LanceDB, deterministic 64-dimensional hashing embeddings, three fresh child processes, and 5 ms RSS sampling. Only the vector upsert batch changed from 64 to 256; embedding provider batches remained 64.
+
+| Measurement | 64-row batches, CI #1581 | 256-row batches, CI #1603 |
+|---|---:|---:|
+| Reindex elapsed p50 | 128.245 s | 34.056 s |
+| Reindex elapsed p95 | 128.626 s | 34.972 s |
+| Throughput p50 | 779.8 facts/s | 2,936.3 facts/s |
+| Throughput p95 | 783.6 facts/s | 2,975.7 facts/s |
+| Sampled RSS delta p50 | 902,221,824 B | 193,249,280 B |
+| Sampled RSS delta p95 | 904,548,352 B | 194,736,128 B |
+| Vector upsert calls per sample | 1,563 | 391 |
+
+The 256-row experiment reduced sampled peak RSS delta by approximately 78.6% and elapsed time by approximately 73.5% versus the 64-row baseline. The embedding provider still received 1,563 requests of at most 64 texts; the reduction was in vector upsert calls, not model/embedding batch size. This is strong evidence that repeated small LanceDB merge-upserts were a major source of allocation and runtime overhead in this workload. It does not prove a native memory leak or generalize to other dimensions, providers, or hardware.
+
+The production default is now 256. The benchmark no longer overrides `reindexBatchSize`; it asserts that the observed maximum vector upsert batch equals the production default. A focused test also asserts the default page size. Fresh full CI must verify the production-default change.
+
