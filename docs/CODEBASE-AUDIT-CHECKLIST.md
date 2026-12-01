@@ -1,3 +1,17 @@
+## 2026-12-02 PR #218 scoped D-110/D-117 audit continuation
+
+**Scope actually inspected:** current main runtime source for the host-execution trace, PR #218 workspace provider and SQLite session-store paths, the PR #218 cross-process worker and recovery tests, and the named evaluation/desktop benchmark scripts. This is not a complete file-by-file audit of the repository.
+
+- Built-in coding and minimal profiles do not register the generic host Subprocess service. The coding profile rejects sandbox configuration while Vercel workspace transfer and policy integration remain unaccepted; the CLI filters command/search/list tools. Keep COMMAND_TOOL disabled.
+- The current src tree direct-child-process import test finds only bundles/subprocess/index.ts. The only source-tree consumer importing that service is bundles/sandbox-crabbox/index.ts, which remains held by D-110 and is not registered by built-in profiles.
+- Separate host-process code remains under scripts/: router-command-backend.ts is documented as evaluation-only and imported by eval-router.ts; eval-label-provenance.ts invokes Git to verify D-109 labels; diagnose-windows-env.cjs is a historical diagnostic; architecture-retrieval-memory-baseline.ts uses Subprocess as part of the GitHub Actions performance baseline; architecture-reservation-baseline.ts uses child processes for its CI concurrency benchmark. These are not coding-profile runtime paths, but their invocation boundaries and local-run policy still require review.
+- app/desktop/bench contains Electron/Tauri scaffolding, build, and process-measurement scripts. Its README explicitly marks the desktop work as historical/out of scope under D-115. Do not run these scripts as part of this task.
+- Existing test/d117-host-execution-boundary.test.ts scans src/ for child_process imports and Subprocess consumers. It does not scan scripts/ or app/desktop; this is a deliberate scope limitation, not proof that those folders contain no host process execution.
+- DBG-208: SQLite session transitions now require changes() === 1 after the conditional UPDATE. The independent-process lock test exercises a second process attempting the same ready-to-transferring CAS while the first process holds it.
+- DBG-209: recovery and close no longer accept a reader-shaped sandbox with a standalone scope digest but no stable workspace-scope tag. A regression fixture verifies such a resource is preserved.
+- Remaining audit work: trace the other 372-file repository inventory by source folder and entry point, verify every direct command/process execution path and dynamic import, review profile/CLI reachability, inspect desktop and scripts invocation policy against D-110/D-117/D-115, and reconcile audit results with current docs. No claim of repository-wide completion is made.
+- Verification: no local commands were run. PR #218 has no fresh GitHub Actions runs on its latest head; live Vercel acceptance remains deferred.
+
 # Full codebase audit checklist
 
 ## 2026-11-21 latest main and verified closeout
