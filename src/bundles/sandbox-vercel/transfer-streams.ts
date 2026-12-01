@@ -298,10 +298,10 @@ export function createWorkspaceTransferFileFromLogs(
     signal?.throwIfAborted()
     const command = await startCommand()
     let settled = false
-    const wait = command.wait({ signal })
-    const decoder = new BoundedBase64Decoder(limits.chunkBytes, sizeBytes)
+    const wait = command.wait()
+    const decoder = new BoundedBase64Decoder(Math.max(3, limits.chunkBytes), sizeBytes)
     const digest = createHash('sha256')
-    const maxEncodedSlice = Math.max(4, Math.floor(limits.chunkBytes / 3) * 4)
+    const maxEncodedSlice = Math.max(4, Math.floor(Math.max(3, limits.chunkBytes) / 3) * 4)
     const expectedEncodedBytes = Math.ceil(sizeBytes / 3) * 4
     let encodedBytes = 0
     let stderrBytes = 0
@@ -326,20 +326,26 @@ export function createWorkspaceTransferFileFromLogs(
           const decoded: Uint8Array[] = []
           decoder.push(encoded, (bytes) => decoded.push(bytes))
           for (const bytes of decoded) {
-            digest.update(bytes)
-            const chunk: WorkspaceTransferChunk = { offset, bytes }
-            offset += bytes.byteLength
-            yield chunk
+            for (let start = 0; start < bytes.byteLength; start += limits.chunkBytes) {
+              const part = bytes.subarray(start, Math.min(bytes.byteLength, start + limits.chunkBytes))
+              digest.update(part)
+              const chunk: WorkspaceTransferChunk = { offset, bytes: part }
+              offset += part.byteLength
+              yield chunk
+            }
           }
         }
       }
       const finalChunks: Uint8Array[] = []
       decoder.finish((bytes) => finalChunks.push(bytes))
       for (const bytes of finalChunks) {
-        digest.update(bytes)
-        const chunk: WorkspaceTransferChunk = { offset, bytes }
-        offset += bytes.byteLength
-        yield chunk
+        for (let start = 0; start < bytes.byteLength; start += limits.chunkBytes) {
+          const part = bytes.subarray(start, Math.min(bytes.byteLength, start + limits.chunkBytes))
+          digest.update(part)
+          const chunk: WorkspaceTransferChunk = { offset, bytes: part }
+          offset += part.byteLength
+          yield chunk
+        }
       }
       const result = await wait
       settled = true
@@ -355,14 +361,14 @@ export function createWorkspaceTransferFileFromLogs(
     } catch (error) {
       if (!settled) {
         try { await command.kill('SIGTERM') } catch { /* best-effort termination before caller cleanup */ }
-        try { await command.wait() } catch { /* preserve the original read failure */ }
+        try { await wait } catch { /* preserve the original read failure */ }
         settled = true
       }
       throw error
     } finally {
       if (!settled) {
         try { await command.kill('SIGTERM') } catch { /* consumer may have stopped early */ }
-        try { await command.wait() } catch { /* preserve iterator cancellation */ }
+        try { await wait } catch { /* preserve iterator cancellation */ }
       }
     }
   }
