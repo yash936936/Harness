@@ -113,6 +113,7 @@ async function runSample(root: string, sample: number) {
       stagePeakArrayBuffersBytes[stage.name] = Math.max(stagePeakArrayBuffersBytes[stage.name] ?? 0, usage.arrayBuffers)
       stagePeakArrayBuffersDeltaBytes[stage.name] = Math.max(stagePeakArrayBuffersDeltaBytes[stage.name] ?? 0, Math.max(0, usage.arrayBuffers - stage.startArrayBuffers))
     }
+    return usage
   }
   const startStage = (name: string) => {
     const usage = process.memoryUsage()
@@ -131,9 +132,8 @@ async function runSample(root: string, sample: number) {
   }
   const endStage = () => {
     if (stageStack.length === 0) throw new Error('semantic benchmark: stage stack underflow')
-    observe()
+    const usage = observe()
     const stage = stageStack[stageStack.length - 1]!
-    const usage = process.memoryUsage()
     const rssDelta = usage.rss - stage.startRss
     const heapDelta = usage.heapUsed - stage.startHeapUsed
     const externalDelta = usage.external - stage.startExternal
