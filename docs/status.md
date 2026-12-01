@@ -1,3 +1,12 @@
+## 2026-12-01 stage-level semantic reindex profiling CI validation
+
+- PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560), including all four Ubuntu/Windows Node 20.19.0/22.12.0 verification jobs, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`.
+- DBG-166 stage instrumentation and DBG-168 stack-balance assertions are now CI-validated. The architecture benchmark writes its JSON report to the GitHub Actions step summary. The connector evidence confirms successful step completion but does not expose that summary payload; no stage-specific memory figures are claimed in this record.
+- Loop 3 remains in progress. Inspect the summary's three fresh-process samples, attribute RSS/V8 heap/external/ArrayBuffer peaks, then choose a targeted optimization. Concurrent-reader rebuild stress and crash/restart failure injection remain open.
+- PR #209 remains open and unmerged. No local command, host execution, or live Vercel acceptance was performed.
+
+---
+
 ## 2026-12-01 semantic reindex profiling instrumentation
 
 - DBG-166 adds stage-level memory attribution to the 100,000-fact architecture benchmark: legacy migration, semantic index loading/rebuild, source-page reads, embedding, vector upsert, and reindex core are measured separately.
