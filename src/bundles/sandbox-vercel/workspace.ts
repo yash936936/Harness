@@ -575,6 +575,93 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
   }
 
 
+  private async reconcilePreviousFenceSandboxes(
+    previous: WorkspaceSession,
+    next: { readonly ownerId: string; readonly leaseId: string; readonly fencingToken: number },
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (!previous.leaseId || !Number.isSafeInteger(previous.fencingToken)) {
+      throw new WorkspaceTransferUnsafeError('vercel-workspace: previous workspace fence is incomplete')
+    }
+    if (await this.leases.isCurrent(previous.leaseId, previous.ownerId, previous.fencingToken)) {
+      throw new WorkspaceTransferUnsafeError('vercel-workspace: previous workspace lease became current during orphan reconciliation')
+    }
+    if (!await this.leases.isCurrent(next.leaseId, next.ownerId, next.fencingToken)) {
+      throw new WorkspaceTransferUnsafeError('vercel-workspace: replacement workspace lease is stale during orphan reconciliation')
+    }
+
+    const stableDigest = scopeDigest(previous)
+    const legacyDigest = legacyScopeDigest(previous)
+    const knownName = (name: string): boolean =>
+      name === previous.workspaceId ||
+      /^harness-workspace-operation-[0-9a-f-]{36}$/.test(name) ||
+      /^hwsr-[a-f0-9]{24}$/.test(name) ||
+      /^harness-(?:snapshot|checkpoint|recovery)-reader-[0-9a-f-]{36}$/.test(name)
+    const matches: VercelWorkspaceSandbox[] = []
+    try {
+      signal?.throwIfAborted()
+      await this.assertEgress(previous.projectId)
+      const resources = await (await this.getClient()).list({
+        tags: { harness_provider: PROVIDER_TAG },
+        signal,
+      })
+      for await (const sandbox of resources) {
+        signal?.throwIfAborted()
+        const tags = sandbox.tags
+        if (tags?.['harness_provider'] !== PROVIDER_TAG) continue
+        const readerName = /^harness-(?:snapshot|checkpoint|recovery)-reader-[0-9a-f-]{36}$/.test(sandbox.name)
+        const scopeTag = tags['harness_scope']
+        const readerScope = readerName && typeof scopeTag === 'string' &&
+          scopeTag.startsWith(stableDigest + ':') &&
+          /^[a-f0-9]{64}$/.test(scopeTag.slice(stableDigest.length + 1))
+        const stableScope = tags['harness_workspace_scope'] === stableDigest ||
+          scopeTag === stableDigest || readerScope
+        const legacyScope = sandbox.name === previous.workspaceId && scopeTag === legacyDigest
+        if (!stableScope && !legacyScope) continue
+        const exactPreviousFence = stableScope &&
+          tags['harness_owner'] === previous.ownerId &&
+          tags['harness_lease'] === previous.leaseId &&
+          tags['harness_fence'] === String(previous.fencingToken)
+        const exactLegacyFence = legacyScope &&
+          tags['harness_owner'] === undefined &&
+          tags['harness_lease'] === undefined &&
+          tags['harness_fence'] === undefined
+        if (!exactPreviousFence && !exactLegacyFence) continue
+        if (!knownName(sandbox.name)) {
+          throw new WorkspaceTransferUnsafeError(
+            'vercel-workspace: previous-fence resource has an unknown name; refusing orphan cleanup',
+          )
+        }
+        matches.push(sandbox)
+      }
+    } catch (error) {
+      if (error instanceof WorkspaceTransferUnsafeError) throw error
+      throw new WorkspaceTransferUnsafeError(
+        'vercel-workspace: previous-fence resource discovery was not complete (' + detail(error) + ')',
+      )
+    }
+
+    for (const sandbox of matches) {
+      signal?.throwIfAborted()
+      if (await this.leases.isCurrent(previous.leaseId, previous.ownerId, previous.fencingToken)) {
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: previous lease became current before orphan deletion')
+      }
+      if (!await this.leases.isCurrent(next.leaseId, next.ownerId, next.fencingToken)) {
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: replacement lease expired before orphan deletion')
+      }
+      await this.assertEgress(previous.projectId)
+      try {
+        // Delete the disposable VM only. The committed checkpoint snapshot remains authoritative.
+        await sandbox.delete({ deleteOrphanSnapshots: false })
+      } catch (error) {
+        throw new WorkspaceTransferUnsafeError(
+          'vercel-workspace: previous-fence sandbox cleanup was not confirmed for ' +
+          sandbox.name + ' (' + detail(error) + ')',
+        )
+      }
+    }
+  }
+
   async recover(input: RecoverWorkspaceSessionInput): Promise<void> {
     const previous = input.previous
     if (!previous || previous.provider !== this.name || !previous.leaseId ||
@@ -631,6 +718,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       throw new Error('vercel-workspace: recovery snapshot manifest is missing or outside the prior task scope')
     }
     validateWorkspaceSnapshotManifest(manifest, WORKSPACE_TRANSFER_HARD_LIMITS)
+
+    // Reconcile crash-orphaned VMs from the expired fence before adopting the checkpoint.
+    await this.reconcilePreviousFenceSandboxes(previous, input, input.signal)
 
     // Recovery proves the committed checkpoint can be restored under the new fence.
     // It never retrieves or resumes the previous named sandbox.
