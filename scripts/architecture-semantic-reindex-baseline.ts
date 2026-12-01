@@ -63,12 +63,21 @@ async function runSample(root: string, sample: number) {
   let activeStage = 'setup'
   let stageStartRss = rssBefore
   let stageStartHeapUsed = process.memoryUsage().heapUsed
+  let stageStartExternal = process.memoryUsage().external
+  let stageStartArrayBuffers = process.memoryUsage().arrayBuffers
   const stageStartRssBytes: Record<string, number> = { setup: rssBefore }
   const stageStartHeapUsedBytes: Record<string, number> = { setup: stageStartHeapUsed }
+  const stageStartExternalBytes: Record<string, number> = { setup: stageStartExternal }
+  const stageStartArrayBuffersBytes: Record<string, number> = { setup: stageStartArrayBuffers }
   const stagePeakRssBytes: Record<string, number> = {}
   const stagePeakRssDeltaBytes: Record<string, number> = {}
   const stagePeakHeapUsedBytes: Record<string, number> = {}
   const stagePeakHeapUsedDeltaBytes: Record<string, number> = {}
+  const stagePeakExternalBytes: Record<string, number> = {}
+  const stagePeakExternalDeltaBytes: Record<string, number> = {}
+  const stagePeakArrayBuffersBytes: Record<string, number> = {}
+  const stagePeakArrayBuffersDeltaBytes: Record<string, number> = {}
+  const originalStoreMethods = new Map<string, (...args: any[]) => any>()
   const observe = () => {
     const usage = process.memoryUsage()
     peakRss = Math.max(peakRss, usage.rss)
@@ -76,14 +85,22 @@ async function runSample(root: string, sample: number) {
     stagePeakRssDeltaBytes[activeStage] = Math.max(stagePeakRssDeltaBytes[activeStage] ?? 0, Math.max(0, usage.rss - stageStartRss))
     stagePeakHeapUsedBytes[activeStage] = Math.max(stagePeakHeapUsedBytes[activeStage] ?? 0, usage.heapUsed)
     stagePeakHeapUsedDeltaBytes[activeStage] = Math.max(stagePeakHeapUsedDeltaBytes[activeStage] ?? 0, Math.max(0, usage.heapUsed - stageStartHeapUsed))
+    stagePeakExternalBytes[activeStage] = Math.max(stagePeakExternalBytes[activeStage] ?? 0, usage.external)
+    stagePeakExternalDeltaBytes[activeStage] = Math.max(stagePeakExternalDeltaBytes[activeStage] ?? 0, Math.max(0, usage.external - stageStartExternal))
+    stagePeakArrayBuffersBytes[activeStage] = Math.max(stagePeakArrayBuffersBytes[activeStage] ?? 0, usage.arrayBuffers)
+    stagePeakArrayBuffersDeltaBytes[activeStage] = Math.max(stagePeakArrayBuffersDeltaBytes[activeStage] ?? 0, Math.max(0, usage.arrayBuffers - stageStartArrayBuffers))
   }
   const startStage = (name: string) => {
     const usage = process.memoryUsage()
     activeStage = name
     stageStartRss = usage.rss
     stageStartHeapUsed = usage.heapUsed
-    stageStartRssBytes[name] = usage.rss
-    stageStartHeapUsedBytes[name] = usage.heapUsed
+    stageStartExternal = usage.external
+    stageStartArrayBuffers = usage.arrayBuffers
+    stageStartRssBytes[name] ??= usage.rss
+    stageStartHeapUsedBytes[name] ??= usage.heapUsed
+    stageStartExternalBytes[name] ??= usage.external
+    stageStartArrayBuffersBytes[name] ??= usage.arrayBuffers
     observe()
   }
   const endStage = () => observe()
@@ -110,7 +127,6 @@ async function runSample(root: string, sample: number) {
     fibers.push(await ctx.plugin(LanceVectorStore, { path: dbDir }))
 
     const storePrototype = SemanticFactStore.prototype as any
-    const originalStoreMethods = new Map<string, (...args: any[]) => any>()
     const wrapStoreMethod = (method: string, stage: string) => {
       const original = storePrototype[method]
       if (typeof original !== 'function') throw new Error(`semantic benchmark: missing store method ${method}`)
@@ -182,13 +198,22 @@ async function runSample(root: string, sample: number) {
       peakRssDeltaBytes: Math.max(0, peakRss - rssBefore),
       stageStartRssBytes,
       stageStartHeapUsedBytes,
+      stageStartExternalBytes,
+      stageStartArrayBuffersBytes,
       stagePeakRssBytes,
       stagePeakRssDeltaBytes,
       stagePeakHeapUsedBytes,
       stagePeakHeapUsedDeltaBytes,
+      stagePeakExternalBytes,
+      stagePeakExternalDeltaBytes,
+      stagePeakArrayBuffersBytes,
+      stagePeakArrayBuffersDeltaBytes,
     }
   } finally {
     clearInterval(monitor)
+    for (const [method, original] of originalStoreMethods) {
+      ;(SemanticFactStore.prototype as any)[method] = original
+    }
     for (const fiber of fibers.reverse()) await fiber.dispose()
   }
 }
@@ -291,7 +316,7 @@ if (WORKER) {
       checkpointBytesAfterCompletion: samples.map((s) => s.checkpointBytes),
       samples,
     },
-    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage start baselines and stage delta peaks distinguish one-time legacy migration/index construction from source-page reads, embedding and vector upserts. Stage absolute peaks are process-wide; delta peaks compare each invocation against its own start baseline and do not charge retained allocations again. The benchmark explicitly configures the 100,000-fact quota. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
+    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage start baselines and stage delta peaks distinguish one-time legacy migration/index construction from source-page reads, embedding and vector upserts. Stage absolute peaks are process-wide; delta peaks compare each invocation against its own start baseline and do not charge retained allocations again. RSS, V8 heap, external memory, and ArrayBuffer usage are tracked separately. The benchmark explicitly configures the 100,000-fact quota. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
   }
   const output = JSON.stringify(report, null, 2)
   console.log(output)
