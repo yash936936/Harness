@@ -2717,3 +2717,19 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 
 **Validation boundary:** Source, tests, and this finding are committed on the PR #218 branch. No local typecheck/tests or live Vercel calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
 
+
+
+## DBG-204 — Conflict-safe atomic workspace apply — 2026-12-02
+
+**Severity:** P1 workspace integrity
+**Status:** Provider implementation and regression tests committed; CI verification pending.
+
+**Change:** Added `applyChanges()` for ordered create/modify/delete sets against the exact current checkpoint snapshot. It validates sorted unique canonical paths, base manifest membership, per-file and aggregate quotas, operation hashes, path hierarchy, case-fold collisions, and the write/list/collect capabilities. It restores the exact committed checkpoint into a fresh disposable deny-all VM, re-enumerates the base, and checks every create target or base digest before mutating any path. Uploaded files are streamed through bounded private staging. Guest installation uses no-follow parent descriptors, a no-overwrite hard-link publish for creates, and a base-digest recheck before modifications. Deletes re-open and hash the exact regular file before unlinking.
+
+**Atomicity boundary:** All changes occur only inside the disposable restored VM. The provider validates the final complete file set and hashes, snapshots the result, persists its manifest, then advances the checkpoint with generation CAS. Any conflict returns without mutation; any later failure discards the VM and leaves the prior checkpoint pointer unchanged. Cleanup failure quarantines only the matching fence as `unknown`.
+
+**Regression coverage:** Added a provider test for successful create plus checkpoint advancement, a pre-mutation conflict test, and guest-level tests for digest-fenced deletion and no-overwrite installation. The helper rechecks file identities and hashes immediately before the filesystem operation.
+
+**Remaining review:** Run full CI and inspect race/failure behavior on the real SDK before acceptance. Directory entries are retained from the base snapshot; empty directories are not explicit change operations. The full repository security/performance audit and live Vercel acceptance remain pending. No local tests/typecheck or live Vercel calls were run; `COMMAND_TOOL` remains disabled.
+
+**Commits:** `e5673d1c8b238a091f3f294b637bc0e4683e0aee`, `fdb1d0740d28094687214e0fa203c9f97ec0a2ef`, `f36d6c4d4837072b64c32160c41030f80150f17b`, `ad4ee49fc8368be0de0e4917b09ae5f268a2f06c`, `386070d2ba1ad1f4a35aef4b6968f1ee5eb76f7e`, `42e8bc3e4880899060f1144116629c6b0718ea0e`, `480c3053b4657895ac2f4f4779b116caf3b48e58`, `301d82168dee8e248ec372aadcefb135a2652327`.
