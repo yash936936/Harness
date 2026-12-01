@@ -554,7 +554,7 @@ describe('Vercel task-scoped workspace provider', () => {
       idempotencyKey: 'open-home-create',
       ttlMs: 120_000,
     })).rejects.toThrow(/unexpected isolated workspace user home/)
-    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: true }])
+    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
   })
 
   it('revalidates the isolated user home when reattaching to a sandbox', async () => {
@@ -693,7 +693,7 @@ describe('Vercel task-scoped workspace provider', () => {
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'get')).toBe(false)
   })
 
-  it('deletes the persistent sandbox when isolated-user initialization fails', async () => {
+  it('deletes the ephemeral creation sandbox when isolated-user initialization fails', async () => {
     const { fake, runtime } = await setup({ createUserFails: true })
     await expect(runtime.open({
       taskId: 'task-create-fail', sessionId: 'session-create-fail', idempotencyKey: 'open-create-fail', ttlMs: 120_000,
@@ -746,7 +746,7 @@ describe('Vercel task-scoped workspace provider', () => {
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'get')).toBe(false)
   })
 
-  it('creates persistent deny-all sandboxes and executes as an isolated user', async () => {
+  it('creates and executes from ephemeral deny-all checkpoint sandboxes', async () => {
     const { fake, runtime, snapshots } = await setup()
     const session = await runtime.open({ taskId: 'task-1', sessionId: 'session-1', idempotencyKey: 'open-1', ttlMs: 120_000 })
     expect(session).toMatchObject({ provider: 'vercel', ownerId: 'owner-1', state: 'ready' })
@@ -807,12 +807,20 @@ describe('Vercel task-scoped workspace provider', () => {
     })
     const create = fake.calls.find((call) => Array.isArray(call) && call[0] === 'create') as [string, Record<string, unknown>]
     expect(create[1]).toMatchObject({
-      name: session.workspaceId,
-      persistent: true,
+      persistent: false,
       networkPolicy: 'deny-all',
       keepLastSnapshots: { count: 1, deleteEvicted: true },
     })
-    expect((create[1] as { tags: Record<string, string> }).tags.harness_workspace_scope).toMatch(/^[a-f0-9]{64}$/)
+    expect((create[1] as { name: string }).name).toMatch(/^harness-workspace-operation-/)
+    expect((create[1] as { tags: Record<string, string> }).tags.harness_scope).toMatch(/^[a-f0-9]{64}$/)
+    const commandRestore = fake.calls.find((call) =>
+      Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { source?: unknown }).source !== undefined,
+    ) as [string, { source?: { snapshotId?: string }; persistent?: boolean }]
+    expect(commandRestore[1]).toMatchObject({
+      source: { type: 'snapshot', snapshotId: 'snap_workspace_test_1' },
+      persistent: false,
+    })
     expect(create[1]).not.toHaveProperty('env')
     expect(fake.calls).toContainEqual(['createUser', 'harness'])
     const run = fake.calls.find((call) => Array.isArray(call) && call[0] === 'run') as [string, { cmd: string; args: string[]; cwd: string }]
