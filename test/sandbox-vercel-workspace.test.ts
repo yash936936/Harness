@@ -24,8 +24,10 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; waitMs?: number; killFails?: boolean; hashOutput?: string } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string } = {}) {
   const calls: unknown[] = []
+  let stdoutIndex = 0
+  let hashIndex = 0
   const sandboxes = new Map<string, VercelWorkspaceSandbox>()
   const deleted = new Set<string>()
   const user: VercelWorkspaceUser = {
@@ -37,7 +39,10 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
         async *logs() {
           const hashing = request.args[1]?.includes('workspace-hash-failed') === true
           const reading = request.args[1]?.includes('workspace-read-failed') === true
-          const output = reading ? options.readOutput ?? 'YWJj' : hashing ? options.hashOutput ?? 'a'.repeat(64) + '\n' : options.stdout ?? 'ok'
+          const output = reading ? options.readOutput ?? 'YWJj' : hashing
+            ? options.hashOutputs?.[hashIndex++] ?? options.hashOutput ?? 'a'.repeat(64) + '\n'
+            : request.cmd === 'find' ? options.stdoutOutputs?.[stdoutIndex++] ?? options.stdout ?? 'ok'
+            : options.stdout ?? 'ok'
           yield { stream: 'stdout', data: output }
           yield { stream: 'stderr', data: options.stderr ?? 'warn' }
         },
@@ -253,6 +258,67 @@ describe('Vercel workspace tree enumeration security', () => {
       (call[1] as { args?: string[] }).args?.[1]?.includes('workspace-hash-failed'))
     expect(hashCommand).toBeDefined()
     expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(3)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
+  it('collects sorted create and delete changes against a persisted snapshot manifest', async () => {
+    const baseDigest = 'a'.repeat(64)
+    const currentDigest = 'c'.repeat(64)
+    const { provider, runtime, sessions } = await setup({
+      stdoutOutputs: [
+        findRecord('f', '3', '644', '1', 'src/a.txt'),
+        findRecord('f', '4', '644', '1', 'src/b.txt'),
+      ],
+      hashOutputs: [baseDigest + '\n', currentDigest + '\n'],
+    })
+    const session = await runtime.open({
+      taskId: 'task-collect-changes',
+      sessionId: 'session-collect-changes',
+      idempotencyKey: 'open-collect-changes',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    await sessions.transitionSession({
+      workspaceId: session.workspaceId,
+      ownerId: session.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'ready',
+      nextState: 'running',
+    })
+    const base = await provider.createSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      limits: TREE_LIMITS,
+    })
+    const changes = await provider.collectChanges({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      snapshotId: base.snapshotId,
+      limits: TREE_LIMITS,
+    })
+    expect(changes).toEqual({
+      workspaceId: session.workspaceId,
+      snapshotId: base.snapshotId,
+      changes: [
+        { path: 'src/a.txt', operation: 'delete', baseSha256: baseDigest, sizeBytes: 0 },
+        { path: 'src/b.txt', operation: 'create', resultSha256: currentDigest, sizeBytes: 4 },
+      ],
+      totalBytes: 4,
+    })
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
