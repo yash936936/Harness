@@ -23,7 +23,7 @@ async function main(): Promise<void> {
 
   if (mode === 'hold') {
     await transition('ready', 'transferring')
-    process.stdout.write('locked\\n')
+    process.stdout.write('locked\n')
     const holdMs = Number(holdText ?? '250')
     await new Promise((resolve) => setTimeout(resolve, holdMs))
     await transition('transferring', 'ready')
