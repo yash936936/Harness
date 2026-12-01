@@ -276,6 +276,18 @@ The fixture contains 2,000 persisted facts and verifies 2,000 vectors. Embedding
 
 The source event log is authoritative; the identity index and manifest are rebuildable. Reindex reads indexed fact pages, processes bounded embedding/upsert batches, and persists restart checkpoints after successful idempotent upserts. RSS is sampled every 5 ms during setup and reindex, so it is process-wide and can miss short-lived peaks. Three samples are not a stable tail estimate.
 
+#### Latest semantic reindex sample: CI run #46558030371
+
+The same 2,000-fact fixture ran on Ubuntu x64 with Node v22.12.0 and 4 CPUs. It verified 2,000 vectors using 64-record embedding and vector-upsert batches (32 requests/upserts per sample). Fixture generation and LanceDB module loading were outside the timed interval.
+
+| Measurement | p50 | p95 (maximum of 3 samples) |
+|---|---:|---:|
+| Reindex elapsed time | 791.892 ms | 829.396 ms |
+| Throughput | 2,525.6 facts/s | 2,626.2 facts/s |
+| Sampled process RSS delta | 1,347,584 bytes | 68,341,760 bytes |
+
+The RSS p95 is the maximum of only three samples and includes setup; the large gap between p50 and p95 shows substantial run-to-run variance. It is not a stable tail estimate or an isolated measure of the reindex function. The benchmark confirms bounded 64-record batches and checkpointed page reads at 2,000 facts, but does not characterize 100k-fact reindex memory, concurrent readers, or near-limit workloads.
+
 ### Session-log and episodic hot paths
 
 | Operation | Dataset | p50 | p95 |
