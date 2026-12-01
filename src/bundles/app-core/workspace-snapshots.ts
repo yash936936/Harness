@@ -142,16 +142,25 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
     const workspaceId = required('workspaceId', workspaceIdValue)
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new RangeError('workspace snapshot store: list limit must be from 1 to 100')
     await this.ready()
-    const ids = await this.database.read((db) => query(db,
-      'SELECT snapshot_id FROM workspace_snapshots WHERE workspace_id = ? ORDER BY created_at DESC, snapshot_id DESC LIMIT ?',
+    return this.database.read((db) => query(db,
+      'SELECT snapshot_id, manifest_json, manifest_sha256 FROM workspace_snapshots WHERE workspace_id = ? ORDER BY created_at DESC, snapshot_id DESC LIMIT ?',
       [workspaceId, limit],
-    ).map((row) => String(row['snapshot_id'])))
-    const manifests: WorkspaceSnapshotManifest[] = []
-    for (const id of ids) {
-      const manifest = await this.get(workspaceId, id)
-      if (manifest) manifests.push(manifest)
-    }
-    return manifests
+    ).map((row) => {
+      const snapshotId = required('snapshotId', String(row['snapshot_id']))
+      const json = String(row['manifest_json'])
+      const digest = createHash('sha256').update(json, 'utf8').digest('hex')
+      if (digest !== String(row['manifest_sha256'])) {
+        throw new Error('workspace snapshot store: persisted manifest record checksum mismatch')
+      }
+      let manifest: WorkspaceSnapshotManifest
+      try { manifest = JSON.parse(json) as WorkspaceSnapshotManifest }
+      catch { throw new Error('workspace snapshot store: persisted manifest JSON is corrupt') }
+      if (!manifest || manifest.snapshotId !== snapshotId ||
+          workspaceManifestSha256(manifest) !== manifest.manifestSha256) {
+        throw new Error('workspace snapshot store: persisted manifest payload digest mismatch')
+      }
+      return manifest
+    }))
   }
 
   async delete(input: {
