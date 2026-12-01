@@ -1,3 +1,11 @@
+## 2026-12-01 PR #218 no-follow hashing and snapshot manifest primitives
+
+PR #218 adds a digest-only guest hash mode using the existing no-follow reader. It uses a fixed-size buffer, emits only SHA-256, checks exact size and metadata stability, and revalidates root, parent and leaf identities. The host adapter bounds output, validates the digest and exit code, and terminates/waits for failed or cancelled remote commands. A deterministic manifest builder hashes one file at a time from sorted metadata, enforces secret-path and canonical-path policy, checks modes and file/entry/per-file/aggregate quotas, reconciles metadata totals, and computes canonical manifest SHA-256.
+
+The first PR #218 CI run #1706 (`46602427653`) found a stale generated component inventory; the docs were updated. Static review also found and corrected the guest script's newline escaping. Full CI on the corrected head remains pending. The Vercel status check reports the account's daily deployment cap; this is separate from GitHub Actions CI and live Vercel acceptance remains deferred.
+
+The new helpers are not yet wired into `VercelWorkspaceSessionProvider` or persisted through `WorkspaceSnapshotStore`. Capability/fencing orchestration, snapshot collection and persistence, diff collection, staging cleanup/restart reconciliation, conflict-safe atomic apply/recovery, and live Vercel acceptance remain open. No local commands or live Vercel calls were run. Keep `COMMAND_TOOL` disabled.
+
 ## 2026-12-01 bounded workspace byte-transfer primitives
 
 PR #217 adds low-level guest-side transfer helpers and host streaming adapters. Reads are rooted at the dedicated workspace directory and use no-follow opens for every path component; regular-file, single-link, metadata-stability, byte-count, and SHA-256 checks fail closed. Base64 log output is decoded incrementally into bounded contiguous chunks, with stderr/output caps and remote termination on cancellation or early consumer exit. Writes stream stdin into an exclusive temporary file under the dedicated user's `.harness-transfer` tree, verify size and SHA-256, split arbitrary input reads into configured bounded writes, and publish without overwriting an existing target. The staging tree is same-user data, so a future apply implementation must re-open and re-hash it.
