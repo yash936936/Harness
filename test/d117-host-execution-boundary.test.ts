@@ -36,6 +36,14 @@ describe('D-117 host process execution boundary', () => {
     expect(consumers).toEqual(['bundles/sandbox-crabbox/index.ts'])
   })
 
+  it('keeps the large-file retrieval benchmark independent of host subprocess and ripgrep', () => {
+    const benchmark = readFileSync(join(__dirname, '..', 'scripts', 'architecture-retrieval-memory-baseline.ts'), 'utf8')
+    expect(benchmark).not.toMatch(/from\\s+['"][^'"]*bundles\\/subprocess\\//)
+    expect(benchmark).not.toMatch(/from\\s+['"][^'"]*bundles\\/retrieval-grep\\//)
+    expect(benchmark).toContain('class FixtureRetrievalGrep')
+    expect(benchmark).toContain('deterministic in-process fixture candidate lookup')
+  })
+
   it('disables the historical Windows environment probe under D-117', () => {
     const diagnostic = readFileSync(join(__dirname, '..', 'scripts', 'diagnose-windows-env.cjs'), 'utf8')
     expect(diagnostic).not.toMatch(/(?:from\s+|import\s*\(|require\s*\()\s*['"](?:node:)?child_process/)
