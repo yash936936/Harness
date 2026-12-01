@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+// @ts-expect-error -- the dependency-free event reducer is a Node script without a declaration file.
 import { summarise } from '../scripts/events/lib.mjs'
 
 describe('failure event summary resolution status', () => {
