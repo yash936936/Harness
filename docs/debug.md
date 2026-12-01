@@ -2628,3 +2628,18 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Tests updated:** Fake client now models tag-filtered async iteration; close asserts provider-tag discovery and snapshot-preserving deletion. Existing direct create-failure cleanup retains its explicit orphan-snapshot behavior.
 
 **Limits:** This is the first lifecycle slice, not the full D-118 redesign. Normal operations still use persistent named sandboxes and named get/resume. Crash cleanup of uniquely named operation sandboxes and snapshot readers is not implemented yet. No local test/typecheck was run. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
+
+
+## DBG-199 — Cleanup discovery must retain stable workspace scope across snapshot readers — 2026-12-02
+
+**Severity:** P1 cleanup ownership and crash recovery
+**Status:** Correction committed; test execution pending.
+
+**Finding:** The provider now discovers sandbox resources by the provider tag and closes resources matching the workspace scope. Snapshot readers intentionally replace `harness_scope` with a digest that binds the exact snapshot ID. That means the previous cleanup filter could miss checkpoint and file readers left behind by a process crash. It also accepted any sandbox name carrying the matching scope digest, rather than limiting deletion to the workspace sandbox and the two provider-generated reader-name formats.
+
+**Correction:** Added a separate stable `harness_workspace_scope` tag in `scopeTags()`, which is retained when a reader overrides `harness_scope`. Close now matches the stable workspace scope, checks the exact owner/lease/fencing token, and restricts deletion to the workspace name, `hwsr-[24 hex]`, or `harness-checkpoint-reader-[UUID]`. It continues to list only the provider tag, fails closed on incomplete/conflicting tags or unknown names, and deletes VM resources with `deleteOrphanSnapshots: false` so checkpoint-referenced snapshots survive.
+
+**Regression:** Added an assertion that created task workspace tags include a 64-character stable workspace-scope digest. Existing tests already exercise provider-tag listing during close and preservation of snapshots by using `deleteOrphanSnapshots: false`.
+
+**Validation boundary:** Source and regression assertion committed to PR #218. No local test/typecheck run was available. Fresh GitHub Actions is required. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
