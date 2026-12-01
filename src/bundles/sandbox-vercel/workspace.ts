@@ -1283,18 +1283,23 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         const tree = await enumerateWorkspaceTreeFromFindOutput(output, input.limits, input.signal)
         const findResult = await find.wait({ signal: input.signal })
         if (findResult.exitCode !== 0) throw new Error('vercel-workspace: apply base enumeration failed')
-        const currentFiles = new Map(tree.entries.filter((entry) => entry.kind === 'file').map((entry) => [entry.path, entry]))
+        const currentEntries = new Map(tree.entries.map((entry) => [entry.path, entry]))
         const conflicts: string[] = []
         for (const change of input.changes) {
           await authorize('write', change.path)
-          const current = currentFiles.get(change.path)
+          const current = currentEntries.get(change.path)
           if (change.operation === 'create') {
             if (current || baseEntries.get(change.path)) conflicts.push(change.path)
           } else {
             const prior = baseEntries.get(change.path)
-            if (!current || !prior || prior.kind !== 'file' || current.sizeBytes !== prior.sizeBytes ||
+            if (!current || current.kind !== 'file' || !prior || prior.kind !== 'file' ||
+                current.sizeBytes !== prior.sizeBytes ||
+                (prior.mode !== undefined && current.mode !== prior.mode) ||
                 await hashWorkspaceTransferFile(user, current, input.limits, { signal: input.signal }) !== change.baseSha256) {
               conflicts.push(change.path)
+            } else if (prior.mode === undefined) {
+              const expected = expectedFiles.get(change.path)
+              if (expected) expected.mode = current.mode
             }
           }
         }
@@ -1345,7 +1350,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
             const install = await user.runCommand({
               cmd: 'node',
               args: ['-e', WORKSPACE_INSTALL_SCRIPT, user.homeDir, stagingPath, change.path,
-                String(change.sizeBytes), change.resultSha256, String(prior?.mode ?? 0o644),
+                String(change.sizeBytes), change.resultSha256, String(prior?.mode ?? currentEntries.get(change.path)?.mode ?? 0o644),
                 change.operation, change.operation === 'modify' ? change.baseSha256 : '-'],
               cwd: user.homeDir, timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS, signal: input.signal, detached: true,
             })
