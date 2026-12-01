@@ -2415,3 +2415,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Change:** Increased the existing three-sample semantic reindex benchmark to 100,000 facts per sample. It retains 64-fact embedding and vector-upsert batches, measures elapsed time and sampled process RSS, and records event-log/index/manifest/checkpoint sizes. This deliberately exercises the configured maximum, not constant-memory behavior.
 
 **Validation boundary:** No local benchmark or development command was run. Fresh PR CI must establish whether the workload completes within the architecture job's time and memory limits. A 5 ms RSS sampler can miss short-lived peaks, and three sequential samples are not a stable p95. The result will be a capacity datapoint, not proof of constant-memory reindex or production performance.
+
+
+## DBG-157 — remove stale fixture reference after retiring host router adapter — 2026-12-01
+
+**Finding:** PR CI run #1482 failed typecheck on all four Ubuntu/Windows Node 20.19.0/22.12.0 jobs because test/router.test.ts retained one FAKE fixture reference after the subprocess-specific test block and fixture declaration were removed.
+
+**Correction:** The remaining profile-coding rejection test now supplies a harmless literal command configuration. The profile must reject router.needle under D-117 before any backend can be constructed. No process is launched by this test.
+
+**Validation boundary:** The typecheck failure is confirmed by run #46560561511 logs. The architecture benchmark in that run was still running when the correction was made; the run is not a pass. Fresh full PR CI is required. No local command was run.
