@@ -79,6 +79,9 @@ export async function enumerateWorkspaceTree(
     }
     for (const name of names) {
       signal?.throwIfAborted()
+      if (entries.length >= limits.maxEntries) {
+        throw new RangeError('vercel-workspace: workspace entry count exceeds its limit')
+      }
       const path = relativeDirectory ? `${relativeDirectory}/${name}` : name
       if (!isWorkspaceTransferPathAllowed(path)) {
         throw new Error('vercel-workspace: workspace contains a blocked secret-bearing path')
