@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep, basename } from 'node:path'
 import { isSecretPath } from '../../architecture/secret-paths.js'
 
@@ -26,11 +26,19 @@ export function confine(realRoot: string, p: string): string {
   const abs = resolve(realRoot, p)
   let existing = abs
   const tail: string[] = []
-  while (!existsSync(existing)) {
-    const up = dirname(existing)
-    if (up === existing) break
-    tail.unshift(basename(existing))
-    existing = up
+  while (true) {
+    try {
+      // lstat sees dangling symlinks; existsSync would treat them as absent and let
+      // recursive mkdir follow the link before the later confinement check.
+      lstatSync(existing)
+      break
+    } catch (e: any) {
+      if (e?.code !== 'ENOENT') throw new PathRefused(`cannot inspect path "${p}": ${e?.message ?? e}`)
+      const up = dirname(existing)
+      if (up === existing) break
+      tail.unshift(basename(existing))
+      existing = up
+    }
   }
   let real: string
   try {
