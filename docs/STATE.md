@@ -1,5 +1,13 @@
 # Current project state
 
+## 2026-12-01 current branch and CI evidence
+
+- Main baseline remains `f10b42d431d1def70272ffd543945ea078340f48`. Main CI run #46523165506 has one Windows Node 22.12.0 test timeout in semantic sidecar compaction; PR #211 addresses it. Main remains unchanged until an authorized merge.
+- PR #209's filesystem code head `8c10342ce39a1aec4b9e6772af1e031f196c4f9b` passed all 10 jobs in run #46551697291. Follow-up documentation commits update the audit register, state, and context; fresh CI run #46552513066 is required for that latest docs head. Same-process edit serialization is implemented; cross-process edits and the narrow filesystem TOCTOU boundary remain open.
+- PR #210's in-memory semantic text-to-ID index passed full CI run #46540968450 and remains open/unmerged.
+- PR #211's 900-write semantic compaction fixture passed full CI run #46552049115, including Windows Node 22.12.0 and the full matrix. A subsequent failure-ledger status parser fix and two regression tests were added; fresh CI is pending. The timeout failure is recorded as resolved in the event log and generated ledger.
+- Live Vercel acceptance remains deferred until the other implementation and audit loops are complete. No live provider execution is claimed.
+
 ## 2026-11-21 current verified state
 
 - Main commit: `0bbd15617f250d42484fd1164e383fda7aae7f5f`, PR #159 merged. Post-merge main CI #44832920650 passed all mandatory jobs.
