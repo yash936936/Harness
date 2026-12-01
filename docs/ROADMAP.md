@@ -1,3 +1,7 @@
+## 2026-12-01 semantic reindex memory reduction
+
+The controlled 100,000-fact CI experiment (#1603) showed that 256-row vector upserts, with embedding batches unchanged at 64, reduced p50 reindex time from 128.245 s to 34.056 s and p50 sampled RSS delta from 902 MB to 193 MB. Production default is changed to 256 on PR #215; the benchmark now tests the default and asserts its observed maximum batch. Fresh full CI is pending. Per-fact source range-read allocation churn remains a separate optimization target; no native leak is claimed.
+
 # Roadmap: Harness audit closeout and scalable architecture
 
 ## 2026-12-01 refreshed execution order (main f10b42d)
