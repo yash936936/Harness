@@ -23,6 +23,7 @@ const MAX_SESSION_COMMAND_TIMEOUT_MS = 45 * 60 * 1_000
 const MAX_WORKSPACE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const MAX_CAPABILITY_TTL_MS = 60 * 60 * 1_000
 const MAX_COMMAND_OUTPUT_BYTES = 64 * 1024 * 1024
+const MAX_WORKSPACE_FIND_STDERR_BYTES = 64 * 1024
 const MAX_SANDBOX_TIMEOUT_MS = 45 * 60 * 1_000
 const DEFAULT_SANDBOX_TIMEOUT_MS = 15 * 60 * 1_000
 const DEFAULT_SNAPSHOT_EXPIRATION_MS = 7 * 24 * 60 * 60 * 1_000
@@ -600,9 +601,17 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       try {
         wait = command.wait({ signal })
         const output = (async function* () {
+          let stderrBytes = 0
           for await (const log of command.logs({ signal })) {
             signal?.throwIfAborted()
-            if (log.stream === 'stdout') yield log.data
+            if (log.stream === 'stdout') {
+              yield log.data
+            } else {
+              stderrBytes += Buffer.byteLength(log.data, 'utf8')
+              if (stderrBytes > MAX_WORKSPACE_FIND_STDERR_BYTES) {
+                throw new RangeError('vercel-workspace: remote enumeration stderr exceeds its limit')
+              }
+            }
           }
         })()
         const result = await enumerateWorkspaceTreeFromFindOutput(output, limits, signal)
