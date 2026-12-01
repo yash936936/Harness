@@ -1,3 +1,15 @@
+## DBG-173 — semantic reindex batch experiment scope clarified — 2026-12-01
+
+**Review finding:** PR #215 review noted that the benchmark's 256 setting is passed as `MemorySemantic.reindexBatchSize`, not as an independent vector-store upsert slice. It changes page size, upsert rows, and page/lock/checkpoint frequency. The Embeddings service still caps provider requests at 64 texts.
+
+**Disposition:** No production behavior change was needed. Corrected the experiment description and build-plan wording to call it an end-to-end reindex batch-size comparison. Published the matching 64-row and 256-row CI measurements in `docs/architecture-contracts.md`. The result is not attributed to vector-upsert size alone.
+
+**Evidence:** CI #1581 (64 rows) and CI #1603 (256 rows) each passed all mandatory jobs. Across three fresh-process samples, elapsed p50/p95 changed from 128.245/128.626 s to 34.056/34.972 s; sampled RSS delta p50/p95 changed from 902,221,824/904,548,352 B to 193,249,280/194,736,128 B. Embedding requests remained 1,563 per sample; vector upserts fell from 1,563 to 391. All samples indexed 100,000 facts and vectors.
+
+**Verification boundary:** The 256-row run verifies the experiment, not the current PR #215 head. Fresh full CI on the current head remains required. Three-sample p95 is the maximum observation; RSS sampling can miss transient peaks. Attribution of the improvement within the combined change remains open.
+
+---
+
 ## DBG-169 — stage-level semantic reindex profiler validated by CI — 2026-12-01
 
 **Validation:** PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in GitHub Actions run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560). This includes Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, full tests, docs/component drift, secrets/dependencies, license inventory, architecture performance baseline, and aggregate `ci-pass`. The architecture benchmark step completed successfully with DBG-166's stage instrumentation and DBG-168's stack-balance guards.
