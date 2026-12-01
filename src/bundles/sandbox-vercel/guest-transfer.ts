@@ -37,6 +37,7 @@ export async function runGuestWorkspaceRead(
   let rootFd = -1
   let parentFd = -1
   let fileFd = -1
+  let verifyFd = -1
   try {
     rootFd = fs.openSync(rootPath, directoryFlags)
     if (!fs.fstatSync(rootFd).isDirectory()) throw new TypeError('workspace root is not a directory')
@@ -80,13 +81,29 @@ export async function runGuestWorkspaceRead(
     }
     if (carry.length) await write(carry.toString('base64'))
     const after = fs.fstatSync(fileFd)
+    const currentLeaf = fs.lstatSync(`/proc/self/fd/${parentFd}/${segments.at(-1)}`)
     if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size ||
         after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs ||
-        total !== expectedSize || digest.digest('hex') !== expectedSha256) {
+        !currentLeaf.isFile() || currentLeaf.dev !== before.dev || currentLeaf.ino !== before.ino ||
+        currentLeaf.nlink !== 1 || total !== expectedSize || digest.digest('hex') !== expectedSha256) {
       throw new TypeError('workspace file changed during transfer or failed integrity validation')
     }
+    verifyFd = fs.openSync(rootPath, directoryFlags)
+    for (const segment of segments.slice(0, -1)) {
+      const nextFd = fs.openSync(`/proc/self/fd/${verifyFd}/${segment}`, directoryFlags)
+      fs.closeSync(verifyFd)
+      verifyFd = nextFd
+    }
+    const openedParent = fs.fstatSync(parentFd)
+    const currentParent = fs.fstatSync(verifyFd)
+    if (openedParent.dev !== currentParent.dev || openedParent.ino !== currentParent.ino) {
+      throw new TypeError('workspace parent path changed during transfer')
+    }
+    fs.closeSync(verifyFd)
+    verifyFd = -1
   } finally {
     if (fileFd >= 0) fs.closeSync(fileFd)
+    if (verifyFd >= 0) fs.closeSync(verifyFd)
     if (parentFd >= 0 && parentFd !== rootFd) fs.closeSync(parentFd)
     if (rootFd >= 0) fs.closeSync(rootFd)
   }
