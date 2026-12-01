@@ -565,3 +565,10 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Three fresh-process 100,000-fact reindex samples: elapsed p50/p95 103,859.593/108,598.253 ms; throughput p50/p95 962.8/968.1 facts/s; sampled RSS increase p50/p95 896,860,160/931,106,816 bytes (855.3/888.0 MiB). Each sample embedded/upserted in 64-item batches and verified 100,000 vectors.
 - The outer reindex-core RSS increase was about 839-872 MiB. Individual nested-stage invocation deltas do not explain retained memory across 1,563 batches. The current profiler cannot attribute cumulative native RSS to one stage. See DBG-169. Phase 3 remains open; no constant-memory claim is made.
 - The informational acceptance job did not perform live Vercel acceptance.
+
+
+## 2026-12-01 cumulative reindex memory attribution
+
+- DBG-170 extends the 100k fresh-process semantic reindex profiler with per-stage invocation counts, last exit RSS, and cumulative net/positive end-of-invocation changes for RSS, V8 heap, external memory, and ArrayBuffers.
+- Existing per-invocation peak deltas remain so transient growth can be compared with cumulative retained growth. The workload and 64-item batches are unchanged.
+- Fresh full CI and architecture benchmark are required. These measurements remain diagnostic because GC/native allocator activity can cross phase boundaries.

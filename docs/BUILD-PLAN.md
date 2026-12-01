@@ -47,3 +47,8 @@ Baseline: default branch `main` at `f10b42d431d1def70272ffd543945ea078340f48`. E
 ## 2026-12-01 Phase 3 reindex benchmark result — DBG-169
 
 CI run #1569 (`46586623560`) passed all 10 mandatory jobs on PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6`. Three fresh-process samples at the 100,000-fact quota measured reindex p50/p95 103.86/108.60 seconds, throughput p50/p95 962.8/968.1 facts/s, and sampled RSS increase p50/p95 855.3/888.0 MiB. Each sample used 64-item embedding/upsert batches and verified all 100,000 vectors. The 839-872 MiB outer-stage RSS increase is not explained by per-invocation nested stage deltas; cumulative native/retained-memory attribution is the next Phase 3 task. See DBG-169. This does not close Loop 2.
+
+
+## 2026-12-01 DBG-170 — cumulative reindex memory attribution
+
+The next Phase 3 benchmark run records cumulative per-stage end-of-invocation RSS/heap/external/ArrayBuffer changes alongside the existing per-invocation peaks. This addresses the attribution gap found in DBG-169; it does not itself fix the 839-872 MiB observed growth. Fresh full CI is required before using the new numbers.

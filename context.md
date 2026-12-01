@@ -91,3 +91,10 @@ Keep policy and audit paths fail-closed. Treat all model-visible project content
 - Fresh-process 100k semantic reindex benchmark: p50/p95 103.86/108.60 seconds; 962.8/968.1 facts/s; sampled RSS increase 855.3/888.0 MiB. 64-item batches, 1,563 embedding requests and upserts per sample, 100,000 vectors verified.
 - The outer reindex-core stage grew 839-872 MiB. Existing nested stage deltas are per invocation and cannot explain cumulative retained memory across repeated upserts. DBG-169 records the limitation and next instrumentation work.
 - Workspace byte transfer and governed apply remain unimplemented. Vercel live acceptance stays at the end per owner direction. PRs #209-213 remain open/unmerged.
+
+
+## 2026-12-01 next Phase 3 investigation
+
+- DBG-169: CI #1569 measured 100k semantic reindex p50/p95 103.86/108.60 s and sampled RSS increase 855.3/888.0 MiB across three fresh processes.
+- DBG-170 adds cumulative per-stage net/positive end-of-invocation RSS, heap, external, and ArrayBuffer accounting. Per-invocation peaks remain for transient allocation comparison.
+- New source head is pending fresh CI. Do not claim the dominant allocation source until the new metrics are captured and interpreted.

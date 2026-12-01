@@ -270,3 +270,8 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 - 100,000 active facts, three fresh child-process samples: reindex elapsed p50/p95 103,859.593/108,598.253 ms; throughput p50/p95 962.8/968.1 facts/s; sampled RSS increase p50/p95 896,860,160/931,106,816 bytes. Event log ~32.6 MiB; compact identity sidecar ~18.0 MiB. Embedding/upsert batches are 64; 100,000 vectors verified.
 - Fresh processes remove prior cross-sample memory carryover, but the 839-872 MiB outer reindex-core RSS increase remains unexplained by per-invocation nested stage deltas. The profiler must add cumulative phase attribution before identifying the source. See DBG-169. This is not constant-memory evidence.
 - Vercel live acceptance remains deferred to the final stage.
+
+
+## 2026-12-01 semantic reindex profiler follow-up
+
+DBG-170 adds cumulative per-stage end-of-invocation memory change metrics to the fresh-process 100k reindex benchmark. It is intended to identify which repeated phase retains memory across batches. Fresh CI is required; no new result is claimed yet.

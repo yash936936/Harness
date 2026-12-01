@@ -2568,3 +2568,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Next investigation:** Add cumulative per-phase retained-RSS accounting and a controlled vector-store comparison, then determine whether repeated LanceDB merge-upserts, fragment/compaction state, allocator retention, or another operation explains the cumulative growth. Do not increase batch sizes or replace idempotent upserts until crash/restart semantics are preserved and comparative evidence exists.
 
 **Validation:** Run #1569 passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, tests, docs/component drift, security/dependency checks, license inventory, architecture baseline, and `ci-pass`. The informational acceptance gate did not run live Vercel tests. No local benchmark or live provider call was made.
+
+
+## DBG-170 — measure cumulative memory changes across repeated reindex stages — 2026-12-01
+
+**Finding:** DBG-169 measured 839-872 MiB of outer reindex-core RSS growth at 100,000 facts, while the nested stage metrics reported only small per-invocation deltas. Those metrics intentionally reset their comparison baseline at each invocation, so they could not show cumulative positive RSS changes retained over 1,563 embedding/upsert batches. The previous report therefore left the dominant growth unattributed.
+
+**Correction:** The semantic reindex benchmark now records invocation counts, last exit RSS, cumulative net RSS/heap/external/ArrayBuffer changes, and cumulative positive end-of-invocation growth for each stage. Existing per-invocation peak deltas and absolute peaks remain. This should distinguish a stage that repeatedly leaves memory retained from a stage that has one large transient allocation.
+
+**Interpretation limits:** RSS can be affected by GC, native allocators, background compaction, and other runtime activity between stage invocations. Positive end-of-invocation growth is diagnostic evidence, not a precise allocator attribution or a hard peak guarantee. The fresh-process 100k workload and batch sizes are unchanged.
+
+**Validation:** Source update is committed on PR #209. Fresh CI must compile, execute the benchmark, and publish the new per-stage metrics. No local benchmark was run.
