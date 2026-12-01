@@ -87,6 +87,18 @@ async function runSample(root: string, sample: number) {
   const stagePeakExternalDeltaBytes: Record<string, number> = {}
   const stagePeakArrayBuffersBytes: Record<string, number> = {}
   const stagePeakArrayBuffersDeltaBytes: Record<string, number> = {}
+  // Repeated-stage peak deltas above are per invocation. These totals expose
+  // cumulative positive/negative RSS changes across all invocations of a stage.
+  const stageInvocationCount: Record<string, number> = {}
+  const stageEndRssBytes: Record<string, number> = {}
+  const stageNetRssChangeBytes: Record<string, number> = {}
+  const stagePositiveRssGrowthBytes: Record<string, number> = {}
+  const stageNetHeapUsedChangeBytes: Record<string, number> = {}
+  const stagePositiveHeapUsedGrowthBytes: Record<string, number> = {}
+  const stageNetExternalChangeBytes: Record<string, number> = {}
+  const stagePositiveExternalGrowthBytes: Record<string, number> = {}
+  const stageNetArrayBuffersChangeBytes: Record<string, number> = {}
+  const stagePositiveArrayBuffersGrowthBytes: Record<string, number> = {}
   const originalStoreMethods = new Map<string, (...args: any[]) => any>()
   const observe = () => {
     const usage = process.memoryUsage()
@@ -120,6 +132,22 @@ async function runSample(root: string, sample: number) {
   const endStage = () => {
     if (stageStack.length === 0) throw new Error('semantic benchmark: stage stack underflow')
     observe()
+    const stage = stageStack[stageStack.length - 1]!
+    const usage = process.memoryUsage()
+    const rssDelta = usage.rss - stage.startRss
+    const heapDelta = usage.heapUsed - stage.startHeapUsed
+    const externalDelta = usage.external - stage.startExternal
+    const arrayBuffersDelta = usage.arrayBuffers - stage.startArrayBuffers
+    stageInvocationCount[stage.name] = (stageInvocationCount[stage.name] ?? 0) + 1
+    stageEndRssBytes[stage.name] = usage.rss
+    stageNetRssChangeBytes[stage.name] = (stageNetRssChangeBytes[stage.name] ?? 0) + rssDelta
+    stagePositiveRssGrowthBytes[stage.name] = (stagePositiveRssGrowthBytes[stage.name] ?? 0) + Math.max(0, rssDelta)
+    stageNetHeapUsedChangeBytes[stage.name] = (stageNetHeapUsedChangeBytes[stage.name] ?? 0) + heapDelta
+    stagePositiveHeapUsedGrowthBytes[stage.name] = (stagePositiveHeapUsedGrowthBytes[stage.name] ?? 0) + Math.max(0, heapDelta)
+    stageNetExternalChangeBytes[stage.name] = (stageNetExternalChangeBytes[stage.name] ?? 0) + externalDelta
+    stagePositiveExternalGrowthBytes[stage.name] = (stagePositiveExternalGrowthBytes[stage.name] ?? 0) + Math.max(0, externalDelta)
+    stageNetArrayBuffersChangeBytes[stage.name] = (stageNetArrayBuffersChangeBytes[stage.name] ?? 0) + arrayBuffersDelta
+    stagePositiveArrayBuffersGrowthBytes[stage.name] = (stagePositiveArrayBuffersGrowthBytes[stage.name] ?? 0) + Math.max(0, arrayBuffersDelta)
     stageStack.pop()
   }
   const withStage = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
@@ -227,6 +255,16 @@ async function runSample(root: string, sample: number) {
       stagePeakExternalDeltaBytes,
       stagePeakArrayBuffersBytes,
       stagePeakArrayBuffersDeltaBytes,
+      stageInvocationCount,
+      stageEndRssBytes,
+      stageNetRssChangeBytes,
+      stagePositiveRssGrowthBytes,
+      stageNetHeapUsedChangeBytes,
+      stagePositiveHeapUsedGrowthBytes,
+      stageNetExternalChangeBytes,
+      stagePositiveExternalGrowthBytes,
+      stageNetArrayBuffersChangeBytes,
+      stagePositiveArrayBuffersGrowthBytes,
     }
   } finally {
     clearInterval(monitor)
@@ -316,7 +354,7 @@ if (WORKER) {
       samples: SAMPLES,
       provider: 'deterministic local hashing embeddings (not a semantic-quality benchmark)',
       timing: 'MemorySemantic.reindex({ reset: true }); fixture generation and LanceDB module loading are outside the timed interval',
-      memory: 'each sample runs in a fresh child process; RSS and heap are sampled every 5 ms. Stage start baselines and peak RSS/heap deltas are recorded separately for legacy migration, index loading/rebuild, source paging, embedding, vector upsert, and the reindex core; stage absolute peaks include retained allocations and sampling can miss short-lived peaks',
+      memory: 'each sample runs in a fresh child process; RSS and heap are sampled every 5 ms. Stage start baselines and peak RSS/heap deltas are recorded separately for legacy migration, index loading/rebuild, source paging, embedding, vector upsert, and the reindex core; stage absolute peaks include retained allocations; per-invocation deltas are complemented by cumulative net and positive end-of-invocation changes across repeated stages; RSS sampling can miss short-lived peaks',
       batching: 'MemorySemantic reads indexed fact pages and embeds/upserts one bounded batch at a time. Persistent reindex checkpoints are written after successful idempotent vector upserts and cleared only after a stable source version completes.',
       storage: 'Append-only semantic.events.jsonl is authoritative; semantic.index.jsonl and semantic.index.meta.json are rebuildable projections. semantic.json is retained as a one-time migration backup.',
     },
@@ -335,7 +373,7 @@ if (WORKER) {
       checkpointBytesAfterCompletion: samples.map((s) => s.checkpointBytes),
       samples,
     },
-    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage start baselines and stage delta peaks distinguish one-time legacy migration/index construction from source-page reads, embedding and vector upserts. Stage absolute peaks are process-wide; delta peaks compare each invocation against its own start baseline and do not charge retained allocations again. RSS, V8 heap, external memory, and ArrayBuffer usage are tracked separately. The benchmark explicitly configures the 100,000-fact quota. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
+    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage start baselines and stage delta peaks distinguish one-time legacy migration/index construction from source-page reads, embedding and vector upserts. Stage absolute peaks are process-wide. Per-invocation deltas compare each invocation against its own start baseline; cumulative net and positive end-of-invocation changes expose retained growth across repeated stage calls but remain affected by GC, allocator retention, and unrelated concurrent runtime activity. RSS, V8 heap, external memory, and ArrayBuffer usage are tracked separately. The benchmark explicitly configures the 100,000-fact quota. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
   }
   const output = JSON.stringify(report, null, 2)
   console.log(output)
