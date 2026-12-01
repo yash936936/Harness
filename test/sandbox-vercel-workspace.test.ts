@@ -12,6 +12,7 @@ import {
   type VercelWorkspaceSandbox,
   type VercelWorkspaceUser,
   enumerateWorkspaceTree,
+  createWorkspaceSnapshotManifestFromTree,
   type VercelWorkspaceFileSystem,
 } from '../src/bundles/sandbox-vercel/index.js'
 
@@ -46,6 +47,8 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
           yield { stream: 'stdout', data: output }
           yield { stream: 'stderr', data: options.stderr ?? 'warn' }
         },
+        async writeStdin(data) { calls.push(['stdin', data.byteLength]) },
+        async closeStdin() { calls.push(['stdin-close']) },
         async wait() {
           if (options.waitMs) await new Promise((resolve) => setTimeout(resolve, options.waitMs))
           return { exitCode: 0 }
@@ -296,6 +299,75 @@ describe('Vercel workspace tree enumeration security', () => {
     expect(hashCommand).toBeDefined()
     expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(3)
     await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
+
+  it('uploads only manifest-matching bytes and advances the checkpoint after snapshot verification', async () => {
+    const bytes = Buffer.from('abc')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const { fake, provider, runtime, snapshots, clock } = await setup({
+      findOutput: findRecord('f', '3', '644', '1', 'a.txt'),
+      hashOutput: digest + '\\n',
+    })
+    const session = await runtime.open({
+      taskId: 'task-upload-snapshot',
+      sessionId: 'session-upload-snapshot',
+      idempotencyKey: 'open-upload-snapshot',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['write', 'list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const manifest = await createWorkspaceSnapshotManifestFromTree({
+      snapshotId: 'snap_upload_input',
+      projectId: session.projectId,
+      taskId: session.taskId,
+      createdAt: new Date(clock.value).toISOString(),
+      tree: {
+        entries: [{ path: 'a.txt', kind: 'file', sizeBytes: bytes.length, mode: 0o644 }],
+        fileCount: 1,
+        totalBytes: bytes.length,
+      },
+      limits: TREE_LIMITS,
+      async hashFile() { return digest },
+    })
+    const files = {
+      async *[Symbol.asyncIterator]() {
+        yield {
+          path: 'a.txt',
+          sizeBytes: bytes.length,
+          sha256: digest,
+          chunks: {
+            async *[Symbol.asyncIterator]() {
+              yield { offset: 0, bytes }
+            },
+          },
+        }
+      },
+    }
+    await provider.uploadSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      manifest,
+      files,
+      limits: TREE_LIMITS,
+    })
+    const checkpoint = await snapshots.getCheckpoint(session.workspaceId)
+    expect(checkpoint).toMatchObject({ generation: 2, snapshotId: 'snap_workspace_test_2' })
+    expect(await snapshots.get(session.workspaceId, 'snap_workspace_test_2')).toMatchObject({
+      totalBytes: 3,
+      entries: [{ path: 'a.txt', kind: 'file', sizeBytes: 3, sha256: digest, mode: 0o644 }],
+    })
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'stdin')).toBe(true)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'stdin-close')).toBe(true)
+    await runtime.close(session.workspaceId, 'test upload cleanup')
   })
 
   it('collects sorted create and delete changes against a persisted snapshot manifest', async () => {
