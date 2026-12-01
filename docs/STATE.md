@@ -1,3 +1,7 @@
+## 2026-12-01 transfer path-policy consistency follow-up
+
+PR #217 now rejects ASCII control characters during metadata enumeration, matching the guest reader's path validation. Newline, tab, and DEL regression cases were added. This closes an enumerate-then-fail inconsistency; full CI for the follow-up is pending. Snapshot/hash generation, aggregate quotas, provider wiring, diff collection, atomic apply/recovery, and live Vercel acceptance remain open.
+
 ## 2026-12-01 bounded workspace byte-transfer primitives
 
 PR #217 adds low-level guest-side transfer helpers and host streaming adapters. Reads are rooted at the dedicated workspace directory and use no-follow opens for every path component; regular-file, single-link, metadata-stability, byte-count, and SHA-256 checks fail closed. Base64 log output is decoded incrementally into bounded contiguous chunks, with stderr/output caps and remote termination on cancellation or early consumer exit. Writes stream stdin into an exclusive temporary file under the dedicated user's `.harness-transfer` tree, verify size and SHA-256, split arbitrary input reads into configured bounded writes, and publish without overwriting an existing target. The staging tree is same-user data, so a future apply implementation must re-open and re-hash it.
