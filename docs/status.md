@@ -446,3 +446,10 @@ This entry is the current session status. Earlier dated entries below are retain
 The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full scope and exit criteria are in [docs/ROADMAP.md](ROADMAP.md), and the single current state table is [docs/STATE.md](STATE.md).
 
 ---
+
+## 2026-12-02 D-118 lifecycle audit
+
+- Confirmed the lifecycle is still non-compliant: task creation requests `persistent:true`; the shared named inspect/resume helper is used by enumeration, change collection, changed-file reads, snapshot reads, snapshot creation, and command execution; recovery independently inspects/resumes/re-tags by name; close inspects/deletes by name.
+- Do not flip the persistent flag alone. The replacement must restore the current committed checkpoint into a fresh uniquely named `persistent:false` sandbox for each operation, verify scope and deny-all policy, then clean up that exact ephemeral resource. Recovery must adopt the checkpoint under the new fence without retrieving the old named sandbox.
+- Mutation must retain the previous checkpoint until the new snapshot, validated manifest, and fenced generation CAS are committed. Test crash windows, concurrent access, stale-fence cleanup, missing/expired/corrupt checkpoint, recovery retry, and cleanup failure.
+- Audit only. No code changes, local tests/typecheck, Actions verification, or live Vercel calls in this step. Live acceptance remains deferred; keep `COMMAND_TOOL` disabled.
