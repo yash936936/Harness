@@ -1,7 +1,7 @@
 /** Bounded remote workspace byte readers, decoders, and staging writers. */
 import { createHash } from 'node:crypto'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits, WorkspaceTransferChunk } from '../../architecture/contracts.js'
-import { WORKSPACE_HASH_SCRIPT, WORKSPACE_READ_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
+import { WORKSPACE_CLEANUP_STAGING_SCRIPT, WORKSPACE_HASH_SCRIPT, WORKSPACE_READ_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
 import { canonicalWorkspacePath, isWorkspaceTransferPathAllowed, validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
 
 export interface WorkspaceRemoteEntry {
@@ -228,6 +228,38 @@ const MAX_TRANSFER_STDERR_BYTES = 64 * 1024
 function validateTransferCommandTimeout(timeoutMs: number): void {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > MAX_TRANSFER_COMMAND_TIMEOUT_MS) {
     throw new RangeError('workspace transfer: command timeout is outside its allowed range')
+  }
+}
+
+/** Remove the private staging directory before a new immutable snapshot is published. */
+export async function cleanupWorkspaceTransferStaging(
+  user: WorkspaceTransferRemoteUser,
+  signal?: AbortSignal,
+): Promise<void> {
+  const command = await user.runCommand({
+    cmd: 'node',
+    args: ['-e', WORKSPACE_CLEANUP_STAGING_SCRIPT, user.homeDir],
+    cwd: user.homeDir,
+    timeoutMs: DEFAULT_TRANSFER_COMMAND_TIMEOUT_MS,
+    signal,
+    detached: true,
+  })
+  let stderrBytes = 0
+  try {
+    for await (const log of command.logs({ signal })) {
+      if (log.stream === 'stderr') {
+        stderrBytes += Buffer.byteLength(log.data, 'utf8')
+        if (stderrBytes > MAX_TRANSFER_STDERR_BYTES) {
+          throw new RangeError('workspace transfer: staging cleanup stderr exceeds its limit')
+        }
+      }
+    }
+    const result = await command.wait({ signal })
+    if (result.exitCode !== 0) throw new Error('workspace transfer: staging cleanup command failed')
+  } catch (error) {
+    try { await command.kill('SIGTERM') } catch { /* command may have exited */ }
+    try { await command.wait({ signal }) } catch { /* preserve cleanup failure */ }
+    throw error
   }
 }
 
