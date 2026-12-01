@@ -1244,6 +1244,11 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
 
     return this.withTransferLock(session.workspaceId, async () => {
       const active = await this.assertSession(session.workspaceId, ['transferring'])
+      const latestCheckpoint = await this.checkpoints!.getCheckpoint(active.workspaceId)
+      if (!latestCheckpoint || latestCheckpoint.generation !== checkpoint.generation ||
+          latestCheckpoint.snapshotId !== checkpoint.snapshotId) {
+        return { applied: false, reason: 'conflict' }
+      }
       const authorize = async (operation: 'write' | 'list' | 'collect', path: string): Promise<void> => {
         input.signal?.throwIfAborted()
         await this.assertEgress(active.projectId)
