@@ -2525,3 +2525,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Replaced the PowerShell runner with a fail-closed D-117 message. Added a static regression asserting the script no longer invokes npm, PsSuspend, or process-launch commands. The underlying cross-process session-log tests remain part of the normal GitHub Actions test suite; the special host-suspension experiment is deferred until an authorized remote execution design exists.
 
 **Validation boundary:** Source and test are committed on PR #209. No PowerShell, npm, PsSuspend, or host process was executed. Fresh full CI is required. This does not close the complete D-110/D-117 script and downstream reachability audit.
+
+
+## DBG-167 — balance semantic reindex benchmark stage scopes — 2026-12-01
+
+**Finding:** The new nested-stage profiler correctly pops the `reindex-core` frame after `MemorySemantic.reindex()`, but then called `endStage()` a second time before post-reindex validation. That second pop operated on an empty stage stack. It did not change the measured reindex result, but it made stage lifecycle accounting unbalanced and obscured the intended scope boundaries.
+
+**Correction:** Removed the duplicate pop. The reindex-core stage now ends exactly once after the timed call; post-reindex validation begins as a separate stage. Nested store, embedding and vector-upsert frames still attribute samples to their active parents.
+
+**Validation boundary:** Corrected on PR #209 at `92dcedf90371b8389b4b6941457ac1c1ec345d43`. Run #1565 was still in progress on the preceding head; fresh CI on this commit is required. No local benchmark or host command was run.
