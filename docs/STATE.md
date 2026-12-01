@@ -1,5 +1,13 @@
 ## 2026-12-01 bounded workspace byte-transfer primitives
 
+PR #217 adds low-level guest-side transfer helpers and host streaming adapters. Reads are rooted at the dedicated workspace directory and use no-follow opens for every path component; regular-file, single-link, metadata-stability, byte-count, and SHA-256 checks fail closed. Base64 log output is decoded incrementally into bounded contiguous chunks, with stderr/output caps and remote termination on cancellation or early consumer exit. Writes stream stdin into an exclusive temporary file under the dedicated user's `.harness-transfer` tree, verify size and SHA-256, split arbitrary input reads into configured bounded writes, and publish without overwriting an existing target. The staging tree is same-user data, so a future apply implementation must re-open and re-hash it.
+
+Full CI #1689 (`46600698393`) passed all mandatory jobs and `ci-pass`: Ubuntu Node 20/22 each passed 1,469 tests with 10 skipped; Windows Node 20/22 each passed 1,445 tests with 34 skipped. Docs/component drift, dependency/security, license inventory, and architecture benchmark also passed. Earlier PR #217 parser, generated-doc, and stale test-expectation failures were corrected and logged in `docs/logs/events.jsonl` and `docs/debug.md`.
+
+This is not yet `WorkspaceTransferProvider` integration. Snapshot manifests and actual-byte hash production, aggregate snapshot quotas, fenced/capability-checked transfer orchestration, diff collection, conflict-safe atomic apply/recovery, and live Vercel acceptance remain open. No local commands or live Vercel calls were run. Keep `COMMAND_TOOL` disabled.
+
+## 2026-12-01 bounded workspace byte-transfer primitives
+
 Draft PR #217 is stacked on PR #216. It adds reusable transfer I/O primitives, not a complete `WorkspaceTransferProvider`:
 
 - Reads run a fixed guest Node script from the dedicated workspace user's home. The script opens the workspace root and each parent component without following symlinks, rejects special files and hard links, and revalidates the parent path and leaf inode after reading.
