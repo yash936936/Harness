@@ -925,7 +925,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     })
     if (!allowed) throw new Error('vercel-workspace: workspace list capability denied')
     signal?.throwIfAborted()
-    const sandbox = await this.getSandbox(session, true, signal)
+    const sandbox = await this.restoreCheckpointSandbox(session, signal)
     try {
       const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
       const root = posix.join(user.homeDir, 'workspace')
@@ -970,8 +970,12 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         throw error
       }
     } finally {
-      try { await this.stopSandbox(sandbox, session.projectId) }
-      catch (error) { throw new WorkspaceTransferUnsafeError(`vercel-workspace: workspace enumeration stop/snapshot was not confirmed (${detail(error)})`) }
+      try { await sandbox.delete({ deleteOrphanSnapshots: false }) }
+      catch (error) {
+        throw new WorkspaceTransferUnsafeError(
+          'vercel-workspace: workspace enumeration sandbox cleanup was not confirmed (' + detail(error) + ')',
+        )
+      }
     }
   }
 
