@@ -44,6 +44,12 @@ describe('workspace transfer validation', () => {
     expect(isWorkspaceTransferPathAllowed('src/index.ts')).toBe(true)
     expect(isWorkspaceTransferPathAllowed('.env.example')).toBe(false)
   })
+  it('requires Base64-aligned transfer chunks of at least three bytes', () => {
+    expect(() => validateWorkspaceTransferLimits({ ...limits, chunkBytes: 1 })).toThrow(/at least 3/)
+    expect(() => validateWorkspaceTransferLimits({ ...limits, chunkBytes: 2 })).toThrow(/at least 3/)
+    expect(() => validateWorkspaceTransferLimits({ ...limits, chunkBytes: 3 })).not.toThrow()
+  })
+
   it('requires positive safe limits and bounded chunks', () => {
     expect(() => validateWorkspaceTransferLimits(limits)).not.toThrow()
     expect(() => validateWorkspaceTransferLimits({} as WorkspaceTransferLimits)).toThrow(/maxFiles must be between 1 and/)
