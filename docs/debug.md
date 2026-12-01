@@ -2640,3 +2640,17 @@ The production default itself was not implicated. Fresh CI must pass before the 
 
 ---
 
+
+## DBG-163 — default reindex test spied on a non-observed page method — 2026-12-01
+
+**Severity:** P2 test defect  
+**Status:** Corrected on PR #215 branch; fresh CI pending.
+
+The first production-default CI run failed the new focused test because it expected an instance spy on `SemanticFactStore.page()` to capture the first reindex call. The test received no spy calls. Reindex has a non-persistent path that iterates facts directly and does not use paginated reads, so asserting a page invocation is not a valid way to verify the configured default in every store mode.
+
+The regression now asserts the `MemorySemantic.reindexBatchSize` configuration directly equals 256, then runs a successful reindex. The 100k architecture benchmark separately verifies the actual maximum vector-upsert batch equals the production default. This separates configuration coverage from end-to-end batch evidence.
+
+No production behavior change was needed for this test failure. Fresh full CI must pass before PR #215 is verified.
+
+---
+
