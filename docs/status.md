@@ -535,3 +535,11 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Re-enumerates and rehashes the installed tree; persists the immutable snapshot manifest and advances the durable checkpoint only after exact manifest comparison.
 - Full snapshot import is deliberately restricted to an empty checkpoint. Failed uploads operate only in a disposable restore and do not advance the prior checkpoint. Incremental updates are handled by loop 15.
 - Added guest and provider regression tests. No local tests/typecheck or live Vercel calls were run; fresh Actions CI is pending. Live acceptance deferred; `COMMAND_TOOL` disabled.
+
+
+## 2026-12-02 loop 15: conflict-safe atomic apply
+
+- Added `applyChanges()` against the exact current checkpoint. Validates ordered unique paths, base manifest and hashes, capability scope, quotas, parent/file collisions, and case-fold collisions.
+- Re-enumerates and hashes the current base before mutation. Create, modify, and delete operations each use guest-side no-follow checks; creates use atomic no-overwrite link publication, modifications recheck the base digest, and deletes recheck digest and file identity.
+- Changes run in a disposable restore. The final file set and hashes are verified, snapshotted, persisted, and published only with checkpoint generation CAS. Conflicts do not mutate the durable checkpoint; failures discard the operation VM.
+- Added provider success/conflict tests and guest delete/install tests. No local tests/typecheck or live Vercel calls were run; fresh Actions CI is pending. Live acceptance deferred; `COMMAND_TOOL` disabled.
