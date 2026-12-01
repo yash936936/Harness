@@ -54,7 +54,11 @@ describe('D-117 host process execution boundary', () => {
     for (const name of ['measure-electron.mjs', 'measure-tauri.mjs']) {
       const source = readFileSync(join(desktopRoot, name), 'utf8')
       expect(source).not.toContain('child_process')
-      expect(source.indexOf('assertDesktopBenchmarkDisabled()')).toBeLessThan(source.indexOf('await requireCommand('))
+      expect(source).toContain('assertDesktopBenchmarkDisabled()')
+      expect(source).not.toContain('spawn(')
+      expect(source).not.toContain('npm ')
+      expect(source).not.toContain('cargo ')
+      expect(source).not.toContain('powershell')
     }
   })
 
