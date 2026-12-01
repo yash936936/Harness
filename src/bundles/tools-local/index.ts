@@ -205,6 +205,17 @@ export class LocalTools extends Service {
     }
   }
 
+  /** Do not follow a redirected parent path while cleaning up a temporary file. */
+  private async cleanupTemporaryFile(dir: string, tmp: string, id: ReturnType<typeof dirIdentity>): Promise<void> {
+    try {
+      assertSameDir(this.realRoot, dir, id)
+      await unlink(tmp)
+    } catch {
+      // If the directory changed, leave the temp file in place rather than touching a path
+      // that may now resolve outside the project.
+    }
+  }
+
   private async writeAtomicUnlocked(abs: string, text: string, opts: { create?: boolean; expectedOriginal?: string } = {}): Promise<void> {
     const dir = dirname(abs)
     const id = dirIdentity(dir)
@@ -240,7 +251,7 @@ export class LocalTools extends Service {
             }
           } else throw e
         }
-        await unlink(tmp).catch(() => {})
+        await this.cleanupTemporaryFile(dir, tmp, id)
       } else {
         // Narrow the lost-update window: refuse to replace a file whose contents changed
         // since editTool read it. This is optimistic conflict detection, not an OS-level CAS.
@@ -249,7 +260,7 @@ export class LocalTools extends Service {
         await rename(tmp, abs)
       }
     } catch (e) {
-      await unlink(tmp).catch(() => {})
+      await this.cleanupTemporaryFile(dir, tmp, id)
       throw e
     }
   }
