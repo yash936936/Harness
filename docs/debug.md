@@ -2602,3 +2602,17 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Correction:** Removed only the unused imported binding. The local canonical workspace path validator and all call sites remain unchanged.
 
 **Validation boundary:** Static source inspection confirms the import no longer conflicts with the local declaration. No local typecheck or tests were run. Fresh GitHub Actions typecheck and test jobs are required before marking this loop passed. D-118 ephemeral workspace redesign remains the next major implementation loop; live Vercel acceptance remains deferred and `COMMAND_TOOL` stays disabled.
+
+
+## DBG-198 — Ephemeral sandbox crash cleanup needs provider resource discovery — 2026-12-02
+
+**Severity:** P1 lifecycle recovery and cleanup
+**Status:** SDK capability verified; adapter integration pending.
+
+**Finding:** The current `VercelWorkspaceClient` exposes only `create()` and `get()`. A process crash can leave a uniquely named non-persistent sandbox resource behind after the process loses its handle. Per-operation `finally` cleanup cannot cover that crash window, and `close()` cannot safely reconcile those resources through the current interface.
+
+**Upstream verification:** The repository pins `@vercel/sandbox@3.9.1`. The Vercel Sandbox SDK source exposes `Sandbox.list()`, which returns an async iterable that auto-paginates and supports a single tag filter. Tag filtering was introduced before 3.9.1 (the 3.2.1 changelog documents its type-level single-tag constraint). This allows the provider to discover resources by the stable `harness_provider` tag, then locally verify the full provider, workspace, task/session scope, owner, lease, fencing token, and unique ephemeral-name prefix before any cleanup action. Sources: [Vercel Sandbox SDK source](https://github.com/vercel/sandbox/blob/%40vercel/sandbox%403.9.1/packages/vercel-sandbox/src/sandbox.ts), [SDK changelog](https://github.com/vercel/sandbox/blob/%40vercel/sandbox%403.9.1/packages/vercel-sandbox/CHANGELOG.md).
+
+**Required correction:** Extend the injected client contract with a narrowly scoped list/discovery operation and model the SDK's paginated result. Reconciliation must fail closed on incomplete listing, malformed tags, foreign resources, or cleanup uncertainty. Do not delete a snapshot referenced by the durable checkpoint; do not infer ownership from a name alone. Add tests for pagination, provider-tag discovery, exact scope filtering, foreign-resource preservation, stale-fence handling, and listing/cleanup failure. Do not broaden listing to unrelated sandboxes.
+
+**Validation boundary:** This loop verified upstream SDK source and the repository's pinned version only. No code was changed, no local tests/typecheck were run, and no live Vercel calls were made. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
