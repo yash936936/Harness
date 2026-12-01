@@ -765,6 +765,19 @@ describe('Vercel task-scoped workspace provider', () => {
       timedOut: false,
       aborted: false,
     })
+    const committed = await snapshots.getCheckpoint(session.workspaceId)
+    expect(committed).toMatchObject({
+      generation: 2,
+      snapshotId: 'snap_workspace_test_2',
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+    })
+    expect(await snapshots.get(session.workspaceId, 'snap_workspace_test_2')).toMatchObject({
+      snapshotId: 'snap_workspace_test_2',
+      entries: [],
+      totalBytes: 0,
+    })
     const create = fake.calls.find((call) => Array.isArray(call) && call[0] === 'create') as [string, Record<string, unknown>]
     expect(create[1]).toMatchObject({
       name: session.workspaceId,
