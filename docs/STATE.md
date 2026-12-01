@@ -2,7 +2,7 @@
 
 PR #218 now contains the D-118 ephemeral lifecycle migration: creation publishes a generation-1 checkpoint from a fresh non-persistent sandbox; command execution, enumeration, snapshot collection, change collection, changed-file reads, snapshot reads, and recovery restore exact committed snapshots into uniquely named non-persistent deny-all sandboxes. Close-time provider-tag discovery reconciles only exact owner/lease/fence resources and preserves snapshots referenced by checkpoints.
 
-The provider persists canonical content-hashed manifests and advances command checkpoints through generation CAS. It implements metadata-only diff collection, bounded no-follow snapshot/change reads, and validated full-snapshot upload for empty checkpoints. Upload validates scope and capabilities, streams exactly the manifest's files into private staging, verifies hashes and metadata, re-enumerates the installed tree, then publishes a new snapshot/manifest/checkpoint. Conflict-safe incremental create/modify/delete apply is implemented in a disposable checkpoint restore with base-hash preflight, no-follow staging/install, final-tree verification, and generation CAS. Loop 16 staging cleanup and stale-fence orphan reconciliation are implemented; Loop 17 cross-process concurrency and stale-fence acceptance remain open.
+The provider persists canonical content-hashed manifests and advances command checkpoints through generation CAS. It implements metadata-only diff collection, bounded no-follow snapshot/change reads, and validated full-snapshot upload for empty checkpoints. Upload validates scope and capabilities, streams exactly the manifest's files into private staging, verifies hashes and metadata, re-enumerates the installed tree, then publishes a new snapshot/manifest/checkpoint. Conflict-safe incremental create/modify/delete apply is implemented in a disposable checkpoint restore with base-hash preflight, no-follow staging/install, final-tree verification, and generation CAS. Loops 16 and 17 are implemented with regression coverage: staging cleanup and previous-fence orphan reconciliation, plus independent-process transfer-lock and stale-owner rejection. Both remain CI-unverified.
 
 Snapshot reads now use explicit `read` capability, bind the temporary reader scope to the exact snapshot ID and reader role, recheck fence/egress/capability during streaming, and quarantine the matching session as `unknown` if reader deletion cannot be confirmed. This correction is committed but not yet CI-verified.
 
@@ -11,8 +11,8 @@ Snapshot reads now use explicit `read` capability, bind the temporary reader sco
 ## Remaining Phase 4 execution queue
 
 1. Obtain fresh full Ubuntu/Windows Node 20/22 CI for the complete PR #218 head, including the latest reader-hardening changes.
-2. Complete Loop 17 cross-process concurrency and stale-fence acceptance for upload/apply/recovery.
-3. Run the whole-repository D-110/D-117 reachability audit and reconcile current documentation.
+2. Run the whole-repository D-110/D-117 reachability, security, edge-case, and performance audit.
+3. Regenerate component documentation through the approved documentation workflow and reconcile any generated drift.
 4. Obtain fresh full CI and resolve all failures on the complete PR stack.
 5. Defer live Vercel acceptance until all implementation, automated verification, and documentation gates pass. Keep `COMMAND_TOOL` disabled.
 
