@@ -384,3 +384,11 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Static audit found `scripts/architecture-retrieval-memory-baseline.ts` wired `Subprocess` and `RetrievalGrep`, causing its lexical ranking benchmark to invoke host ripgrep through the local subprocess service. This was a CI benchmark path, not the governed coding profile, but it violated the cloud-only execution boundary.
 - Replaced those plugins with a deterministic in-process fixture candidate provider. The benchmark now measures file reading, chunk preparation, tokenization, and BM25 ranking without launching ripgrep. Added a regression assertion to `test/d117-host-execution-boundary.test.ts`.
 - DBG-142 records the finding and scope. This does not close the full D-110/D-117 reachability audit. Fresh CI is required; no local process or host command was run.
+
+
+## 2026-12-01 Vercel snapshot lifecycle integration audit
+
+- The provider's `stopSandbox()` validates a snapshot ID but all current callers discard it. `VercelWorkspaceProviderOptions` has no `WorkspaceSnapshotStore`, and the provider does not implement `WorkspaceTransferProvider`.
+- The current client contract cannot restore a named snapshot. The remote sandbox retains only its last snapshot and deletes evicted snapshots, without a durable Harness manifest association.
+- This means snapshots are lifecycle checkpoints only, not transfer snapshots. Bounded byte reads/uploads, restore-by-ID, hash verification, staged publish and governed result application remain unimplemented. See DBG-143.
+- CI run #1303 passed the full mandatory matrix on branch head `4369f530dcc46355de610d3cd9a07df4d6bdfc58`; the documentation update now requires a fresh run. The informational acceptance job did not run live Vercel tests.
