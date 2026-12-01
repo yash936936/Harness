@@ -73,6 +73,16 @@ describe('D-117 host process execution boundary', () => {
     expect(wrapper).not.toContain('child_process')
   })
 
+  it('disables the evaluation-only host router executable under D-117', () => {
+    const evaluation = readFileSync(join(__dirname, '..', 'scripts', 'eval-router.ts'), 'utf8')
+    const adapter = readFileSync(join(__dirname, '..', 'scripts', 'router-command-backend.ts'), 'utf8')
+    expect(evaluation).not.toContain("from './router-command-backend.js'")
+    expect(evaluation).toContain('HARNESS_ROUTER_CMD is disabled under D-117')
+    expect(adapter).not.toContain('child_process')
+    expect(adapter).not.toContain('spawn(')
+    expect(adapter).toContain('disabled under D-117')
+  })
+
   it('disables the historical Windows environment probe under D-117', () => {
     const diagnostic = readFileSync(join(__dirname, '..', 'scripts', 'diagnose-windows-env.cjs'), 'utf8')
     expect(diagnostic).not.toMatch(/(?:from\s+|import\s*\(|require\s*\()\s*['"](?:node:)?child_process/)
