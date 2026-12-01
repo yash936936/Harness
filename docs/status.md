@@ -453,3 +453,8 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Do not flip the persistent flag alone. The replacement must restore the current committed checkpoint into a fresh uniquely named `persistent:false` sandbox for each operation, verify scope and deny-all policy, then clean up that exact ephemeral resource. Recovery must adopt the checkpoint under the new fence without retrieving the old named sandbox.
 - Mutation must retain the previous checkpoint until the new snapshot, validated manifest, and fenced generation CAS are committed. Test crash windows, concurrent access, stale-fence cleanup, missing/expired/corrupt checkpoint, recovery retry, and cleanup failure.
 - Audit only. No code changes, local tests/typecheck, Actions verification, or live Vercel calls in this step. Live acceptance remains deferred; keep `COMMAND_TOOL` disabled.
+
+## 2026-12-02 Snapshot-reader identity helper correction
+
+- DBG-196 fixed two referenced but undefined provider symbols: `snapshotReaderScopeDigest()` and `assertSnapshotReaderScope()`. The digest binds workspace/project/task/session and the exact snapshot ID; the assertion binds unique reader name, provider, digest, owner, lease, and fence.
+- Static source check confirms both definitions and use sites are present. No local typecheck/tests or live Vercel calls were run. Fresh CI is still required.
