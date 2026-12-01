@@ -4,7 +4,7 @@
 
 - Main baseline remains `f10b42d431d1def70272ffd543945ea078340f48`; PR #212 is open and unmerged. It adds an early `maxEntries` check immediately after provider `readdir()`, before local name-array allocation/sort and per-entry metadata calls. Its regression asserts rejection before `lstat` and confirms the provider's snapshot/stop cleanup still runs. Full CI is required.
 - Provider-backed metadata enumeration is already implemented on main: it requires the root realpath to equal the expected canonical workspace path and rejects blocked secret paths, symlinks, special files, case-colliding names, hard-linked files, and entries resolving outside the dedicated workspace root. The new check bounds local post-`readdir` work, but cannot bound the Vercel SDK's initial array allocation. A paged/streaming listing API would be needed for that. Regular files require provider `lstat().nlink === 1`, closing hard-link aliases to secret files outside the workspace; malformed or missing link counts fail closed.
-- Phase 4 transfer remains incomplete: no provider no-follow byte reader/writer, actual-byte manifest/hash generation, conflict-safe governed apply, provider-validated recovery, or live Vercel acceptance. Do not enable `COMMAND_TOOL`.
+- Phase 4 transfer remains incomplete: no provider no-follow byte reader/writer, actual-byte manifest/hash generation, conflict-safe governed apply, or live Vercel acceptance. Provider-validated recovery/adoption exists through PRs #203-204; uncertain remote tag/snapshot reconciliation and safe cleanup when egress consent is revoked remain open. Do not enable `COMMAND_TOOL`.
 
 ## 2026-11-21 current verified state
 
