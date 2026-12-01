@@ -25,7 +25,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean; stagingCleanupFails?: boolean } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean; stagingCleanupFails?: boolean; deleteWorkspaceOperationFails?: boolean } = {}) {
   const calls: unknown[] = []
   let stdoutIndex = 0
   let hashIndex = 0
@@ -84,6 +84,9 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
           calls.push(['delete-sandbox', request.name])
           if (options.deleteSnapshotReaderFails && request.name.startsWith('harness-snapshot-reader-')) {
             throw new Error('snapshot reader delete failed')
+          }
+          if (options.deleteWorkspaceOperationFails && request.name.startsWith('harness-workspace-operation-')) {
+            throw new Error('workspace operation delete failed')
           }
           deleted.add(request.name)
         },
@@ -1081,6 +1084,54 @@ describe('Vercel task-scoped workspace provider', () => {
       ttlMs: 120_000,
     })).rejects.toThrow(/previous-fence resource discovery was not complete/)
     expect((await sessions.getSession(session.workspaceId))?.fencingToken).toBe(session.fencingToken)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { name?: string }).name?.startsWith('harness-recovery-reader-'))).toBe(false)
+  })
+
+  it('does not adopt a checkpoint when stale-fence orphan deletion is unconfirmed', async () => {
+    const { fake, runtime, sessions, snapshots, leases, clock, egress } = await setup({
+      deleteWorkspaceOperationFails: true,
+    })
+    const session = await runtime.open({
+      taskId: 'task-recovery-delete-failure',
+      sessionId: 'session-recovery-delete-failure',
+      idempotencyKey: 'open-recovery-delete-failure',
+      ttlMs: 120_000,
+    })
+    const initialCreate = fake.calls.find((call) => Array.isArray(call) && call[0] === 'create') as
+      [string, { tags: Record<string, string> }]
+    const checkpoint = await snapshots.getCheckpoint(session.workspaceId)
+    const orphanName = 'harness-workspace-operation-00000000-0000-4000-8000-000000000004'
+    await fake.client.create({
+      name: orphanName,
+      persistent: false,
+      source: { type: 'snapshot', snapshotId: checkpoint!.snapshotId },
+      networkPolicy: 'deny-all',
+      timeout: 60_000,
+      snapshotExpiration: 120_000,
+      keepLastSnapshots: { count: 1, deleteEvicted: true },
+      tags: initialCreate[1].tags,
+    })
+    clock.value += 120_001
+    const provider = new VercelWorkspaceSessionProvider({
+      client: fake.client, egress, sessions, snapshots, checkpoints: snapshots, leases,
+      ownerId: 'owner-2', now: () => clock.value,
+    })
+    const recoveringRuntime = new WorkspaceRuntime({
+      projectId: 'project-1', ownerId: 'owner-2', provider, sessions, leases,
+      now: () => clock.value, maxSessionTtlMs: 300_000,
+      maxCommandTimeoutMs: 10_000, maxOutputBytes: 1_024, maxCapabilityTtlMs: 60_000,
+    })
+    await expect(recoveringRuntime.recover({
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      ttlMs: 120_000,
+    })).rejects.toThrow(/previous-fence sandbox cleanup was not confirmed/)
+    expect((await sessions.getSession(session.workspaceId))?.fencingToken).toBe(session.fencingToken)
+    expect(await snapshots.getCheckpoint(session.workspaceId)).toMatchObject({
+      generation: 1,
+      snapshotId: checkpoint!.snapshotId,
+    })
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'create' &&
       (call[1] as { name?: string }).name?.startsWith('harness-recovery-reader-'))).toBe(false)
   })
