@@ -59,14 +59,35 @@ async function runSample(root: string, sample: number) {
   const inner = new HashingEmbeddingProvider({ dimensions: 64 })
   let peakRss = process.memoryUsage().rss
   const rssBefore = peakRss
-  let activeStage = 'reindex-core'
+  let activeStage = 'setup'
+  let stageStartRss = rssBefore
+  let stageStartHeapUsed = process.memoryUsage().heapUsed
   const stagePeakRssBytes: Record<string, number> = {}
+  const stagePeakRssDeltaBytes: Record<string, number> = {}
   const stagePeakHeapUsedBytes: Record<string, number> = {}
+  const stagePeakHeapUsedDeltaBytes: Record<string, number> = {}
   const observe = () => {
     const usage = process.memoryUsage()
     peakRss = Math.max(peakRss, usage.rss)
     stagePeakRssBytes[activeStage] = Math.max(stagePeakRssBytes[activeStage] ?? 0, usage.rss)
+    stagePeakRssDeltaBytes[activeStage] = Math.max(stagePeakRssDeltaBytes[activeStage] ?? 0, Math.max(0, usage.rss - stageStartRss))
     stagePeakHeapUsedBytes[activeStage] = Math.max(stagePeakHeapUsedBytes[activeStage] ?? 0, usage.heapUsed)
+    stagePeakHeapUsedDeltaBytes[activeStage] = Math.max(stagePeakHeapUsedDeltaBytes[activeStage] ?? 0, Math.max(0, usage.heapUsed - stageStartHeapUsed))
+  }
+  const startStage = (name: string) => {
+    const usage = process.memoryUsage()
+    activeStage = name
+    stageStartRss = usage.rss
+    stageStartHeapUsed = usage.heapUsed
+    observe()
+  }
+  const endStage = () => observe()
+  const withStage = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
+    const previous = activeStage
+    endStage()
+    startStage(name)
+    try { return await fn() }
+    finally { endStage(); startStage(previous) }
   }
   const monitor = setInterval(observe, 5)
   try {
@@ -78,9 +99,7 @@ async function runSample(root: string, sample: number) {
       egress: inner.egress,
       embed: async (texts) => {
         batchSizes.push(texts.length)
-        activeStage = 'embedding'
-        try { return await inner.embed(texts) }
-        finally { activeStage = 'reindex-core'; observe() }
+        return withStage('embedding', () => inner.embed(texts))
       },
     })
     fibers.push(await ctx.plugin(LanceVectorStore, { path: dbDir }))
@@ -95,9 +114,7 @@ async function runSample(root: string, sample: number) {
         const originalUpsert = collection.upsert.bind(collection)
         collection.upsert = async (rows: any[]) => {
           vectorUpsertBatchSizes.push(rows.length)
-          activeStage = 'vector-upsert'
-          try { return await originalUpsert(rows) }
-          finally { activeStage = 'reindex-core'; observe() }
+          return withStage('vector-upsert', () => originalUpsert(rows))
         }
       }
       return opened
@@ -105,8 +122,10 @@ async function runSample(root: string, sample: number) {
 
     await import('@lancedb/lancedb')
     observe()
+    startStage('reindex-core')
     const started = performance.now()
     const result = await ctx.memorySemantic.reindex({ reset: true })
+    endStage()
     const elapsedMs = performance.now() - started
     observe()
     if (!result.ok) throw new Error(`semantic reindex failed: ${result.error.kind}: ${result.error.detail}`)
@@ -142,7 +161,9 @@ async function runSample(root: string, sample: number) {
       peakRssBytes: peakRss,
       peakRssDeltaBytes: Math.max(0, peakRss - rssBefore),
       stagePeakRssBytes,
+      stagePeakRssDeltaBytes,
       stagePeakHeapUsedBytes,
+      stagePeakHeapUsedDeltaBytes,
     }
   } finally {
     clearInterval(monitor)
@@ -229,7 +250,7 @@ if (WORKER) {
       samples: SAMPLES,
       provider: 'deterministic local hashing embeddings (not a semantic-quality benchmark)',
       timing: 'MemorySemantic.reindex({ reset: true }); fixture generation and LanceDB module loading are outside the timed interval',
-      memory: 'each sample runs in a fresh child process; process RSS and heap are sampled every 5 ms and at embedding/upsert boundaries; stage peaks are process-wide and can miss short-lived peaks',
+      memory: 'each sample runs in a fresh child process; RSS and heap are sampled every 5 ms. Stage RSS/heap deltas are measured from each stage invocation baseline; stage absolute peaks include retained allocations and sampling can miss short-lived peaks',
       batching: 'MemorySemantic reads indexed fact pages and embeds/upserts one bounded batch at a time. Persistent reindex checkpoints are written after successful idempotent vector upserts and cleared only after a stable source version completes.',
       storage: 'Append-only semantic.events.jsonl is authoritative; semantic.index.jsonl and semantic.index.meta.json are rebuildable projections. semantic.json is retained as a one-time migration backup.',
     },
@@ -248,7 +269,7 @@ if (WORKER) {
       checkpointBytesAfterCompletion: samples.map((s) => s.checkpointBytes),
       samples,
     },
-    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage peaks attribute sampled process-wide RSS and heap to embedding calls, vector upserts, or the remaining reindex path; allocations that outlive a stage can be observed in a later stage. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
+    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage absolute peaks are process-wide; stage delta peaks compare each invocation against its own start baseline and are more useful for incremental allocation attribution, but retained allocations are not charged again. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
   }
   const output = JSON.stringify(report, null, 2)
   console.log(output)
