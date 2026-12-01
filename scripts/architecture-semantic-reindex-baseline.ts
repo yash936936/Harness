@@ -15,7 +15,7 @@ const SAMPLES = 3
 const WORKER = process.env.HARNESS_SEMANTIC_REINDEX_WORKER === '1'
 const FACTS = 100_000
 const EMBEDDING_BATCH_SIZE = 64
-const VECTOR_UPSERT_BATCH_SIZE = 64
+const VECTOR_UPSERT_BATCH_SIZE = 256
 
 function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b)
