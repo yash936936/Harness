@@ -2197,7 +2197,7 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Correction in `fix/bound-vercel-workspace-enumeration`:** Extend the provider stat contract with the Node `Stats.nlink` field and reject regular files unless their link count is exactly one. Add an integration regression with an allowed filename and `nlink: 2`; enumeration must reject it and still run the provider snapshot/stop cleanup.
 
-**Compatibility boundary:** Providers must expose a safe integer `nlink` in their stat result. Missing or malformed link counts fail closed. This is metadata protection only; bounded no-follow byte reads and writes, actual hashes, and conflict-safe apply remain unimplemented. Full Ubuntu/Windows Node 20/22 CI is required; no live Vercel call was made.
+**Compatibility boundary:** Providers must expose a safe integer `nlink` in their stat result. Missing or malformed link counts fail closed. This is metadata protection only; bounded no-follow byte reads and writes, actual hashes, and conflict-safe apply remain unimplemented. PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466. No live Vercel call was made.
 
 
 ## DBG-137 — Vercel component guide contradicted provider enumeration code — 2026-12-01
@@ -2224,4 +2224,4 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Correction:** After `realpath()`, require the resolved entry path to equal the exact canonical path passed to `lstat()`/lookup. Reject any path redirection, including links that remain inside the workspace. Add a regression where `lstat()` reports a regular file but `realpath()` resolves it to another in-root file.
 
-**Validation boundary:** The new source/test commits are included in PR #212. Fresh full Ubuntu/Windows Node 20/22 CI is pending. No live Vercel call was made.
+**Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466. No live Vercel call was made.
