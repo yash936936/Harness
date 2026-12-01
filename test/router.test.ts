@@ -1,8 +1,7 @@
 import { Context } from 'cordis'
-import { mkdtempSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { RulesBackend, Router, WorkerBackend, SUITE, SUITE_SHA256, evaluateClass, suiteSha256, verdict, type Candidate, type ClassResult, type DecisionClass, type RouterBackend } from '../src/bundles/router/index.js'
@@ -191,46 +190,9 @@ describe('router chain', () => {
   })
 })
 
-describe('command backend (Needle stand-in)', () => {
-  const cmd = (mode: string, extra: Record<string, unknown> = {}) => new CommandBackend({ command: process.execPath, args: [FAKE, mode], timeoutMs: 3000, ...extra })
-  it('round-trips one JSON line and returns the candidate id', async () => {
-    expect(await cmd('last').decide('agent', { task: 'x', candidates: CANDS })).toBe('c')
-    expect(await cmd('abstain').decide('agent', { task: 'x', candidates: CANDS })).toBeNull()
-  })
-  it('invalid output rejects; a hang is killed at the timeout', async () => {
-    await expect(cmd('invalid').decide('agent', { task: 'x', candidates: CANDS })).rejects.toThrow(/invalid JSON/)
-    await expect(new CommandBackend({ command: process.execPath, args: [FAKE, 'hang'], timeoutMs: 150 }).decide('agent', { task: 'x', candidates: CANDS })).rejects.toThrow(/timed out/)
-  })
-  it('rejects nonzero exits and more than one JSON response line', async () => {
-    await expect(cmd('nonzero').decide('agent', { task: 'x', candidates: CANDS })).rejects.toThrow(/exited with code 2/)
-    await expect(cmd('multiline').decide('agent', { task: 'x', candidates: CANDS })).rejects.toThrow(/invalid JSON/)
-  })
-
-  it('validates external backend timeout and digest configuration', async () => {
-    expect(() => new CommandBackend({ command: process.execPath, timeoutMs: Infinity })).toThrow(/timeoutMs/)
-    expect(() => new CommandBackend({ command: process.execPath, timeoutMs: 2_147_483_648 })).toThrow(/timeoutMs/)
-    expect(() => new CommandBackend({ command: process.execPath, expectedSha256: 'bad' })).toThrow(/expectedSha256/)
-    await expect(mk({ backendTimeoutMs: 2_147_483_648 })).rejects.toThrow(/backendTimeoutMs/)
-  })
-
-  it('missing files = unavailable, silently skipped by the router', async () => {
-    const needle = cmd('last', { requiredFiles: [join(tmp(), 'needle2.cact')] })
-    expect((await needle.available()).ok).toBe(false)
-    const ctx = await mk({ needle, worker: fixed('worker', 'b', 1), owned: ['agent'] })
-    const d = await ctx.router.decide('agent', { task: 'apples', candidates: CANDS })
-    expect(d.source).toBe('rules'); expect(d.skipped[0]).toMatchObject({ source: 'needle' }); expect(d.skipped[0]?.why).toMatch(/not installed/)
-  })
-  it('weights that do not match the pinned sha256 disable the backend; matching ones enable it', async () => {
-    const f = join(tmp(), 'w.cact'); writeFileSync(f, 'weights')
-    expect((await cmd('last', { requiredFiles: [f], expectedSha256: '0'.repeat(64) }).available())).toMatchObject({ ok: false, why: expect.stringMatching(/pinned sha256/) })
-    expect((await cmd('last', { requiredFiles: [f], expectedSha256: createHash('sha256').update('weights').digest('hex') }).available()).ok).toBe(true)
-  })
-  it('never receives candidates beyond what the router offered', async () => {
-    const seen: string[][] = []
-    const spy: RouterBackend = { name: 'needle', async decide(_c, r) { seen.push(r.candidates.map((c) => c.id)); return 'a' } }
-    const ctx = await mk({ needle: spy, owned: ['tool'] })
-    await ctx.router.decide('tool', { task: 'x', candidates: CANDS })
-    expect(seen[0]).toEqual(['a', 'b'])
+describe('retired host command backend', () => {
+  it('fails closed under D-117 without launching a process', () => {
+    expect(() => new CommandBackend({ command: process.execPath })).toThrow(/host command execution is disabled under D-117/)
   })
 })
 
