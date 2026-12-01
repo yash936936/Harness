@@ -1550,13 +1550,13 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
           if (!remoteCommand) throw new Error(`vercel-workspace: abort occurred before a remote command handle was returned; termination cannot be confirmed (${detail(error)})`)
           const captured = finalizeCapture(capture.result(), (value) => this.egress.redact(value), command.maxOutputBytes)
           result = { exitCode: null, ...captured, timedOut: false, aborted: true }
-        }
-        if (timedOut || executionSignal.aborted || /timeout|timed out|deadline/i.test(detail(error))) {
+        } else if (timedOut || executionSignal.aborted || /timeout|timed out|deadline/i.test(detail(error))) {
           if (!remoteCommand) throw new Error(`vercel-workspace: timeout occurred before a remote command handle was returned; termination cannot be confirmed (${detail(error)})`)
           const captured = finalizeCapture(capture.result(), (value) => this.egress.redact(value), command.maxOutputBytes)
           result = { exitCode: null, ...captured, timedOut: true, aborted: false }
+        } else {
+          throw error
         }
-        throw error
       } finally {
         clearTimeout(deadline)
       }
