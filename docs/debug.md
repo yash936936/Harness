@@ -2752,3 +2752,17 @@ Recovery now fully consumes provider-tagged sandbox discovery after confirming t
 
 **Validation boundary:** Source, tests, and documentation are committed on PR #218. No local tests/typecheck or live Vercel calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
 
+
+## DBG-207 — Cross-process transfer-lock and stale-fence acceptance — 2026-12-02
+
+**Severity:** P1 concurrency and ownership safety  
+**Status:** Independent-process regression coverage committed; CI verification pending.
+
+**Finding:** Upload, apply, snapshot collection, and recovery rely on the durable SQLite session-state compare-and-set as their cross-process transfer lock. Existing provider tests exercised in-process transitions, but did not prove that a separate Node process could hold the `transferring` state while another process attempted a competing transition, or that an old owner/fence could not mutate the session after recovery adoption.
+
+**Correction/verification:** Added an independent Node worker using a second `SQLiteWorkspaceStore` connection to the same database file. The worker acquires `ready -> transferring`, signals the parent, holds the state, then releases it. The parent transition is rejected while the child owns the lock and succeeds after release. A second worker test attempts a transition with the previous owner, lease, and fencing token after `WorkspaceRuntime.recover()` adopts a higher fence; the stale transition is rejected and the adopted session remains unchanged.
+
+**Regression coverage:** Tests run the worker with the same `tsx` process-launch pattern already used by the SQLite multi-process suite. Both processes use the same durable SQLite file and clock, and the test waits for explicit lock/rejection markers before asserting the competing transition.
+
+**Validation boundary:** Tests and worker fixture are committed on PR #218. No local tests/typecheck or live Vercel calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
