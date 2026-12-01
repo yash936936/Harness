@@ -1,5 +1,7 @@
 ## 2026-12-02 PR #218 checkpoint-store progress
 
+DBG-187 also corrected the state boundary: manifest/checkpoint metadata may be committed in `running` after command completion and provider-confirmed snapshot creation. Active enumeration/snapshot creation remains forbidden in `running` and uses `transferring`. Latest head is `46f878ba648fb8597c89d5969423bc33003b0336`; no GitHub Actions workflows have run. The sole check is Vercel Preview Comments, not CI. No local tests/typecheck have been run.
+
 DBG-187 tightened checkpoint integrity and lifetime checks: indexed columns must match the checksummed JSON, expired pointers are rejected, checkpoint expiry cannot exceed session/lease expiry, and `running` is accepted for post-command checkpoint publication. Added tests for these cases. Provider integration is still pending.
 
 - Added `WorkspaceCheckpoint` and `WorkspaceCheckpointStore` contracts plus SQLite migration 8.
