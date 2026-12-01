@@ -517,3 +517,12 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Added a regression fixture that simulates an operation sandbox left behind by a process crash and verifies exact-fence cleanup.
 - Stale-fence resources are deliberately not deleted by guessing: they remain unconfirmed for explicit reconciliation under their recorded lease identity.
 - No local tests/typecheck or live Vercel calls were run. Fresh Actions CI required. Live acceptance deferred; `COMMAND_TOOL` disabled.
+
+
+## 2026-12-02 loop 14: validated snapshot upload
+
+- Added a manifest-validated Vercel upload path with exact workspace/task/session/fence checks and write/list/collect authorization.
+- Files stream into private staging with contiguous offsets, bounded chunks, exact byte counts, and SHA-256 verification. Guest installation uses no-follow directory descriptors and rename, and preserves manifest file modes.
+- Re-enumerates and rehashes the installed tree; persists the immutable snapshot manifest and advances the durable checkpoint only after exact manifest comparison.
+- Full snapshot import is deliberately restricted to an empty checkpoint. Failed uploads operate only in a disposable restore and do not advance the prior checkpoint. Incremental updates are handled by loop 15.
+- Added guest and provider regression tests. No local tests/typecheck or live Vercel calls were run; fresh Actions CI is pending. Live acceptance deferred; `COMMAND_TOOL` disabled.
