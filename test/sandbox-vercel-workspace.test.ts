@@ -450,6 +450,7 @@ describe('Vercel workspace tree enumeration security', () => {
     expect(restore).toBeDefined()
     expect((restore as unknown[])[1]).toMatchObject({
       source: { type: 'snapshot', snapshotId: manifest.snapshotId },
+      persistent: false,
       networkPolicy: 'deny-all',
     })
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete' &&

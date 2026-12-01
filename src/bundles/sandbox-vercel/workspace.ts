@@ -72,7 +72,7 @@ export interface VercelWorkspaceSandbox {
 export interface VercelWorkspaceClient {
   create(options: {
     name: string
-    persistent: true
+    persistent: boolean
     networkPolicy: 'deny-all'
     timeout: number
     snapshotExpiration: number
@@ -1060,7 +1060,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       const reader = await client.create({
         name: readerName,
         source: { type: 'snapshot', snapshotId: input.snapshotId },
-        persistent: true,
+        persistent: false,
         networkPolicy: 'deny-all',
         timeout: provider.sandboxTimeoutMs,
         snapshotExpiration: provider.snapshotExpirationMs,
