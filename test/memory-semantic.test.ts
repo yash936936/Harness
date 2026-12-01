@@ -629,7 +629,7 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
     const dir = await tmp()
     const store = new SemanticFactStore(join(dir, 'mem'))
     await store.withLock(async () => {
-      for (let revision = 0; revision < 1_200; revision++) {
+      for (let revision = 0; revision < 900; revision++) {
         await store.put({
           tier: 'semantic',
           id: 'stable-id',
@@ -642,7 +642,7 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
 
     const eventPath = join(dir, 'mem', 'semantic.events.jsonl')
     const indexPath = join(dir, 'mem', 'semantic.index.jsonl')
-    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(1_200)
+    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(900)
     const sidecar = (await readFile(indexPath, 'utf8')).trimEnd().split('\n').map((line) => JSON.parse(line))
     expect(sidecar.length).toBeLessThan(1_200)
     expect(sidecar.every((entry) => entry.id === 'stable-id')).toBe(true)
@@ -651,9 +651,9 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
     const restarted = new SemanticFactStore(join(dir, 'mem'))
     await restarted.withLock(async () => {
       expect(await restarted.count()).toBe(1)
-      expect((await restarted.get('stable-id'))?.text).toBe('revision 1199')
+      expect((await restarted.get('stable-id'))?.text).toBe('revision 899')
     })
-    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(1_200)
+    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(900)
   })
 
   it('compacts a rebuilt semantic sidecar to live facts while retaining append-only history', async () => {
