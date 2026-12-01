@@ -7,8 +7,8 @@ DBG-187 tightened checkpoint integrity and lifetime checks: indexed columns must
 - Added `WorkspaceCheckpoint` and `WorkspaceCheckpointStore` contracts plus SQLite migration 8.
 - Implemented SHA-256 checked checkpoint reads and fenced generation compare-and-set advancement. A pointer can only reference a snapshot manifest saved by the same active owner/lease/fencing token.
 - Added tests for generation 1 publication, stale generation replay, generation 2 advance, stale-owner rejection, uncommitted snapshot rejection, and competing generation-zero advances from two SQLite store instances.
-- Commits: `6c92c460` (initial implementation), `57bba902` (migration syntax correction), `b234d36` (concurrent CAS test), `712fa8b` (expiry/integrity hardening), `7768e7c` (post-command manifest metadata commit), `46f878b` and `8b410e7` (state/docs corrections).
-- Latest branch head: `8b410e71a3a72ea585792404383ee5f8a6d96b06`. GitHub Actions workflow runs: 0. No check runs were reported for this head. No local tests/typecheck have been run.
+- Commits: `6c92c460` (initial implementation), `57bba902` (migration syntax correction), `b234d36` (concurrent CAS test), `712fa8b` (expiry/integrity hardening), `7768e7c` (post-command manifest metadata commit), `46f878b` and `8b410e7` (state/docs corrections), `fb7c048` (verification status refresh).
+- Latest branch head: `fb7c04884f9bfd33d667c2d1f69784163e699b40`. GitHub Actions workflow runs: 0. No local tests/typecheck have been run. The only prior check was Vercel Preview Comments, not CI.
 
 ## 2026-12-01 PR #218 remaining transfer work and decision blocker
 
