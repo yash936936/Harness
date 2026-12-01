@@ -204,7 +204,7 @@ describe('Vercel workspace tree enumeration security', () => {
 
   it('creates a fenced snapshot manifest with a guest-computed file digest', async () => {
     const digest = 'b'.repeat(64)
-    const { fake, provider, runtime } = await setup({
+    const { fake, provider, runtime, snapshots } = await setup({
       stdout: findRecord('f', '3', '644', '1', 'src/a.txt'),
       hashOutput: digest + '\n',
     })
