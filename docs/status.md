@@ -1,3 +1,29 @@
+## 2026-12-01 snapshot restore/retention investigation
+
+- Confirmed a design blocker before provider transfer integration: the current provider retains one snapshot and deletes evicted snapshots, while durable snapshot manifests may need older snapshots. The SDK client interface also does not expose creation from a specific snapshot.
+- Upstream SDK docs describe snapshot-source creation, `currentSnapshotId` rollback, `Snapshot.get`, and configurable retention. A safe implementation must pair bounded retention with metadata quotas and cleanup, then test expired/evicted snapshots. See DBG-181. No live Vercel calls were made.
+
+## 2026-12-01 PR #217 path-policy consistency follow-up
+
+- Found that streaming metadata enumeration accepted ASCII control characters that the guest byte reader rejects. Both the streaming parser and filesystem-tree helper now reject U+0000-U+001F and U+007F. Regression cases cover newline, tab, and DEL in the streaming path and newline in the helper.
+- Commits: `dbf9df7` (parser), `5b3036f` and `2d190db` (tests). Full CI for this follow-up is pending. No local commands or live Vercel calls were run.
+
+## 2026-12-01 PR #217 bounded byte-transfer primitives verified
+
+- PR #217 head `77db489143f375164c66078127a5190431f9a0ca`; full CI #1689 (`46600698393`) passed all mandatory jobs and `ci-pass`.
+- Ubuntu Node 20.19.0 and 22.12.0: 77 test files passed, 1,469 tests passed, 10 skipped. Windows Node 20.19.0 and 22.12.0: 77 test files passed, 1,445 tests passed, 34 skipped.
+- Added guest no-follow file reads and private staging writes, bounded base64 log decoding, contiguous chunk offsets, SHA-256/size checks, cancellation and remote process cleanup. Regression coverage includes symlink/hard-link rejection, path traversal/control characters, concurrent path replacement, invalid/corrupt streams, oversized chunks, and staging cleanup.
+- CI #1676 parser and generated-doc failures were corrected. CI #1687 stale cleanup expectations were corrected. Final docs, security/dependency, license, architecture benchmark, and full platform matrix passed.
+- This is not full workspace transfer integration: `WorkspaceTransferProvider`, snapshot manifest/hash production, aggregate quotas across a snapshot, diff collection, atomic apply/recovery, and live Vercel acceptance remain pending. `COMMAND_TOOL` remains disabled. No local commands or live Vercel calls were run.
+
+## 2026-12-01 PR #217 bounded workspace byte-transfer primitives
+
+- Draft PR #217 is stacked on PR #216. It adds a no-follow guest reader, bounded Base64 log decoding, exact size/SHA-256 verification, a streamed stdin writer, and mode-0700 staging under the dedicated `/home/harness` user.
+- The reader opens each path component through held directory descriptors with `O_NOFOLLOW`, rejects symlinks, special files and hard links, and revalidates the path and inode after reading.
+- The staging tree is outside the workspace root but owned by the same dedicated user. It is not an isolation boundary against same-user processes; the future apply path must re-open and re-hash every staged file before applying.
+- CI #1689 (`46600698393`) passed the full required matrix: Ubuntu and Windows on Node 20.19.0 and 22.12.0, typecheck, lint, tests, docs/component drift, security/dependency checks, license inventory, architecture benchmark, and `ci-pass`. The acceptance-gates job remains informational and was not run.
+- Provider lifecycle integration, snapshot manifests, aggregate quotas, diff collection, staging cleanup/restart recovery, atomic apply, and live Vercel acceptance remain pending. No local commands or live Vercel calls were run.
+
 ## 2026-12-01 PR #216 full CI verification
 
 - CI #1673 (`46596679938`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`.

@@ -1,3 +1,31 @@
+## 2026-12-01 snapshot retention design blocker
+
+The current Vercel workspace creation policy retains only the newest snapshot (`keepLastSnapshots.count = 1`) and deletes evicted snapshots. Since the provider snapshots after operations, older snapshot IDs cannot safely remain referenced by durable Harness manifests. The client adapter also lacks a snapshot-source creation surface. Upstream SDK documentation confirms support for creating from a specific snapshot, selecting `currentSnapshotId`, and configurable retention. Before transfer methods are wired, define bounded retention and cleanup together with the snapshot metadata quota, then add snapshot-source restore and expiry/eviction tests. See DBG-181. No live Vercel call was made.
+
+## 2026-12-01 transfer path-policy consistency follow-up
+
+PR #217 now rejects ASCII control characters in both metadata enumeration paths, matching the guest reader's path validation. Newline, tab, and DEL regression cases were added. This closes an enumerate-then-fail inconsistency; full CI for the follow-up is pending. Snapshot/hash generation, aggregate quotas, provider wiring, diff collection, atomic apply/recovery, and live Vercel acceptance remain open.
+
+## 2026-12-01 bounded workspace byte-transfer primitives
+
+PR #217 adds low-level guest-side transfer helpers and host streaming adapters. Reads are rooted at the dedicated workspace directory and use no-follow opens for every path component; regular-file, single-link, metadata-stability, byte-count, and SHA-256 checks fail closed. Base64 log output is decoded incrementally into bounded contiguous chunks, with stderr/output caps and remote termination on cancellation or early consumer exit. Writes stream stdin into an exclusive temporary file under the dedicated user's `.harness-transfer` tree, verify size and SHA-256, split arbitrary input reads into configured bounded writes, and publish without overwriting an existing target. The staging tree is same-user data, so a future apply implementation must re-open and re-hash it.
+
+Full CI #1689 (`46600698393`) passed all mandatory jobs and `ci-pass`: Ubuntu Node 20/22 each passed 1,469 tests with 10 skipped; Windows Node 20/22 each passed 1,445 tests with 34 skipped. Docs/component drift, dependency/security, license inventory, and architecture benchmark also passed. Earlier PR #217 parser, generated-doc, and stale test-expectation failures were corrected and logged in `docs/logs/events.jsonl` and `docs/debug.md`.
+
+This is not yet `WorkspaceTransferProvider` integration. Snapshot manifests and actual-byte hash production, aggregate snapshot quotas, fenced/capability-checked transfer orchestration, diff collection, conflict-safe atomic apply/recovery, and live Vercel acceptance remain open. No local commands or live Vercel calls were run. Keep `COMMAND_TOOL` disabled.
+
+## 2026-12-01 bounded workspace byte-transfer primitives
+
+Draft PR #217 is stacked on PR #216. It adds reusable transfer I/O primitives, not a complete `WorkspaceTransferProvider`:
+
+- Reads run a fixed guest Node script from the dedicated workspace user's home. The script opens the workspace root and each parent component without following symlinks, rejects special files and hard links, and revalidates the parent path and leaf inode after reading.
+- The guest reader emits Base64 through the command log stream. The host decodes incrementally into bounded chunks and checks the exact encoded/decoded length, SHA-256, exit code, stderr cap, and cancellation.
+- Writes stream host chunks through command stdin into a mode-0700 `.harness-transfer` directory under `/home/harness`, outside the workspace tree. The guest writer uses no-follow directory opens, exclusive temporary files, size/hash validation, and no-overwrite publication.
+- The staging directory is owned by the same dedicated user, so it is not a boundary against same-user processes. Before any future apply, the provider must re-open staged files without following symlinks and verify their hashes while holding the transfer lifecycle lock.
+- Full required CI passed in run #1689 (`46600698393`), including Ubuntu/Windows Node 20 and 22, tests, typecheck, lint, docs, security, license, architecture, and `ci-pass`. Live Vercel acceptance was not run.
+
+Still pending: provider lifecycle wiring, actual-byte snapshot manifest/hash production, aggregate quotas, diff collection, staging cleanup and restart reconciliation, conflict checks, atomic apply, and final owner-authorized Vercel acceptance.
+
 ## 2026-12-01 provider enumeration continuation
 
 PR #212 passed full CI #1612 with bounded SDK readdir enumeration, but the SDK still materializes one complete directory array. Follow-up PR #216 replaces the provider's list path with a remote argv-only find command and incremental NUL-delimited metadata parser. The parser rejects symlinks, special files, hard links, secret paths, collisions and over-limit records; the collector enforces output-byte, entry, file-count, per-file and total-byte limits and sorts the bounded metadata before returning it.

@@ -1,4 +1,53 @@
+## DBG-181 — Snapshot retention blocks durable transfer history — 2026-12-01
+
+**Severity:** P1 architecture blocker for snapshot-backed transfer  
+**Status:** Confirmed by source and upstream SDK documentation; implementation pending.
+
+The current workspace sandbox is created with `keepLastSnapshots: { count: 1, deleteEvicted: true }`. Every successful command, enumeration, or recovery path calls `snapshot()` to stop the VM. That policy intentionally retains only the newest provider snapshot, so a later operation can evict a snapshot still referenced by `WorkspaceSnapshotStore`. The current `VercelWorkspaceClient` abstraction also exposes only named-sandbox `create` and `get`; it does not expose creating a reader sandbox from a specific snapshot or selecting `currentSnapshotId` for rollback.
+
+The upstream SDK documents `Sandbox.create({ source: { type: 'snapshot', snapshotId } })`, `sandbox.update({ currentSnapshotId })`, `Snapshot.get`, and configurable snapshot retention (up to 10). See [Vercel Sandbox SDK snapshot documentation](https://github.com/vercel/sandbox/blob/main/skills/sandbox/SKILL.md) and the [SDK changelog](https://github.com/vercel/sandbox/blob/main/packages/vercel-sandbox/CHANGELOG.md). The current package pin is `@vercel/sandbox@3.9.1`; snapshot-source creation and current-snapshot selection were introduced before that version.
+
+Before implementing `readSnapshotFile`, `uploadSnapshot`, or rollback, the provider must define bounded snapshot retention aligned with metadata quotas, expose snapshot-source creation in its client adapter, and test recovery when a snapshot is expired, evicted, or unavailable. Do not simply raise retention to 10 without also bounding metadata count and defining cleanup. This is a source/API design finding only; no live Vercel call was made.
+
+---
+
+## DBG-180 — Enumeration and byte-reader path-policy mismatch — 2026-12-01
+
+**Severity:** P2 correctness/security-boundary consistency  
+**Status:** Corrected on PR #217; full CI pending.
+
+The streaming `find -printf` parser accepted filenames containing ASCII control characters, while the guest no-follow reader rejected those same path segments. A workspace could therefore enumerate successfully but fail later during byte transfer. Both the streaming `find` parser and the exported filesystem-tree enumerator now reject U+0000 through U+001F and U+007F before emitting metadata. Regression cases cover newline, tab, and DEL characters in the streaming path and newline in the filesystem helper. This keeps the metadata and byte-transfer path policies aligned; it does not alter the existing allowance for spaces or ordinary Unicode names.
+
+---
+
+## DBG-179 — PR #217 bounded guest byte-transfer primitives and CI closeout — 2026-12-01
+
+**Severity:** P1 security boundary implementation  
+**Status:** Low-level transfer primitives verified by full CI; provider lifecycle integration remains pending.
+
+PR #217 adds guest-side no-follow reads rooted at the dedicated `/home/harness/workspace` directory. The reader opens each parent and leaf with `O_NOFOLLOW`, rejects symlinks, special files, and hard links, checks file identity and metadata after streaming, and verifies exact byte count and SHA-256. Host-side adapters decode bounded base64 log fragments into contiguous `WorkspaceTransferFile` chunks, cap stderr and encoded output, check exit status and digest, and terminate remote reads on abort or early iterator closure. Staging writes stream stdin into a `.harness-transfer` tree under the dedicated user's home, use exclusive temporary files, enforce size/digest limits, and publish without overwriting an existing target. Incoming stdin chunks are split into configured bounded writes. Tests cover traversal/control characters, symlinks, hard links, concurrent path replacement, truncated/corrupt streams, digest/size mismatch, early cancellation, and incomplete staging cleanup.
+
+CI #1676 exposed a parser error in two interpolated error messages and a stale generated component inventory. The error messages were changed to string concatenation and the generated docs were synchronized. CI #1687 then exposed a stale expectation that an already-started writer would not be cleaned up when an invalid secret path was rejected; the test now requires kill, stdin close, and wait. Final CI #1689 (`46600698393`) passed all mandatory jobs: Ubuntu and Windows on Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`. Ubuntu passed 1,469 tests with 10 skipped; Windows passed 1,445 with 34 skipped.
+
+**Boundary:** These are helper primitives, not a completed `WorkspaceTransferProvider`. Snapshot manifests and hashes, aggregate snapshot quotas, diff collection, fenced/capability-checked provider orchestration, atomic apply/recovery, and live Vercel acceptance remain open. `COMMAND_TOOL` stays disabled. No local commands or live Vercel calls were run.
+
+---
+
 # Technical debug history
+
+---
+
+## DBG-179 — PR #217 bounded no-follow workspace byte-transfer primitives — 2026-12-01
+
+**Status:** Primitive layer verified by full required CI run #1689; provider integration and live acceptance remain pending.
+
+The guest reader opens the workspace root and every parent segment with directory descriptors and `O_NOFOLLOW` through `/proc/self/fd`. It rejects symlinks, non-regular files, hard links and privileged mode bits; checks exact size and SHA-256; and revalidates the leaf and parent path after the read. The host consumes Base64 command logs incrementally, caps decoded chunks and stderr, checks exact encoded length and digest, and terminates the remote reader if the consumer stops early.
+
+The writer streams stdin to a mode-0700 `.harness-transfer` tree under the dedicated `/home/harness` user, outside the workspace root. It uses no-follow directory opens, an exclusive temporary file, exact byte/hash checks, fsync, and a no-overwrite hard-link publication. This is same-user staging, not an isolation boundary against same-user processes. The future apply path must re-open and re-hash staged files before use.
+
+CI #1687 caught a stale test expectation: upload metadata validation now terminates, closes and waits for an already-started remote writer rather than leaving it blocked on stdin. The test was updated; CI #1689 passed Ubuntu and Windows on Node 20.19.0 and 22.12.0, typecheck, lint, tests, docs/component drift, security/dependency checks, license inventory, architecture benchmark, and `ci-pass`.
+
+Not implemented by this loop: provider lifecycle wiring, initial snapshot hash/manifest generation, aggregate quotas, diff collection, staging cleanup/restart reconciliation, conflict-safe atomic apply, or live Vercel acceptance. The guest scripts depend on Linux `O_NOFOLLOW`, `O_DIRECTORY`, and `/proc/self/fd`; these remain part of final authorized Vercel acceptance.
 
 ---
 

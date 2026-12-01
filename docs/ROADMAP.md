@@ -1,8 +1,10 @@
-## 2026-12-01 provider enumeration follow-up
+## 2026-12-01 provider enumeration and byte-transfer follow-up
 
-PR #216 moves provider workspace enumeration from SDK readdir to a bounded remote find stream. This avoids the SDK's unbounded per-directory result array while retaining task-scoped list capability checks and no-follow policy. Mock CI is pending; live Vercel acceptance remains deferred.
+PR #216 replaces provider SDK `readdir()` enumeration with a bounded remote `find -P workspace` stream. CI #1673 passed the full Ubuntu/Windows Node 20/22 matrix; live Vercel checks for GNU `find -printf` and SDK NUL preservation remain deferred.
 
-Next: complete byte-stream reads/writes with no-follow guarantees, snapshot manifests and hashes, quotas/secret exclusion, staging/atomic apply, conflict detection and restart recovery. Run Vercel acceptance last.
+PR #217 adds low-level no-follow guest reads, private staged writes, bounded base64 log decoding, contiguous chunks, byte-count/SHA-256 checks, cancellation and cleanup. Full CI #1689 (`46600698393`) passed the Ubuntu/Windows Node 20/22 matrix, docs, security, licenses, architecture benchmark and `ci-pass`. This does not yet wire `WorkspaceTransferProvider` or produce snapshot manifests. The staging tree is same-user data and must be re-opened and re-hashed during future apply.
+
+Next: integrate the byte primitives with task/session capabilities and fencing, produce and persist content-hashed snapshot manifests with aggregate quotas, collect changes, and implement conflict-safe atomic apply/recovery. Run live Vercel acceptance last.
 
 # Roadmap: Harness audit closeout and scalable architecture
 
