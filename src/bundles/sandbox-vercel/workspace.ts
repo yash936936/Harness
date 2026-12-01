@@ -1311,9 +1311,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     validateWorkspaceSnapshotManifest(base, input.limits)
 
     const baseEntries = new Map(base.entries.map((entry) => [entry.path, entry]))
-    const baseDirectories = new Map(base.entries
+    const baseDirectories = new Map<string, number | undefined>(base.entries
       .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'directory' }> => entry.kind === 'directory')
-      .map((entry) => [entry.path, entry.mode]))
+      .map((entry) => [entry.path, entry.mode] as const))
     const expectedFiles = new Map<string, { sizeBytes: number; sha256: string; mode: number }>()
     for (const entry of base.entries) {
       if (entry.kind === 'file') expectedFiles.set(entry.path, {
@@ -1415,9 +1415,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         const findResult = await find.wait({ signal: input.signal })
         if (findResult.exitCode !== 0) throw new Error('vercel-workspace: apply base enumeration failed')
         const currentEntries = new Map(tree.entries.map((entry) => [entry.path, entry]))
-        const currentDirectories = new Map(tree.entries
+        const currentDirectories = new Map<string, number>(tree.entries
           .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'directory' }> => entry.kind === 'directory')
-          .map((entry) => [entry.path, entry.mode]))
+          .map((entry) => [entry.path, entry.mode] as const))
         if (currentDirectories.size !== baseDirectories.size) {
           return { applied: false, reason: 'conflict', paths: [...new Set([...baseDirectories.keys(), ...currentDirectories.keys()])] }
         }
@@ -1732,9 +1732,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     const baseDirectories = new Map(base.entries
       .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'directory' }> => entry.kind === 'directory')
       .map((entry) => [entry.path, entry.mode]))
-    const currentDirectories = new Map(tree.entries
+    const currentDirectories = new Map<string, number>(tree.entries
       .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'directory' }> => entry.kind === 'directory')
-      .map((entry) => [entry.path, entry.mode]))
+      .map((entry) => [entry.path, entry.mode] as const))
     for (const [path, mode] of baseDirectories) {
       const currentMode = currentDirectories.get(path)
       if (currentMode === undefined || (mode !== undefined && currentMode !== mode)) {
