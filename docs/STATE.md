@@ -1,5 +1,11 @@
 # Current project state
 
+## 2026-12-01 provider workspace enumeration audit
+
+- Main baseline remains `f10b42d431d1def70272ffd543945ea078340f48`; PR #212 is open and unmerged. It adds an early `maxEntries` check immediately after provider `readdir()`, before local name-array allocation/sort and per-entry metadata calls. Its regression asserts rejection before `lstat` and confirms the provider's snapshot/stop cleanup still runs. Full CI is required.
+- Provider-backed metadata enumeration is already implemented on main: it rejects blocked secret paths, symlinks, special files, case-colliding names, and entries resolving outside the dedicated workspace root. The new check bounds local post-`readdir` work, but cannot bound the Vercel SDK's initial array allocation. A paged/streaming listing API would be needed for that.
+- Phase 4 transfer remains incomplete: no provider no-follow byte reader/writer, actual-byte manifest/hash generation, conflict-safe governed apply, provider-validated recovery, or live Vercel acceptance. Do not enable `COMMAND_TOOL`.
+
 ## 2026-11-21 current verified state
 
 - Main commit: `0bbd15617f250d42484fd1164e383fda7aae7f5f`, PR #159 merged. Post-merge main CI #44832920650 passed all mandatory jobs.
