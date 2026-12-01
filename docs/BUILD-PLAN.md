@@ -4,7 +4,7 @@
 |---|---|---|---|
 | SEC-061 | Remove arbitrary host executable from router evaluation under D-117 | In progress | Code and regression tests updated on `fix/d117-disable-router-host-exec`; GitHub Actions verification pending |
 | MEM-210 | Verify indexed in-memory semantic duplicate lookup and memory impact | Pending review/CI | PR #210 open |
-| FS-209 | Verify filesystem write hardening and bounded workspace records | Pending complete CI | PR #209 open; architecture benchmark #1576 still running at last check |
+| FS-209 | Verify filesystem write hardening and bounded workspace records | Pending complete CI | PR #209 open; all 10 jobs in CI #1576 passed, including architecture benchmark and `ci-pass` |
 | WIN-211 | Verify semantic sidecar compaction tests on Windows | Pending review/CI | PR #211 open |
 | WS-212 | Verify bounded provider enumeration and continue byte-transfer implementation | Pending review/CI | PR #212 open; byte transfer/apply still incomplete |
 | SEC-AUDIT | Complete D-110/D-117 source reachability audit | Pending | Router-only fix does not close other direct subprocess consumers |
