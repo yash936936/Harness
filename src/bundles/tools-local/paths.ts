@@ -24,7 +24,7 @@ function assertSafeWindowsPath(p: string): void {
   const segments = withoutDrivePrefix.split('/').filter(Boolean)
   if (segments.some((segment) =>
     WINDOWS_FORBIDDEN_SEGMENT.test(segment)
-    || segment.endsWith('.')
+    || (segment !== '.' && segment !== '..' && segment.endsWith('.'))
     || segment.endsWith(' ')
     || WINDOWS_RESERVED_SEGMENT.test(segment)
   )) {
