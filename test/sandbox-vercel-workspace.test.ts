@@ -580,7 +580,7 @@ describe('Vercel task-scoped workspace provider', () => {
     })).rejects.toThrow(/unexpected isolated workspace user home/)
   })
 
-  it('validates the prior stable scope and rotates remote tags before SQLite workspace adoption', async () => {
+  it('recovers and executes from fresh non-persistent restores of the committed checkpoint', async () => {
     const { fake, runtime, sessions, snapshots, leases, clock, egress } = await setup()
     const session = await runtime.open({
       taskId: 'task-recover',
@@ -625,12 +625,18 @@ describe('Vercel task-scoped workspace provider', () => {
       ttlMs: 120_000,
     })
     expect(adopted).toMatchObject({ state: 'ready', ownerId: 'owner-2', fencingToken: 2 })
-    const tagUpdate = fake.calls.find((call) =>
-      Array.isArray(call) && call[0] === 'update' && typeof call[1] === 'object' &&
-      call[1] !== null && 'tags' in call[1],
-    )
-    expect(tagUpdate).toBeDefined()
-    expect(fake.calls).toContainEqual(['snapshot', { expiration: 7 * 24 * 60 * 60 * 1_000 }])
+    const recoveryRestore = fake.calls.find((call) =>
+      Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { name?: string }).name?.startsWith('harness-recovery-reader-'),
+    ) as [string, { source?: { snapshotId?: string }; persistent?: boolean; networkPolicy?: string }]
+    expect(recoveryRestore).toBeDefined()
+    expect(recoveryRestore[1]).toMatchObject({
+      source: { type: 'snapshot', snapshotId: 'snap_workspace_test_1' },
+      persistent: false,
+      networkPolicy: 'deny-all',
+    })
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'get')).toBe(false)
+    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
     expect(await sessions.authorizeCapability({
       token: oldCapability.token,
       projectId: session.projectId,
@@ -655,6 +661,17 @@ describe('Vercel task-scoped workspace provider', () => {
       timeoutMs: 2_000,
       maxOutputBytes: 100,
     })).resolves.toMatchObject({ exitCode: 0, stdout: 'ok' })
+    const operationRestore = fake.calls.find((call) =>
+      Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { name?: string }).name?.startsWith('harness-workspace-operation-'),
+    ) as [string, { source?: { snapshotId?: string }; persistent?: boolean; networkPolicy?: string }]
+    expect(operationRestore).toBeDefined()
+    expect(operationRestore[1]).toMatchObject({
+      source: { type: 'snapshot', snapshotId: 'snap_workspace_test_1' },
+      persistent: false,
+      networkPolicy: 'deny-all',
+    })
+    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'get')).toHaveLength(0)
   })
 
   it('rejects recovery requests that do not match the durable session record before remote access', async () => {
