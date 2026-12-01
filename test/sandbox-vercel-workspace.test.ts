@@ -694,7 +694,9 @@ describe('Vercel task-scoped workspace provider', () => {
     const findCall = fake.calls.find((call) => Array.isArray(call) && call[0] === 'run') as [string, { cmd: string; args: string[]; cwd: string }] | undefined
     expect(findCall?.[1].cmd).toBe('find')
     expect(findCall?.[1].args).toContain('-printf')
-    expect(findCall?.[1].cwd).toBe('/home/harness/workspace')
+    expect(findCall?.[1].args).toContain('workspace')
+    expect(findCall?.[1].args).toContain('%y\\0%s\\0%#m\\0%n\\0%P\\0')
+    expect(findCall?.[1].cwd).toBe('/home/harness')
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'readdir')).toBe(false)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'snapshot')).toBe(true)
     await runtime.close(session.workspaceId, 'test cleanup')
