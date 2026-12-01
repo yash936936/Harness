@@ -53,7 +53,9 @@ export async function enumerateWorkspaceTree(
     throw new TypeError('vercel-workspace: invalid filesystem root')
   }
   const root = await fs.realpath(rootPath, { signal })
-  if (!posix.isAbsolute(root)) throw new Error('vercel-workspace: workspace root did not resolve to an absolute path')
+  if (!posix.isAbsolute(root) || root !== rootPath) {
+    throw new Error('vercel-workspace: workspace root resolves outside its dedicated path')
+  }
   const entries: WorkspaceTreeEntry[] = []
   let fileCount = 0
   let totalBytes = 0
