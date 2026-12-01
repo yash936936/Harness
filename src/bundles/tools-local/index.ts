@@ -194,16 +194,18 @@ export class LocalTools extends Service {
    * concurrent creators cannot both succeed (BUG-03). `create: false` (edit_file) renames over the existing file.
    */
   private async writeAtomic(abs: string, text: string, opts: { create?: boolean; expectedOriginal?: string } = {}): Promise<void> {
-    const previous = WRITE_QUEUES.get(abs) ?? Promise.resolve()
+    // Windows paths are case-insensitive by default; normalize the queue key so casing aliases serialize.
+    const queueKey = process.platform === 'win32' ? abs.toLowerCase() : abs
+    const previous = WRITE_QUEUES.get(queueKey) ?? Promise.resolve()
     let release!: () => void
     const queued = new Promise<void>((resolve) => { release = resolve })
-    WRITE_QUEUES.set(abs, queued)
+    WRITE_QUEUES.set(queueKey, queued)
     await previous.catch(() => {})
     try {
       await this.writeAtomicUnlocked(abs, text, opts)
     } finally {
       release()
-      if (WRITE_QUEUES.get(abs) === queued) WRITE_QUEUES.delete(abs)
+      if (WRITE_QUEUES.get(queueKey) === queued) WRITE_QUEUES.delete(queueKey)
     }
   }
 
