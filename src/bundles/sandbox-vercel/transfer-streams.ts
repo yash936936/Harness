@@ -44,7 +44,7 @@ export class WorkspaceFindRecordParser {
           if (!/^(0|[1-9][0-9]*)$/.test(sizeText!) || !Number.isSafeInteger(Number(sizeText))) {
             throw new TypeError('workspace transfer: invalid remote file size')
           }
-          if (!/^[0-7]{3,4}$/.test(modeText!) || Number.parseInt(modeText!, 8) > 0o777) {
+          if (!/^[0-7]{1,4}$/.test(modeText!) || Number.parseInt(modeText!, 8) > 0o777) {
             throw new TypeError('workspace transfer: invalid or privileged remote file mode')
           }
           if (!/^[1-9][0-9]*$/.test(linkCountText!) || !Number.isSafeInteger(Number(linkCountText))) {
