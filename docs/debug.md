@@ -2257,3 +2257,17 @@ No production code change was needed for this failure. Fresh cross-platform CI m
 
 ---
 
+
+## DBG-164 — provider enumeration moved from SDK readdir to bounded remote find stream — 2026-12-01
+
+**Severity:** P2 memory/security improvement  
+**Status:** Implemented on PR #216 branch; mock CI pending, live Vercel acceptance deferred.
+
+The provider's list path previously called SDK readdir, which materialized the complete child array for one directory before the provider could enforce maxEntries. The updated path runs a fixed-argument remote find command as the unprivileged workspace user and streams NUL-delimited type, size, mode, link-count and relative-path fields through WorkspaceFindRecordParser. It enforces output-byte, entry, file-count, per-file and total-byte limits; rejects symlinks, special files, hard-linked files, blocked paths and collisions; and sorts the bounded result before returning it.
+
+The parser now accepts the filesystem's unsorted traversal order and the provider sorts the final bounded entry array. This avoids relying on unspecified readdir/find ordering. The remote command uses argv without a shell and does not interpolate user-controlled paths. The SDK readdir helper remains tested separately but is no longer on the provider list path.
+
+Mock tests cover unsorted records, names with spaces, hard-link rejection, entry overflow and capability gating. No live Vercel command has been run; availability of GNU find with -printf and preservation of NUL bytes in SDK logs must be verified only during the final authorized Vercel acceptance stage.
+
+---
+
