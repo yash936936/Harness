@@ -2666,3 +2666,15 @@ No production behavior change was needed for this test failure. Fresh full CI mu
 
 ---
 
+
+## DBG-165 — Windows Git provenance fixture exceeded the 5-second test timeout — 2026-12-01
+
+**Severity:** P2 CI reliability  
+**Status:** Corrected on PR #215 branch; fresh CI pending.
+
+CI #1635 passed Ubuntu Node 20/22 and Windows Node 22. Windows Node 20 failed one test in `test/eval-label-provenance.test.ts`: creating and committing the temporary Git fixture took 5.048 seconds, just over Vitest's 5-second default. The other three tests in that file passed, as did 1,442 other tests in that job.
+
+The file now uses a 30-second test timeout and 60-second hook timeout. Assertions and provenance checks are unchanged. Fresh full CI is required before the production reindex default is verified.
+
+---
+
