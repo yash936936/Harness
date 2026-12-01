@@ -1,3 +1,9 @@
+## 2026-12-02 PR #218 initial checkpoint publication
+
+VercelWorkspaceSessionProvider.create() now requires both snapshot and checkpoint stores. After initializing the workspace and confirming the provider snapshot, it persists an empty validated manifest and advances checkpoint generation 1 under the current creating fence before returning a ready session. SQLiteWorkspaceSnapshotStore.save() now permits the creating state for this first manifest. Creation cleanup does not request orphan-snapshot deletion, avoiding accidental removal of a checkpoint if publication partially succeeds.
+
+A regression asserts that a session cannot become ready without a persisted generation-1 checkpoint and matching empty manifest. The fake provider now returns unique snapshot IDs so repeated snapshots cannot collide in tests. This is only the initial checkpoint step: successful commands still do not advance the pointer, recovery still retrieves the named persistent sandbox, and D-118 remains non-compliant until every task sandbox is restored as fresh persistent:false. CI remains unverified; no local commands or live Vercel calls were run. Keep COMMAND_TOOL disabled.
+
 ## 2026-12-02 PR #218 checkpoint-store hardening
 
 DBG-187 adds indexed-column integrity checks, expired-pointer rejection, session/lease expiry bounds, and support for post-command manifest/checkpoint metadata persistence while the session remains `running`. This is metadata-only after the provider confirms command completion and snapshot creation; it does not permit concurrent enumeration during an active command. Provider integration remains pending.
