@@ -41,6 +41,7 @@ const MAX_WORKSPACE_FIND_STDERR_BYTES = 64 * 1024
 const MAX_SANDBOX_TIMEOUT_MS = 45 * 60 * 1_000
 const DEFAULT_SANDBOX_TIMEOUT_MS = 15 * 60 * 1_000
 const DEFAULT_SNAPSHOT_EXPIRATION_MS = 7 * 24 * 60 * 60 * 1_000
+const MAX_PROVIDER_SANDBOX_SCAN = 10_000
 
 export interface VercelWorkspaceCommand {
   logs(options?: { signal?: AbortSignal }): AsyncIterable<{ stream: 'stdout' | 'stderr'; data: string }>
@@ -598,6 +599,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       /^hwsr-[a-f0-9]{24}$/.test(name) ||
       /^harness-(?:snapshot|checkpoint|recovery)-reader-[0-9a-f-]{36}$/.test(name)
     const matches: VercelWorkspaceSandbox[] = []
+    let scanned = 0
     try {
       signal?.throwIfAborted()
       await this.assertEgress(previous.projectId)
@@ -607,6 +609,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       })
       for await (const sandbox of resources) {
         signal?.throwIfAborted()
+        if (++scanned > MAX_PROVIDER_SANDBOX_SCAN) {
+          throw new WorkspaceTransferUnsafeError('vercel-workspace: provider sandbox scan exceeded its safety limit')
+        }
         const tags = sandbox.tags
         if (tags?.['harness_provider'] !== PROVIDER_TAG) continue
         const readerName = /^harness-(?:snapshot|checkpoint|recovery)-reader-[0-9a-f-]{36}$/.test(sandbox.name)
@@ -2376,12 +2381,16 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       return { confirmed: false, detail: 'workspace owner or fencing token does not match' }
     }
     const matches: VercelWorkspaceSandbox[] = []
+    let scanned = 0
     try {
       await this.assertEgress(session.projectId)
       const resources = await (await this.getClient()).list({
         tags: { harness_provider: PROVIDER_TAG },
       })
       for await (const sandbox of resources) {
+        if (++scanned > MAX_PROVIDER_SANDBOX_SCAN) {
+          return { confirmed: false, detail: 'provider sandbox scan exceeded its safety limit' }
+        }
         const tags = sandbox.tags
         if (tags?.['harness_provider'] !== PROVIDER_TAG) continue
         const stableDigest = scopeDigest(session)
