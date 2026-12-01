@@ -16,11 +16,12 @@ import type {
   WorkspaceTransferScope,
   WorkspaceSnapshotManifest,
   WorkspaceSnapshotStore,
+  WorkspaceTransferFile,
+  WorkspaceTransferChunk,
 } from '../../architecture/contracts.js'
 import { canonicalWorkspacePath, isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
-import { createWorkspaceTransferReadFile } from './transfer-streams.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
-import { hashWorkspaceTransferFile } from './transfer-streams.js'
+import { createWorkspaceTransferReadFile, hashWorkspaceTransferFile } from './transfer-streams.js'
 
 const PROVIDER_TAG = 'harness-workspace-v1'
 const WORKSPACE_USER = 'harness'
@@ -653,7 +654,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     readonly maxBytes: number
     readonly chunkBytes: number
     readonly signal?: AbortSignal
-  }): Promise<import('../../architecture/contracts.js').WorkspaceTransferFile> {
+  }): Promise<WorkspaceTransferFile> {
     if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
     const session = await this.assertSession(input.workspaceId, ['ready', 'running'])
     const capability = input.capability
@@ -721,7 +722,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       sha256: entry.sha256!,
     }
     const provider = this
-    async function* readChunks(): AsyncGenerator<import('../../architecture/contracts.js').WorkspaceTransferChunk> {
+    async function* readChunks(): AsyncGenerator<WorkspaceTransferChunk> {
       input.signal?.throwIfAborted()
       await authorize()
       const readerName = 'hwsr-' + randomBytes(12).toString('hex')
