@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -23,10 +24,10 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean; hashOutput?: string } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; waitMs?: number; killFails?: boolean; hashOutput?: string } = {}) {
   const calls: unknown[] = []
-  let sandbox: VercelWorkspaceSandbox | undefined
-  let deleted = false
+  const sandboxes = new Map<string, VercelWorkspaceSandbox>()
+  const deleted = new Set<string>()
   const user: VercelWorkspaceUser = {
     homeDir: options.homeDir ?? '/home/harness',
     async mkDir(path) { calls.push(['mkdir', path]) },
@@ -68,7 +69,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
         },
         async update(value) { calls.push(['update', value]); if (value.tags) tags = value.tags },
         async snapshot(value) { calls.push(['snapshot', value]); return { snapshotId: 'snap_workspace_test', status: 'created' } },
-        async delete(value) { calls.push(['delete', value]); deleted = true },
+        async delete(value) { calls.push(['delete', value]); deleted.add(request.name) },
         fs: {
           async realpath(path) { return options.realpath ? options.realpath(path) : path },
           async readdir(path, request) { calls.push(['readdir', path, request]); return options.directoryEntries ?? [] },
@@ -86,13 +87,14 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
           },
         },
       }
-      sandbox = created
+      sandboxes.set(request.name, created)
       return created
     },
     async get(request) {
       calls.push(['get', request])
-      if (!sandbox || deleted) throw Object.assign(new Error('not found'), { status: 404 })
-      return sandbox
+      const found = sandboxes.get(request.name)
+      if (!found || deleted.has(request.name)) throw Object.assign(new Error('not found'), { status: 404 })
+      return found
     },
   }
   return { client, calls }
@@ -249,6 +251,70 @@ describe('Vercel workspace tree enumeration security', () => {
       (call[1] as { args?: string[] }).args?.[1]?.includes('workspace-hash-failed'))
     expect(hashCommand).toBeDefined()
     expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(3)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
+  it('reads a snapshot file from an isolated restored sandbox with bounded verified chunks', async () => {
+    const digest = createHash('sha256').update('abc').digest('hex')
+    const { fake, provider, runtime, sessions } = await setup({
+      stdout: findRecord('f', '3', '644', '1', 'src/a.txt'),
+      hashOutput: digest + '\\n',
+      readOutput: 'YWJj',
+    })
+    const session = await runtime.open({
+      taskId: 'task-read-snapshot',
+      sessionId: 'session-read-snapshot',
+      idempotencyKey: 'open-read-snapshot',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    await sessions.transitionSession({
+      workspaceId: session.workspaceId,
+      ownerId: session.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'ready',
+      nextState: 'running',
+    })
+    const manifest = await provider.createSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      limits: TREE_LIMITS,
+    })
+    const file = await provider.readSnapshotFile({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      snapshotId: manifest.snapshotId,
+      path: 'src/a.txt',
+      maxBytes: 3,
+      chunkBytes: 2,
+    })
+    const chunks = []
+    for await (const chunk of file.chunks) chunks.push(Buffer.from(chunk.bytes))
+    expect(Buffer.concat(chunks).toString('utf8')).toBe('abc')
+    expect(chunks.map((chunk) => chunk.length)).toEqual([2, 1])
+    const restore = fake.calls.find((call) => Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { source?: { snapshotId?: string } }).source?.snapshotId === manifest.snapshotId)
+    expect(restore).toBeDefined()
+    expect((restore as unknown[])[1]).toMatchObject({
+      source: { type: 'snapshot', snapshotId: manifest.snapshotId },
+      networkPolicy: 'deny-all',
+    })
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete' &&
+      (call[1] as { deleteOrphanSnapshots?: boolean }).deleteOrphanSnapshots === false)).toBe(true)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
