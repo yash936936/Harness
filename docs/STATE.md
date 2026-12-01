@@ -1,5 +1,15 @@
 # Current project state
 
+## 2026-12-01 stage-level semantic reindex profiling CI validation
+
+- PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560). The architecture performance baseline completed successfully, validating DBG-166's stage wrappers and DBG-168's underflow/end-of-sample balance assertions on the latest head.
+- The benchmark emits its structured report to `GITHUB_STEP_SUMMARY`. The connector response exposes job/step conclusions but not the summary payload, so this state update makes no claim about which stage dominates RSS, heap, external memory, or ArrayBuffer growth. Inspect the summary before selecting an allocation optimization.
+- Loop 3 remains open for stage attribution and reduction, semantic metadata-scan review, concurrent-reader rebuild stress, crash/restart failure injection, and retained-history scaling. No constant-memory claim is made.
+- PR #209 remains open and unmerged. No live Vercel acceptance was performed.
+
+---
+
+
 ## 2026-12-01 latest verified branch evidence
 
 - PR #209 disables the standalone host-side Tauri benchmark (AUD-064/DBG-158) and the Windows PsSuspend test runner that invoked npm on the host (AUD-065/DBG-160), each with a D-117 regression. DBG-159 runs each 100,000-fact semantic reindex sample in a fresh child process. PR #209 merge-ref CI run #1528 (`46573022719`) and repeat run #1548 (`46583961516`) passed all 10 mandatory jobs, including both Ubuntu/Windows Node 20.19.0/22.12.0 matrices, architecture baseline, docs/security/license checks, and `ci-pass`. Run #1548's three isolated reindex samples took 70,271.322-71,591.525 ms, indexed 100,000 facts at 1,396.8-1,423.1 facts/s, and independently peaked at 1,152,126,976-1,182,289,920 bytes RSS from 252,174,336-260,653,056 bytes at start. This repeats the roughly 900 MB peak in #1528; timing varied across runs and does not establish an improvement. Loop 3 remains open for allocation attribution/reduction, metadata-scan review, concurrent-reader stress and crash/restart evidence. DBG-166 adds stage-level reindex profiling across legacy migration, index rebuild, source paging, embedding, and vector upserts; the latest profiling change requires fresh CI. No host process or live Vercel acceptance was run.
