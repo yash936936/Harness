@@ -1194,7 +1194,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     }
     let previousPath: string | undefined
     let uploadBytes = 0
-    const uploadChanges = input.changes.filter((change) => change.operation !== 'delete')
     for (const change of input.changes) {
       if (!change || !isWorkspaceTransferPathAllowed(change.path) ||
           (previousPath !== undefined && previousPath >= change.path)) {
@@ -1203,7 +1202,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       previousPath = change.path
       const prior = baseEntries.get(change.path)
       if (change.operation === 'create') {
-        if (prior || !/^[a-f0-9]{64}$/.test(change.resultSha256) ||
+        if (prior || [...baseEntries.keys()].some((path) => path.startsWith(change.path + '/')) || !/^[a-f0-9]{64}$/.test(change.resultSha256) ||
             !Number.isSafeInteger(change.sizeBytes) || change.sizeBytes < 0 || change.sizeBytes > input.limits.maxFileBytes) {
           return { applied: false, reason: prior ? 'conflict' : 'invalid-manifest', paths: [change.path] }
         }
@@ -1230,11 +1229,16 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     }
     if (!Number.isSafeInteger(uploadBytes) || uploadBytes > input.limits.maxTotalBytes ||
         expectedFiles.size > input.limits.maxFiles) return { applied: false, reason: 'limit-exceeded' }
+    const foldedPaths = new Map<string, string>()
     for (const path of expectedFiles.keys()) {
+      const folded = path.toLocaleLowerCase('en-US')
+      const priorSpelling = foldedPaths.get(folded)
+      if (priorSpelling !== undefined && priorSpelling !== path) return { applied: false, reason: 'invalid-manifest', paths: [priorSpelling, path] }
+      foldedPaths.set(folded, path)
       const parts = path.split('/')
       for (let i = 1; i < parts.length; i += 1) {
         const parent = parts.slice(0, i).join('/')
-        if (expectedFiles.has(parent)) return { applied: false, reason: 'invalid-manifest', paths: [parent, path] }
+        if (expectedFiles.has(parent) || baseEntries.get(parent)?.kind === 'file') return { applied: false, reason: 'invalid-manifest', paths: [parent, path] }
       }
     }
 
