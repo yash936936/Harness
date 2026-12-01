@@ -1,6 +1,6 @@
 ## 2026-12-01 active continuation
 
-Default-branch baseline: `f10b42d431d1def70272ffd543945ea078340f48`. Open PRs #209-213 remain unmerged. PR #209 CI run #1576 has four platform verification jobs plus docs, dependency/security and license jobs passed; its architecture benchmark remains in progress with no retrievable job log, so the run is not complete.
+Default-branch baseline: `f10b42d431d1def70272ffd543945ea078340f48`. Open PRs #209-213 remain unmerged. PR #209 CI run #1576 completed with all 10 jobs passing, including architecture benchmark and `ci-pass`; raw architecture job logs were unavailable for independent extraction of numeric results.
 
 **New confirmed security loop**
 - AUD-061: the router evaluation script exposed `HARNESS_ROUTER_CMD` and a host `child_process.spawn()` adapter. Fix is implemented on `fix/d117-disable-router-host-exec`: remove the environment-variable path, retain only a fail-closed compatibility stub, and add regression tests. Full CI is pending.
