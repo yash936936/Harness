@@ -377,6 +377,107 @@ describe('Vercel workspace tree enumeration security', () => {
     await runtime.close(session.workspaceId, 'test upload cleanup')
   })
 
+
+  it('atomically applies a validated create change and advances the checkpoint once', async () => {
+    const bytes = Buffer.from('new file')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const { fake, provider, runtime, snapshots } = await setup({
+      stdoutOutputs: ['', findRecord('f', String(bytes.length), '644', '1', 'new.txt')],
+      hashOutput: digest + '\\n',
+    })
+    const session = await runtime.open({
+      taskId: 'task-atomic-apply',
+      sessionId: 'session-atomic-apply',
+      idempotencyKey: 'open-atomic-apply',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['write', 'list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const result = await provider.applyChanges({
+      scope: {
+        workspaceId: session.workspaceId,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        capability,
+        fencingToken: session.fencingToken!,
+      },
+      snapshotId: 'snap_workspace_test_1',
+      changes: [{
+        path: 'new.txt',
+        operation: 'create',
+        resultSha256: digest,
+        sizeBytes: bytes.length,
+      }],
+      files: {
+        async *[Symbol.asyncIterator]() {
+          yield {
+            path: 'new.txt',
+            sizeBytes: bytes.length,
+            sha256: digest,
+            chunks: {
+              async *[Symbol.asyncIterator]() { yield { offset: 0, bytes } },
+            },
+          }
+        },
+      },
+      limits: TREE_LIMITS,
+    })
+    expect(result).toEqual({ applied: true, appliedPaths: ['new.txt'] })
+    expect(await snapshots.getCheckpoint(session.workspaceId)).toMatchObject({
+      generation: 2,
+      snapshotId: 'snap_workspace_test_2',
+    })
+    expect(await snapshots.get(session.workspaceId, 'snap_workspace_test_2')).toMatchObject({
+      entries: [{ path: 'new.txt', kind: 'file', sizeBytes: bytes.length, sha256: digest, mode: 0o644 }],
+    })
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'stdin')).toBe(true)
+    await runtime.close(session.workspaceId, 'atomic apply cleanup')
+  })
+
+  it('returns a conflict without remote mutation when a change base does not exist', async () => {
+    const { fake, provider, runtime } = await setup()
+    const session = await runtime.open({
+      taskId: 'task-apply-conflict',
+      sessionId: 'session-apply-conflict',
+      idempotencyKey: 'open-apply-conflict',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['write', 'list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const result = await provider.applyChanges({
+      scope: {
+        workspaceId: session.workspaceId,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        capability,
+        fencingToken: session.fencingToken!,
+      },
+      snapshotId: 'snap_workspace_test_1',
+      changes: [{
+        path: 'missing.txt',
+        operation: 'modify',
+        baseSha256: 'a'.repeat(64),
+        resultSha256: 'b'.repeat(64),
+        sizeBytes: 1,
+      }],
+      files: { async *[Symbol.asyncIterator]() {} },
+      limits: TREE_LIMITS,
+    })
+    expect(result).toEqual({ applied: false, reason: 'conflict', paths: ['missing.txt'] })
+    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'create')).toHaveLength(1)
+    await runtime.close(session.workspaceId, 'apply conflict cleanup')
+  })
+
   it('collects sorted create and delete changes against a persisted snapshot manifest', async () => {
     const baseDigest = 'a'.repeat(64)
     const currentDigest = 'c'.repeat(64)
