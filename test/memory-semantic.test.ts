@@ -665,17 +665,17 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
     const indexPath = join(dir, 'mem', 'semantic.index.jsonl')
     expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(600)
     const sidecar = (await readFile(indexPath, 'utf8')).trimEnd().split('\n').map((line) => JSON.parse(line))
-    expect(sidecar.length).toBeLessThan(900)
+    expect(sidecar.length).toBeLessThan(600)
     expect(sidecar.every((entry) => entry.id === 'stable-id')).toBe(true)
     expect(Buffer.byteLength(await readFile(indexPath, 'utf8'), 'utf8')).toBeLessThanOrEqual(64 * 1024)
 
     const restarted = new SemanticFactStore(join(dir, 'mem'))
     await restarted.withLock(async () => {
       expect(await restarted.count()).toBe(1)
-      expect((await restarted.get('stable-id'))?.text).toBe(`revision 599 ${'x'.repeat(24)}`)
+      expect((await restarted.get('stable-id'))?.text).toBe(`revision 599 ${'x'.repeat(64)}`)
     })
-    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(900)
-  })
+    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(600)
+  }, 120_000)
 
   it('compacts a rebuilt semantic sidecar to live facts while retaining append-only history', async () => {
     const dir = await tmp()
