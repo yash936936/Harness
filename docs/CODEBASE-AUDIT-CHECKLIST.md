@@ -309,3 +309,6 @@ Phase 0 is complete. Phase 1 contracts, owner policy approvals, CI, and initial 
 
 
 | AUD-064 | P1 | `scripts/tauri-benchmark.ps1`, `test/d117-host-execution-boundary.test.ts` | The standalone Tauri benchmark still ran `npm exec tauri build`, launched a desktop executable with `Start-Process`, and terminated it with `Stop-Process` on the host. It was outside the existing desktop-wrapper D-117 regression. | Fixed in PR #209 follow-up commit: script replaced with a fail-closed D-117 message and regression asserts no build/process-launch commands remain. Fresh CI required; no host command or desktop executable was run. Full script/import-graph/downstream audit remains open. |
+
+
+| AUD-065 | P1 | `scripts/test-windows-paused-lock.ps1`, `test/d117-host-execution-boundary.test.ts` | The manual Windows lock-suspension script invoked `npm run test` on the developer host after checking for a local PsSuspend executable. This remained an unguarded host development-command entrypoint under D-117. | Fixed on PR #209 follow-up: script replaced with a fail-closed D-117 message and static regression asserts no npm/PsSuspend/process-launch calls remain. Fresh CI required; no host command was run. The specialized PsSuspend experiment is deferred; ordinary cross-process tests remain in GitHub Actions. |
