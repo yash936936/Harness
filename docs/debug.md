@@ -16,7 +16,7 @@ Before implementing `readSnapshotFile`, `uploadSnapshot`, or rollback, the provi
 **Severity:** P2 correctness/security-boundary consistency  
 **Status:** Corrected on PR #217; full CI pending.
 
-The streaming `find -printf` parser accepted filenames containing ASCII control characters, while the guest no-follow reader rejected those same path segments. A workspace could therefore enumerate successfully but fail later during byte transfer. The parser now rejects U+0000 through U+001F and U+007F before emitting metadata. Regression cases cover newline, tab, and DEL characters. This keeps the metadata and byte-transfer path policies aligned; it does not alter the existing allowance for spaces or ordinary Unicode names.
+The streaming `find -printf` parser accepted filenames containing ASCII control characters, while the guest no-follow reader rejected those same path segments. A workspace could therefore enumerate successfully but fail later during byte transfer. Both the streaming `find` parser and the exported filesystem-tree enumerator now reject U+0000 through U+001F and U+007F before emitting metadata. Regression cases cover newline, tab, and DEL characters in the streaming path and newline in the filesystem helper. This keeps the metadata and byte-transfer path policies aligned; it does not alter the existing allowance for spaces or ordinary Unicode names.
 
 ---
 
