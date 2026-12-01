@@ -1,3 +1,9 @@
+## 2026-12-01 PR #215 final Windows compaction and ledger corrections
+
+- Final compaction regression fixture: 600 writes with a 64-character suffix, explicit `compactSidecar()` invocation assertion, fewer than 600 sidecar rows, exactly 600 durable events, and restart recovery of revision 599. The test timeout is 120 seconds.
+- Corrected stale assertions after the workload change. Fixed failure-ledger status matching so `threshold` is not treated as an explicit `hold`; added tests for ordinary threshold wording and explicit on-hold decisions.
+- Fresh full CI is pending. No local test or benchmark was run.
+
 ## 2026-12-01 PR #215 Windows Node 20 compaction timeout correction
 
 - CI #1649 (`46594932469`) failed only on Windows Node 20.19.0: the 1,200-write semantic sidecar compaction test exceeded its 60-second timeout. The remaining 1,442 tests passed; cleanup also reported `ENOTEMPTY` after the timed-out writer.
