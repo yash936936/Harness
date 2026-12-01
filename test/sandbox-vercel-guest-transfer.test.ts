@@ -75,8 +75,8 @@ describe('guest no-follow workspace transfer helpers', () => {
         workspace, path, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
       ])
       await expect(rejectRead('../outside')).rejects.toThrow(/invalid relative path/)
-      await expect(rejectRead('nested/\\0file')).rejects.toThrow(/invalid relative path/)
-      await expect(rejectRead('nested/\\u001ffile')).rejects.toThrow(/invalid relative path/)
+      await expect(rejectRead('nested/\0file')).rejects.toThrow(/invalid relative path/)
+      await expect(rejectRead('nested/\u001ffile')).rejects.toThrow(/invalid relative path/)
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
