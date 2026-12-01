@@ -640,16 +640,18 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         if (tags?.['harness_provider'] !== PROVIDER_TAG) continue
         const readerName = /^harness-(?:snapshot|checkpoint|recovery)-reader-[0-9a-f-]{36}$/.test(sandbox.name)
         const scopeTag = tags['harness_scope']
-        const readerScope = readerName && typeof scopeTag === 'string' &&
+        const legacyCompositeReaderScope = readerName && typeof scopeTag === 'string' &&
           scopeTag.startsWith(stableDigest + ':') &&
           /^[a-f0-9]{64}$/.test(scopeTag.slice(stableDigest.length + 1))
-        const stableScope = tags['harness_workspace_scope'] === stableDigest ||
-          scopeTag === stableDigest || readerScope
+        const readerScope = readerName && tags['harness_workspace_scope'] === stableDigest &&
+          typeof scopeTag === 'string' && /^[a-f0-9]{64}$/.test(scopeTag)
+        const stableScope = (tags['harness_workspace_scope'] === stableDigest &&
+          (scopeTag === stableDigest || readerScope)) || scopeTag === stableDigest || legacyCompositeReaderScope
         const legacyScope = sandbox.name === previous.workspaceId && scopeTag === legacyDigest
         if (!stableScope && !legacyScope) continue
         const exactPreviousFence = stableScope &&
-          tags['harness_owner'] === previous.ownerId &&
-          tags['harness_lease'] === previous.leaseId &&
+          (tags['harness_owner_lease'] === ownerLeaseDigest(previous) ||
+            (tags['harness_owner'] === previous.ownerId && tags['harness_lease'] === previous.leaseId)) &&
           tags['harness_fence'] === String(previous.fencingToken)
         const exactLegacyFence = legacyScope &&
           tags['harness_owner'] === undefined &&
@@ -2419,16 +2421,21 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         if (tags?.['harness_provider'] !== PROVIDER_TAG) continue
         const stableDigest = scopeDigest(session)
         const readerName = /^harness-(?:snapshot|checkpoint|recovery)-reader-[0-9a-f-]{36}$/.test(sandbox.name)
-        const readerScope = typeof tags['harness_scope'] === 'string' &&
-          tags['harness_scope'].startsWith(stableDigest + ':') &&
-          /^[a-f0-9]{64}$/.test(tags['harness_scope'].slice(stableDigest.length + 1))
-        const stableScope = tags['harness_workspace_scope'] === stableDigest ||
-          tags['harness_scope'] === stableDigest || (readerName && readerScope)
+        const scopeTag = tags['harness_scope']
+        const legacyCompositeReaderScope = readerName && typeof scopeTag === 'string' &&
+          scopeTag.startsWith(stableDigest + ':') &&
+          /^[a-f0-9]{64}$/.test(scopeTag.slice(stableDigest.length + 1))
+        const readerScope = readerName && tags['harness_workspace_scope'] === stableDigest &&
+          typeof scopeTag === 'string' && /^[a-f0-9]{64}$/.test(scopeTag)
+        const stableScope = (tags['harness_workspace_scope'] === stableDigest &&
+          (scopeTag === stableDigest || readerScope)) || scopeTag === stableDigest || legacyCompositeReaderScope
         const legacyScope = sandbox.name === session.workspaceId &&
           tags['harness_scope'] === legacyScopeDigest(session)
         if (!stableScope && !legacyScope) continue
-        const currentFence = stableScope && tags['harness_owner'] === session.ownerId &&
-          tags['harness_lease'] === session.leaseId && tags['harness_fence'] === String(session.fencingToken)
+        const currentOwnerLease = tags['harness_owner_lease'] === ownerLeaseDigest(session) ||
+          (tags['harness_owner'] === session.ownerId && tags['harness_lease'] === session.leaseId)
+        const currentFence = stableScope && currentOwnerLease &&
+          tags['harness_fence'] === String(session.fencingToken)
         const legacyFence = legacyScope && tags['harness_owner'] === undefined &&
           tags['harness_lease'] === undefined && tags['harness_fence'] === undefined
         const knownName = sandbox.name === session.workspaceId ||
