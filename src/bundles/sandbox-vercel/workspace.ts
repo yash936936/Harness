@@ -15,7 +15,7 @@ import type {
   WorkspaceTransferLimits,
 } from '../../architecture/contracts.js'
 import { validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
-import { enumerateWorkspaceTree, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
+import { enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
 
 const PROVIDER_TAG = 'harness-workspace-v1'
 const WORKSPACE_USER = 'harness'
@@ -588,7 +588,36 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       const root = posix.join(user.homeDir, 'workspace')
       const realRoot = await sandbox.fs.realpath(root, { signal })
       if (realRoot !== root) throw new Error('vercel-workspace: workspace root resolves outside its dedicated home')
-      return await enumerateWorkspaceTree(sandbox.fs, root, limits, signal)
+      const command = await user.runCommand({
+        cmd: 'find',
+        args: ['-P', '.', '-mindepth', '1', '-printf', '%y\\0%s\\0%m\\0%n\\0%P\\0'],
+        cwd: root,
+        timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS,
+        signal,
+        detached: true,
+      })
+      let wait: Promise<{ exitCode: number | null }> | undefined
+      try {
+        wait = command.wait({ signal })
+        const output = (async function* () {
+          for await (const log of command.logs({ signal })) {
+            signal?.throwIfAborted()
+            if (log.stream === 'stdout') yield log.data
+          }
+        })()
+        const result = await enumerateWorkspaceTreeFromFindOutput(output, limits, signal)
+        const completed = await wait
+        if (completed.exitCode !== 0) {
+          throw new Error('vercel-workspace: remote workspace enumeration command failed')
+        }
+        return result
+      } catch (error) {
+        try { await command.kill('SIGTERM') } catch { /* command may have exited already */ }
+        if (wait) {
+          try { await wait } catch { /* preserve the enumeration failure */ }
+        }
+        throw error
+      }
     } finally {
       try { await this.stopSandbox(sandbox, session.projectId) }
       catch (error) { throw new Error(`vercel-workspace: workspace enumeration stop/snapshot was not confirmed (${detail(error)})`) }
