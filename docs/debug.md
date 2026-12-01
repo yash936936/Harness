@@ -2599,3 +2599,20 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Fix:** `observe()` now returns the memory snapshot it already sampled. `endStage()` reuses that exact snapshot for net/positive end-of-invocation accounting, avoiding a second native memory query. Per-invocation peak metrics and cumulative stage accounting are unchanged.
 
 **Validation:** Source change committed to PR #209. Fresh full CI and architecture benchmark are required to validate compilation and quantify the timing overhead reduction.
+
+
+## DBG-159 — 100k semantic reindex has repeatable high peak RSS — 2026-12-01
+
+**Severity:** P2 performance finding  
+**Status:** Baseline confirmed; batch-size experiment in progress.
+
+PR #209 architecture CI run #1581 measured 100,000 semantic facts in three fresh processes using real LanceDB and deterministic 64-dimensional hashing embeddings. Reindex p50/p95 was 128.245/128.626 seconds, throughput p50/p95 was 779.8/783.6 facts/s, and sampled RSS-delta p50/p95 was 902,221,824/904,548,352 bytes. Each sample made 1,563 vector upserts of at most 64 rows.
+
+Stage attribution shows the reindex/vector-upsert path accounts for most of the peak. The current vector store uses `mergeInsert` for each upsert; repeated small batches may retain table/fragment and Arrow allocation overhead. This is a hypothesis, not a proven root cause. The benchmark also performs roughly 100,000 individual no-follow source-range reads across 1,565 pages; the source-page stage accumulates large positive allocation volume but has negative net heap change, so that is allocation churn, not evidence of a retained leak.
+
+**Experiment:** Compare the same 100k workload with 256-row vector upsert batches while keeping embedding provider batches at 64. The experiment changes only the benchmark configuration. If memory and runtime improve, make a separate production default change with tests; if not, revert and investigate a different cause. Three-sample p95 is the maximum observation, and RSS is sampled every 5 ms.
+
+No local benchmark or development command was run. GitHub Actions is the only authorized execution environment.
+
+---
+
