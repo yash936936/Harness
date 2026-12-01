@@ -2304,3 +2304,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Disposition:** No provider transfer code was added because the current interface cannot restore a named snapshot and the SDK's `readFile()` buffers whole files. Do not claim snapshot persistence is integrated. Loops 4-6 remain open; `COMMAND_TOOL` stays disabled. Live Vercel acceptance remains deferred until all non-live implementation and audit work is complete.
 
 **Validation boundary:** Static source inspection only. No live Vercel SDK call, sandbox creation, guest command, or provider acceptance was performed.
+
+
+## DBG-144 — disable native desktop benchmark host execution under D-117 — 2026-12-01
+
+**Finding:** `app/desktop/bench/measure-electron.mjs` and `measure-tauri.mjs` explicitly instructed users to run native builds on a Windows developer machine. They invoked npm/npx, Cargo, PowerShell, and launched Electron/Tauri executables. Their shared `measure-lib.mjs` also exposed generic host command, app-launch, and PowerShell process helpers. These entrypoints conflict with D-117's prohibition on host execution and local fallback.
+
+**Fix:** Both benchmark entrypoints now call a fail-closed D-117 guard before filesystem setup or build steps. The shared process-launch helpers also fail closed and no longer import `node:child_process`. Removed the dynamic `child_process` imports from both entrypoints. Added a regression test checking the helper and entrypoints have no process-launch imports and the guard runs before any command helper. Updated the desktop benchmark README to mark the toolkit disabled and its former Windows instructions historical only.
+
+**Disposition:** Desktop native build/launch measurements are not available under the current D-117 policy. Reopening them requires a redesigned workflow that executes within an explicitly selected remote cloud sandbox and a separate scope decision for platform-specific measurement. The pure process-tree aggregation helper remains available for supplied snapshots; no host process is launched by it.
+
+**Validation boundary:** Static source edits and regression coverage are committed to PR #209; fresh CI is required. No npm, npx, Cargo, PowerShell, Electron, Tauri, or other host process was run.
