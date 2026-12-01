@@ -1,3 +1,20 @@
+## DBG-194 — Advance durable workspace checkpoint before reporting command success — 2026-12-02
+
+**Severity:** P1 durability correctness  
+**Status:** Implemented on PR #218 branch; fresh CI pending.
+
+**Finding:** Generation 1 was published during workspace creation, but successful commands did not yet advance the durable pointer. A command could change the workspace while recovery still referred to the empty initial snapshot.
+
+**Correction:** Provider execution now requires root-scoped list and collect authority in addition to execute. After a command finishes, the provider snapshots the workspace, restores the exact snapshot into a temporary deny-all reader, validates bounded tree enumeration, hashes each regular file through the no-follow reader, persists the immutable manifest, and CAS-advances the checkpoint generation under the same owner/lease/fencing token while the session remains running. The command result is returned only after checkpoint publication. Temporary-reader cleanup failure is surfaced and attempts to quarantine only the matching active fence as unknown.
+
+**Regression coverage:** Successful execution verifies generation 1 advances to generation 2 and that the matching manifest is persisted. A malformed snapshot-tree regression verifies the previous generation-1 pointer remains current and the workspace is quarantined as unknown.
+
+**Remaining:** Provider recovery still retrieves and re-tags the named persistent sandbox; creation and normal reattachment still use persistent:true and named get/resume. D-118 requires fresh persistent:false snapshot restores. Crash-window recovery, upload/staging/apply, full CI, and live Vercel acceptance remain open.
+
+**Validation boundary:** No local tests/typecheck were run. No GitHub Actions run exists for latest branch head 7cf1a44182a6a415a1d5578141475422b45d8e6c. Vercel preview checks are not CI or live acceptance.
+
+---
+
 ## DBG-193 — PR #218 merge CI exposed a stale test fixture and generated export order — 2026-12-02
 
 **Severity:** P2 CI blockers  
