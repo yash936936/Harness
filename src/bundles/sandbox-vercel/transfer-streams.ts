@@ -271,6 +271,7 @@ export async function startWorkspaceTransferReadCommand(
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): Promise<WorkspaceReadCommand> {
   validateWorkspaceTransferLimits(limits)
+  if (limits.chunkBytes < 3) throw new RangeError('workspace transfer: remote Base64 reads require chunkBytes of at least 3')
   if (!file || canonicalWorkspacePath(file.path) !== file.path || !isWorkspaceTransferPathAllowed(file.path)) {
     throw new TypeError('workspace transfer: read path is not allowed')
   }
@@ -633,6 +634,8 @@ export function createWorkspaceTransferReadFile(
   limits: WorkspaceTransferLimits,
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): WorkspaceTransferFile {
+  validateWorkspaceTransferLimits(limits)
+  if (limits.chunkBytes < 3) throw new RangeError('workspace transfer: remote Base64 reads require chunkBytes of at least 3')
   return createWorkspaceTransferFileFromLogs({
     ...file,
     limits,
