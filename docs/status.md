@@ -1,3 +1,12 @@
+## 2026-12-02 Loop 17 audit hardening: SQLite CAS and reader ownership
+
+- DBG-208 found that transitionSession could report success when its conditional UPDATE changed zero rows but another process had already moved the row to the requested next state. This could let two processes both believe they acquired ready-to-transferring.
+- Fixed by requiring SQLite changes() === 1 immediately after the conditional UPDATE. The independent-process worker test already attempts the competing transition and now covers this no-op path.
+- DBG-209 removed a permissive orphan-reader fallback that accepted a standalone digest without a stable workspace-scope tag. Recovery and close now require the stable workspace binding, reader/snapshot digest, and exact owner/lease/fence, or the explicitly recognized legacy composite format.
+- Added a recovery regression with an unscoped reader-shaped resource that must not be deleted.
+- CI remains unverified. No local tests/typecheck or live Vercel calls were run.
+- D-110/D-117 audit is still a scoped trace, not a full repository sign-off. Runtime source has one direct Subprocess consumer, the D-110-held Crabbox adapter; evaluation and desktop benchmark scripts contain separate host process paths and need continued classification. COMMAND_TOOL remains disabled.
+
 ## 2026-12-02 Loop 17 cross-process concurrency and stale-fence acceptance
 
 - Added an independent Node worker that acquires the durable SQLite `ready -> transferring` CAS from a second process and holds it while the parent attempts a competing transition. The parent is rejected while the lock is held and succeeds after release.
