@@ -129,7 +129,7 @@ function spawnWorkspaceTransferLockWorker(args: string[]) {
   })
   let stdout = ''
   let stderr = ''
-  const marker = args[0] === 'hold' ? 'locked\\n' : 'rejected\\n'
+  const marker = args[0] === 'hold' ? 'locked\n' : 'rejected\\n'
   const markerPromise = new Promise<void>((resolve, reject) => {
     child.stdout?.on('data', (chunk) => {
       stdout += String(chunk)
@@ -137,13 +137,13 @@ function spawnWorkspaceTransferLockWorker(args: string[]) {
     })
     child.stderr?.on('data', (chunk) => { stderr += String(chunk) })
     child.once('error', reject)
-    child.once('exit', (code) => {
+    child.once('close', (code) => {
       if (!stdout.includes(marker)) reject(new Error(`workspace lock worker exited before marker (${code}): ${stderr.slice(0, 500)}`))
     })
   })
   const exitPromise = new Promise<void>((resolve, reject) => {
     child.once('error', reject)
-    child.once('exit', (code) => {
+    child.once('close', (code) => {
       if (code === 0) resolve()
       else reject(new Error(`workspace lock worker exited ${code}: ${stderr.slice(0, 500)}`))
     })
