@@ -27,7 +27,7 @@ import type {
   WorkspaceApplyResult,
 } from '../../architecture/contracts.js'
 import { isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits, WORKSPACE_TRANSFER_HARD_LIMITS } from '../app-core/workspace-transfer.js'
-import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
+import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEntry, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
 import { cleanupWorkspaceTransferStaging, createWorkspaceTransferReadFile, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceStdinCommand } from './transfer-streams.js'
 import { WORKSPACE_DELETE_SCRIPT, WORKSPACE_INSTALL_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
 
