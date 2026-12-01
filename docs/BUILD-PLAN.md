@@ -1,6 +1,6 @@
 # Build plan
 
-Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged). PR #209 remains open and unmerged. Source head `d6d878ecdfec2785f74f50f06fe4545571775686` passed all 10 mandatory jobs in run `46556545479`, including Ubuntu/Windows Node 20/22, `ci-pass`, and the 1.1m-event semantic page benchmark. Latest documentation/event-log head `88fc5d71d0d22621b3a881267eb073002c73749a` is under fresh CI. Separate Vercel commit status failed with `Deployment rate limited — retry in 24 hours`; this is not a test result or live acceptance. DBG-141 records the distinction. The active nine-loop queue is summarized below; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), verified state and blockers in [STATE.md](STATE.md).
+Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged). PR #209 remains open and unmerged. Source head `d6d878ecdfec2785f74f50f06fe4545571775686` passed all 10 mandatory jobs in run `46556545479`, including Ubuntu/Windows Node 20/22, `ci-pass`, and the 1.1m-event semantic page benchmark. Latest docs/event-log head `f5589da2f04b48eb1a4d4541cd03aca57120be13` also passed all 10 mandatory jobs in run `46557280611`. Separate Vercel commit status failed with `Deployment rate limited — retry in 24 hours`; this is not a test result or live acceptance. DBG-141 records the distinction. The active nine-loop queue is summarized below; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), verified state and blockers in [STATE.md](STATE.md).
 
 ## Current work queue (2026-12-01)
 
