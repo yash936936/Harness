@@ -680,11 +680,21 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     input.signal?.throwIfAborted()
     const active = await this.assertSession(input.workspaceId, ['ready', 'running'])
     const sandbox = await this.getSandbox(active, true, input.signal)
-    let snapshotId: string | undefined
+    let stopped = false
     try {
       const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
-      const manifestEntries = await createWorkspaceSnapshotManifestFromTree({
-        snapshotId: 'pending-snapshot-id',
+      const hashes = new Map<string, string>()
+      for (const entry of tree.entries) {
+        input.signal?.throwIfAborted()
+        if (entry.kind !== 'file') continue
+        await authorize(entry.path)
+        hashes.set(entry.path, await hashWorkspaceTransferFile(user, entry, input.limits, { signal: input.signal }))
+      }
+      await authorize('')
+      const snapshotId = await this.stopSandbox(sandbox, session.projectId)
+      stopped = true
+      return await createWorkspaceSnapshotManifestFromTree({
+        snapshotId,
         projectId: session.projectId,
         taskId: session.taskId,
         createdAt: new Date(this.now()).toISOString(),
@@ -692,19 +702,13 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         limits: input.limits,
         signal: input.signal,
         async hashFile(entry) {
-          await authorize(entry.path)
-          return hashWorkspaceTransferFile(user, entry, input.limits, { signal: input.signal })
+          const digest = hashes.get(entry.path)
+          if (!digest) throw new Error('vercel-workspace: snapshot file hash is missing')
+          return digest
         },
       })
-      await authorize('')
-      snapshotId = await this.stopSandbox(sandbox, session.projectId)
-      return {
-        ...manifestEntries,
-        snapshotId,
-        manifestSha256: '',
-      }
     } catch (error) {
-      if (!snapshotId) {
+      if (!stopped) {
         try { await this.stopSandbox(sandbox, session.projectId) }
         catch (stopError) {
           throw new Error('vercel-workspace: snapshot collection failed (' + detail(error) +
