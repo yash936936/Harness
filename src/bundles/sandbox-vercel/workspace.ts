@@ -232,6 +232,13 @@ function notFound(error: unknown): boolean {
   return value?.status === 404 || value?.statusCode === 404 || value?.code === 'NOT_FOUND' || value?.name === 'NotFoundError'
 }
 
+class WorkspaceTransferUnsafeError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'WorkspaceTransferUnsafeError'
+  }
+}
+
 function detail(error: unknown): string {
   return String((error as { message?: unknown })?.message ?? error).slice(0, 300)
 }
@@ -354,7 +361,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
             leaseId: transfer.leaseId!,
             fencingToken: transfer.fencingToken!,
             expectedState: 'transferring',
-            nextState: 'unknown',
+            nextState: error instanceof WorkspaceTransferUnsafeError ? 'unknown' : 'ready',
           })
         } catch { /* retain a newer fence or an independently closing session */ }
       }
@@ -694,7 +701,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       }
     } finally {
       try { await this.stopSandbox(sandbox, session.projectId) }
-      catch (error) { throw new Error(`vercel-workspace: workspace enumeration stop/snapshot was not confirmed (${detail(error)})`) }
+      catch (error) { throw new WorkspaceTransferUnsafeError(`vercel-workspace: workspace enumeration stop/snapshot was not confirmed (${detail(error)})`) }
     }
   }
 
@@ -775,7 +782,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       }
       await authorize('')
     } finally {
-      await this.stopSandbox(sandbox, session.projectId)
+      try { await this.stopSandbox(sandbox, session.projectId) }
+      catch (error) { throw new WorkspaceTransferUnsafeError(`vercel-workspace: change collection stop/snapshot was not confirmed (${detail(error)})`) }
     }
     const baseFiles = new Map(base.entries
       .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'file' }> => entry.kind === 'file')
@@ -1008,7 +1016,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       if (!stopped) {
         try { await this.stopSandbox(sandbox, session.projectId) }
         catch (stopError) {
-          throw new Error('vercel-workspace: snapshot collection failed (' + detail(error) +
+          throw new WorkspaceTransferUnsafeError('vercel-workspace: snapshot collection failed (' + detail(error) +
             '); sandbox stop was not confirmed (' + detail(stopError) + ')')
         }
       }
