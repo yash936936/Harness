@@ -772,7 +772,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     if (!isWorkspaceTransferPathAllowed(input.path)) throw new TypeError('vercel-workspace: snapshot read path is not allowed')
     if (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 0 ||
         input.maxBytes > WORKSPACE_TRANSFER_HARD_LIMITS.maxFileBytes ||
-        !Number.isSafeInteger(input.chunkBytes) || input.chunkBytes < 1 ||
+        !Number.isSafeInteger(input.chunkBytes) || input.chunkBytes < 3 ||
         input.chunkBytes > WORKSPACE_TRANSFER_HARD_LIMITS.chunkBytes) {
       throw new RangeError('vercel-workspace: snapshot read limits are invalid')
     }
