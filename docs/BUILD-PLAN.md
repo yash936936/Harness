@@ -1,3 +1,10 @@
+## 2026-12-02 Vercel workspace lifecycle loop
+
+| Loop | Goal | Status | Evidence / next check |
+|---|---|---|---|
+| WS-CHECKPOINT | Add durable, fenced checkpoint pointer with generation CAS | Implemented as SQLite metadata primitive; provider integration pending | DBG-186. Migration 8 and `WorkspaceCheckpointStore` contract added. CAS requires active matching session/lease fence and a manifest stored by that fence. Tests added for initial advance, stale replay, generation increment and stale/invalid snapshot rejection. CI not yet run. |
+| WS-EPHEMERAL | Replace persistent named sandboxes with fresh non-persistent restores | Pending | Must integrate checkpoint pointer across create, execute, transfer and recovery before upload/apply. |
+
 ## 2026-12-01 Vercel workspace transfer loop
 
 | Loop | Goal | Status | Evidence / next check |

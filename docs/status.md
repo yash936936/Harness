@@ -1,3 +1,11 @@
+## 2026-12-02 PR #218 checkpoint-store progress
+
+- Added `WorkspaceCheckpoint` and `WorkspaceCheckpointStore` contracts plus SQLite migration 8.
+- Implemented SHA-256 checked checkpoint reads and fenced generation compare-and-set advancement. A pointer can only reference a snapshot manifest saved by the same active owner/lease/fencing token.
+- Added tests for generation 1 publication, stale generation replay, generation 2 advance, stale-owner rejection, and uncommitted snapshot rejection.
+- Commits: `6c92c4604c61949f20466c5febaa13f0ad6c50c0` (implementation), `57bba9025f363b9f3f5d3ad9f1b4da2c5a017335` (migration syntax correction).
+- Tests and typecheck have not been run locally. GitHub Actions status must be checked for the latest head.
+
 ## 2026-12-01 PR #218 remaining transfer work and decision blocker
 
 - Re-read `docs/script.md`, current PR #218, the default branch, active branch instructions, workspace contracts, Vercel component guide, and accepted decisions.

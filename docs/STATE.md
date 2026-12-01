@@ -1,3 +1,7 @@
+## 2026-12-02 PR #218 checkpoint-store implementation
+
+DBG-186 adds a fenced, generation-based durable checkpoint pointer to SQLite. The store only advances when the current active workspace fence is in `creating` or `transferring` and the referenced snapshot manifest was saved by that same fence. The checkpoint JSON has a SHA-256 integrity check. Regression tests cover initial publication, stale generation replay, monotonic advancement, stale owner rejection, and uncommitted snapshot rejection. Provider lifecycle integration is still pending; this does not yet make the Vercel provider D-118 compliant.
+
 ## 2026-12-01 PR #218 remaining transfer work and decision blocker
 
 DBG-185 supersedes DBG-184's owner-action wording. D-118 already explicitly requires non-persistent Vercel sandboxes; the current provider's `persistent: true` creation and named-sandbox reattachment/recovery are implementation non-compliance, not an ambiguous decision. No owner clarification is needed to follow D-118. Redesign the provider around fenced durable snapshot checkpoints restored into fresh `persistent: false` sandboxes. Snapshot upload, staging recovery, and atomic apply remain blocked until this lifecycle is implemented and tested. Keep `COMMAND_TOOL` disabled.
