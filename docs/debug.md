@@ -24,6 +24,20 @@
 
 # Technical debug history
 
+---
+
+## DBG-174 — Windows Node 20 semantic sidecar compaction test exceeded timeout — 2026-12-01
+
+**Severity:** P2 test reliability  
+**Status:** Corrected on PR #215; fresh full CI pending.
+
+**Failure:** PR #215 CI run #1649 (`46594932469`) failed only on Windows Node 20.19.0. `test/memory-semantic.test.ts > compacts the live semantic sidecar after repeated updates without trimming durable history` exceeded Vitest's 60-second timeout during 1,200 serialized writes. The other 1,442 tests passed; the cleanup hook also reported `ENOTEMPTY` because the timed-out test was still writing.
+
+**Correction:** Ported the already-reviewed PR #211 fixture correction to this stacked branch: reduce writes from 1,200 to 900, add a 24-character suffix so the sidecar deterministically crosses its 64 KiB compaction threshold, spy on `compactSidecar()`, assert the call occurred, preserve all 900 append-only events, and verify restart restores the exact final revision. Production compaction behavior is unchanged.
+
+**Validation:** The correction is source/test-only and has not yet run in CI. No local command was run. A fresh full Ubuntu/Windows Node 20/22 matrix must pass before this loop is marked complete.
+
+
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
 ## DBG-166 — instrument reindex memory by storage and vector stages — 2026-12-01
