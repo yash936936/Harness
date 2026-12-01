@@ -25,7 +25,8 @@ import type {
 } from '../../architecture/contracts.js'
 import { isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits, WORKSPACE_TRANSFER_HARD_LIMITS } from '../app-core/workspace-transfer.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
-import { createWorkspaceTransferReadFile, hashWorkspaceTransferFile } from './transfer-streams.js'
+import { createWorkspaceTransferReadFile, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceStdinCommand } from './transfer-streams.js'
+import { WORKSPACE_INSTALL_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
 
 const PROVIDER_TAG = 'harness-workspace-v1'
 const WORKSPACE_USER = 'harness'
@@ -926,6 +927,226 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
    * Create a content-hashed snapshot under a collect capability. Enumeration
    * and each per-file hash are independently fenced and capability checked.
    */
+
+  /**
+   * Import a complete validated file tree into an empty checkpoint. All writes
+   * happen in a disposable restore; the new snapshot becomes visible only after
+   * its manifest is verified and the checkpoint generation CAS succeeds.
+   */
+  async uploadSnapshot(input: WorkspaceTransferScope & {
+    readonly manifest: WorkspaceSnapshotManifest
+    readonly files: AsyncIterable<WorkspaceTransferFile>
+    readonly limits: WorkspaceTransferLimits
+    readonly signal?: AbortSignal
+  }): Promise<void> {
+    if (!this.snapshots || !this.checkpoints) throw new Error('vercel-workspace: snapshot and checkpoint stores are required for upload')
+    validateWorkspaceTransferLimits(input.limits)
+    validateWorkspaceSnapshotManifest(input.manifest, input.limits)
+    return this.withTransferLock(input.workspaceId, () => this.uploadSnapshotLocked(input))
+  }
+
+  private async uploadSnapshotLocked(input: WorkspaceTransferScope & {
+    readonly manifest: WorkspaceSnapshotManifest
+    readonly files: AsyncIterable<WorkspaceTransferFile>
+    readonly limits: WorkspaceTransferLimits
+    readonly signal?: AbortSignal
+  }): Promise<void> {
+    if (!this.snapshots || !this.checkpoints) throw new Error('vercel-workspace: snapshot and checkpoint stores are required for upload')
+    const session = await this.assertSession(input.workspaceId, ['transferring'])
+    const capability = input.capability
+    if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
+        input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
+        capability.workspaceId !== session.workspaceId || capability.projectId !== session.projectId ||
+        capability.taskId !== session.taskId || capability.sessionId !== session.sessionId ||
+        capability.fencingToken !== session.fencingToken || !capability.operations.includes('write') ||
+        !capability.operations.includes('list') || !capability.operations.includes('collect') ||
+        input.manifest.projectId !== session.projectId || input.manifest.taskId !== session.taskId ||
+        !Number.isFinite(Date.parse(capability.expiresAt)) || Date.parse(capability.expiresAt) <= this.now()) {
+      throw new Error('vercel-workspace: upload capability or manifest scope is invalid')
+    }
+    const authorize = async (operation: 'write' | 'list' | 'collect', path: string): Promise<void> => {
+      input.signal?.throwIfAborted()
+      await this.assertEgress(session.projectId)
+      const current = await this.assertSession(input.workspaceId, ['transferring'])
+      if (current.leaseId !== session.leaseId || current.fencingToken !== session.fencingToken ||
+          current.projectId !== session.projectId || current.taskId !== session.taskId ||
+          current.sessionId !== session.sessionId) throw new Error('vercel-workspace: upload fence changed')
+      const allowed = await this.sessions.authorizeCapability({
+        token: capability.token, projectId: session.projectId, taskId: session.taskId,
+        sessionId: session.sessionId, workspaceId: session.workspaceId, operation, path, now: this.now(),
+      })
+      if (!allowed) throw new Error('vercel-workspace: upload ' + operation + ' capability denied')
+    }
+    await authorize('write', '')
+    await authorize('list', '')
+    await authorize('collect', '')
+    const previous = await this.checkpoints.getCheckpoint(session.workspaceId)
+    if (!previous || previous.workspaceId !== session.workspaceId || previous.projectId !== session.projectId ||
+        previous.taskId !== session.taskId || previous.sessionId !== session.sessionId ||
+        !Number.isSafeInteger(previous.generation) || previous.generation < 1) {
+      throw new WorkspaceTransferUnsafeError('vercel-workspace: upload checkpoint is missing or invalid')
+    }
+    const previousManifest = await this.snapshots.get(session.workspaceId, previous.snapshotId)
+    if (!previousManifest || previousManifest.entries.length !== 0 || previousManifest.totalBytes !== 0) {
+      throw new Error('vercel-workspace: full snapshot upload is allowed only into an empty checkpoint; use change apply for existing content')
+    }
+    if (!input.files || typeof input.files[Symbol.asyncIterator] !== 'function') {
+      throw new TypeError('vercel-workspace: upload files must be an async iterable')
+    }
+
+    const sandbox = await this.restoreCheckpointSandbox(session, input.signal)
+    let operationFailure: unknown
+    try {
+      const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+      const root = posix.join(user.homeDir, 'workspace')
+      if (await sandbox.fs.realpath(root, { signal: input.signal }) !== root) {
+        throw new Error('vercel-workspace: upload workspace root escaped its dedicated home')
+      }
+      let fileIndex = 0
+      const expectedFiles = input.manifest.entries.filter((entry) => entry.kind === 'file')
+      const iterator = input.files[Symbol.asyncIterator]()
+      for (const entry of input.manifest.entries) {
+        input.signal?.throwIfAborted()
+        await authorize('write', entry.path)
+        if (entry.kind === 'directory') {
+          const directory = posix.join(root, entry.path)
+          await user.mkDir(directory, { signal: input.signal })
+          if (await sandbox.fs.realpath(directory, { signal: input.signal }) !== directory) {
+            throw new Error('vercel-workspace: uploaded directory resolves through a symlink')
+          }
+          continue
+        }
+        const next = await iterator.next()
+        if (next.done) throw new TypeError('vercel-workspace: upload is missing a manifest file')
+        const file = next.value
+        if (!file || file.path !== entry.path || file.sizeBytes !== entry.sizeBytes || file.sha256 !== entry.sha256) {
+          throw new TypeError('vercel-workspace: uploaded file does not match its manifest entry')
+        }
+        const stagingPath = 'upload-' + randomUUID() + '-' + fileIndex++
+        const writer = await user.runCommand({
+          cmd: 'node',
+          args: ['-e', WORKSPACE_WRITE_SCRIPT, user.homeDir, stagingPath, String(file.sizeBytes),
+            file.sha256, String(input.limits.maxFileBytes), String(input.limits.chunkBytes)],
+          cwd: user.homeDir,
+          timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS,
+          signal: input.signal,
+          stdin: true,
+          detached: true,
+        })
+        if (typeof writer.writeStdin !== 'function' || typeof writer.closeStdin !== 'function') {
+          try { await writer.kill('SIGTERM') } catch { /* command may have exited */ }
+          throw new TypeError('vercel-workspace: guest upload writer has no streaming stdin')
+        }
+        await writeWorkspaceTransferFileToStdin(file, writer as WorkspaceStdinCommand, input.limits, input.signal)
+        await authorize('write', entry.path)
+        const install = await user.runCommand({
+          cmd: 'node',
+          args: ['-e', WORKSPACE_INSTALL_SCRIPT, user.homeDir, stagingPath, entry.path,
+            String(entry.sizeBytes), entry.sha256!, String(entry.mode ?? 0o600)],
+          cwd: user.homeDir,
+          timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS,
+          signal: input.signal,
+          detached: true,
+        })
+        let stderrBytes = 0
+        for await (const log of install.logs({ signal: input.signal })) {
+          if (log.stream === 'stderr') {
+            stderrBytes += Buffer.byteLength(log.data, 'utf8')
+            if (stderrBytes > MAX_WORKSPACE_FIND_STDERR_BYTES) throw new RangeError('vercel-workspace: upload install stderr exceeds its limit')
+          }
+        }
+        const installed = await install.wait({ signal: input.signal })
+        if (installed.exitCode !== 0) throw new Error('vercel-workspace: staged file installation failed')
+      }
+      const extra = await iterator.next()
+      if (!extra.done) throw new TypeError('vercel-workspace: upload contains files absent from its manifest')
+
+      const find = await user.runCommand({
+        cmd: 'find',
+        args: ['-P', 'workspace', '-mindepth', '1', '-printf', '%y\\0%s\\0%#m\\0%n\\0%P\\0'],
+        cwd: user.homeDir,
+        timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS,
+        signal: input.signal,
+        detached: true,
+      })
+      let stderrBytes = 0
+      const output = (async function* () {
+        for await (const log of find.logs({ signal: input.signal })) {
+          if (log.stream === 'stdout') yield log.data
+          else {
+            stderrBytes += Buffer.byteLength(log.data, 'utf8')
+            if (stderrBytes > MAX_WORKSPACE_FIND_STDERR_BYTES) throw new RangeError('vercel-workspace: upload enumeration stderr exceeds its limit')
+          }
+        }
+      })()
+      const tree = await enumerateWorkspaceTreeFromFindOutput(output, input.limits, input.signal)
+      const findResult = await find.wait({ signal: input.signal })
+      if (findResult.exitCode !== 0) throw new Error('vercel-workspace: uploaded workspace enumeration failed')
+      const hashes = new Map<string, string>()
+      for (const entry of tree.entries) {
+        if (entry.kind !== 'file') continue
+        await authorize('collect', entry.path)
+        hashes.set(entry.path, await hashWorkspaceTransferFile(user, entry, input.limits, { signal: input.signal }))
+      }
+      const snapshotId = await this.stopSandbox(sandbox, session.projectId)
+      const manifest = await createWorkspaceSnapshotManifestFromTree({
+        snapshotId, projectId: session.projectId, taskId: session.taskId,
+        createdAt: new Date(this.now()).toISOString(), tree, limits: input.limits,
+        async hashFile(entry) {
+          const digest = hashes.get(entry.path)
+          if (!digest) throw new Error('vercel-workspace: uploaded file digest is missing')
+          return digest
+        },
+        signal: input.signal,
+      })
+      const expected = input.manifest.entries.map((entry) => ({
+        path: entry.path, kind: entry.kind, sizeBytes: entry.sizeBytes, mode: entry.mode ?? 0,
+        ...(entry.kind === 'file' ? { sha256: entry.sha256 } : {}),
+      }))
+      const actual = manifest.entries.map((entry) => ({
+        path: entry.path, kind: entry.kind, sizeBytes: entry.sizeBytes, mode: entry.mode ?? 0,
+        ...(entry.kind === 'file' ? { sha256: entry.sha256 } : {}),
+      }))
+      if (JSON.stringify(actual) !== JSON.stringify(expected) || manifest.totalBytes !== input.manifest.totalBytes) {
+        throw new TypeError('vercel-workspace: uploaded tree does not match the validated manifest')
+      }
+      await authorize('collect', '')
+      await this.snapshots.save({
+        workspaceId: session.workspaceId, ownerId: this.ownerId, leaseId: session.leaseId!,
+        fencingToken: session.fencingToken!, manifest, limits: input.limits,
+      })
+      const checkpoint: WorkspaceCheckpoint = {
+        workspaceId: session.workspaceId, projectId: session.projectId, taskId: session.taskId,
+        sessionId: session.sessionId, snapshotId, generation: previous.generation + 1,
+        createdAt: manifest.createdAt, expiresAt: session.expiresAt,
+      }
+      if (!await this.checkpoints.advance({
+        checkpoint, expectedGeneration: previous.generation, ownerId: this.ownerId,
+        leaseId: session.leaseId!, fencingToken: session.fencingToken!,
+      })) throw new Error('vercel-workspace: upload checkpoint compare-and-set lost its generation')
+    } catch (error) {
+      operationFailure = error
+      throw error
+    } finally {
+      try {
+        await sandbox.delete({ deleteOrphanSnapshots: false })
+      } catch (cleanupError) {
+        try {
+          const latest = await this.sessions.getSession(session.workspaceId)
+          if (latest && latest.leaseId === session.leaseId && latest.fencingToken === session.fencingToken &&
+              ['ready', 'transferring'].includes(latest.state)) {
+            await this.sessions.transitionSession({
+              workspaceId: latest.workspaceId, ownerId: latest.ownerId, leaseId: latest.leaseId!,
+              fencingToken: latest.fencingToken!, expectedState: latest.state, nextState: 'unknown',
+            })
+          }
+        } catch { /* preserve the cleanup failure; the session remains conservatively unsafe */ }
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: upload sandbox cleanup was not confirmed (' +
+          detail(cleanupError) + (operationFailure ? '; upload also failed: ' + detail(operationFailure) : '') + ')')
+      }
+    }
+  }
+
   async collectChanges(input: WorkspaceTransferScope & {
     readonly snapshotId: string
     readonly limits: WorkspaceTransferLimits
