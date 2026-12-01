@@ -2187,3 +2187,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/remove-host-subprocess-from-architecture-benchmark`:** Replace the host-backed retrieval service with a deterministic `FixtureRetrievalGrep` service that returns the one known candidate file created by the benchmark. Keep RetrievalRank's actual file reading, chunk generation, BM25 scoring, ranking, and memory measurements. Remove the Subprocess and RetrievalGrep imports and plugin setup. Add a D-117 source-boundary regression test that rejects either import or `ctx.subprocess` use in this benchmark. The benchmark now measures ranker memory on a fixed candidate set rather than measuring the ripgrep process itself.
 
 **Validation boundary:** No local test/typecheck/lint command was run. CI's architecture performance baseline and full Ubuntu/Windows Node 20/22 matrix must pass. No host process was run by this audit.
+
+
+## DBG-136 — optional router evaluation still accepts a local executable — 2026-12-01
+
+**Finding:** `scripts/eval-router.ts` imports `CommandBackend` from `scripts/router-command-backend.ts` and instantiates it when `HARNESS_ROUTER_CMD` is set. The adapter uses `child_process.spawn()` to launch the configured executable on the machine running the evaluation. It is not imported by runtime profiles or the router bundle, but the explicit script path is still a host command-execution route and conflicts with the literal D-117 prohibition unless separately authorized.
+
+**Current containment:** The environment variable is opt-in; no command was executed during this audit. The adapter remains outside `src/` and is not registered by either built-in profile. The normal router evaluation without `HARNESS_ROUTER_CMD` uses the in-process rules backend and the configured model worker.
+
+**Disposition:** Keep `HARNESS_ROUTER_CMD` unset and do not run the local command backend under D-117. Before re-enabling it, the owner must either authorize a narrowly scoped exception in a new decision or replace the adapter with an explicitly selected remote evaluation service. Do not treat moving code under `scripts/` as equivalent to eliminating host execution.
