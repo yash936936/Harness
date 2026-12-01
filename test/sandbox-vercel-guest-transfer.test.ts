@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, linkSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PassThrough, Readable } from 'node:stream'
+import { PassThrough, Readable, Writable } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import {
   runGuestWorkspaceRead,
@@ -60,6 +60,23 @@ describe('guest no-follow workspace transfer helpers', () => {
       const bytes = Buffer.from([0, 1, 2, 3, 254, 255, 10, 13, 0, 42, 99])
       writeFileSync(join(workspace, 'nested', 'file.bin'), bytes)
       expect(await readGuestFile(workspace, 'nested/file.bin', bytes, 2)).toEqual(bytes)
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('computes a file digest without retaining its base64 output', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(workspace)
+      const bytes = Buffer.from([0, 1, 2, 255, 254, 253])
+      writeFileSync(join(workspace, 'binary.bin'), bytes)
+      const sink = new Writable({ write(_chunk, _encoding, callback) { callback() } })
+      const digest = await runGuestWorkspaceRead(fs, crypto, sink, [
+        workspace, 'binary.bin', String(bytes.length), '-', String(limits.maxFileBytes), '3',
+      ])
+      expect(digest).toBe(sha256(bytes))
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
@@ -144,6 +161,41 @@ describe('guest no-follow workspace transfer helpers', () => {
       await expect(runGuestWorkspaceRead(guardedFs, crypto, output, [
         workspace, 'nested/file.bin', String(bytes.length), sha256(bytes),
         String(limits.maxFileBytes), '7',
+      ])).rejects.toThrow()
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('rejects a workspace root replaced during a read', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      const outside = join(temp, 'outside')
+      mkdirSync(workspace)
+      mkdirSync(outside)
+      const bytes = Buffer.from('root replacement')
+      writeFileSync(join(workspace, 'file.bin'), bytes)
+      writeFileSync(join(outside, 'file.bin'), bytes)
+      let swapped = false
+      const guardedFs = new Proxy(fs, {
+        get(target, property) {
+          if (property === 'readSync') {
+            return (...args: Parameters<typeof fs.readSync>) => {
+              const result = target.readSync(...args)
+              if (!swapped) {
+                swapped = true
+                renameSync(workspace, join(temp, 'workspace-old'))
+                symlinkSync(outside, workspace, 'dir')
+              }
+              return result
+            }
+          }
+          return Reflect.get(target, property, target)
+        },
+      }) as typeof fs
+      await expect(runGuestWorkspaceRead(guardedFs, crypto, new PassThrough(), [
+        workspace, 'file.bin', String(bytes.length), '-', String(limits.maxFileBytes), '7',
       ])).rejects.toThrow()
     } finally {
       rmSync(temp, { recursive: true, force: true })
