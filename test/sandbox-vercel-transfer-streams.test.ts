@@ -7,6 +7,14 @@ const nul = String.fromCharCode(0)
 const record = (kind: string, size: string, mode: string, path: string, nlink = kind === 'f' ? '1' : '2') =>
   [kind, size, mode, nlink, path, ''].join(nul)
 
+const limits: WorkspaceTransferLimits = {
+  maxFiles: 10,
+  maxEntries: 20,
+  maxFileBytes: 1_024,
+  maxTotalBytes: 4_096,
+  chunkBytes: 256,
+}
+
 describe('bounded Vercel workspace transfer streams', () => {
   it('hashes remote files with a no-follow guest script and digest-only output', async () => {
     const digest = 'a'.repeat(64)
