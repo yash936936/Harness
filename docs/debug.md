@@ -2231,4 +2231,4 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Finding:** PR #212's full CI run #46557532378 attempt 1 had one unrelated timeout in `test/profile-coding.test.ts > all five action classes in one session (5.6)` on Ubuntu Node 22.12.0. The test exceeded Vitest's default 5,000 ms limit; the workspace enumeration tests and all other test files passed. Windows Node 20/22 and Ubuntu Node 20 passed.
 
-**Resolution:** Reran only the failed Ubuntu Node 22.12.0 job. Attempt 2 passed the same test suite without code changes, and the workflow's `ci-pass` job succeeded. The event stream records the failure and resolution; the generated failure ledger shows it as resolved. No product or test timeout was changed because the retry passed.
+**Resolution:** Reran only the failed Ubuntu Node 22.12.0 job. Attempt 2 passed the same test suite without code changes, and the subsequent full PR #212 matrix passed all 10 mandatory jobs in run #46558661468. The event stream records the failure and resolution; the generated failure ledger shows it as resolved. No product or test timeout was changed because the retry passed.
