@@ -218,6 +218,7 @@ export interface WorkspaceTransferRemoteUser {
     signal?: AbortSignal
     stdin?: true
     detached: true
+    sudo?: true
   }): Promise<WorkspaceReadCommand & Partial<WorkspaceStdinCommand>>
 }
 
@@ -408,18 +409,19 @@ export async function startWorkspaceTransferStagingWriter(
     args: [
       '-e',
       WORKSPACE_WRITE_SCRIPT,
-      user.homeDir,
+      '/root',
       input.stagingPath,
       String(input.sizeBytes),
       input.sha256,
       String(limits.maxFileBytes),
       String(limits.chunkBytes),
     ],
-    cwd: user.homeDir,
+    cwd: '/root',
     timeoutMs,
     signal: options.signal,
     stdin: true,
     detached: true,
+    sudo: true,
   })
   if (typeof command.writeStdin !== 'function' || typeof command.closeStdin !== 'function') {
     try { await command.kill('SIGTERM') } catch { /* no usable stdin channel */ }
