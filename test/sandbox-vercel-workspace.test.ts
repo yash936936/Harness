@@ -24,7 +24,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string } = {}) {
   const calls: unknown[] = []
   let stdoutIndex = 0
   let hashIndex = 0
@@ -41,7 +41,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
           const reading = request.args[1]?.includes('workspace-read-failed') === true
           const output = reading ? options.readOutput ?? 'YWJj' : hashing
             ? options.hashOutputs?.[hashIndex++] ?? options.hashOutput ?? 'a'.repeat(64) + '\n'
-            : request.cmd === 'find' ? options.stdoutOutputs?.[stdoutIndex++] ?? options.stdout ?? 'ok'
+            : request.cmd === 'find' ? options.findOutput ?? options.stdoutOutputs?.[stdoutIndex++] ?? ''
             : options.stdout ?? 'ok'
           yield { stream: 'stdout', data: output }
           yield { stream: 'stderr', data: options.stderr ?? 'warn' }
@@ -250,7 +250,7 @@ describe('Vercel workspace tree enumeration security', () => {
   it('creates a fenced snapshot manifest with a guest-computed file digest', async () => {
     const digest = 'b'.repeat(64)
     const { fake, provider, runtime, sessions, snapshots } = await setup({
-      stdout: findRecord('f', '3', '644', '1', 'src/a.txt'),
+      findOutput: findRecord('f', '3', '644', '1', 'src/a.txt'),
       hashOutput: digest + '\n',
     })
     const session = await runtime.open({
@@ -400,7 +400,7 @@ describe('Vercel workspace tree enumeration security', () => {
   it('reads a snapshot file from an isolated restored sandbox with bounded verified chunks', async () => {
     const digest = createHash('sha256').update('abc').digest('hex')
     const { fake, provider, runtime, sessions } = await setup({
-      stdout: findRecord('f', '3', '644', '1', 'src/a.txt'),
+      findOutput: findRecord('f', '3', '644', '1', 'src/a.txt'),
       hashOutput: digest + '\n',
       readOutput: 'YWJj',
     })
@@ -559,7 +559,7 @@ describe('Vercel task-scoped workspace provider', () => {
     })
     const capability = await runtime.issueCapability({
       workspaceId: session.workspaceId,
-      operations: ['execute'],
+      operations: ['execute', 'list', 'collect'],
       pathPrefixes: [''],
       ttlMs: 30_000,
     })
@@ -582,7 +582,7 @@ describe('Vercel task-scoped workspace provider', () => {
     })
     const oldCapability = await runtime.issueCapability({
       workspaceId: session.workspaceId,
-      operations: ['execute'],
+      operations: ['execute', 'list', 'collect'],
       pathPrefixes: [''],
       ttlMs: 30_000,
     })
@@ -634,7 +634,7 @@ describe('Vercel task-scoped workspace provider', () => {
 
     const capability = await recoveringRuntime.issueCapability({
       workspaceId: adopted.workspaceId,
-      operations: ['execute'],
+      operations: ['execute', 'list', 'collect'],
       pathPrefixes: [''],
       ttlMs: 30_000,
     })
@@ -743,7 +743,7 @@ describe('Vercel task-scoped workspace provider', () => {
 
     const capability = await runtime.issueCapability({
       workspaceId: session.workspaceId,
-      operations: ['execute'],
+      operations: ['execute', 'list', 'collect'],
       pathPrefixes: [''],
       ttlMs: 30_000,
     })
@@ -788,7 +788,7 @@ describe('Vercel task-scoped workspace provider', () => {
     const { fake, runtime } = await setup({ stdout: 'abcdef', stderr: 'warning', waitMs: 20 })
     const session = await runtime.open({ taskId: 'task-output', sessionId: 'session-output', idempotencyKey: 'open-output', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
-      workspaceId: session.workspaceId, operations: ['execute'], pathPrefixes: [''], ttlMs: 30_000,
+      workspaceId: session.workspaceId, operations: ['execute', 'list', 'collect'], pathPrefixes: [''], ttlMs: 30_000,
     })
     const result = await runtime.execute(session.workspaceId, capability, {
       command: 'node', args: [], cwd: '.', timeoutMs: 1_000, maxOutputBytes: 4,
@@ -806,7 +806,7 @@ describe('Vercel task-scoped workspace provider', () => {
     })
     const session = await runtime.open({ taskId: 'task-redact', sessionId: 'session-redact', idempotencyKey: 'open-redact', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
-      workspaceId: session.workspaceId, operations: ['execute'], pathPrefixes: [''], ttlMs: 30_000,
+      workspaceId: session.workspaceId, operations: ['execute', 'list', 'collect'], pathPrefixes: [''], ttlMs: 30_000,
     })
     const result = await runtime.execute(session.workspaceId, capability, {
       command: 'node', args: [], cwd: '.', timeoutMs: 1_000, maxOutputBytes: 100,
@@ -820,7 +820,7 @@ describe('Vercel task-scoped workspace provider', () => {
     const { fake, runtime } = await setup({ waitMs: 20 })
     const session = await runtime.open({ taskId: 'task-timeout', sessionId: 'session-timeout', idempotencyKey: 'open-timeout', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
-      workspaceId: session.workspaceId, operations: ['execute'], pathPrefixes: [''], ttlMs: 30_000,
+      workspaceId: session.workspaceId, operations: ['execute', 'list', 'collect'], pathPrefixes: [''], ttlMs: 30_000,
     })
     const result = await runtime.execute(session.workspaceId, capability, {
       command: 'node', args: [], cwd: '.', timeoutMs: 1, maxOutputBytes: 100,
@@ -834,7 +834,7 @@ describe('Vercel task-scoped workspace provider', () => {
     const { runtime, sessions } = await setup({ waitMs: 20, killFails: true })
     const session = await runtime.open({ taskId: 'task-timeout-fail', sessionId: 'session-timeout-fail', idempotencyKey: 'open-timeout-fail', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
-      workspaceId: session.workspaceId, operations: ['execute'], pathPrefixes: [''], ttlMs: 30_000,
+      workspaceId: session.workspaceId, operations: ['execute', 'list', 'collect'], pathPrefixes: [''], ttlMs: 30_000,
     })
     await expect(runtime.execute(session.workspaceId, capability, {
       command: 'node', args: [], cwd: '.', timeoutMs: 1, maxOutputBytes: 100,
@@ -843,12 +843,12 @@ describe('Vercel task-scoped workspace provider', () => {
     expect(unknown?.state).toBe('unknown')
   })
 
-  it('rechecks capability path prefixes inside the provider, not only in the runtime', async () => {
+  it('requires root-scoped list and collect authority before checkpointing commands', async () => {
     const { fake, provider, runtime, sessions } = await setup()
     const session = await runtime.open({ taskId: 'task-2', sessionId: 'session-2', idempotencyKey: 'open-2', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
       workspaceId: session.workspaceId,
-      operations: ['execute'],
+      operations: ['execute', 'list', 'collect'],
       pathPrefixes: ['src'],
       ttlMs: 30_000,
     })
@@ -863,7 +863,7 @@ describe('Vercel task-scoped workspace provider', () => {
 
     await expect(provider.execute(session.workspaceId, capability, {
       command: 'node', args: [], cwd: 'other', timeoutMs: 1_000, maxOutputBytes: 100,
-    })).rejects.toThrow(/command capability denied/)
+    })).rejects.toThrow(/command checkpoint list capability denied/)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(false)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
@@ -872,7 +872,7 @@ describe('Vercel task-scoped workspace provider', () => {
     const { fake, provider, runtime, sessions } = await setup()
     const session = await runtime.open({ taskId: 'task-revoked', sessionId: 'session-revoked', idempotencyKey: 'open-revoked', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
-      workspaceId: session.workspaceId, operations: ['execute'], pathPrefixes: [''], ttlMs: 30_000,
+      workspaceId: session.workspaceId, operations: ['execute', 'list', 'collect'], pathPrefixes: [''], ttlMs: 30_000,
     })
     await runtime.revokeCapability(capability.capabilityId, 'test revocation')
     await sessions.transitionSession({
@@ -890,7 +890,7 @@ describe('Vercel task-scoped workspace provider', () => {
     const { fake, provider, runtime, sessions, leases } = await setup()
     const session = await runtime.open({ taskId: 'task-fence', sessionId: 'session-fence', idempotencyKey: 'open-fence', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
-      workspaceId: session.workspaceId, operations: ['execute'], pathPrefixes: [''], ttlMs: 30_000,
+      workspaceId: session.workspaceId, operations: ['execute', 'list', 'collect'], pathPrefixes: [''], ttlMs: 30_000,
     })
     await sessions.transitionSession({
       workspaceId: session.workspaceId, ownerId: session.ownerId, leaseId: session.leaseId!,
@@ -913,7 +913,7 @@ describe('Vercel task-scoped workspace provider', () => {
     const session = await runtime.open({ taskId: 'task-3', sessionId: 'session-3', idempotencyKey: 'open-3', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
       workspaceId: session.workspaceId,
-      operations: ['execute'],
+      operations: ['execute', 'list', 'collect'],
       pathPrefixes: [''],
       ttlMs: 30_000,
     })
@@ -943,8 +943,8 @@ describe('Vercel task-scoped workspace provider', () => {
     const session = await runtime.open({ taskId: 'task-4', sessionId: 'session-4', idempotencyKey: 'open-4', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
       workspaceId: session.workspaceId,
-      operations: ['execute'],
-      pathPrefixes: ['src'],
+      operations: ['execute', 'list', 'collect'],
+      pathPrefixes: [''],
       ttlMs: 30_000,
     })
     await sessions.transitionSession({
@@ -1036,7 +1036,7 @@ describe('Vercel task-scoped workspace provider', () => {
 
   it('rejects an oversized directory before sorting names or issuing per-entry metadata calls', async () => {
     const { fake, provider, runtime } = await setup({
-      stdout: findRecord('f', '1', '644', '1', 'a.ts') +
+      findOutput: findRecord('f', '1', '644', '1', 'a.ts') +
         findRecord('f', '1', '644', '1', 'b.ts') +
         findRecord('f', '1', '644', '1', 'c.ts'),
     })
@@ -1097,7 +1097,7 @@ describe('Vercel task-scoped workspace provider', () => {
 
   it('rejects hard-linked files that could alias secret paths outside the workspace', async () => {
     const { fake, provider, runtime } = await setup({
-      stdout: findRecord('f', '1', '644', '2', 'src.ts'),
+      findOutput: findRecord('f', '1', '644', '2', 'src.ts'),
     })
     const session = await runtime.open({
       taskId: 'task-list-hardlink',
