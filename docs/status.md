@@ -1,3 +1,7 @@
+## 2026-12-01 PR #215 production-default test correction
+
+The first production-default CI run exposed a bad test assumption: the small test store can use the non-persistent iterator path, which does not call `SemanticFactStore.page()`. The test now checks the configured `reindexBatchSize` directly and runs a successful reindex. The 100k architecture benchmark independently asserts the actual maximum vector-upsert batch equals 256. Fresh CI is pending. No production code change was required for this correction.
+
 ## 2026-12-01 semantic reindex batch-size experiment passed
 
 - CI #1603 on the 100,000-fact workload measured 256-row vector upserts, while embedding batches remained 64.
