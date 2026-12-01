@@ -4,7 +4,7 @@
 - Confirmed AUD-061: `scripts/eval-router.ts` accepted `HARNESS_ROUTER_CMD` and instantiated `CommandBackend`, whose implementation launched an arbitrary host executable with `child_process.spawn()`.
 - Removed the environment-variable execution path. `scripts/router-command-backend.ts` is now a fail-closed compatibility stub; the router evaluation script uses only in-process rules and worker backends. Removed the obsolete fake executable fixture and replaced process-launch tests with fail-closed and static boundary tests.
 - No host command, Docker, WSL, Crabbox, local test, or local benchmark was run. Focused tests, typecheck, lint, docs, security and full CI are pending GitHub Actions for the task branch.
-- Existing open PRs #209-213 remain separate workstreams. PR #209 CI run #1576 had its Ubuntu/Windows Node 20/22 verification jobs and documentation/security/license jobs pass, but the architecture benchmark remained in progress without retrievable logs at the last check.
+- Existing open PRs #209-213 remain separate workstreams. PR #209 CI run #1576 has since completed successfully: all 10 jobs passed, including the architecture benchmark and `ci-pass`. Its raw architecture job log was not retrievable, so no new numeric benchmark values are quoted here.
 - The append-only event log was not changed: the repository has no authorized remote event-command bridge, and the disabled host event runner must not be used. The review and status record are documented here and in `docs/debug.md`.
 
 # Historical status log
