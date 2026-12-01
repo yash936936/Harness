@@ -35,4 +35,11 @@ describe('D-117 host process execution boundary', () => {
 
     expect(consumers).toEqual(['bundles/sandbox-crabbox/index.ts'])
   })
+
+  it('disables the historical Windows environment probe under D-117', () => {
+    const diagnostic = readFileSync(join(__dirname, '..', 'scripts', 'diagnose-windows-env.cjs'), 'utf8')
+    expect(diagnostic).not.toMatch(/(?:from\\s+|import\\s*\\(|require\\s*\\()\\s*['"](?:node:)?child_process/)
+    expect(diagnostic).toContain('diagnose-windows-env is disabled')
+    expect(diagnostic).toContain('D-117')
+  })
 })
