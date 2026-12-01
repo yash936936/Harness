@@ -4,7 +4,7 @@ The current Vercel workspace creation policy retains only the newest snapshot (`
 
 ## 2026-12-01 transfer path-policy consistency follow-up
 
-PR #217 now rejects ASCII control characters during metadata enumeration, matching the guest reader's path validation. Newline, tab, and DEL regression cases were added. This closes an enumerate-then-fail inconsistency; full CI for the follow-up is pending. Snapshot/hash generation, aggregate quotas, provider wiring, diff collection, atomic apply/recovery, and live Vercel acceptance remain open.
+PR #217 now rejects ASCII control characters in both metadata enumeration paths, matching the guest reader's path validation. Newline, tab, and DEL regression cases were added. This closes an enumerate-then-fail inconsistency; full CI for the follow-up is pending. Snapshot/hash generation, aggregate quotas, provider wiring, diff collection, atomic apply/recovery, and live Vercel acceptance remain open.
 
 ## 2026-12-01 bounded workspace byte-transfer primitives
 
