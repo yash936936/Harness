@@ -217,6 +217,7 @@ function scopeTags(session: WorkspaceSession): Record<string, string> {
   if (!session.leaseId || !Number.isSafeInteger(session.fencingToken)) throw new Error('vercel-workspace: cannot tag a session without a lease fence')
   return {
     harness_provider: PROVIDER_TAG,
+    harness_workspace_scope: scopeDigest(session),
     harness_scope: scopeDigest(session),
     harness_owner: session.ownerId,
     harness_lease: session.leaseId,
@@ -1632,17 +1633,20 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       for await (const sandbox of resources) {
         const tags = sandbox.tags
         if (tags?.['harness_provider'] !== PROVIDER_TAG) continue
-        if (tags['harness_scope'] !== scopeDigest(session) &&
-            !(sandbox.name === session.workspaceId && tags['harness_scope'] === legacyScopeDigest(session))) continue
-        const currentFence = tags['harness_scope'] === scopeDigest(session) &&
-          tags['harness_owner'] === session.ownerId && tags['harness_lease'] === session.leaseId &&
-          tags['harness_fence'] === String(session.fencingToken)
-        const legacyFence = sandbox.name === session.workspaceId &&
-          tags['harness_scope'] === legacyScopeDigest(session) &&
-          tags['harness_owner'] === undefined && tags['harness_lease'] === undefined &&
-          tags['harness_fence'] === undefined
-        if (!currentFence && !legacyFence) {
-          return { confirmed: false, detail: 'matching workspace resource has incomplete or conflicting ownership tags' }
+        const stableScope = tags['harness_workspace_scope'] === scopeDigest(session) ||
+          tags['harness_scope'] === scopeDigest(session)
+        const legacyScope = sandbox.name === session.workspaceId &&
+          tags['harness_scope'] === legacyScopeDigest(session)
+        if (!stableScope && !legacyScope) continue
+        const currentFence = stableScope && tags['harness_owner'] === session.ownerId &&
+          tags['harness_lease'] === session.leaseId && tags['harness_fence'] === String(session.fencingToken)
+        const legacyFence = legacyScope && tags['harness_owner'] === undefined &&
+          tags['harness_lease'] === undefined && tags['harness_fence'] === undefined
+        const knownName = sandbox.name === session.workspaceId ||
+          /^hwsr-[a-f0-9]{24}$/.test(sandbox.name) ||
+          /^harness-checkpoint-reader-[0-9a-f-]{36}$/.test(sandbox.name)
+        if (!knownName || (!currentFence && !legacyFence)) {
+          return { confirmed: false, detail: 'matching workspace resource has an unknown name or conflicting ownership tags' }
         }
         matches.push(sandbox)
       }
