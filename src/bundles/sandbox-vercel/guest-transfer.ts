@@ -184,15 +184,18 @@ export async function runGuestWorkspaceWrite(
     let total = 0
     for await (const value of input) {
       const chunk = Buffer.from(value)
-      if (chunk.length === 0 || chunk.length > chunkBytes) throw new RangeError('staging chunk is empty or exceeds its limit')
+      if (chunk.length === 0) continue
       total += chunk.length
       if (total > expectedSize || total > maxFileBytes) throw new RangeError('staging input exceeded its declared size')
-      digest.update(chunk)
-      let offset = 0
-      while (offset < chunk.length) {
-        const written = fs.writeSync(fileFd, chunk, offset, chunk.length - offset)
-        if (written <= 0) throw new Error('staging write made no progress')
-        offset += written
+      for (let start = 0; start < chunk.length; start += chunkBytes) {
+        const part = chunk.subarray(start, Math.min(chunk.length, start + chunkBytes))
+        digest.update(part)
+        let offset = 0
+        while (offset < part.length) {
+          const written = fs.writeSync(fileFd, part, offset, part.length - offset)
+          if (written <= 0) throw new Error('staging write made no progress')
+          offset += written
+        }
       }
     }
     if (total !== expectedSize || digest.digest('hex') !== expectedSha256) {
