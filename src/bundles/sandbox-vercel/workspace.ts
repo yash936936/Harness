@@ -700,7 +700,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         createdAt: new Date(this.now()).toISOString(),
         tree,
         limits: input.limits,
-        signal: input.signal,
         async hashFile(entry) {
           const digest = hashes.get(entry.path)
           if (!digest) throw new Error('vercel-workspace: snapshot file hash is missing')
