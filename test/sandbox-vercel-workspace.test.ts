@@ -300,6 +300,7 @@ describe('Vercel workspace tree enumeration security', () => {
     expect(await snapshots.get(session.workspaceId, manifest.snapshotId)).toEqual(manifest)
     expect((await sessions.getSession(session.workspaceId))?.state).toBe('ready')
     expect(manifest.entries).toEqual([
+      { path: 'src', kind: 'directory', sizeBytes: 0, mode: 0o755 },
       { path: 'src/a.txt', kind: 'file', sizeBytes: 3, sha256: digest, mode: 0o644 },
     ])
     expect(manifest.totalBytes).toBe(3)
