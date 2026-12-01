@@ -534,6 +534,80 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     return result.snapshotId
   }
 
+  private assertEphemeralWorkspaceScope(
+    sandbox: VercelWorkspaceSandbox,
+    session: WorkspaceSession,
+    name: string,
+  ): void {
+    const tags = sandbox.tags
+    if (sandbox.name !== name || !name.startsWith('harness-workspace-operation-') ||
+        tags?.['harness_provider'] !== PROVIDER_TAG ||
+        tags['harness_scope'] !== scopeDigest(session) ||
+        tags['harness_owner'] !== session.ownerId ||
+        tags['harness_lease'] !== session.leaseId ||
+        tags['harness_fence'] !== String(session.fencingToken)) {
+      throw new Error('vercel-workspace: restored operation sandbox identity does not match the active workspace fence')
+    }
+  }
+
+  private async restoreCheckpointSandbox(
+    session: WorkspaceSession,
+    signal?: AbortSignal,
+  ): Promise<VercelWorkspaceSandbox> {
+    if (!this.snapshots || !this.checkpoints) {
+      throw new Error('vercel-workspace: snapshot and checkpoint stores are required to restore a workspace')
+    }
+    const checkpoint = await this.checkpoints.getCheckpoint(session.workspaceId)
+    if (!checkpoint || checkpoint.workspaceId !== session.workspaceId ||
+        checkpoint.projectId !== session.projectId || checkpoint.taskId !== session.taskId ||
+        checkpoint.sessionId !== session.sessionId || checkpoint.expiresAt !== session.expiresAt ||
+        Date.parse(checkpoint.expiresAt) <= this.now() ||
+        !Number.isSafeInteger(checkpoint.generation) || checkpoint.generation < 1 ||
+        typeof checkpoint.snapshotId !== 'string' || !/^snap_[A-Za-z0-9_-]{1,200}$/.test(checkpoint.snapshotId)) {
+      throw new WorkspaceTransferUnsafeError('vercel-workspace: active durable checkpoint is missing or invalid')
+    }
+    const manifest = await this.snapshots.get(session.workspaceId, checkpoint.snapshotId)
+    if (!manifest || manifest.snapshotId !== checkpoint.snapshotId ||
+        manifest.projectId !== session.projectId || manifest.taskId !== session.taskId) {
+      throw new WorkspaceTransferUnsafeError('vercel-workspace: active checkpoint manifest is missing or outside the workspace scope')
+    }
+    validateWorkspaceSnapshotManifest(manifest, WORKSPACE_TRANSFER_HARD_LIMITS)
+    if (!await this.leases.isCurrent(session.leaseId!, session.ownerId, session.fencingToken!)) {
+      throw new WorkspaceTransferUnsafeError('vercel-workspace: active workspace lease is stale before checkpoint restore')
+    }
+    const name = 'harness-workspace-operation-' + randomUUID()
+    await this.assertEgress(session.projectId)
+    const sandbox = await (await this.getClient()).create({
+      name,
+      persistent: false,
+      source: { type: 'snapshot', snapshotId: checkpoint.snapshotId },
+      networkPolicy: 'deny-all',
+      timeout: Math.min(this.sandboxTimeoutMs, DEFAULT_SANDBOX_TIMEOUT_MS),
+      snapshotExpiration: this.snapshotExpirationMs,
+      keepLastSnapshots: { count: 1, deleteEvicted: true },
+      tags: scopeTags(session),
+      signal,
+    })
+    try {
+      this.assertEphemeralWorkspaceScope(sandbox, session, name)
+      await this.assertEgress(session.projectId)
+      await sandbox.update({ networkPolicy: 'deny-all' })
+      const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+      const root = posix.join(user.homeDir, 'workspace')
+      if (await sandbox.fs.realpath(root, { signal }) !== root) {
+        throw new Error('vercel-workspace: restored workspace root escaped its dedicated home')
+      }
+      return sandbox
+    } catch (error) {
+      try { await sandbox.delete({ deleteOrphanSnapshots: false }) }
+      catch (cleanupError) {
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: checkpoint restore validation failed (' +
+          detail(error) + '); sandbox cleanup was not confirmed (' + detail(cleanupError) + ')')
+      }
+      throw error
+    }
+  }
+
   private async getSandbox(session: WorkspaceSession, resume: boolean, signal?: AbortSignal): Promise<VercelWorkspaceSandbox> {
     const client = await this.getClient()
     await this.assertEgress(session.projectId)
@@ -1538,7 +1612,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         command.args.some((arg) => typeof arg !== 'string' || arg.includes('\0') || arg.length > 8_192)) {
       throw new TypeError('vercel-workspace: invalid command request')
     }
-    const sandbox = await this.getSandbox(session, true, command.signal)
+    const sandbox = await this.restoreCheckpointSandbox(session, command.signal)
     let result: WorkspaceCommandResult | undefined
     let snapshotId: string | undefined
     try {
@@ -1642,8 +1716,18 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         clearTimeout(deadline)
       }
       } finally {
+      let snapshotFailure: unknown
       try { snapshotId = await this.stopSandbox(sandbox, session.projectId) }
-      catch (stopError) { throw new Error(`vercel-workspace: sandbox stop/snapshot was not confirmed (${detail(stopError)})`) }
+      catch (error) { snapshotFailure = error }
+      try {
+        await sandbox.delete({ deleteOrphanSnapshots: false })
+      } catch (cleanupError) {
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: operation sandbox cleanup was not confirmed (' +
+          detail(cleanupError) + (snapshotFailure ? '; snapshot also failed: ' + detail(snapshotFailure) : '') + ')')
+      }
+      if (snapshotFailure) {
+        throw new WorkspaceTransferUnsafeError('vercel-workspace: operation snapshot was not confirmed (' + detail(snapshotFailure) + ')')
+      }
     }
     if (!result || !snapshotId) throw new Error('vercel-workspace: command completed without a result or confirmed snapshot')
     await this.commitCheckpointFromSnapshot(session, capability, snapshotId, command.signal)
