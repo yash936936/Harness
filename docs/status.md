@@ -1,3 +1,12 @@
+## 2026-12-02 snapshot reader authorization and cleanup hardening
+
+- Snapshot file reads now require the explicit `read` capability for the exact canonical path instead of reusing `collect`.
+- Reader tags bind the active workspace scope, reader role, and exact snapshot ID while staying within the provider tag limit.
+- Reads use bounded Base64-aligned chunks and recheck the active fence, egress consent, and capability between chunks and at completion.
+- If temporary reader deletion cannot be confirmed, the matching active workspace fence is quarantined as `unknown`; a newer fence is never mutated. The original transfer failure is retained in the cleanup error.
+- Regression coverage adds read-capability separation and cleanup-failure quarantine. No local tests/typecheck or live Vercel calls were run. Fresh full CI is required.
+- Next: verify the complete PR #218 stack with fresh Ubuntu/Windows Node 20/22 CI, then continue conflict-safe atomic apply and staging/restart reconciliation. Keep `COMMAND_TOOL` disabled.
+
 ## 2026-12-02 PR #218 command checkpoint advancement
 
 - Command completion now creates a provider snapshot, restores that exact snapshot into a temporary deny-all reader, enumerates and hashes its contents, persists the manifest, and CAS-advances checkpoint generation N to N+1 under the unchanged running-session fence before returning the command result.
