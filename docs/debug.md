@@ -2406,3 +2406,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Replaced scripts/router-command-backend.ts with a fail-closed compatibility stub that contains no process APIs. scripts/eval-router.ts now rejects HARNESS_ROUTER_CMD and no longer imports or instantiates the adapter. Replaced process-spawning adapter tests with a fail-closed constructor regression and extended the D-117 source-boundary test to inspect both scripts.
 
 **Validation boundary:** Changes were written through GitHub's API. No host process or local development command was executed. Fresh PR CI must verify typecheck, lint, tests, docs, and the complete Ubuntu/Windows Node 20/22 matrix. This closes the identified eval-router route only; the complete D-110/D-117 reachability audit remains open. Keep COMMAND_TOOL disabled.
+
+
+## DBG-156 — raise semantic reindex benchmark to the configured fact quota — 2026-12-01
+
+**Finding:** The semantic reindex architecture benchmark measured only 2,000 facts, while the configured active-fact ceiling is 100,000. The separate 100,000-fact page benchmark did not measure full vector reindex memory, throughput, or the migration-to-index path at that quota.
+
+**Change:** Increased the existing three-sample semantic reindex benchmark to 100,000 facts per sample. It retains 64-fact embedding and vector-upsert batches, measures elapsed time and sampled process RSS, and records event-log/index/manifest/checkpoint sizes. This deliberately exercises the configured maximum, not constant-memory behavior.
+
+**Validation boundary:** No local benchmark or development command was run. Fresh PR CI must establish whether the workload completes within the architecture job's time and memory limits. A 5 ms RSS sampler can miss short-lived peaks, and three sequential samples are not a stable p95. The result will be a capacity datapoint, not proof of constant-memory reindex or production performance.
