@@ -130,6 +130,7 @@ async function setup(
     egress,
     sessions,
     snapshots,
+    checkpoints: snapshots,
     leases,
     ownerId: 'owner-1',
     now,
@@ -719,9 +720,26 @@ describe('Vercel task-scoped workspace provider', () => {
   })
 
   it('creates persistent deny-all sandboxes and executes as an isolated user', async () => {
-    const { fake, runtime } = await setup()
+    const { fake, runtime, snapshots } = await setup()
     const session = await runtime.open({ taskId: 'task-1', sessionId: 'session-1', idempotencyKey: 'open-1', ttlMs: 120_000 })
     expect(session).toMatchObject({ provider: 'vercel', ownerId: 'owner-1', state: 'ready' })
+    const initialCheckpoint = await snapshots.getCheckpoint(session.workspaceId)
+    expect(initialCheckpoint).toMatchObject({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      snapshotId: 'snap_workspace_test',
+      generation: 1,
+      expiresAt: session.expiresAt,
+    })
+    expect(await snapshots.get(session.workspaceId, 'snap_workspace_test')).toMatchObject({
+      snapshotId: 'snap_workspace_test',
+      projectId: session.projectId,
+      taskId: session.taskId,
+      entries: [],
+      totalBytes: 0,
+    })
 
     const capability = await runtime.issueCapability({
       workspaceId: session.workspaceId,
