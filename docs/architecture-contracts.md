@@ -494,3 +494,20 @@ The 256-row experiment reduced sampled peak RSS delta by approximately 78.6% and
 
 The production default is now 256. The benchmark no longer overrides `reindexBatchSize`; it asserts that the observed maximum vector upsert batch equals the production default. A focused test also asserts the configured default reindex batch size. Fresh full CI must verify the production-default change.
 
+
+
+### Production-default confirmation: CI run #1644
+
+The fresh production-default run used Node 22.12.0 on Linux x64 with 4 reported CPUs, 100,000 facts, 64-text embedding batches, the default 256-fact reindex batch, and three fresh child processes. All 10 CI jobs passed.
+
+| Measurement | 64-row baseline, CI #1581 | 256-row production default, CI #1644 |
+|---|---:|---:|
+| Reindex elapsed p50 | 128.245 s | 56.376 s |
+| Reindex elapsed p95 | 128.626 s | 56.398 s |
+| Throughput p50 | 779.8 facts/s | 1,773.8 facts/s |
+| Throughput p95 | 783.6 facts/s | 1,789.1 facts/s |
+| Sampled RSS delta p50 | 902,221,824 B | 200,933,376 B |
+| Sampled RSS delta p95 | 904,548,352 B | 203,481,088 B |
+| Vector upsert calls | 1,563 | 391 |
+
+This production-default run conservatively demonstrates about 56% lower p50 elapsed time and 77.7% lower p50 sampled RSS delta versus the 64-row baseline. The earlier explicit-256 experiment in CI #1603 was faster (34.056 s p50, 193,249,280 B RSS p50) than the production-default run #1644, despite the same reported Node/platform/CPU configuration and 391 upserts. These are separate CI runs; do not assume the faster result is guaranteed. The memory result is consistent, while runtime has measurable run-to-run variation. The production-default benchmark and regression test passed in #1644.

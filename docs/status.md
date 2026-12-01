@@ -1,3 +1,11 @@
+## 2026-12-01 PR #215 production default verified
+
+- CI #1644 passed all 10 jobs, including the fresh architecture benchmark and all four Ubuntu/Windows Node 20/22 verification jobs.
+- The benchmark exercised the production default of 256 rather than passing a reindexBatchSize override. The regression test also verified the persistent page size.
+- Production-default 100k-fact metrics: p50/p95 elapsed 56.376/56.398 s; p50/p95 sampled RSS delta 200,933,376/203,481,088 B; 391 vector upserts.
+- Compared with 64-row baseline CI #1581, this is approximately 56% lower p50 elapsed time and 77.7% lower p50 sampled RSS delta. Earlier explicit-256 experiment #1603 was faster at 34.056 s p50; separate CI runs varied in elapsed time, so use #1644 as the conservative production figure.
+- No local command or benchmark was run.
+
 ## 2026-12-01 PR #215 Windows test follow-up
 
 CI #1635 passed Ubuntu Node 20/22 and Windows Node 22, but Windows Node 20 timed out one Git provenance test at 5.048 seconds while creating a temporary committed-label fixture. The other 1,442 tests passed. The affected test file now allows 30 seconds (60 seconds for hooks) without changing assertions. Fresh CI is pending.

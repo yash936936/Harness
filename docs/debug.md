@@ -2678,3 +2678,16 @@ The file now uses a 30-second test timeout and 60-second hook timeout. Assertion
 
 ---
 
+
+
+## DBG-167 — production 256-row default verified; runtime varies across CI runs — 2026-12-01
+
+**Severity:** P2 performance evidence  
+**Status:** Production default verified in CI #1644; runtime variance documented.
+
+CI #1644 passed all 10 jobs with the benchmark exercising the production default rather than overriding it. On the 100,000-fact workload it measured 56.376 s p50 / 56.398 s p95 and 200,933,376 B p50 / 203,481,088 B p95 sampled RSS delta. Compared with the 64-row baseline CI #1581, this is approximately 56% lower p50 time and 77.7% lower p50 RSS delta.
+
+The earlier explicit-256 experiment CI #1603 measured 34.056 s p50 and 193,249,280 B RSS p50. Both 256-row runs made 391 vector upserts and had similar memory results, but elapsed time differed materially. They are separate CI runs with the same reported Node/platform/CPU configuration; the cause of the runtime difference is not established. Use the conservative production-default run for claims and retain the earlier result as experiment evidence, not a guaranteed performance figure.
+
+---
+

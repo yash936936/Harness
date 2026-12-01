@@ -1,3 +1,9 @@
+## 2026-12-01 PR #215 production-default verification
+
+PR #215 passed all 10 mandatory jobs in CI #1644. The benchmark no longer overrides the reindex batch size and verifies the production default of 256; the focused test checks the persistent page size.
+
+On 100,000 facts, CI #1644 measured 56.376 s p50 / 56.398 s p95 and 200,933,376 B p50 / 203,481,088 B p95 sampled RSS delta. Compared with the 64-row baseline in CI #1581, that is approximately 56% lower p50 elapsed time and 77.7% lower p50 RSS delta. The earlier explicit-256 experiment #1603 was faster (34.056 s p50) but is not the conservative production figure; runtime varied across separate CI runs.
+
 ## 2026-12-01 semantic reindex memory result
 
 - CI #1581 established the 100,000-fact baseline at 64-row vector upserts: reindex p50/p95 128.245/128.626 s and sampled RSS-delta p50/p95 902,221,824/904,548,352 B.
