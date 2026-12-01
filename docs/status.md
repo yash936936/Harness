@@ -1,3 +1,12 @@
+## 2026-12-02 PR #218 initial checkpoint publication
+
+- VercelWorkspaceSessionProvider.create() now requires snapshot and checkpoint stores, persists an empty validated manifest, and CAS-publishes checkpoint generation 1 before returning the new session as ready.
+- SQLiteWorkspaceSnapshotStore.save() accepts the initial creating session state; checkpoint advancement was already fenced for creating.
+- Creation cleanup preserves provider snapshots if checkpoint publication fails, rather than requesting deletion of potentially referenced snapshots.
+- Added a regression asserting generation 1 and its matching empty manifest are durable before the session becomes ready. Fake snapshot IDs are now unique per snapshot operation.
+- This does not finish DBG-188: command execution still does not advance the checkpoint, recovery still uses named sandbox retrieval, and task sandboxes still request persistent:true, contrary to D-118.
+- No local tests/typecheck were run. Fresh Ubuntu/Windows Node 20/22 CI remains required; live Vercel acceptance remains deferred.
+
 ## 2026-12-02 PR #218 checkpoint-store progress
 
 DBG-187 also corrected the state boundary: manifest/checkpoint metadata may be committed in `running` after command completion and provider-confirmed snapshot creation. Active enumeration/snapshot creation remains forbidden in `running` and uses `transferring`. Latest head is `46f878ba648fb8597c89d5969423bc33003b0336`; no GitHub Actions workflows have run. The sole check is Vercel Preview Comments, not CI. No local tests/typecheck have been run.
