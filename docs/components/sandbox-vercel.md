@@ -36,8 +36,8 @@ A host integration registers `VercelSandboxProvider` with `ctx.sandbox` for one-
 |---|---|---|
 | `src/bundles/sandbox-vercel/guest-transfer.ts` | `WORKSPACE_HASH_SCRIPT`, `WORKSPACE_READ_SCRIPT`, `WORKSPACE_WRITE_SCRIPT` | Guest-side no-follow workspace byte transfer scripts. |
 | `src/bundles/sandbox-vercel/index.ts` | `VercelSandboxCommand`, `VercelSandboxHandle`, `VercelSandboxClient`, `VercelSandboxConfig`, `VercelSandboxProvider` | Vercel Sandbox remote provider adapter. |
-| `src/bundles/sandbox-vercel/transfer-streams.ts` | `WorkspaceRemoteEntry`, `WorkspaceFindRecordParser`, `BoundedBase64Decoder`, `WorkspaceStdinCommand`, `WorkspaceReadCommand`, `WorkspaceTransferRemoteUser`, `startWorkspaceTransferHashCommand`, `hashWorkspaceTransferFile`, `createWorkspaceTransferFileFromLogs`, `createWorkspaceTransferReadFile` | Bounded remote workspace byte readers, decoders, and staging writers. |
-| `src/bundles/sandbox-vercel/workspace-filesystem.ts` | `VercelWorkspaceFileEntry`, `VercelWorkspaceFileStat`, `VercelWorkspaceFileSystem`, `WorkspaceTreeEntry`, `WorkspaceTreeEnumeration`, `createWorkspaceSnapshotManifestFromTree` | **(no header comment)** |
+| `src/bundles/sandbox-vercel/transfer-streams.ts` | `WorkspaceRemoteEntry`, `WorkspaceFindRecordParser`, `BoundedBase64Decoder`, `WorkspaceStdinCommand`, `WorkspaceReadCommand`, `WorkspaceTransferRemoteUser`, `createWorkspaceTransferFileFromLogs`, `createWorkspaceTransferReadFile` | Bounded remote workspace byte readers, decoders, and staging writers. |
+| `src/bundles/sandbox-vercel/workspace-filesystem.ts` | `VercelWorkspaceFileEntry`, `VercelWorkspaceFileStat`, `VercelWorkspaceFileSystem`, `WorkspaceTreeEntry`, `WorkspaceTreeEnumeration` | **(no header comment)** |
 | `src/bundles/sandbox-vercel/workspace.ts` | `VercelWorkspaceCommand`, `VercelWorkspaceUser`, `VercelWorkspaceSandbox`, `VercelWorkspaceClient`, `VercelWorkspaceEgressGate`, `VercelWorkspaceProviderOptions`, `VercelWorkspaceSessionProvider` | Persistent, task-scoped Vercel Sandbox workspace session provider. |
 
 **Imports other areas:** `app-core`, `architecture`, `sandbox`
