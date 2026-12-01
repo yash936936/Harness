@@ -19,10 +19,9 @@ export async function runGuestWorkspaceRead(
   const maxFileBytes = Number(maxFileText)
   const chunkBytes = Number(chunkText)
   if (!rootPath || !relativePath || relativePath.length > 1_024 || relativePath.startsWith('/') ||
-      relativePath.includes('\\') || relativePath.includes('\\0') ||
-      !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
+      relativePath.includes('\\') || !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
       !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 || expectedSize > maxFileBytes ||
-      !Number.isSafeInteger(chunkBytes) || chunkBytes < 3 || chunkBytes > 1_048_576 ||
+      !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 1_048_576 ||
       !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) {
     throw new TypeError('invalid read request')
   }
@@ -112,7 +111,7 @@ export async function runGuestWorkspaceWrite(
       relativeStagePath.startsWith('/') || relativeStagePath.includes('\\') ||
       !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
       !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 || expectedSize > maxFileBytes ||
-      !Number.isSafeInteger(chunkBytes) || chunkBytes < 3 || chunkBytes > 1_048_576 ||
+      !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 1_048_576 ||
       !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) {
     throw new TypeError('invalid staging request')
   }
@@ -129,6 +128,7 @@ export async function runGuestWorkspaceWrite(
   let parentFd = -1
   let fileFd = -1
   let temporaryPath = ''
+  let publishedPath = ''
   try {
     homeFd = fs.openSync(homePath, directoryFlags)
     if (!fs.fstatSync(homeFd).isDirectory()) throw new TypeError('home root is not a directory')
@@ -185,13 +185,18 @@ export async function runGuestWorkspaceWrite(
     fileFd = -1
     // link() fails rather than replacing an existing target or following a target symlink.
     fs.linkSync(temporaryPath, targetPath)
+    publishedPath = targetPath
     fs.unlinkSync(temporaryPath)
     temporaryPath = ''
     fs.fsyncSync(parentFd)
+    publishedPath = ''
   } finally {
     if (fileFd >= 0) fs.closeSync(fileFd)
     if (temporaryPath) {
       try { fs.unlinkSync(temporaryPath) } catch { /* best-effort cleanup of incomplete staging data */ }
+    }
+    if (publishedPath) {
+      try { fs.unlinkSync(publishedPath) } catch { /* best-effort cleanup of an unpublished staging target */ }
     }
     if (parentFd >= 0 && parentFd !== homeFd) fs.closeSync(parentFd)
     if (homeFd >= 0) fs.closeSync(homeFd)
