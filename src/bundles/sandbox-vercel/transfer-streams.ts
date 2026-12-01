@@ -337,7 +337,7 @@ export async function hashWorkspaceTransferFile(
     if (result.exitCode !== 0) {
       throw new Error('workspace transfer: remote hasher exited with code ' + String(result.exitCode))
     }
-    if (!/^[a-f0-9]{64}\\n$/.test(stdout)) {
+    if (!/^[a-f0-9]{64}\n$/.test(stdout)) {
       throw new TypeError('workspace transfer: remote hasher returned an invalid digest')
     }
     return stdout.slice(0, 64)
