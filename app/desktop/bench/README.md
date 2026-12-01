@@ -30,7 +30,7 @@ logic is added:
 
 ## Execution status under D-117
 
-These scripts are **disabled**. They previously built and launched Electron/Tauri applications and invoked host tools such as npm, npx, Cargo, and PowerShell on the Windows host. D-117 prohibits host command execution and local fallback. Both entrypoints now fail closed before filesystem setup or process launch, and the shared helper functions that could launch processes also fail closed.
+These scripts are **disabled**. They previously built and launched Electron/Tauri applications and invoked host tools such as npm, npx, Cargo, and PowerShell on the Windows host. D-117 prohibits host command execution and local fallback. Both entrypoints now contain only a fail-closed guard. The shared helper retains only that guard and a pure process-tree aggregation function for caller-supplied snapshots; all host command, app-launch, PowerShell, and filesystem build helpers have been removed.
 
 Do not run these benchmarks on a developer machine. If desktop measurements are reopened, the workflow must be redesigned to execute inside an explicitly selected remote cloud sandbox and must satisfy the separate platform requirements there. Until then, the historical measurement plan below is documentation only, not runnable instructions.
 
