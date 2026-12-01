@@ -47,6 +47,7 @@ export interface VercelWorkspaceUser {
     signal?: AbortSignal
     stdin?: true
     detached: true
+    sudo?: true
   }): Promise<VercelWorkspaceCommand>
 }
 
