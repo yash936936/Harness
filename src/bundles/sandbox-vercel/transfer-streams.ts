@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { WorkspaceTransferFile, WorkspaceTransferLimits } from '../../architecture/contracts.js'
+import type { WorkspaceTransferFile, WorkspaceTransferLimits, WorkspaceTransferChunk } from '../../architecture/contracts.js'
+import { WORKSPACE_READ_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
 import { canonicalWorkspacePath, isWorkspaceTransferPathAllowed, validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
 
 export interface WorkspaceRemoteEntry {
@@ -196,6 +197,223 @@ export interface WorkspaceStdinCommand {
   closeStdin(): Promise<void>
   wait(options?: { signal?: AbortSignal }): Promise<{ readonly exitCode: number | null }>
   kill(signal?: 'SIGHUP' | 'SIGINT' | 'SIGQUIT' | 'SIGKILL' | 'SIGTERM' | 'SIGCONT' | 'SIGSTOP' | number): Promise<void>
+}
+
+
+/** Minimal streaming command surface needed for remote reads. */
+export interface WorkspaceReadCommand {
+  logs(options?: { signal?: AbortSignal }): AsyncIterable<{ readonly stream: 'stdout' | 'stderr'; readonly data: string }>
+  wait(options?: { signal?: AbortSignal }): Promise<{ readonly exitCode: number | null }>
+  kill(signal?: 'SIGHUP' | 'SIGINT' | 'SIGQUIT' | 'SIGKILL' | 'SIGTERM' | 'SIGCONT' | 'SIGSTOP' | number): Promise<void>
+}
+
+export interface WorkspaceTransferRemoteUser {
+  readonly homeDir: string
+  runCommand(options: {
+    cmd: string
+    args: string[]
+    cwd?: string
+    timeoutMs?: number
+    signal?: AbortSignal
+    stdin?: true
+    detached: true
+  }): Promise<WorkspaceReadCommand & Partial<WorkspaceStdinCommand>>
+}
+
+const MAX_TRANSFER_COMMAND_TIMEOUT_MS = 45 * 60 * 1_000
+const DEFAULT_TRANSFER_COMMAND_TIMEOUT_MS = 15 * 60 * 1_000
+const MAX_TRANSFER_STDERR_BYTES = 64 * 1024
+
+function validateTransferCommandTimeout(timeoutMs: number): void {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > MAX_TRANSFER_COMMAND_TIMEOUT_MS) {
+    throw new RangeError('workspace transfer: command timeout is outside its allowed range')
+  }
+}
+
+/** Start a no-follow remote reader rooted at the dedicated user's workspace. */
+export async function startWorkspaceTransferReadCommand(
+  user: WorkspaceTransferRemoteUser,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'>,
+  limits: WorkspaceTransferLimits,
+  options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+): Promise<WorkspaceReadCommand> {
+  validateWorkspaceTransferLimits(limits)
+  if (!file || canonicalWorkspacePath(file.path) !== file.path || !isWorkspaceTransferPathAllowed(file.path)) {
+    throw new TypeError('workspace transfer: read path is not allowed')
+  }
+  if (!Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 0 || file.sizeBytes > limits.maxFileBytes) {
+    throw new RangeError('workspace transfer: read size exceeds its limit')
+  }
+  if (typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) {
+    throw new TypeError('workspace transfer: read SHA-256 is invalid')
+  }
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TRANSFER_COMMAND_TIMEOUT_MS
+  validateTransferCommandTimeout(timeoutMs)
+  return user.runCommand({
+    cmd: 'node',
+    args: [
+      '-e',
+      WORKSPACE_READ_SCRIPT,
+      'workspace',
+      file.path,
+      String(file.sizeBytes),
+      file.sha256,
+      String(limits.maxFileBytes),
+      String(limits.chunkBytes),
+    ],
+    cwd: user.homeDir,
+    timeoutMs,
+    signal: options.signal,
+    detached: true,
+  })
+}
+
+/**
+ * Return a lazy WorkspaceTransferFile backed by a bounded base64 log stream.
+ * The command starts only when the consumer iterates chunks. Early iterator
+ * closure kills the remote reader; successful completion verifies byte count,
+ * SHA-256, and the remote exit code.
+ */
+export function createWorkspaceTransferFileFromLogs(
+  input: {
+    readonly path: string
+    readonly sizeBytes: number
+    readonly sha256: string
+    readonly limits: WorkspaceTransferLimits
+    readonly startCommand: () => Promise<WorkspaceReadCommand>
+    readonly signal?: AbortSignal
+  },
+): WorkspaceTransferFile {
+  const { path, sizeBytes, sha256, limits, startCommand, signal } = input
+  validateWorkspaceTransferLimits(limits)
+  if (canonicalWorkspacePath(path) !== path || !isWorkspaceTransferPathAllowed(path)) {
+    throw new TypeError('workspace transfer: read path is not allowed')
+  }
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0 || sizeBytes > limits.maxFileBytes) {
+    throw new RangeError('workspace transfer: read size exceeds its limit')
+  }
+  if (!/^[a-f0-9]{64}$/.test(sha256)) throw new TypeError('workspace transfer: read SHA-256 is invalid')
+
+  async function* readChunks(): AsyncGenerator<WorkspaceTransferChunk> {
+    signal?.throwIfAborted()
+    const command = await startCommand()
+    let settled = false
+    const wait = command.wait({ signal })
+    const decoder = new BoundedBase64Decoder(limits.chunkBytes, sizeBytes)
+    const digest = createHash('sha256')
+    const maxEncodedSlice = Math.max(4, Math.floor(limits.chunkBytes / 3) * 4)
+    const expectedEncodedBytes = Math.ceil(sizeBytes / 3) * 4
+    let encodedBytes = 0
+    let stderrBytes = 0
+    let offset = 0
+    try {
+      for await (const log of command.logs({ signal })) {
+        signal?.throwIfAborted()
+        if (log.stream === 'stderr') {
+          stderrBytes += Buffer.byteLength(log.data, 'utf8')
+          if (stderrBytes > MAX_TRANSFER_STDERR_BYTES) {
+            throw new RangeError('workspace transfer: remote read stderr exceeds its limit')
+          }
+          continue
+        }
+        if (log.stream !== 'stdout') throw new TypeError('workspace transfer: remote read returned an unknown stream')
+        encodedBytes += Buffer.byteLength(log.data, 'utf8')
+        if (encodedBytes > expectedEncodedBytes) {
+          throw new RangeError('workspace transfer: remote read output exceeds its declared size')
+        }
+        for (let cursor = 0; cursor < log.data.length; cursor += maxEncodedSlice) {
+          const encoded = log.data.slice(cursor, cursor + maxEncodedSlice)
+          const decoded: Uint8Array[] = []
+          decoder.push(encoded, (bytes) => decoded.push(bytes))
+          for (const bytes of decoded) {
+            digest.update(bytes)
+            const chunk: WorkspaceTransferChunk = { offset, bytes }
+            offset += bytes.byteLength
+            yield chunk
+          }
+        }
+      }
+      const finalChunks: Uint8Array[] = []
+      decoder.finish((bytes) => finalChunks.push(bytes))
+      for (const bytes of finalChunks) {
+        digest.update(bytes)
+        const chunk: WorkspaceTransferChunk = { offset, bytes }
+        offset += bytes.byteLength
+        yield chunk
+      }
+      const result = await wait
+      settled = true
+      if (result.exitCode !== 0) {
+        throw new Error(\`workspace transfer: remote reader exited with code \${String(result.exitCode)}\`)
+      }
+      if (encodedBytes !== expectedEncodedBytes || offset !== sizeBytes) {
+        throw new TypeError('workspace transfer: remote read byte count does not match its declaration')
+      }
+      if (digest.digest('hex') !== sha256) {
+        throw new TypeError('workspace transfer: remote read SHA-256 mismatch')
+      }
+    } catch (error) {
+      if (!settled) {
+        try { await command.kill('SIGTERM') } catch { /* best-effort termination before caller cleanup */ }
+        try { await command.wait() } catch { /* preserve the original read failure */ }
+        settled = true
+      }
+      throw error
+    } finally {
+      if (!settled) {
+        try { await command.kill('SIGTERM') } catch { /* consumer may have stopped early */ }
+        try { await command.wait() } catch { /* preserve iterator cancellation */ }
+      }
+    }
+  }
+
+  const chunks: AsyncIterable<WorkspaceTransferChunk> = {
+    [Symbol.asyncIterator]: () => readChunks(),
+  }
+  return { path, sizeBytes, sha256, chunks }
+}
+
+/** Start a private, no-follow staging writer below the dedicated user's home. */
+export async function startWorkspaceTransferStagingWriter(
+  user: WorkspaceTransferRemoteUser,
+  input: { readonly stagingPath: string; readonly sizeBytes: number; readonly sha256: string },
+  limits: WorkspaceTransferLimits,
+  options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+): Promise<WorkspaceStdinCommand> {
+  validateWorkspaceTransferLimits(limits)
+  if (!user.homeDir || !input.stagingPath || input.stagingPath.length > 512 ||
+      input.stagingPath.startsWith('/') || input.stagingPath.split('/').some((part) => !/^[A-Za-z0-9_-]{1,128}$/.test(part))) {
+    throw new TypeError('workspace transfer: staging path is not allowed')
+  }
+  if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 0 || input.sizeBytes > limits.maxFileBytes) {
+    throw new RangeError('workspace transfer: staging size exceeds its limit')
+  }
+  if (!/^[a-f0-9]{64}$/.test(input.sha256)) throw new TypeError('workspace transfer: staging SHA-256 is invalid')
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TRANSFER_COMMAND_TIMEOUT_MS
+  validateTransferCommandTimeout(timeoutMs)
+  const command = await user.runCommand({
+    cmd: 'node',
+    args: [
+      '-e',
+      WORKSPACE_WRITE_SCRIPT,
+      user.homeDir,
+      input.stagingPath,
+      String(input.sizeBytes),
+      input.sha256,
+      String(limits.maxFileBytes),
+      String(limits.chunkBytes),
+    ],
+    cwd: user.homeDir,
+    timeoutMs,
+    signal: options.signal,
+    stdin: true,
+    detached: true,
+  })
+  if (typeof command.writeStdin !== 'function' || typeof command.closeStdin !== 'function') {
+    try { await command.kill('SIGTERM') } catch { /* no usable stdin channel */ }
+    throw new TypeError('workspace transfer: remote command does not support streaming stdin')
+  }
+  return command as WorkspaceStdinCommand
 }
 
 /**
