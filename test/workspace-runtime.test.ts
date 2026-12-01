@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -116,12 +117,111 @@ async function fixture(
     provider,
     now,
   })
-  return { provider, leases, sessions, runtime, clock }
+  return { provider, leases, sessions, runtime, clock, databasePath }
 }
 
 const openInput = { taskId: 'task-runtime', sessionId: 'session-runtime', idempotencyKey: 'open-runtime-1', ttlMs: 60_000 }
 
+function spawnWorkspaceTransferLockWorker(args: string[]) {
+  const workerPath = join(__dirname, 'fixtures', 'workspace-transfer-lock-worker.ts')
+  const child = spawn(process.execPath, ['--import', 'tsx', workerPath, ...args], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let stdout = ''
+  let stderr = ''
+  const marker = args[0] === 'hold' ? 'locked\\n' : 'rejected\\n'
+  const markerPromise = new Promise<void>((resolve, reject) => {
+    child.stdout?.on('data', (chunk) => {
+      stdout += String(chunk)
+      if (stdout.includes(marker)) resolve()
+    })
+    child.stderr?.on('data', (chunk) => { stderr += String(chunk) })
+    child.once('error', reject)
+    child.once('exit', (code) => {
+      if (!stdout.includes(marker)) reject(new Error(`workspace lock worker exited before marker (${code}): ${stderr.slice(0, 500)}`))
+    })
+  })
+  const exitPromise = new Promise<void>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('exit', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`workspace lock worker exited ${code}: ${stderr.slice(0, 500)}`))
+    })
+  })
+  return { marker: markerPromise, exit: exitPromise, stdout: () => stdout }
+}
+
 describe('WorkspaceRuntime', () => {
+  it('serializes transfer-lock compare-and-set across independent processes', async () => {
+    const { runtime, sessions, clock, databasePath } = await fixture()
+    const session = await runtime.open(openInput)
+    const worker = spawnWorkspaceTransferLockWorker([
+      'hold', databasePath, session.workspaceId, session.ownerId, session.leaseId!,
+      String(session.fencingToken), String(clock.value), '300',
+    ])
+    await worker.marker
+    await expect(sessions.transitionSession({
+      workspaceId: session.workspaceId,
+      ownerId: session.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'ready',
+      nextState: 'transferring',
+    })).rejects.toThrow(/stale owner or unexpected session state/)
+    await worker.exit
+    expect((await sessions.getSession(session.workspaceId))?.state).toBe('ready')
+    await sessions.transitionSession({
+      workspaceId: session.workspaceId,
+      ownerId: session.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'ready',
+      nextState: 'transferring',
+    })
+    await sessions.transitionSession({
+      workspaceId: session.workspaceId,
+      ownerId: session.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'transferring',
+      nextState: 'ready',
+    })
+    await runtime.close(session.workspaceId, 'cross-process lock test')
+  }, 30_000)
+
+  it('rejects an old owner fence from an independent process after recovery adoption', async () => {
+    const { provider, leases, sessions, runtime, clock, databasePath } = await fixture()
+    const session = await runtime.open(openInput)
+    clock.value += 60_001
+    const recoveringRuntime = new WorkspaceRuntime({
+      projectId: 'project-runtime',
+      ownerId: 'owner-recovery',
+      leases,
+      sessions,
+      provider,
+      now: () => clock.value,
+    })
+    const recovered = await recoveringRuntime.recover({
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      ttlMs: 60_000,
+    })
+    expect(recovered.fencingToken).toBeGreaterThan(session.fencingToken!)
+    const worker = spawnWorkspaceTransferLockWorker([
+      'stale', databasePath, session.workspaceId, session.ownerId, session.leaseId!,
+      String(session.fencingToken), String(clock.value), '0',
+    ])
+    await worker.marker
+    await worker.exit
+    expect(worker.stdout()).toContain('rejected')
+    expect(await sessions.getSession(session.workspaceId)).toMatchObject({
+      ownerId: 'owner-recovery',
+      fencingToken: recovered.fencingToken,
+      state: 'ready',
+    })
+    await recoveringRuntime.close(session.workspaceId, 'stale-fence process test')
+  }, 30_000)
+
   it('creates an idempotent task session, issues a fenced capability, executes, revokes, and closes', async () => {
     const { provider, leases, sessions, runtime } = await fixture()
     const session = await runtime.open(openInput)
