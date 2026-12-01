@@ -761,6 +761,33 @@ describe('Vercel task-scoped workspace provider', () => {
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
+  it('bounds stderr from the remote workspace enumeration command', async () => {
+    const { fake, provider, runtime } = await setup({ stdout: '', stderr: 'x'.repeat(64 * 1024 + 1) })
+    const session = await runtime.open({
+      taskId: 'task-list-stderr-limit',
+      sessionId: 'session-list-stderr-limit',
+      idempotencyKey: 'open-list-stderr-limit',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const limits: WorkspaceTransferLimits = {
+      maxFiles: 10,
+      maxEntries: 20,
+      maxFileBytes: 1_024,
+      maxTotalBytes: 4_096,
+      chunkBytes: 256,
+    }
+    await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits))
+      .rejects.toThrow(/stderr exceeds its limit/)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'kill')).toBe(true)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
   it('rejects hard-linked files that could alias secret paths outside the workspace', async () => {
     const { fake, provider, runtime } = await setup({
       stdout: findRecord('f', '1', '644', '2', 'src.ts'),
