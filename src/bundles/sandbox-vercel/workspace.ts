@@ -895,6 +895,23 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
             if (!stillAllowed) throw new Error('vercel-workspace: snapshot read capability expired during transfer')
             yield chunk
           }
+          const finalSession = await provider.assertSession(input.workspaceId, ['ready', 'running'])
+          if (finalSession.projectId !== session.projectId || finalSession.taskId !== session.taskId ||
+              finalSession.sessionId !== session.sessionId || finalSession.fencingToken !== session.fencingToken) {
+            throw new Error('vercel-workspace: snapshot read session fence changed before completion')
+          }
+          await provider.assertEgress(finalSession.projectId)
+          const finalAllowed = await provider.sessions.authorizeCapability({
+            capability,
+            workspaceId: input.workspaceId,
+            operation: 'read',
+            path: input.path,
+            projectId: finalSession.projectId,
+            taskId: finalSession.taskId,
+            sessionId: finalSession.sessionId,
+            fencingToken: finalSession.fencingToken,
+          })
+          if (!finalAllowed) throw new Error('vercel-workspace: snapshot read capability expired before completion')
         } catch (error) {
           failed = true
           throw error
