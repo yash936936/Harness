@@ -441,6 +441,11 @@ export async function writeWorkspaceTransferFileToStdin(
   limits: WorkspaceTransferLimits,
   signal?: AbortSignal,
 ): Promise<void> {
+  const digest = createHash('sha256')
+  let offset = 0
+  let closed = false
+  let settled = false
+  try {
   validateWorkspaceTransferLimits(limits)
   if (!file || canonicalWorkspacePath(file.path) !== file.path ||
       !isWorkspaceTransferPathAllowed(file.path)) {
@@ -456,11 +461,6 @@ export async function writeWorkspaceTransferFileToStdin(
     throw new TypeError('workspace transfer: upload chunks must be an async iterable')
   }
 
-  const digest = createHash('sha256')
-  let offset = 0
-  let closed = false
-  let settled = false
-  try {
     for await (const chunk of file.chunks) {
       signal?.throwIfAborted()
       if (!chunk || !Number.isSafeInteger(chunk.offset) || chunk.offset !== offset) {
@@ -501,4 +501,36 @@ export async function writeWorkspaceTransferFileToStdin(
     }
     throw error
   }
+}
+
+
+/** Create a lazy bounded read file backed by the no-follow guest reader. */
+export function createWorkspaceTransferReadFile(
+  user: WorkspaceTransferRemoteUser,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'>,
+  limits: WorkspaceTransferLimits,
+  options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+): WorkspaceTransferFile {
+  return createWorkspaceTransferFileFromLogs({
+    ...file,
+    limits,
+    signal: options.signal,
+    startCommand: () => startWorkspaceTransferReadCommand(user, file, limits, options),
+  })
+}
+
+/** Stream a transfer file into an exclusive private staging target. */
+export async function stageWorkspaceTransferFile(
+  user: WorkspaceTransferRemoteUser,
+  file: WorkspaceTransferFile,
+  stagingPath: string,
+  limits: WorkspaceTransferLimits,
+  options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+): Promise<void> {
+  const command = await startWorkspaceTransferStagingWriter(user, {
+    stagingPath,
+    sizeBytes: file.sizeBytes,
+    sha256: file.sha256,
+  }, limits, options)
+  await writeWorkspaceTransferFileToStdin(file, command, limits, options.signal)
 }
