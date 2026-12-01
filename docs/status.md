@@ -1,3 +1,9 @@
+## 2026-12-01 PR #216 full-matrix verification restart
+
+- CI #1648 exposed only a Windows Node 20.19.0 timeout in the SQLite budget-reservation worker test. The test file now allows 30 seconds per test and 60 seconds for hooks; this is test-only.
+- The later run #1658 was cancelled during the matrix. Its single-job rerun passed Ubuntu Node 20, while the other matrix jobs remained cancelled. It is not full-CI evidence.
+- Fresh full Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred.
+
 ## 2026-12-01 PR #216 Windows test follow-up
 
 CI #1648 passed both Ubuntu Node versions, Windows Node 22, docs/security/license checks and the architecture benchmark. Windows Node 20 timed out the unrelated SQLite budget reservation worker test at 5 seconds; cleanup then saw the still-active worker's temp directory. The test file now has a 30-second test timeout and 60-second hook timeout. Fresh CI is pending.
