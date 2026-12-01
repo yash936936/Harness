@@ -10,6 +10,8 @@ import {
   type VercelWorkspaceCommand,
   type VercelWorkspaceSandbox,
   type VercelWorkspaceUser,
+  enumerateWorkspaceTree,
+  type VercelWorkspaceFileSystem,
 } from '../src/bundles/sandbox-vercel/index.js'
 
 const dirs: string[] = []
@@ -131,6 +133,81 @@ async function setup(
   })
   return { fake, provider, runtime, sessions, leases, clock, egress }
 }
+
+
+function treeStat(kind: 'file' | 'directory' | 'symlink' | 'special', nlink = 1) {
+  return {
+    size: 1,
+    mode: kind === 'directory' ? 0o040755 : kind === 'symlink' ? 0o120777 : kind === 'special' ? 0o020600 : 0o100644,
+    nlink,
+    isFile: () => kind === 'file',
+    isDirectory: () => kind === 'directory',
+    isSymbolicLink: () => kind === 'symlink',
+  }
+}
+
+function treeFs(
+  names: readonly { readonly name: string }[],
+  kind: 'file' | 'directory' | 'symlink' | 'special' = 'file',
+  nlink = 1,
+  resolvePath: (path: string) => string = (path) => path,
+): VercelWorkspaceFileSystem {
+  return {
+    async readdir() { return names },
+    async lstat() { return treeStat(kind, nlink) },
+    async realpath(path) { return resolvePath(path) },
+  }
+}
+
+const TREE_LIMITS: WorkspaceTransferLimits = {
+  maxFiles: 10,
+  maxEntries: 20,
+  maxFileBytes: 1_024,
+  maxTotalBytes: 4_096,
+  chunkBytes: 256,
+}
+
+describe('Vercel workspace tree enumeration security', () => {
+  it('rejects symbolic links before resolving or traversing their targets', async () => {
+    await expect(enumerateWorkspaceTree(treeFs([{ name: 'src.ts' }], 'symlink'), '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/symbolic links are not transferable/)
+  })
+
+  it('rejects special files instead of treating them as ordinary files', async () => {
+    await expect(enumerateWorkspaceTree(treeFs([{ name: 'device' }], 'special'), '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/special filesystem entries are not transferable/)
+  })
+
+  it('rejects blocked secret paths before calling lstat', async () => {
+    let lstatCalls = 0
+    const fs: VercelWorkspaceFileSystem = {
+      async readdir() { return [{ name: '.env' }] },
+      async lstat() { lstatCalls++; return treeStat('file') },
+      async realpath(path) { return path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/blocked secret-bearing path/)
+    expect(lstatCalls).toBe(0)
+  })
+
+  it('rejects case-colliding names before per-entry metadata calls', async () => {
+    let lstatCalls = 0
+    const fs: VercelWorkspaceFileSystem = {
+      async readdir() { return [{ name: 'Source.ts' }, { name: 'source.ts' }] },
+      async lstat() { lstatCalls++; return treeStat('file') },
+      async realpath(path) { return path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/duplicate or case-colliding names/)
+    expect(lstatCalls).toBe(0)
+  })
+
+  it('rejects entries whose resolved path escapes the workspace root', async () => {
+    const fs = treeFs([{ name: 'src.ts' }], 'file', 1, (path) => path.endsWith('/src.ts') ? '/etc/passwd' : path)
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/resolves outside the workspace/)
+  })
+})
 
 describe('Vercel task-scoped workspace provider', () => {
   it('caps snapshot expiry and requires it to cover the workspace TTL', async () => {
