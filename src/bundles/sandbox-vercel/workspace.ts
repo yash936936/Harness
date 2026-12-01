@@ -591,8 +591,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       if (realRoot !== root) throw new Error('vercel-workspace: workspace root resolves outside its dedicated home')
       const command = await user.runCommand({
         cmd: 'find',
-        args: ['-P', '.', '-mindepth', '1', '-printf', '%y\\0%s\\0%m\\0%n\\0%P\\0'],
-        cwd: root,
+        args: ['-P', 'workspace', '-mindepth', '1', '-printf', '%y\\0%s\\0%#m\\0%n\\0%P\\0'],
+        cwd: user.homeDir,
         timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS,
         signal,
         detached: true,
