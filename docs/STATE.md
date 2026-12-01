@@ -6,7 +6,7 @@ The provider persists canonical content-hashed manifests and advances command ch
 
 Snapshot reads now use explicit `read` capability, bind the temporary reader scope to the exact snapshot ID and reader role, recheck fence/egress/capability during streaming, and quarantine the matching session as `unknown` if reader deletion cannot be confirmed. This correction is committed but not yet CI-verified.
 
-**Verification boundary:** PR #217's latest recorded CI run #1705 passed (earlier full CI #1689 also passed). PR #218's historical run #1709 failed on an older merge commit; latest head b85476db113693ce69bfa63fd64a63f6baed89a4 has no GitHub Actions run. Its only status is a Vercel build-rate-limit failure, not test evidence. No local tests/typecheck or live Vercel calls were run. The Vercel deployment rate-limit status is not CI. Live Vercel acceptance remains deferred and `COMMAND_TOOL` remains disabled.
+**Verification boundary:** PR #217's latest recorded CI run #1705 passed (earlier full CI #1689 also passed). PR #218's historical run #1709 failed on an older merge commit; latest head 66f817e0eeda8d73ee0dae806c53283a506b3051 has no GitHub Actions run. Its only status is a Vercel build-rate-limit failure, not test evidence. No local tests/typecheck or live Vercel calls were run. The Vercel deployment rate-limit status is not CI. Live Vercel acceptance remains deferred and `COMMAND_TOOL` remains disabled.
 
 ## Remaining Phase 4 execution queue
 
