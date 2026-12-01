@@ -1,7 +1,7 @@
 /** Bounded remote workspace byte readers, decoders, and staging writers. */
 import { createHash } from 'node:crypto'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits, WorkspaceTransferChunk } from '../../architecture/contracts.js'
-import { WORKSPACE_READ_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
+import { WORKSPACE_HASH_SCRIPT, WORKSPACE_READ_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
 import { canonicalWorkspacePath, isWorkspaceTransferPathAllowed, validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
 
 export interface WorkspaceRemoteEntry {
@@ -267,6 +267,93 @@ export async function startWorkspaceTransferReadCommand(
     signal: options.signal,
     detached: true,
   })
+}
+
+/** Start a no-follow guest-side hasher without returning file contents. */
+export async function startWorkspaceTransferHashCommand(
+  user: WorkspaceTransferRemoteUser,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes'>,
+  limits: WorkspaceTransferLimits,
+  options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+): Promise<WorkspaceReadCommand> {
+  validateWorkspaceTransferLimits(limits)
+  if (!file || canonicalWorkspacePath(file.path) !== file.path || !isWorkspaceTransferPathAllowed(file.path)) {
+    throw new TypeError('workspace transfer: hash path is not allowed')
+  }
+  if (!Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 0 || file.sizeBytes > limits.maxFileBytes) {
+    throw new RangeError('workspace transfer: hash size exceeds its limit')
+  }
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TRANSFER_COMMAND_TIMEOUT_MS
+  validateTransferCommandTimeout(timeoutMs)
+  return user.runCommand({
+    cmd: 'node',
+    args: [
+      '-e',
+      WORKSPACE_HASH_SCRIPT,
+      'workspace',
+      file.path,
+      String(file.sizeBytes),
+      '-',
+      String(limits.maxFileBytes),
+      String(limits.chunkBytes),
+    ],
+    cwd: user.homeDir,
+    timeoutMs,
+    signal: options.signal,
+    detached: true,
+  })
+}
+
+/** Hash a file remotely using a fixed-size guest buffer; stdout is digest-only. */
+export async function hashWorkspaceTransferFile(
+  user: WorkspaceTransferRemoteUser,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes'>,
+  limits: WorkspaceTransferLimits,
+  options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+): Promise<string> {
+  const command = await startWorkspaceTransferHashCommand(user, file, limits, options)
+  let stdout = ''
+  let stdoutBytes = 0
+  let stderrBytes = 0
+  let settled = false
+  try {
+    for await (const log of command.logs({ signal: options.signal })) {
+      options.signal?.throwIfAborted()
+      if (log.stream === 'stdout') {
+        stdoutBytes += Buffer.byteLength(log.data, 'utf8')
+        if (stdoutBytes > 128) throw new RangeError('workspace transfer: remote hash output exceeds its limit')
+        stdout += log.data
+      } else if (log.stream === 'stderr') {
+        stderrBytes += Buffer.byteLength(log.data, 'utf8')
+        if (stderrBytes > MAX_TRANSFER_STDERR_BYTES) {
+          throw new RangeError('workspace transfer: remote hash stderr exceeds its limit')
+        }
+      } else {
+        throw new TypeError('workspace transfer: remote hash returned an unknown stream')
+      }
+    }
+    const result = await command.wait({ signal: options.signal })
+    settled = true
+    if (result.exitCode !== 0) {
+      throw new Error('workspace transfer: remote hasher exited with code ' + String(result.exitCode))
+    }
+    if (!/^[a-f0-9]{64}\\n$/.test(stdout)) {
+      throw new TypeError('workspace transfer: remote hasher returned an invalid digest')
+    }
+    return stdout.slice(0, 64)
+  } catch (error) {
+    if (!settled) {
+      try { await command.kill('SIGTERM') } catch { /* best-effort termination before caller cleanup */ }
+      try { await command.wait() } catch { /* preserve the original hash failure */ }
+      settled = true
+    }
+    throw error
+  } finally {
+    if (!settled) {
+      try { await command.kill('SIGTERM') } catch { /* consumer may have stopped early */ }
+      try { await command.wait() } catch { /* preserve cancellation */ }
+    }
+  }
 }
 
 /**
