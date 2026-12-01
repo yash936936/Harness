@@ -23,7 +23,7 @@ import type {
   WorkspaceChange,
   WorkspaceChangeSet,
 } from '../../architecture/contracts.js'
-import { canonicalWorkspacePath, isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits, WORKSPACE_TRANSFER_HARD_LIMITS } from '../app-core/workspace-transfer.js'
+import { isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits, WORKSPACE_TRANSFER_HARD_LIMITS } from '../app-core/workspace-transfer.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
 import { createWorkspaceTransferReadFile, hashWorkspaceTransferFile } from './transfer-streams.js'
 
