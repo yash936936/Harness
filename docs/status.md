@@ -4,10 +4,10 @@ The first production-default CI run exposed a bad test assumption: the small tes
 
 ## 2026-12-01 semantic reindex batch-size experiment passed
 
-- CI #1603 on the 100,000-fact workload measured 256-row vector upserts, while embedding batches remained 64.
+- CI #1603 on the 100,000-fact workload measured `reindexBatchSize=256`; embedding inputs were still internally chunked to at most 64 texts.
 - Compared with the 64-row baseline in CI #1581, p50 elapsed time fell from 128.245 s to 34.056 s and p50 sampled RSS delta fell from 902,221,824 B to 193,249,280 B. p95 elapsed time fell from 128.626 s to 34.972 s; p95 RSS delta fell from 904,548,352 B to 194,736,128 B.
-- Vector upsert calls fell from 1,563 to 391 per sample. The controlled experiment passed all 10 CI jobs.
-- Production `MemorySemantic.reindexBatchSize` default is changed from 64 to 256. The benchmark now exercises the default instead of overriding it, and a focused test asserts the default page size. Fresh full CI is pending.
+- Vector upsert calls fell from 1,563 to 391 per sample. The end-to-end batch-size comparison passed all 10 CI jobs. It changes page size, upsert rows, and page/lock/checkpoint frequency together; it does not isolate the upsert-size contribution.
+- Production `MemorySemantic.reindexBatchSize` default is changed from 64 to 256. The benchmark now exercises the default instead of overriding it, and a focused test asserts the configured default reindex batch size. Fresh full CI is pending.
 - No local command or benchmark was run.
 
 ## 2026-12-01 semantic reindex memory baseline and batch-size experiment
