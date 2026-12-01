@@ -377,3 +377,10 @@ This entry is the current session status. Earlier dated entries below are retain
 The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full scope and exit criteria are in [docs/ROADMAP.md](ROADMAP.md), and the single current state table is [docs/STATE.md](STATE.md).
 
 ---
+
+
+## 2026-12-01 D-117 architecture benchmark correction
+
+- Static audit found `scripts/architecture-retrieval-memory-baseline.ts` wired `Subprocess` and `RetrievalGrep`, causing its lexical ranking benchmark to invoke host ripgrep through the local subprocess service. This was a CI benchmark path, not the governed coding profile, but it violated the cloud-only execution boundary.
+- Replaced those plugins with a deterministic in-process fixture candidate provider. The benchmark now measures file reading, chunk preparation, tokenization, and BM25 ranking without launching ripgrep. Added a regression assertion to `test/d117-host-execution-boundary.test.ts`.
+- DBG-142 records the finding and scope. This does not close the full D-110/D-117 reachability audit. Fresh CI is required; no local process or host command was run.
