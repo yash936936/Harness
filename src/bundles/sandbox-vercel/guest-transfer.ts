@@ -23,7 +23,7 @@ export async function runGuestWorkspaceRead(
       relativePath.includes('\\') || !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
       !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 || expectedSize > maxFileBytes ||
       !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 1_048_576 ||
-      !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) {
+      (expectedSha256 !== '-' && !/^[a-f0-9]{64}$/.test(expectedSha256 ?? ''))) {
     throw new TypeError('invalid read request')
   }
   const segments = relativePath.split('/')
