@@ -32,6 +32,20 @@ Across three samples, elapsed p50/p95 was 126,587.027/126,685.025 ms, throughput
 
 Fresh processes remove the prior cross-sample retained-RSS baseline effect: all three began near 240-246 MiB and independently peaked near 1.07-1.08 GiB. This is repeatable high peak memory, not evidence of a leak. The 5 ms RSS sampler can miss short-lived peaks, and three samples do not establish a stable tail percentile. Loop 3 remains open for allocation attribution and reduction, semantic metadata-scan analysis, concurrent-reader stress, and crash/restart evidence.
 
+#### Independent repeat: CI run #1548
+
+Ubuntu 26.04 x64, Node v22.12.0, 4 CPUs. The same three-sample, 100,000-fact workload ran in fresh child processes. All samples indexed 100,000 facts and vectors, with 1,563 embedding requests and 1,563 vector upserts per sample, capped at 64 items.
+
+| Sample | Elapsed | Throughput | RSS before | Peak RSS | RSS delta |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 70,271.322 ms | 1,423.1 facts/s | 252,174,336 B | 1,152,126,976 B | 899,952,640 B |
+| 1 | 71,394.546 ms | 1,400.7 facts/s | 252,469,248 B | 1,152,344,064 B | 899,874,816 B |
+| 2 | 71,591.525 ms | 1,396.8 facts/s | 260,653,056 B | 1,182,289,920 B | 921,636,864 B |
+
+Elapsed p50/p95 was 71,394.546/71,591.525 ms, throughput p50/p95 was 1,400.7/1,423.1 facts/s, and sampled RSS-delta p50/p95 was 899,952,640/921,636,864 bytes. The event log was 34,229,020 bytes, identity index 18,920,862 bytes, manifest 58 bytes, and checkpoint 0 bytes after completion.
+
+This independent CI run reproduces the roughly 900 MB RSS increase from run #1528. Runtime varied substantially between runs (about 71 seconds here versus about 126 seconds in #1528), while the memory peak remained similar. Do not infer a speed improvement from the cross-run difference. Both runs used three samples; p95 is the maximum observation, and 5 ms RSS sampling can miss short-lived peaks. The high peak is repeatable, not proof of a leak or constant-memory behavior. Allocation attribution and reduction remain open.
+ 
 ### Large-file retrieval memory benchmark
 
 `scripts/architecture-retrieval-memory-baseline.ts` exercises the real lexical `RetrievalRank.search` path against one 12 MiB text file containing 196,608 fixed-width lines and a single matching line. It uses the configured 16 MiB per-file, 200,000-line, 5,000-chunk, and 5,000-candidate limits, then reports five-sample p50/p95 latency and sampled deltas for process RSS, V8 heap, external memory, and array buffers. The architecture CI job runs it through `npm run bench:architecture` and publishes the raw JSON to the job summary. Sampling every 1 ms is observational, process-wide, and can miss short-lived allocation peaks; the workload is lexical-only and does not establish semantic-vector or concurrent-search memory bounds.
