@@ -2,9 +2,9 @@
 
 - Added `WorkspaceCheckpoint` and `WorkspaceCheckpointStore` contracts plus SQLite migration 8.
 - Implemented SHA-256 checked checkpoint reads and fenced generation compare-and-set advancement. A pointer can only reference a snapshot manifest saved by the same active owner/lease/fencing token.
-- Added tests for generation 1 publication, stale generation replay, generation 2 advance, stale-owner rejection, and uncommitted snapshot rejection.
+- Added tests for generation 1 publication, stale generation replay, generation 2 advance, stale-owner rejection, uncommitted snapshot rejection, and competing generation-zero advances from two SQLite store instances.
 - Commits: `6c92c4604c61949f20466c5febaa13f0ad6c50c0` (implementation), `57bba9025f363b9f3f5d3ad9f1b4da2c5a017335` (migration syntax correction).
-- Latest branch head: `617f9126ffbedd4dab47bd88f0d8d81a89d1c786`. GitHub Actions workflow runs: 0. Only Vercel Preview Comments passed, which is not test evidence. No local tests/typecheck have been run.
+- Latest branch head: `b234d36f068650ae66d17d896f70bba4e845d173`. GitHub Actions workflow runs: 0. Only Vercel Preview Comments passed, which is not test evidence. No local tests/typecheck have been run.
 
 ## 2026-12-01 PR #218 remaining transfer work and decision blocker
 

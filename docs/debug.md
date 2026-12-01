@@ -5,9 +5,9 @@
 
 **Change:** Added `WorkspaceCheckpoint` and `WorkspaceCheckpointStore` contracts, SQLite schema migration 8, and compare-and-set checkpoint persistence in `SQLiteWorkspaceSnapshotStore`. A checkpoint advances exactly one generation, requires an active matching workspace lease/session fence in `creating` or `transferring`, and must reference a manifest persisted by that same fence. The serialized record is SHA-256 checked when read. Replaying an old expected generation returns `false` without overwriting the newer checkpoint.
 
-**Regression coverage added:** first checkpoint creation, idempotent stale-generation replay, monotonic generation advance, stale-owner rejection, and rejection of pointers to snapshots not saved by the current fence.
+**Regression coverage added:** first checkpoint creation, idempotent stale-generation replay, monotonic generation advance, stale-owner rejection, rejection of pointers to snapshots not saved by the current fence, and competing generation-zero advances from separate SQLite store instances.
 
-**Remaining:** integrate the checkpoint pointer into provider create/execute/transfer/recovery; change every task sandbox to `persistent: false`; restore the last committed snapshot into a fresh ephemeral sandbox per operation; publish the next pointer only after snapshot and cleanup confirmation; preserve prior checkpoints until the new pointer commits. Add process-crash and concurrent-CAS tests. No Vercel live acceptance was run. CI and local test execution remain unverified.
+**Remaining:** integrate the checkpoint pointer into provider create/execute/transfer/recovery; change every task sandbox to `persistent: false`; restore the last committed snapshot into a fresh ephemeral sandbox per operation; publish the next pointer only after snapshot and cleanup confirmation; preserve prior checkpoints until the new pointer commits. Add process-crash tests. No Vercel live acceptance was run. CI and local test execution remain unverified.
 
 ---
 
