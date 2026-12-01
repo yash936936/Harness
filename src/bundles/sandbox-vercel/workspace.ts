@@ -16,6 +16,8 @@ import type {
   WorkspaceTransferScope,
   WorkspaceSnapshotManifest,
   WorkspaceSnapshotStore,
+  WorkspaceCheckpoint,
+  WorkspaceCheckpointStore,
   WorkspaceTransferFile,
   WorkspaceTransferChunk,
   WorkspaceChange,
@@ -98,6 +100,8 @@ export interface VercelWorkspaceProviderOptions {
   readonly sessions: WorkspaceSessionStore
   /** Durable provider-snapshot to manifest mapping. */
   readonly snapshots?: WorkspaceSnapshotStore
+  /** Fenced pointer to the last committed provider snapshot. */
+  readonly checkpoints?: WorkspaceCheckpointStore
   readonly leases: LeaseStore
   readonly ownerId: string
   readonly now?: () => number
@@ -290,6 +294,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
   readonly name = 'vercel'
   private readonly sessions: WorkspaceSessionStore
   private readonly snapshots?: WorkspaceSnapshotStore
+  private readonly checkpoints?: WorkspaceCheckpointStore
   private readonly leases: LeaseStore
   private readonly ownerId: string
   private readonly egress: VercelWorkspaceEgressGate
@@ -306,6 +311,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     }
     this.sessions = options.sessions
     this.snapshots = options.snapshots
+    this.checkpoints = options.checkpoints
     this.leases = options.leases
     this.ownerId = options.ownerId
     this.egress = options.egress
@@ -577,6 +583,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
   }
 
   async create(input: CreateWorkspaceSessionInput): Promise<WorkspaceSession> {
+    if (!this.snapshots || !this.checkpoints) {
+      throw new Error('vercel-workspace: snapshot and checkpoint stores are required before a workspace can become ready')
+    }
     if (input.provider !== this.name || input.ownerId !== this.ownerId ||
         !Number.isSafeInteger(input.ttlMs) || input.ttlMs < 1_000 || input.ttlMs > MAX_WORKSPACE_TTL_MS) {
       throw new TypeError('vercel-workspace: invalid workspace creation scope')
@@ -617,12 +626,51 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       await this.assertEgress(input.projectId)
       await user.mkDir('workspace', { signal: input.signal })
       input.signal?.throwIfAborted()
-      await this.stopSandbox(sandbox, input.projectId)
+      const snapshotId = await this.stopSandbox(sandbox, input.projectId)
+      const createdAt = new Date(this.now()).toISOString()
+      const emptyTree: WorkspaceTreeEnumeration = { entries: [], fileCount: 0, totalBytes: 0 }
+      const manifest = await createWorkspaceSnapshotManifestFromTree({
+        snapshotId,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        createdAt,
+        tree: emptyTree,
+        limits: WORKSPACE_TRANSFER_HARD_LIMITS,
+        async hashFile() {
+          throw new Error('vercel-workspace: empty initial snapshot unexpectedly requested a file hash')
+        },
+      })
+      await this.snapshots.save({
+        workspaceId: input.workspaceId,
+        ownerId: this.ownerId,
+        leaseId: session.leaseId!,
+        fencingToken: session.fencingToken!,
+        manifest,
+        limits: WORKSPACE_TRANSFER_HARD_LIMITS,
+      })
+      const checkpoint: WorkspaceCheckpoint = {
+        workspaceId: session.workspaceId,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        snapshotId,
+        generation: 1,
+        createdAt,
+        expiresAt: session.expiresAt,
+      }
+      const advanced = await this.checkpoints.advance({
+        checkpoint,
+        expectedGeneration: 0,
+        ownerId: this.ownerId,
+        leaseId: session.leaseId!,
+        fencingToken: session.fencingToken!,
+      })
+      if (!advanced) throw new Error('vercel-workspace: initial checkpoint compare-and-set did not advance generation zero')
       return { ...session, state: 'ready' }
     } catch (error) {
       try {
         await this.assertEgress(input.projectId)
-        await sandbox.delete({ deleteOrphanSnapshots: true })
+        await sandbox.delete({ deleteOrphanSnapshots: false })
       } catch (cleanupError) {
         throw new Error(`vercel-workspace: creation failed (${detail(error)}); sandbox cleanup was not confirmed (${detail(cleanupError)})`)
       }
