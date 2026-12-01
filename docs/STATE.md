@@ -275,3 +275,10 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 ## 2026-12-01 semantic reindex profiler follow-up
 
 DBG-170 adds cumulative per-stage end-of-invocation memory change metrics to the fresh-process 100k reindex benchmark. It is intended to identify which repeated phase retains memory across batches. Fresh CI is required; no new result is claimed yet.
+
+
+## 2026-12-01 cumulative reindex attribution — CI #1576
+
+- PR #209 head `73af864d7bc61c9892420836cdb45aeadd80666b` passed all 10 mandatory jobs in run #1576 (`46588306049`).
+- Cumulative per-invocation accounting showed 713.5-792.3 MiB net RSS growth within the 1,563 vector-upsert calls, compared with 841.1-846.5 MiB across the outer reindex core. Positive vector-upsert end-of-call growth was 792.8-797.5 MiB. Embedding stage RSS change was zero; source-page net changes were small. DBG-171 points to the repeated LanceDB merge-upsert path or native allocator/fragment retention, not a proven leak.
+- The run took 132.95 seconds; the profiler sampled process.memoryUsage twice at each stage end. DBG-172 removes the duplicate sample. Fresh benchmark CI is required for comparable timing and to verify the attribution.

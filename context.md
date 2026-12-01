@@ -98,3 +98,10 @@ Keep policy and audit paths fail-closed. Treat all model-visible project content
 - DBG-169: CI #1569 measured 100k semantic reindex p50/p95 103.86/108.60 s and sampled RSS increase 855.3/888.0 MiB across three fresh processes.
 - DBG-170 adds cumulative per-stage net/positive end-of-invocation RSS, heap, external, and ArrayBuffer accounting. Per-invocation peaks remain for transient allocation comparison.
 - New source head is pending fresh CI. Do not claim the dominant allocation source until the new metrics are captured and interpreted.
+
+
+## 2026-12-01 vector-upsert memory attribution
+
+- CI #1576 (`46588306049`) passed all 10 mandatory jobs on PR #209 head `73af864d7bc61c9892420836cdb45aeadd80666b`.
+- Three fresh-process 100k-fact samples: 1,563 vector-upsert calls each; vector-upsert cumulative net RSS +713.5 to +792.3 MiB and positive end-of-call growth +792.8 to +797.5 MiB; outer reindex-core +841.1 to +846.5 MiB. Embedding RSS change zero; source-page net small. Repeated LanceDB merge-upsert/native retention is the next target, but no leak is proven.
+- The 132.95-second timing may include duplicate process.memoryUsage calls in stage-end instrumentation. DBG-172 reuses the same snapshot. Latest source head after that correction requires fresh CI.

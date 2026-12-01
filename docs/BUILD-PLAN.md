@@ -52,3 +52,8 @@ CI run #1569 (`46586623560`) passed all 10 mandatory jobs on PR #209 head `51bcd
 ## 2026-12-01 DBG-170 — cumulative reindex memory attribution
 
 The next Phase 3 benchmark run records cumulative per-stage end-of-invocation RSS/heap/external/ArrayBuffer changes alongside the existing per-invocation peaks. This addresses the attribution gap found in DBG-169; it does not itself fix the 839-872 MiB observed growth. Fresh full CI is required before using the new numbers.
+
+
+## 2026-12-01 DBG-171/172 — vector-upsert RSS attribution and profiler correction
+
+CI #1576 passed all 10 mandatory jobs. The cumulative stage profiler attributed 713.5-792.3 MiB net RSS growth to 1,563 vector-upsert invocations, with 792.8-797.5 MiB positive end-of-call growth, compared with 841.1-846.5 MiB outer reindex-core growth. Investigate LanceDB merge-upsert/native retention without weakening checkpoint recovery. The 132.95-second timing may include duplicate memory-sampling overhead; DBG-172 reuses the observer snapshot. Fresh CI is required before timing comparison.

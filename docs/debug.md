@@ -2579,3 +2579,23 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Interpretation limits:** RSS can be affected by GC, native allocators, background compaction, and other runtime activity between stage invocations. Positive end-of-invocation growth is diagnostic evidence, not a precise allocator attribution or a hard peak guarantee. The fresh-process 100k workload and batch sizes are unchanged.
 
 **Validation:** Source update is committed on PR #209. Fresh CI must compile, execute the benchmark, and publish the new per-stage metrics. No local benchmark was run.
+
+
+## DBG-171 — cumulative RSS growth is concentrated in repeated vector upserts — 2026-12-01
+
+**Evidence:** CI run #1576 (`46588306049`) passed all 10 mandatory jobs. Three fresh-process 100,000-fact samples recorded 1,563 `vector-upsert` invocations each. The vector-upsert stage's cumulative net RSS changes were 722.1, 713.5, and 792.3 MiB; cumulative positive end-of-invocation RSS growth was 795.8, 792.8, and 797.5 MiB. The outer reindex-core net RSS changes were 844.0, 846.5, and 841.1 MiB. Embedding stages had effectively zero RSS change; source-page stages had only small net RSS changes. This places most observed cumulative RSS growth within the repeated vector-upsert calls.
+
+**Interpretation:** The current implementation routes each batch through LanceDB `mergeInsert(...).whenMatchedUpdateAll().whenNotMatchedInsertAll()`. The measurement points to the repeated merge-upsert path or native allocator/fragment retention associated with it. It does not prove a leak or identify which Rust/LanceDB allocation is retained. The 64-item batches and restart-safe upsert semantics must remain intact until a safe alternative is measured.
+
+**Timing caveat:** This run's reindex p50/p95 was 132,954.760/132,980.929 ms, slower than the preceding 64-batch baseline. The profiler revision used for this run called `process.memoryUsage()` twice at each stage end. DBG-172 removes that extra call by reusing the memory sample already taken by the peak observer. Do not compare the 132.95-second timing as production performance until the corrected profiler reruns.
+
+**Next:** Use the corrected profiler to repeat the baseline, then compare an idempotent append/insert strategy or a larger vector-upsert batch while preserving crash-after-upsert-before-checkpoint recovery. Any optimization must retain the existing same-ID replacement semantics for non-reset reindex.
+
+
+## DBG-172 — avoid duplicate memory sampling at stage end — 2026-12-01
+
+**Finding:** DBG-170's cumulative stage accounting called `observe()` to update peak metrics and then called `process.memoryUsage()` again to calculate the invocation's exit delta. The extra sample ran at every stage boundary, including 1,563 embedding and 1,563 vector-upsert calls, and may have distorted the measured reindex duration.
+
+**Fix:** `observe()` now returns the memory snapshot it already sampled. `endStage()` reuses that exact snapshot for net/positive end-of-invocation accounting, avoiding a second native memory query. Per-invocation peak metrics and cumulative stage accounting are unchanged.
+
+**Validation:** Source change committed to PR #209. Fresh full CI and architecture benchmark are required to validate compilation and quantify the timing overhead reduction.

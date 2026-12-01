@@ -572,3 +572,10 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - DBG-170 extends the 100k fresh-process semantic reindex profiler with per-stage invocation counts, last exit RSS, and cumulative net/positive end-of-invocation changes for RSS, V8 heap, external memory, and ArrayBuffers.
 - Existing per-invocation peak deltas remain so transient growth can be compared with cumulative retained growth. The workload and 64-item batches are unchanged.
 - Fresh full CI and architecture benchmark are required. These measurements remain diagnostic because GC/native allocator activity can cross phase boundaries.
+
+
+## 2026-12-01 semantic reindex attribution follow-up
+
+- CI #1576 (`46588306049`) passed all 10 mandatory jobs. Three fresh-process 100k-fact samples each recorded 1,563 vector-upsert calls. Cumulative net RSS change inside vector-upsert was 713.5-792.3 MiB; cumulative positive end-of-call growth was 792.8-797.5 MiB. The outer reindex-core net change was 841.1-846.5 MiB. Embedding RSS change was zero and source-page net change was small. See DBG-171.
+- This points to repeated LanceDB merge-upsert/native allocator retention, but does not prove a leak. Keep crash-safe upsert semantics.
+- The profiler called process.memoryUsage twice at each stage end, likely inflating the 132.95-second reindex timing. DBG-172 now reuses the observer snapshot. Fresh CI is required before publishing comparable timing.

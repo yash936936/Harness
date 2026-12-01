@@ -449,3 +449,10 @@ These choices are recorded as binding D-119 policy in `docs/decisions.md`. Phase
 CI #1569 (`46586623560`) on PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs. Three fresh child-process samples reindexed 100,000 active facts each using 64-item embedding and vector-upsert batches, verified 100,000 vectors, and removed their fixtures. Elapsed p50/p95 was 103,859.593/108,598.253 ms; throughput p50/p95 was 962.8/968.1 facts/s; sampled RSS increase p50/p95 was 896,860,160/931,106,816 bytes. The source event log was approximately 32.6 MiB and the compact identity sidecar approximately 18.0 MiB.
 
 Fresh processes eliminate cross-sample RSS carryover, but the outer reindex-core stage retained approximately 839-872 MiB of sampled RSS growth. Nested stage deltas are per invocation and do not explain cumulative retention across 1,563 upsert batches. The result is a measured scaling risk, not proof of a native leak or constant-memory behavior. Cumulative stage attribution and a controlled vector-store comparison remain open (DBG-169).
+
+
+### Cumulative stage attribution for the 100,000-fact reindex
+
+CI #1576 (`46588306049`) passed all 10 mandatory jobs. Three fresh-process samples each made 1,563 vector-upsert calls. The vector-upsert stage accumulated 713.5-792.3 MiB net RSS change and 792.8-797.5 MiB positive end-of-invocation RSS growth; the outer reindex-core stage accumulated 841.1-846.5 MiB net RSS change. Embedding RSS change was zero, and source-page net changes were small. This locates most growth within repeated vector-upsert invocations, which use LanceDB `mergeInsert` with matched-row updates and inserts. It does not prove a native leak or distinguish LanceDB internal buffers, fragment metadata, and allocator retention.
+
+The measured reindex p50/p95 was 132.95/132.98 seconds, but this profiler version made an extra `process.memoryUsage()` call at every stage end. DBG-172 reuses the observer's sample; a fresh run is required for comparable timing.
