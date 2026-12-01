@@ -33,21 +33,17 @@ export function isWorkspaceTransferPathAllowed(value: string): boolean {
   return true
 }
 
-const MAX_TRANSFER_FILES = 50_000
-const MAX_TRANSFER_ENTRIES = 100_000
-const MAX_TRANSFER_FILE_BYTES = 64 * 1024 * 1024
-const MAX_TRANSFER_TOTAL_BYTES = 512 * 1024 * 1024
-const MAX_TRANSFER_CHUNK_BYTES = 1024 * 1024
+export const WORKSPACE_TRANSFER_HARD_LIMITS: WorkspaceTransferLimits = Object.freeze({
+  maxFiles: 50_000,
+  maxEntries: 100_000,
+  maxFileBytes: 64 * 1024 * 1024,
+  maxTotalBytes: 512 * 1024 * 1024,
+  chunkBytes: 1024 * 1024,
+})
 
 export function validateWorkspaceTransferLimits(limits: WorkspaceTransferLimits): void {
   if (!limits || typeof limits !== 'object') throw new TypeError('workspace transfer: limits are required')
-  const hardCaps = {
-    maxFiles: MAX_TRANSFER_FILES,
-    maxEntries: MAX_TRANSFER_ENTRIES,
-    maxFileBytes: MAX_TRANSFER_FILE_BYTES,
-    maxTotalBytes: MAX_TRANSFER_TOTAL_BYTES,
-    chunkBytes: MAX_TRANSFER_CHUNK_BYTES,
-  } as const
+  const hardCaps = WORKSPACE_TRANSFER_HARD_LIMITS
   for (const name of Object.keys(hardCaps) as (keyof typeof hardCaps)[]) {
     const value = limits[name]
     if (!Number.isSafeInteger(value) || value <= 0 || value > hardCaps[name]) {
@@ -55,6 +51,7 @@ export function validateWorkspaceTransferLimits(limits: WorkspaceTransferLimits)
     }
   }
   if (limits.maxEntries < limits.maxFiles) throw new RangeError('workspace transfer: maxEntries must be at least maxFiles')
+  if (limits.chunkBytes < 3) throw new RangeError('workspace transfer: chunkBytes must be at least 3 for Base64 alignment')
   if (limits.chunkBytes > limits.maxFileBytes || limits.chunkBytes > limits.maxTotalBytes) {
     throw new RangeError('workspace transfer: chunkBytes exceeds the configured byte limits')
   }
