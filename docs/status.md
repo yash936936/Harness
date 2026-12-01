@@ -1,3 +1,11 @@
+## 2026-12-01 PR #217 bounded byte-transfer primitives verified
+
+- PR #217 head `77db489143f375164c66078127a5190431f9a0ca`; full CI #1689 (`46600698393`) passed all mandatory jobs and `ci-pass`.
+- Ubuntu Node 20.19.0 and 22.12.0: 77 test files passed, 1,469 tests passed, 10 skipped. Windows Node 20.19.0 and 22.12.0: 77 test files passed, 1,445 tests passed, 34 skipped.
+- Added guest no-follow file reads and private staging writes, bounded base64 log decoding, contiguous chunk offsets, SHA-256/size checks, cancellation and remote process cleanup. Regression coverage includes symlink/hard-link rejection, path traversal/control characters, concurrent path replacement, invalid/corrupt streams, oversized chunks, and staging cleanup.
+- CI #1676 parser and generated-doc failures were corrected. CI #1687 stale cleanup expectations were corrected. Final docs, security/dependency, license, architecture benchmark, and full platform matrix passed.
+- This is not full workspace transfer integration: `WorkspaceTransferProvider`, snapshot manifest/hash production, aggregate quotas across a snapshot, diff collection, atomic apply/recovery, and live Vercel acceptance remain pending. `COMMAND_TOOL` remains disabled. No local commands or live Vercel calls were run.
+
 ## 2026-12-01 PR #217 bounded workspace byte-transfer primitives
 
 - Draft PR #217 is stacked on PR #216. It adds a no-follow guest reader, bounded Base64 log decoding, exact size/SHA-256 verification, a streamed stdin writer, and mode-0700 staging under the dedicated `/home/harness` user.
