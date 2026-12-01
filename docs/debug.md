@@ -2414,7 +2414,9 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Change:** Increased the existing three-sample semantic reindex benchmark to 100,000 facts per sample. It retains 64-fact embedding and vector-upsert batches, measures elapsed time and sampled process RSS, and records event-log/index/manifest/checkpoint sizes. This deliberately exercises the configured maximum, not constant-memory behavior.
 
-**Validation boundary:** No local benchmark or development command was run. Fresh PR CI must establish whether the workload completes within the architecture job's time and memory limits. A 5 ms RSS sampler can miss short-lived peaks, and three sequential samples are not a stable p95. The result will be a capacity datapoint, not proof of constant-memory reindex or production performance.
+**CI evidence:** Run #46561721726 passed the architecture baseline on Ubuntu Node 22.12.0. At 100,000 facts, three samples measured reindex elapsed p50/p95 98,243/100,138 ms and throughput 1,017.9/1,032.1 facts/s. Sampled peak RSS delta p50/p95 was 65,683,456/892,276,736 bytes. Sample 0 rose from 273,403,904 to 1,165,680,640 bytes; subsequent samples began around 1.21/1.24 GB RSS and added 58.9/65.7 MB. Each sample indexed 100,000 vectors with 1,563 embedding and upsert batches of 64; event log 34,229,020 bytes, identity index 18,920,862 bytes, manifest 58 bytes, checkpoint 0 bytes after completion.
+
+**Interpretation:** The first-sample RSS spike and retained process baseline require a fresh-process/repeated-reindex investigation before attributing them to allocator retention or a leak. The 5 ms RSS sampler can miss short-lived peaks; with three samples, p95 is the maximum, not a stable tail estimate. This establishes quota-level throughput and sampled memory only, not constant-memory reindex, crash/restart recovery, or production performance. No local benchmark was run.
 
 
 ## DBG-157 — remove stale fixture reference after retiring host router adapter — 2026-12-01
