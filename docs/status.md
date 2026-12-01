@@ -542,3 +542,9 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 
 - Removed a duplicate `endStage()` after the timed reindex call. The profiler now pops the reindex-core frame once and starts post-reindex validation separately. See DBG-167.
 - Commit `92dcedf90371b8389b4b6941457ac1c1ec345d43`; fresh CI is required. No local benchmark was run.
+
+
+## 2026-12-01 semantic benchmark stage balance guard
+
+- Added a fail-fast underflow check to `endStage()` and an end-of-sample assertion that no profiler stage frames remain open. This prevents malformed nested stage accounting from producing apparently valid reports. See DBG-168.
+- Commit `f0595cc9cb15956e661affc041142041709f968a`; fresh CI is required.
