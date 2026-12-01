@@ -1,6 +1,6 @@
 ## 2026-12-01 PR #215 production-default test correction
 
-The first production-default CI run exposed a bad test assumption: the small test store can use the non-persistent iterator path, which does not call `SemanticFactStore.page()`. The test now checks the configured `reindexBatchSize` directly and runs a successful reindex. The 100k architecture benchmark independently asserts the actual maximum vector-upsert batch equals 256. Fresh CI is pending. No production code change was required for this correction.
+The first production-default CI run exposed a bad test assumption: the small test store can use the non-persistent iterator path, which does not call `SemanticFactStore.page()`. The test now checks the configured `reindexBatchSize` directly and runs a successful reindex. The 100k architecture benchmark independently asserts the default reindex batch produces a maximum vector-upsert batch of 256. Fresh CI is pending. No production code change was required for this correction.
 
 ## 2026-12-01 semantic reindex batch-size experiment passed
 
@@ -14,7 +14,7 @@ The first production-default CI run exposed a bad test assumption: the small tes
 
 - CI run #1581 measured the 100,000-fact workload on Ubuntu x64 / Node 22.12.0. Reindex elapsed p50/p95: 128.245/128.626 s; throughput: 779.8/783.6 facts/s; sampled RSS delta: 902,221,824/904,548,352 bytes.
 - The run used 64-row vector upserts, 1,563 calls per sample, and real LanceDB with deterministic 64-dimensional hashing embeddings.
-- A separate experiment branch changes only the benchmark's vector-upsert batch to 256 while keeping embedding batches at 64. Production defaults are unchanged until comparative CI evidence is available.
+- The separate 256-row experiment changed `MemorySemantic.reindexBatchSize`, which changes page size, vector-upsert rows, and checkpoint frequency together. The embedding service still capped each provider request at 64 texts. Production defaults were unchanged until the comparison passed CI #1603.
 - The source-page stage also performs about 100,000 bounded no-follow range reads. It shows high cumulative positive allocation but negative net heap change; this is churn, not evidence of retained memory.
 - No local commands or benchmarks were run.
 
