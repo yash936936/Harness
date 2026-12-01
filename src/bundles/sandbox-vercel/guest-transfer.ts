@@ -252,7 +252,7 @@ export async function runGuestWorkspaceInstall(
   const validRelative = (value: string, max: number) => value.length > 0 && value.length <= max &&
     !value.startsWith('/') && !value.includes('\\') &&
     value.split('/').every((part) => part && part !== '.' && part !== '..' &&
-      part.length <= 255 && !/[\\u0000-\\u001f\\u007f]/.test(part))
+      part.length <= 255 && !/[\u0000-\u001f\u007f]/.test(part))
   const validStage = (value: string) => validRelative(value, 512) &&
     value.split('/').every((part) => /^[A-Za-z0-9_-]{1,128}$/.test(part))
   if (!homePath || !validStage(stagePath ?? '') || !validRelative(destination ?? '', 1_024) ||
@@ -373,7 +373,7 @@ export async function runGuestWorkspaceDelete(
   const [homePath, destination, expectedSha256] = args
   if (!homePath || !destination || destination.length > 1_024 || destination.startsWith('/') ||
       destination.includes('\\') || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
-      destination.split('/').some((part) => !part || part === '.' || part === '..' || /[\\u0000-\\u001f\\u007f]/.test(part))) {
+      destination.split('/').some((part) => !part || part === '.' || part === '..' || /[\u0000-\u001f\u007f]/.test(part))) {
     throw new TypeError('invalid delete request')
   }
   const noFollow = fs.constants.O_NOFOLLOW
