@@ -250,8 +250,11 @@ export async function runGuestWorkspaceInstall(
   const mode = Number(modeText)
   const validRelative = (value: string, max: number) => value.length > 0 && value.length <= max &&
     !value.startsWith('/') && !value.includes('\\\\') &&
-    value.split('/').every((part) => part && part !== '.' && part !== '..' && /^[A-Za-z0-9_.-]{1,128}$/.test(part))
-  if (!homePath || !validRelative(stagePath ?? '', 512) || !validRelative(destination ?? '', 1_024) ||
+    value.split('/').every((part) => part && part !== '.' && part !== '..' &&
+      part.length <= 255 && !/[\\u0000-\\u001f\\u007f]/.test(part))
+  const validStage = (value: string) => validRelative(value, 512) &&
+    value.split('/').every((part) => /^[A-Za-z0-9_-]{1,128}$/.test(part))
+  if (!homePath || !validStage(stagePath ?? '') || !validRelative(destination ?? '', 1_024) ||
       !Number.isSafeInteger(size) || size < 0 || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
       !Number.isSafeInteger(mode) || mode < 0 || mode > 0o777) throw new TypeError('invalid staged install request')
   const noFollow = fs.constants.O_NOFOLLOW
