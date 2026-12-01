@@ -2178,3 +2178,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/skills-directory-symlink-boundary-2026-11-v2`:** Resolve each child directory and reject it if outside the configured root; require `SKILL.md` to be a regular non-symlink file; use `readTextFileNoFollow()` for instruction loading; and open resource files with `O_NOFOLLOW` where supported, validating the opened file identity and parent path before bounded reading. Add tests for an external child-directory symlink and an external `SKILL.md` symlink.
 
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
+
+
+## DBG-148 — Windows Node 22 semantic sidecar compaction test timeout — 2026-12-01
+
+**Finding:** Main CI run #46523165506 failed only on Windows Node 22.12.0. The test `test/memory-semantic.test.ts > compacts the live semantic sidecar after repeated updates without trimming durable history` exceeded Vitest's 60-second timeout while performing 1,200 serialized updates. Ubuntu Node 20/22 and Windows Node 20 passed; typecheck, lint, docs, dependency/security, license, and architecture jobs passed.
+
+**Correction on PR #211:** Reduce the fixture to 900 repeated updates. The serialized index entry is approximately 74 bytes, so 900 entries still exceed the 64 KiB compaction threshold. Assertions continue to require 900 append-only durable events, a compacted sidecar under 64 KiB, and restart recovery of revision 899. This changes test workload only, not runtime compaction behavior.
+
+**Validation boundary:** The original failure is confirmed from Windows job log 142217288657. PR #211 CI run #46551642647 is in progress; no passing result is claimed yet. A resolution event will be recorded only after the full required matrix passes.
