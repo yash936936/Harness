@@ -2,6 +2,16 @@
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
+## DBG-163 — dependency audit fixed; failure ledger regenerated — 2026-12-01
+
+**Finding:** CI run #1535 identified GHSA-ghv9-86vm-4v8m in `cross-spawn@7.0.6`. The dependency override and lockfile were updated to `7.1.0`.
+
+**Validation:** In run #1539 (`46582864397`), the secrets/dependencies job completed `npm ci` and `npm audit --audit-level=high`; both reported 0 vulnerabilities. The docs job in that same run then failed because the generated failure ledger did not include the dependency-fix resolution event. The event stream records that resolution. The ledger has now been regenerated from the event log using the generator's summarization and rendering rules. A fresh full CI run must verify both the generated ledger and the full matrix.
+
+**Next:** Verify a new PR merge-ref CI run. Do not treat the dependency job alone as a full CI pass.
+
+---
+
 ## DBG-162 — critical cross-spawn advisory surfaced in dependency audit — 2026-12-01
 
 **Finding:** GitHub Actions run #1535 (`46582603790`) failed the `npm audit --audit-level=high` step after advisory GHSA-ghv9-86vm-4v8m identified `cross-spawn@7.0.6` as vulnerable to Windows command injection when batch files are spawned. The secret scan and dependency installation steps passed; the audit reported one critical vulnerability.
