@@ -9,7 +9,7 @@ import { LanceVectorStore } from '../src/bundles/vectorstore-lancedb/index.js'
 import { MemorySemantic, type SemanticFact } from '../src/bundles/memory/index.js'
 
 const SAMPLES = 3
-const FACTS = 2_000
+const FACTS = 100_000
 const EMBEDDING_BATCH_SIZE = 64
 const VECTOR_UPSERT_BATCH_SIZE = 64
 
