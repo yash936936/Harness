@@ -36,7 +36,9 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
       const command: VercelWorkspaceCommand = {
         async *logs() {
           const hashing = request.args[1]?.includes('workspace-hash-failed') === true
-          yield { stream: 'stdout', data: hashing ? options.hashOutput ?? 'a'.repeat(64) + '\n' : options.stdout ?? 'ok' }
+          const reading = request.args[1]?.includes('workspace-read-failed') === true
+          const output = reading ? options.readOutput ?? 'YWJj' : hashing ? options.hashOutput ?? 'a'.repeat(64) + '\n' : options.stdout ?? 'ok'
+          yield { stream: 'stdout', data: output }
           yield { stream: 'stderr', data: options.stderr ?? 'warn' }
         },
         async wait() {
@@ -258,7 +260,7 @@ describe('Vercel workspace tree enumeration security', () => {
     const digest = createHash('sha256').update('abc').digest('hex')
     const { fake, provider, runtime, sessions } = await setup({
       stdout: findRecord('f', '3', '644', '1', 'src/a.txt'),
-      hashOutput: digest + '\\n',
+      hashOutput: digest + '\n',
       readOutput: 'YWJj',
     })
     const session = await runtime.open({
