@@ -616,7 +616,7 @@ describe('Vercel task-scoped workspace provider', () => {
       ttlMs: 30_000,
     })
     const limits: WorkspaceTransferLimits = {
-      maxFiles: 10,
+      maxFiles: 2,
       maxEntries: 2,
       maxFileBytes: 1_024,
       maxTotalBytes: 4_096,
