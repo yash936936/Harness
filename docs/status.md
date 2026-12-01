@@ -397,7 +397,7 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 ## 2026-12-01 D-117 desktop benchmark boundary
 
 - Disabled `app/desktop/bench/measure-electron.mjs` and `measure-tauri.mjs` before any setup or command invocation. Their previous instructions required native builds and process launches on a Windows developer host.
-- Removed host child-process use from `measure-lib.mjs`; its command, cold-start and PowerShell helpers now fail closed. Removed dynamic child-process imports from both entrypoints. Added D-117 regression coverage and updated the benchmark README to mark old Windows instructions historical only.
+- Removed the unreachable native build, filesystem mutation, app-launch, and PowerShell measurement code. Both entrypoints now contain only the D-117 fail-closed guard; the shared helper retains only that guard and a pure process-tree aggregation function over supplied snapshots. Added D-117 regression coverage and updated the benchmark README to mark old Windows instructions historical only.
 - Desktop native build measurements are now deferred until a remote-sandbox-compatible workflow and scope are approved. See DBG-144. Fresh CI is required.
 
 
