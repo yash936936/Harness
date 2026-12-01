@@ -83,7 +83,6 @@ export interface VercelWorkspaceClient {
     source?: { readonly type: 'snapshot'; readonly snapshotId: string }
     signal?: AbortSignal
   }): Promise<VercelWorkspaceSandbox>
-  get(options: { name: string; resume: boolean; signal?: AbortSignal }): Promise<VercelWorkspaceSandbox>
   list(options: { tags: { harness_provider: string }; signal?: AbortSignal }): Promise<AsyncIterable<VercelWorkspaceSandbox>>
 }
 
@@ -106,7 +105,7 @@ export interface VercelWorkspaceProviderOptions {
   readonly leases: LeaseStore
   readonly ownerId: string
   readonly now?: () => number
-  /** Per-VM timeout. Persistent sandboxes can resume after an idle stop. */
+  /** Per-operation VM timeout for non-persistent checkpoint restores. */
   readonly sandboxTimeoutMs?: number
   readonly snapshotExpirationMs?: number
 }
@@ -286,8 +285,8 @@ async function loadClient(): Promise<VercelWorkspaceClient> {
     throw new Error('vercel-workspace: install @vercel/sandbox and configure Vercel authentication')
   }
   if (!mod?.Sandbox || typeof mod.Sandbox.create !== 'function' ||
-      typeof mod.Sandbox.get !== 'function' || typeof mod.Sandbox.list !== 'function') {
-    throw new Error('vercel-workspace: installed SDK must expose Sandbox.create, Sandbox.get, and Sandbox.list')
+      typeof mod.Sandbox.list !== 'function') {
+    throw new Error('vercel-workspace: installed SDK must expose Sandbox.create and Sandbox.list')
   }
   const token = process.env.VERCEL_TOKEN
   const teamId = process.env.VERCEL_TEAM_ID
@@ -297,16 +296,15 @@ async function loadClient(): Promise<VercelWorkspaceClient> {
   }
   return {
     create: (options) => mod.Sandbox.create({ ...options, token, teamId, projectId }),
-    get: (options) => mod.Sandbox.get({ ...options, token, teamId, projectId }),
     list: (options) => mod.Sandbox.list({ ...options, token, teamId, projectId }),
   }
 }
 
 /**
- * Persistent, task-scoped Vercel Sandbox sessions. The SDK handle and Vercel
- * credentials remain in the host process; guest commands run as a dedicated
- * unprivileged Linux user. SQLite session/capability metadata and lease fences
- * are rechecked by this provider before every operation.
+ * Task-scoped Vercel Sandbox operations restored from durable checkpoint snapshots.
+ * SDK handles and credentials remain in the host process; guest commands run as
+ * a dedicated unprivileged Linux user. SQLite session/capability metadata and
+ * lease fences are rechecked before every operation.
  */
 export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider {
   readonly name = 'vercel'
