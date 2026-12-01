@@ -722,6 +722,9 @@ describe('Vercel workspace tree enumeration security', () => {
       networkPolicy: 'deny-all',
     })
     expect(Object.keys(((restore as unknown[])[1] as { tags: Record<string, string> }).tags)).toHaveLength(5)
+    const readerTags = ((restore as unknown[])[1] as { tags: Record<string, string> }).tags
+    expect(readerTags.harness_scope).toMatch(/^[a-f0-9]{64}:[a-f0-9]{64}$/)
+    expect(readerTags.harness_workspace_scope).toBeUndefined()
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete' &&
       (call[1] as { deleteOrphanSnapshots?: boolean }).deleteOrphanSnapshots === false)).toBe(true)
     await runtime.close(session.workspaceId, 'test cleanup')
