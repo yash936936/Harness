@@ -295,7 +295,9 @@ describe('Vercel workspace tree enumeration security', () => {
     const readerCreates = fake.calls.filter((call) =>
       Array.isArray(call) && call[0] === 'create' &&
       (call[1] as { source?: { snapshotId?: string } }).source?.snapshotId === manifest.snapshotId)
-    const partialReaderName = (readerCreates[1]?.[1] as { name: string }).name
+    expect(readerCreates).toHaveLength(2)
+    const partialReaderName = (readerCreates[1]?.[1] as { name: string } | undefined)?.name
+    expect(partialReaderName).toBeDefined()
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete' && call[1] === partialReaderName)).toBe(true)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete')).toBe(true)
     const hashCommand = fake.calls.find((call) =>
