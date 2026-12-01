@@ -2232,3 +2232,16 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Finding:** PR #212's full CI run #46557532378 attempt 1 had one unrelated timeout in `test/profile-coding.test.ts > all five action classes in one session (5.6)` on Ubuntu Node 22.12.0. The test exceeded Vitest's default 5,000 ms limit; the workspace enumeration tests and all other test files passed. Windows Node 20/22 and Ubuntu Node 20 passed.
 
 **Resolution:** Reran only the failed Ubuntu Node 22.12.0 job. Attempt 2 passed the same test suite without code changes, and the subsequent full PR #212 matrix passed all 10 mandatory jobs in run #46558661468. The event stream records the failure and resolution; the generated failure ledger shows it as resolved. No product or test timeout was changed because the retry passed.
+
+
+## DBG-157 — Vercel SDK readdir still materializes one directory result — 2026-12-01
+
+**Severity:** P2  
+**Status:** Residual limitation documented; early quota check and regression test added on PR #212 branch. Fresh CI is pending.
+
+The provider receives a complete array from the SDK `readdir()` call. It now checks that array's length against the remaining `maxEntries` budget before mapping names, sorting, or issuing per-entry metadata calls. A regression test uses throwing name getters to prove that over-limit children are rejected before individual names are inspected.
+
+This bounds additional provider work and avoids a second names array for oversized directories. It cannot bound the SDK's initial array allocation. Full peak-memory bounds require a streaming directory-enumeration API from the provider SDK or a separately approved implementation. Do not describe the current implementation as fully memory-bounded for one huge directory.
+
+---
+
