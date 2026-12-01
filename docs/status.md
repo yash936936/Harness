@@ -4,9 +4,9 @@
 - Added a digest-only guest hash mode using the existing no-follow reader and fixed-size buffer. It returns only SHA-256, validates exact file size, and rechecks root/parent/leaf identity.
 - Added a bounded host hash-command adapter with stdout/stderr caps, strict digest parsing, exit-code checks, abort handling, and remote process cleanup.
 - Added deterministic manifest construction from sorted workspace metadata. Files are hashed sequentially; canonical paths, secret exclusion, modes, per-file/file-count/entry-count/aggregate-byte quotas, metadata totals, and canonical manifest SHA-256 are validated.
-- Added `VercelWorkspaceSessionProvider.createSnapshot()`: it requires matching task/session/workspace/fence scope plus both list and collect operations, checks collect authorization at the root and each file, hashes one file at a time, seals the sandbox, and returns a manifest bound to the confirmed Vercel snapshot ID.
+- Added `VercelWorkspaceSessionProvider.createSnapshot()`: it requires matching task/session/workspace/fence scope plus both list and collect operations, checks collect authorization at the root and each file, hashes one file at a time, seals the sandbox, binds the manifest to the confirmed Vercel snapshot ID, and persists it through `SQLiteWorkspaceSnapshotStore`.
 - Static review found and fixed a newline-escaping defect in the generated guest hash script. The first PR #218 CI run #1706 found stale generated component documentation; the generated inventory has been corrected. Full CI on the corrected head is still pending.
-- Provider persistence through `WorkspaceSnapshotStore`, `readSnapshotFile`, upload, diff collection, staging cleanup/restart reconciliation, conflict-safe apply/recovery, and live Vercel acceptance remain open. `COMMAND_TOOL` remains disabled.
+- SQLite snapshot-manifest persistence is implemented and fenced by owner, lease, and fencing token. A follow-up regression fixed a mismatch where the provider accepted `running` sessions but the store rejected them. Provider-level `readSnapshotFile`/upload, diff collection, staging cleanup/restart reconciliation, conflict-safe apply/recovery, and live Vercel acceptance remain open. `COMMAND_TOOL` remains disabled.
 
 ## 2026-12-01 PR #218 no-follow hashing and snapshot manifest primitives
 
@@ -15,7 +15,7 @@
 - Added a bounded host hash-command adapter with stdout/stderr caps, strict digest parsing, exit-code checks, abort handling, and remote process cleanup.
 - Added deterministic manifest construction from sorted workspace metadata. Files are hashed sequentially; canonical paths, secret exclusion, modes, per-file/file-count/entry-count/aggregate-byte quotas, metadata totals, and canonical manifest SHA-256 are validated.
 - Static review found and fixed a newline-escaping defect in the generated guest hash script. The first PR #218 CI run #1706 found stale generated component documentation; the generated inventory has been corrected. Full CI on the corrected head is still pending.
-- Provider lifecycle/capability/fencing integration, persistence through `WorkspaceSnapshotStore`, diff collection, staging cleanup/restart reconciliation, conflict-safe apply/recovery, and live Vercel acceptance remain open. `COMMAND_TOOL` remains disabled.
+- Provider lifecycle/capability/fencing integration and SQLite manifest persistence are implemented for snapshot creation. Diff collection, staging cleanup/restart reconciliation, conflict-safe apply/recovery, and live Vercel acceptance remain open. `COMMAND_TOOL` remains disabled.
 
 ## 2026-12-01 PR #217 bounded byte-transfer primitives verified
 
