@@ -2610,7 +2610,7 @@ PR #209 architecture CI run #1581 measured 100,000 semantic facts in three fresh
 
 Stage attribution shows the reindex/vector-upsert path accounts for most of the peak. The current vector store uses `mergeInsert` for each upsert; repeated small batches may retain table/fragment and Arrow allocation overhead. This is a hypothesis, not a proven root cause. The benchmark also performs roughly 100,000 individual no-follow source-range reads across 1,565 pages; the source-page stage accumulates large positive allocation volume but has negative net heap change, so that is allocation churn, not evidence of a retained leak.
 
-**Experiment:** Compare the same 100k workload with 256-row vector upsert batches while keeping embedding provider batches at 64. The experiment changes only the benchmark configuration. If memory and runtime improve, make a separate production default change with tests; if not, revert and investigate a different cause. Three-sample p95 is the maximum observation, and RSS is sampled every 5 ms.
+**Experiment:** Compare the same 100k workload with `reindexBatchSize` 256 versus 64. This changes source-page size, vector-upsert rows, and the number of page/lock/checkpoint cycles together; the embedding provider still chunks inputs to 64. Three-sample p95 is the maximum observation, and RSS is sampled every 5 ms.
 
 No local benchmark or development command was run. GitHub Actions is the only authorized execution environment.
 
@@ -2622,9 +2622,9 @@ No local benchmark or development command was run. GitHub Actions is the only au
 **Severity:** P2 performance finding  
 **Status:** Controlled experiment passed in CI #1603; production default changed on PR #215; fresh verification pending.
 
-On the same 100,000-fact workload, changing only vector upsert batches from 64 to 256 reduced p50 reindex time from 128.245 s to 34.056 s and p50 sampled RSS delta from 902,221,824 bytes to 193,249,280 bytes. p95 time changed from 128.626 s to 34.972 s; p95 RSS delta changed from 904,548,352 bytes to 194,736,128 bytes. Vector upsert calls fell from 1,563 to 391 per sample. Embedding provider batches stayed at 64.
+On the same 100,000-fact workload, changing `reindexBatchSize` from 64 to 256 reduced p50 reindex time from 128.245 s to 34.056 s and p50 sampled RSS delta from 902,221,824 bytes to 193,249,280 bytes. p95 time changed from 128.626 s to 34.972 s; p95 RSS delta changed from 904,548,352 bytes to 194,736,128 bytes. Vector upsert calls fell from 1,563 to 391 per sample. The setting changes source-page size, upsert rows, and page/lock/checkpoint cycles together; embedding inputs are still chunked to at most 64.
 
-The experiment supports a reduction in repeated small LanceDB merge-upsert overhead. It does not prove a native leak. The production default is now 256; the benchmark was changed to use the default and assert its observed maximum batch size, and a focused test checks the default page size. Fresh full CI is required before closure.
+The experiment supports the 256-row end-to-end reindex setting for this workload. It does not isolate the contribution of upsert size from fewer page/lock/checkpoint cycles, and it does not prove a native leak. The production default is now 256; the benchmark was changed to use the default and assert its observed maximum batch size, and a focused test checks the default page size. Fresh full CI is required before closure.
 
 ---
 
