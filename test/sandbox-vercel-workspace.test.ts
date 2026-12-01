@@ -723,8 +723,11 @@ describe('Vercel workspace tree enumeration security', () => {
     })
     expect(Object.keys(((restore as unknown[])[1] as { tags: Record<string, string> }).tags)).toHaveLength(5)
     const readerTags = ((restore as unknown[])[1] as { tags: Record<string, string> }).tags
-    expect(readerTags.harness_scope).toMatch(/^[a-f0-9]{64}:[a-f0-9]{64}$/)
-    expect(readerTags.harness_workspace_scope).toBeUndefined()
+    expect(readerTags.harness_scope).toMatch(/^[a-f0-9]{64}$/)
+    expect(readerTags.harness_workspace_scope).toMatch(/^[a-f0-9]{64}$/)
+    expect(readerTags.harness_owner_lease).toMatch(/^[a-f0-9]{64}$/)
+    expect(readerTags.harness_owner).toBeUndefined()
+    expect(readerTags.harness_lease).toBeUndefined()
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete' &&
       (call[1] as { deleteOrphanSnapshots?: boolean }).deleteOrphanSnapshots === false)).toBe(true)
     await runtime.close(session.workspaceId, 'test cleanup')
@@ -949,7 +952,7 @@ describe('Vercel task-scoped workspace provider', () => {
       timeout: 60_000,
       snapshotExpiration: 120_000,
       keepLastSnapshots: { count: 1, deleteEvicted: true },
-      tags: { ...initialCreate[1].tags, harness_scope: stableScope + ':' + readerDigest },
+      tags: { ...initialCreate[1].tags, harness_scope: readerDigest },
     })
     const foreignName = 'harness-workspace-operation-00000000-0000-4000-8000-000000000002'
     await fake.client.create({
@@ -962,8 +965,9 @@ describe('Vercel task-scoped workspace provider', () => {
       keepLastSnapshots: { count: 1, deleteEvicted: true },
       tags: {
         ...initialCreate[1].tags,
-        harness_owner: 'foreign-owner',
-        harness_lease: 'foreign-lease',
+        harness_owner_lease: createHash('sha256').update(JSON.stringify({
+          version: 1, ownerId: 'foreign-owner', leaseId: 'foreign-lease',
+        }), 'utf8').digest('hex'),
         harness_fence: '99',
       },
     })
