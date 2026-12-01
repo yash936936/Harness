@@ -246,3 +246,9 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 - Expanded `scripts/architecture-semantic-page-baseline.ts` from 75,001 to 100,000 live facts after 25,000 deletes and 25,000 reinserts (150,000 events total).
 - CI #1392 (`46555165713`) architecture baseline on Ubuntu Linux x64 / Node 22.12.0: cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms; sampled RSS delta 28,139,520/31,985,664 bytes; warm 50-row pages p50/p95 22.042/22.956 ms at cursor 49,999, 20.475/24.950 ms at 89,999, and 18.413/25.360 ms at 99,899. Source log 26,350,000 bytes; compact sidecar 9,973,979 bytes.
 - The three-sample index/RSS p95 values are maxima, RSS sampling can miss peaks, and the benchmark does not prove constant-memory identity indexing. The in-memory ID/text projection, long retained-history growth, concurrent readers, and reindex metadata scans remain open. See `docs/architecture-contracts.md`.
+
+
+## 2026-12-01 semantic reindex quota benchmark queued
+
+- DBG-156 expands the architecture semantic-reindex workload from 2,000 to 100,000 facts for three samples, matching the configured active-fact ceiling. It measures elapsed time, facts/second, sampled process RSS, embedding/upsert batch sizes, and durable/index/checkpoint file sizes.
+- Fresh CI run #1480 (`46560242220`) is pending. No 100k reindex performance or memory result is claimed until the architecture job completes. The 5 ms RSS sampler may miss short-lived peaks; three samples do not establish a stable p95 or constant-memory behavior.
