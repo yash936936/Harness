@@ -500,40 +500,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     }
   }
 
-  private recoveryFence(sandbox: VercelWorkspaceSandbox, previous: WorkspaceSession, target: WorkspaceSession): number {
-    const tags = sandbox.tags
-    if (sandbox.name !== previous.workspaceId || tags?.['harness_provider'] !== PROVIDER_TAG) {
-      throw new Error('vercel-workspace: remote sandbox provider identity does not match the prior session')
-    }
-    if (tags['harness_scope'] === legacyScopeDigest(previous) &&
-        tags['harness_owner'] === undefined && tags['harness_lease'] === undefined && tags['harness_fence'] === undefined) {
-      return previous.fencingToken!
-    }
-    if (tags['harness_scope'] !== scopeDigest(previous)) {
-      throw new Error('vercel-workspace: remote sandbox stable scope does not match the prior session')
-    }
-    const fence = Number(tags['harness_fence'])
-    if (!Number.isSafeInteger(fence) || fence < previous.fencingToken! || fence > target.fencingToken! ||
-        typeof tags['harness_owner'] !== 'string' || !tags['harness_owner'] ||
-        typeof tags['harness_lease'] !== 'string' || !tags['harness_lease']) {
-      throw new Error('vercel-workspace: remote sandbox fence is outside the recoverable range')
-    }
-    if (fence === target.fencingToken &&
-        (tags['harness_owner'] !== target.ownerId || tags['harness_lease'] !== target.leaseId)) {
-      throw new Error('vercel-workspace: remote sandbox fence is already assigned to a different lease')
-    }
-    return fence
-  }
-
-  private async stopSandbox(sandbox: VercelWorkspaceSandbox, projectId: string): Promise<string> {
-    await this.assertEgress(projectId)
-    const result = await sandbox.snapshot({ expiration: this.snapshotExpirationMs })
-    if (result.status !== 'created' || typeof result.snapshotId !== 'string' || !/^snap_[A-Za-z0-9_-]{1,200}$/.test(result.snapshotId)) {
-      throw new Error('vercel-workspace: sandbox stop did not confirm a durable snapshot ID')
-    }
-    return result.snapshotId
-  }
-
   private assertEphemeralWorkspaceScope(
     sandbox: VercelWorkspaceSandbox,
     session: WorkspaceSession,
@@ -608,27 +574,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     }
   }
 
-  private async getSandbox(session: WorkspaceSession, resume: boolean, signal?: AbortSignal): Promise<VercelWorkspaceSandbox> {
-    const client = await this.getClient()
-    await this.assertEgress(session.projectId)
-    // Inspect ownership tags without resuming an untrusted or misidentified sandbox.
-    const inspected = await client.get({ name: session.workspaceId, resume: false, signal })
-    this.assertSandboxScope(inspected, session)
-    if (!resume) return inspected
-    await this.assertEgress(session.projectId)
-    const sandbox = await client.get({ name: session.workspaceId, resume: true, signal })
-    this.assertSandboxScope(sandbox, session)
-    // Reassert the restrictive policy on every reattachment before guest commands run.
-    try {
-      await this.assertEgress(session.projectId)
-      await sandbox.update({ networkPolicy: 'deny-all' })
-      return sandbox
-    } catch (error) {
-      try { await this.stopSandbox(sandbox, session.projectId) }
-      catch (stopError) { throw new WorkspaceTransferUnsafeError(`vercel-workspace: reattachment failed (${detail(error)}); sandbox stop was not confirmed (${detail(stopError)})`) }
-      throw error
-    }
-  }
 
   async recover(input: RecoverWorkspaceSessionInput): Promise<void> {
     const previous = input.previous
