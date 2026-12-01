@@ -975,6 +975,47 @@ describe('Vercel task-scoped workspace provider', () => {
     expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'get')).toHaveLength(0)
   })
 
+  it('fails closed when provider-tag listing cannot complete during recovery', async () => {
+    const { fake, runtime, sessions, snapshots, leases, clock, egress } = await setup({ listFails: true })
+    const session = await runtime.open({
+      taskId: 'task-recovery-list-failure',
+      sessionId: 'session-recovery-list-failure',
+      idempotencyKey: 'open-recovery-list-failure',
+      ttlMs: 120_000,
+    })
+    clock.value += 120_001
+    const provider = new VercelWorkspaceSessionProvider({
+      client: fake.client,
+      egress,
+      sessions,
+      snapshots,
+      checkpoints: snapshots,
+      leases,
+      ownerId: 'owner-2',
+      now: () => clock.value,
+    })
+    const recoveringRuntime = new WorkspaceRuntime({
+      projectId: 'project-1',
+      ownerId: 'owner-2',
+      provider,
+      sessions,
+      leases,
+      now: () => clock.value,
+      maxSessionTtlMs: 300_000,
+      maxCommandTimeoutMs: 10_000,
+      maxOutputBytes: 1_024,
+      maxCapabilityTtlMs: 60_000,
+    })
+    await expect(recoveringRuntime.recover({
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      ttlMs: 120_000,
+    })).rejects.toThrow(/previous-fence resource discovery was not complete/)
+    expect((await sessions.getSession(session.workspaceId))?.fencingToken).toBe(session.fencingToken)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { name?: string }).name?.startsWith('harness-recovery-reader-'))).toBe(false)
+  })
+
   it('rejects recovery requests that do not match the durable session record before remote access', async () => {
     const { fake, runtime, provider, clock } = await setup()
     const session = await runtime.open({
