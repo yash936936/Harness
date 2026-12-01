@@ -1,3 +1,15 @@
+## DBG-169 — stage-level semantic reindex profiler validated by CI — 2026-12-01
+
+**Validation:** PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in GitHub Actions run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560). This includes Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, full tests, docs/component drift, secrets/dependencies, license inventory, architecture performance baseline, and aggregate `ci-pass`. The architecture benchmark step completed successfully with DBG-166's stage instrumentation and DBG-168's stack-balance guards.
+
+**Evidence boundary:** The benchmark emits its JSON report to `GITHUB_STEP_SUMMARY`. The available repository response confirms the step and job succeeded but does not expose the summary payload, so no stage-specific RSS, V8 heap, external-memory, or ArrayBuffer figures are copied or inferred here. Instrumentation validation is not yet an allocation diagnosis.
+
+**Next:** Inspect the architecture job summary and compare per-stage start baselines, absolute peaks, and invocation-relative deltas across all three fresh-process samples. Attribute retained allocations separately from per-stage growth. Only then choose a production optimization. Preserve 64-record batches, source-event durability, and checkpoint ordering. Add concurrent-reader and crash/restart coverage before closing Phase 3.
+
+**Boundary:** No local development command, host subprocess, or live Vercel call was run. Live provider acceptance remains deferred.
+
+---
+
 # Technical debug history
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
