@@ -22,11 +22,13 @@ import type {
   WorkspaceTransferChunk,
   WorkspaceChange,
   WorkspaceChangeSet,
+  WorkspaceApplyRequest,
+  WorkspaceApplyResult,
 } from '../../architecture/contracts.js'
 import { isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits, WORKSPACE_TRANSFER_HARD_LIMITS } from '../app-core/workspace-transfer.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
 import { createWorkspaceTransferReadFile, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceStdinCommand } from './transfer-streams.js'
-import { WORKSPACE_INSTALL_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
+import { WORKSPACE_DELETE_SCRIPT, WORKSPACE_INSTALL_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
 
 const PROVIDER_TAG = 'harness-workspace-v1'
 const WORKSPACE_USER = 'harness'
@@ -1040,7 +1042,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         const install = await user.runCommand({
           cmd: 'node',
           args: ['-e', WORKSPACE_INSTALL_SCRIPT, user.homeDir, stagingPath, entry.path,
-            String(entry.sizeBytes), entry.sha256!, String(entry.mode ?? 0o600)],
+            String(entry.sizeBytes), entry.sha256!, String(entry.mode ?? 0o600), 'create'],
           cwd: user.homeDir,
           timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS,
           signal: input.signal,
@@ -1146,6 +1148,295 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
           detail(cleanupError) + (operationFailure ? '; upload also failed: ' + detail(operationFailure) : '') + ')')
       }
     }
+  }
+
+
+  /**
+   * Applies a complete change set to a disposable checkpoint restore. The
+   * durable checkpoint changes only after every base hash, uploaded byte,
+   * resulting file, and new immutable snapshot has been verified.
+   */
+  async applyChanges(input: WorkspaceApplyRequest & { readonly signal?: AbortSignal }): Promise<WorkspaceApplyResult> {
+    if (!this.snapshots || !this.checkpoints) throw new Error('vercel-workspace: snapshot and checkpoint stores are required for apply')
+    validateWorkspaceTransferLimits(input.limits)
+    if (!Array.isArray(input.changes) || input.changes.length > input.limits.maxEntries ||
+        !input.files || typeof input.files[Symbol.asyncIterator] !== 'function') {
+      return { applied: false, reason: 'invalid-manifest' }
+    }
+    const session = await this.assertSession(input.scope.workspaceId, ['ready'])
+    const scope = input.scope
+    const capability = scope.capability
+    if (!capability || scope.projectId !== session.projectId || scope.taskId !== session.taskId ||
+        scope.sessionId !== session.sessionId || scope.fencingToken !== session.fencingToken ||
+        capability.workspaceId !== session.workspaceId || capability.projectId !== session.projectId ||
+        capability.taskId !== session.taskId || capability.sessionId !== session.sessionId ||
+        capability.fencingToken !== session.fencingToken || !capability.operations.includes('write') ||
+        !capability.operations.includes('list') || !capability.operations.includes('collect') ||
+        !Number.isFinite(Date.parse(capability.expiresAt)) || Date.parse(capability.expiresAt) <= this.now()) {
+      return { applied: false, reason: 'unauthorized' }
+    }
+    const checkpoint = await this.checkpoints.getCheckpoint(session.workspaceId)
+    if (!checkpoint || checkpoint.snapshotId !== input.snapshotId || checkpoint.projectId !== session.projectId ||
+        checkpoint.taskId !== session.taskId || checkpoint.sessionId !== session.sessionId) {
+      return { applied: false, reason: 'conflict' }
+    }
+    const base = await this.snapshots.get(session.workspaceId, input.snapshotId)
+    if (!base || base.snapshotId !== input.snapshotId || base.projectId !== session.projectId ||
+        base.taskId !== session.taskId) return { applied: false, reason: 'invalid-manifest' }
+    validateWorkspaceSnapshotManifest(base, input.limits)
+
+    const baseEntries = new Map(base.entries.map((entry) => [entry.path, entry]))
+    const expectedFiles = new Map<string, { sizeBytes: number; sha256: string; mode: number }>()
+    for (const entry of base.entries) {
+      if (entry.kind === 'file') expectedFiles.set(entry.path, {
+        sizeBytes: entry.sizeBytes, sha256: entry.sha256, mode: entry.mode ?? 0o644,
+      })
+    }
+    let previousPath: string | undefined
+    let uploadBytes = 0
+    const uploadChanges = input.changes.filter((change) => change.operation !== 'delete')
+    for (const change of input.changes) {
+      if (!change || !isWorkspaceTransferPathAllowed(change.path) ||
+          (previousPath !== undefined && previousPath >= change.path)) {
+        return { applied: false, reason: 'invalid-manifest' }
+      }
+      previousPath = change.path
+      const prior = baseEntries.get(change.path)
+      if (change.operation === 'create') {
+        if (prior || !/^[a-f0-9]{64}$/.test(change.resultSha256) ||
+            !Number.isSafeInteger(change.sizeBytes) || change.sizeBytes < 0 || change.sizeBytes > input.limits.maxFileBytes) {
+          return { applied: false, reason: prior ? 'conflict' : 'invalid-manifest', paths: [change.path] }
+        }
+        expectedFiles.set(change.path, { sizeBytes: change.sizeBytes, sha256: change.resultSha256, mode: 0o644 })
+        uploadBytes += change.sizeBytes
+      } else if (change.operation === 'modify') {
+        if (!prior || prior.kind !== 'file' || prior.sha256 !== change.baseSha256) {
+          return { applied: false, reason: 'conflict', paths: [change.path] }
+        }
+        if (!/^[a-f0-9]{64}$/.test(change.resultSha256) ||
+            !Number.isSafeInteger(change.sizeBytes) || change.sizeBytes < 0 || change.sizeBytes > input.limits.maxFileBytes) {
+          return { applied: false, reason: 'invalid-manifest', paths: [change.path] }
+        }
+        expectedFiles.set(change.path, { sizeBytes: change.sizeBytes, sha256: change.resultSha256, mode: prior.mode ?? 0o644 })
+        uploadBytes += change.sizeBytes
+      } else if (change.operation === 'delete') {
+        if (!prior || prior.kind !== 'file' || prior.sha256 !== change.baseSha256 || change.sizeBytes !== 0) {
+          return { applied: false, reason: 'conflict', paths: [change.path] }
+        }
+        expectedFiles.delete(change.path)
+      } else {
+        return { applied: false, reason: 'invalid-manifest' }
+      }
+    }
+    if (!Number.isSafeInteger(uploadBytes) || uploadBytes > input.limits.maxTotalBytes ||
+        expectedFiles.size > input.limits.maxFiles) return { applied: false, reason: 'limit-exceeded' }
+    for (const path of expectedFiles.keys()) {
+      const parts = path.split('/')
+      for (let i = 1; i < parts.length; i += 1) {
+        const parent = parts.slice(0, i).join('/')
+        if (expectedFiles.has(parent)) return { applied: false, reason: 'invalid-manifest', paths: [parent, path] }
+      }
+    }
+
+    return this.withTransferLock(session.workspaceId, async () => {
+      const active = await this.assertSession(session.workspaceId, ['transferring'])
+      const authorize = async (operation: 'write' | 'list' | 'collect', path: string): Promise<void> => {
+        input.signal?.throwIfAborted()
+        await this.assertEgress(active.projectId)
+        const current = await this.assertSession(active.workspaceId, ['transferring'])
+        if (current.leaseId !== active.leaseId || current.fencingToken !== active.fencingToken) {
+          throw new Error('vercel-workspace: apply fence changed')
+        }
+        const allowed = await this.sessions.authorizeCapability({
+          token: capability.token, projectId: active.projectId, taskId: active.taskId,
+          sessionId: active.sessionId, workspaceId: active.workspaceId, operation, path, now: this.now(),
+        })
+        if (!allowed) throw new Error('vercel-workspace: apply ' + operation + ' capability denied')
+      }
+      await authorize('list', '')
+      await authorize('collect', '')
+      const sandbox = await this.restoreCheckpointSandbox(active, input.signal)
+      let operationFailure: unknown
+      try {
+        const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+        const root = posix.join(user.homeDir, 'workspace')
+        const find = await user.runCommand({
+          cmd: 'find',
+          args: ['-P', 'workspace', '-mindepth', '1', '-printf', '%y\\0%s\\0%#m\\0%n\\0%P\\0'],
+          cwd: user.homeDir, timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS, signal: input.signal, detached: true,
+        })
+        let stderrBytes = 0
+        const output = (async function* () {
+          for await (const log of find.logs({ signal: input.signal })) {
+            if (log.stream === 'stdout') yield log.data
+            else {
+              stderrBytes += Buffer.byteLength(log.data, 'utf8')
+              if (stderrBytes > MAX_WORKSPACE_FIND_STDERR_BYTES) throw new RangeError('vercel-workspace: apply enumeration stderr exceeds its limit')
+            }
+          }
+        })()
+        const tree = await enumerateWorkspaceTreeFromFindOutput(output, input.limits, input.signal)
+        const findResult = await find.wait({ signal: input.signal })
+        if (findResult.exitCode !== 0) throw new Error('vercel-workspace: apply base enumeration failed')
+        const currentFiles = new Map(tree.entries.filter((entry) => entry.kind === 'file').map((entry) => [entry.path, entry]))
+        const conflicts: string[] = []
+        for (const change of input.changes) {
+          await authorize('write', change.path)
+          const current = currentFiles.get(change.path)
+          if (change.operation === 'create') {
+            if (current || baseEntries.get(change.path)) conflicts.push(change.path)
+          } else {
+            const prior = baseEntries.get(change.path)
+            if (!current || !prior || prior.kind !== 'file' || current.sizeBytes !== prior.sizeBytes ||
+                await hashWorkspaceTransferFile(user, current, input.limits, { signal: input.signal }) !== change.baseSha256) {
+              conflicts.push(change.path)
+            }
+          }
+        }
+        if (conflicts.length) return { applied: false, reason: 'conflict', paths: conflicts }
+
+        const iterator = input.files[Symbol.asyncIterator]()
+        try {
+          for (const change of input.changes) {
+            input.signal?.throwIfAborted()
+            await authorize('write', change.path)
+            if (change.operation === 'delete') {
+              const remove = await user.runCommand({
+                cmd: 'node',
+                args: ['-e', WORKSPACE_DELETE_SCRIPT, user.homeDir, change.path, change.baseSha256],
+                cwd: user.homeDir, timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS, signal: input.signal, detached: true,
+              })
+              let removeStderr = 0
+              for await (const log of remove.logs({ signal: input.signal })) {
+                if (log.stream === 'stderr') {
+                  removeStderr += Buffer.byteLength(log.data, 'utf8')
+                  if (removeStderr > MAX_WORKSPACE_FIND_STDERR_BYTES) throw new RangeError('vercel-workspace: apply delete stderr exceeds its limit')
+                }
+              }
+              if ((await remove.wait({ signal: input.signal })).exitCode !== 0) {
+                throw new WorkspaceTransferUnsafeError('vercel-workspace: conflict-safe delete failed inside the disposable apply sandbox')
+              }
+              continue
+            }
+            const next = await iterator.next()
+            if (next.done) throw new TypeError('vercel-workspace: apply is missing an uploaded file')
+            const file = next.value
+            if (!file || file.path !== change.path || file.sizeBytes !== change.sizeBytes ||
+                file.sha256 !== change.resultSha256) throw new TypeError('vercel-workspace: apply file does not match its change')
+            const stagingPath = 'apply-' + randomUUID()
+            const writer = await user.runCommand({
+              cmd: 'node',
+              args: ['-e', WORKSPACE_WRITE_SCRIPT, user.homeDir, stagingPath, String(file.sizeBytes),
+                file.sha256, String(input.limits.maxFileBytes), String(input.limits.chunkBytes)],
+              cwd: user.homeDir, timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS, signal: input.signal,
+              stdin: true, detached: true,
+            })
+            if (typeof writer.writeStdin !== 'function' || typeof writer.closeStdin !== 'function') {
+              try { await writer.kill('SIGTERM') } catch { /* command may have exited */ }
+              throw new TypeError('vercel-workspace: apply staging writer has no streaming stdin')
+            }
+            await writeWorkspaceTransferFileToStdin(file, writer as WorkspaceStdinCommand, input.limits, input.signal)
+            const prior = baseEntries.get(change.path)
+            const install = await user.runCommand({
+              cmd: 'node',
+              args: ['-e', WORKSPACE_INSTALL_SCRIPT, user.homeDir, stagingPath, change.path,
+                String(change.sizeBytes), change.resultSha256, String(prior?.mode ?? 0o644),
+                change.operation, change.operation === 'modify' ? change.baseSha256 : '-'],
+              cwd: user.homeDir, timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS, signal: input.signal, detached: true,
+            })
+            let installStderr = 0
+            for await (const log of install.logs({ signal: input.signal })) {
+              if (log.stream === 'stderr') {
+                installStderr += Buffer.byteLength(log.data, 'utf8')
+                if (installStderr > MAX_WORKSPACE_FIND_STDERR_BYTES) throw new RangeError('vercel-workspace: apply install stderr exceeds its limit')
+              }
+            }
+            if ((await install.wait({ signal: input.signal })).exitCode !== 0) {
+              throw new WorkspaceTransferUnsafeError('vercel-workspace: conflict-safe install failed inside the disposable apply sandbox')
+            }
+          }
+          const extra = await iterator.next()
+          if (!extra.done) throw new TypeError('vercel-workspace: apply contains files absent from its change set')
+        } finally {
+          if (iterator.return) await iterator.return()
+        }
+
+        const finalFind = await user.runCommand({
+          cmd: 'find',
+          args: ['-P', 'workspace', '-mindepth', '1', '-printf', '%y\\0%s\\0%#m\\0%n\\0%P\\0'],
+          cwd: user.homeDir, timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS, signal: input.signal, detached: true,
+        })
+        let finalStderr = 0
+        const finalOutput = (async function* () {
+          for await (const log of finalFind.logs({ signal: input.signal })) {
+            if (log.stream === 'stdout') yield log.data
+            else {
+              finalStderr += Buffer.byteLength(log.data, 'utf8')
+              if (finalStderr > MAX_WORKSPACE_FIND_STDERR_BYTES) throw new RangeError('vercel-workspace: final apply enumeration stderr exceeds its limit')
+            }
+          }
+        })()
+        const finalTree = await enumerateWorkspaceTreeFromFindOutput(finalOutput, input.limits, input.signal)
+        if ((await finalFind.wait({ signal: input.signal })).exitCode !== 0) throw new Error('vercel-workspace: final apply enumeration failed')
+        const actualFiles = finalTree.entries.filter((entry) => entry.kind === 'file')
+        if (actualFiles.length !== expectedFiles.size) throw new TypeError('vercel-workspace: final apply file set differs from the requested changes')
+        const hashes = new Map<string, string>()
+        for (const entry of actualFiles) {
+          const expected = expectedFiles.get(entry.path)
+          if (!expected || expected.sizeBytes !== entry.sizeBytes ||
+              expected.mode !== entry.mode ||
+              (await hashWorkspaceTransferFile(user, entry, input.limits, { signal: input.signal })) !== expected.sha256) {
+            throw new TypeError('vercel-workspace: final apply content does not match the expected file set')
+          }
+          hashes.set(entry.path, expected.sha256)
+        }
+        const snapshotId = await this.stopSandbox(sandbox, active.projectId)
+        const manifest = await createWorkspaceSnapshotManifestFromTree({
+          snapshotId, projectId: active.projectId, taskId: active.taskId,
+          createdAt: new Date(this.now()).toISOString(), tree: finalTree, limits: input.limits,
+          async hashFile(entry) {
+            const digest = hashes.get(entry.path)
+            if (!digest) throw new Error('vercel-workspace: final apply digest is missing')
+            return digest
+          },
+          signal: input.signal,
+        })
+        await authorize('collect', '')
+        await this.snapshots.save({
+          workspaceId: active.workspaceId, ownerId: this.ownerId, leaseId: active.leaseId!,
+          fencingToken: active.fencingToken!, manifest, limits: input.limits,
+        })
+        const nextCheckpoint: WorkspaceCheckpoint = {
+          workspaceId: active.workspaceId, projectId: active.projectId, taskId: active.taskId,
+          sessionId: active.sessionId, snapshotId, generation: checkpoint.generation + 1,
+          createdAt: manifest.createdAt, expiresAt: active.expiresAt,
+        }
+        if (!await this.checkpoints.advance({
+          checkpoint: nextCheckpoint, expectedGeneration: checkpoint.generation,
+          ownerId: this.ownerId, leaseId: active.leaseId!, fencingToken: active.fencingToken!,
+        })) throw new Error('vercel-workspace: apply checkpoint compare-and-set lost its generation')
+        return { applied: true, appliedPaths: input.changes.map((change) => change.path) }
+      } catch (error) {
+        operationFailure = error
+        throw error
+      } finally {
+        try { await sandbox.delete({ deleteOrphanSnapshots: false }) }
+        catch (cleanupError) {
+          try {
+            const latest = await this.sessions.getSession(active.workspaceId)
+            if (latest && latest.leaseId === active.leaseId && latest.fencingToken === active.fencingToken &&
+                ['ready', 'transferring'].includes(latest.state)) {
+              await this.sessions.transitionSession({
+                workspaceId: latest.workspaceId, ownerId: latest.ownerId, leaseId: latest.leaseId!,
+                fencingToken: latest.fencingToken!, expectedState: latest.state, nextState: 'unknown',
+              })
+            }
+          } catch { /* preserve cleanup failure */ }
+          throw new WorkspaceTransferUnsafeError('vercel-workspace: apply sandbox cleanup was not confirmed (' +
+            detail(cleanupError) + (operationFailure ? '; apply also failed: ' + detail(operationFailure) : '') + ')')
+        }
+      }
+    })
   }
 
   async collectChanges(input: WorkspaceTransferScope & {
