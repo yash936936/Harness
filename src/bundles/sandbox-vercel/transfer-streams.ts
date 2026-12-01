@@ -218,7 +218,6 @@ export interface WorkspaceTransferRemoteUser {
     signal?: AbortSignal
     stdin?: true
     detached: true
-    sudo?: true
   }): Promise<WorkspaceReadCommand & Partial<WorkspaceStdinCommand>>
 }
 
@@ -394,7 +393,7 @@ export async function startWorkspaceTransferStagingWriter(
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): Promise<WorkspaceStdinCommand> {
   validateWorkspaceTransferLimits(limits)
-  if (!user.homeDir || !input.stagingPath || input.stagingPath.length > 512 ||
+  if (user.homeDir !== '/root' || !input.stagingPath || input.stagingPath.length > 512 ||
       input.stagingPath.startsWith('/') || input.stagingPath.split('/').some((part) => !/^[A-Za-z0-9_-]{1,128}$/.test(part))) {
     throw new TypeError('workspace transfer: staging path is not allowed')
   }
@@ -409,19 +408,18 @@ export async function startWorkspaceTransferStagingWriter(
     args: [
       '-e',
       WORKSPACE_WRITE_SCRIPT,
-      '/root',
+      user.homeDir,
       input.stagingPath,
       String(input.sizeBytes),
       input.sha256,
       String(limits.maxFileBytes),
       String(limits.chunkBytes),
     ],
-    cwd: '/root',
+    cwd: user.homeDir,
     timeoutMs,
     signal: options.signal,
     stdin: true,
     detached: true,
-    sudo: true,
   })
   if (typeof command.writeStdin !== 'function' || typeof command.closeStdin !== 'function') {
     try { await command.kill('SIGTERM') } catch { /* no usable stdin channel */ }

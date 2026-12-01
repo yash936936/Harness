@@ -369,14 +369,17 @@ describe('bounded workspace transfer log reader', () => {
     expect((readOptions?.args as string[])[0]).toBe('-e')
     expect((readOptions?.args as string[])[1]).toContain('O_NOFOLLOW')
 
-    const writer = await startWorkspaceTransferStagingWriter(user, {
+    const rootUser: WorkspaceTransferRemoteUser = {
+      ...user,
+      homeDir: '/root',
+    }
+    const writer = await startWorkspaceTransferStagingWriter(rootUser, {
       stagingPath: 'workspace-1/transfer-1/file-1',
       sizeBytes: bytes.length,
       sha256: sha256(bytes),
     }, limits)
     expect(writer).toBe(fake)
     expect(writeOptions?.stdin).toBe(true)
-    expect(writeOptions?.sudo).toBe(true)
     expect(writeOptions?.cwd).toBe('/root')
     expect((writeOptions?.args as string[])[1]).toContain('O_EXCL')
     expect((writeOptions?.args as string[])[2]).toBe('/root')
