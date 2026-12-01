@@ -2368,3 +2368,13 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in PR #209:** Exempt only the exact `.` and `..` segments from the trailing-dot filename check. The subsequent `path.resolve()` and root-containment check still rejects traversal. Windows device names, alternate data streams, forbidden characters, and other trailing-dot/space aliases remain blocked.
 
 **Validation:** The mismatch was observed in Windows Node 22.12.0 job 142319381079 from run #46552513066. PR #209 head `936c623d938592acf741eed169643f39954f27ff` passed all 10 jobs in run [#46553015006](https://github.com/yash936936/Harness/actions/runs/46553015006), including both Windows and Ubuntu Node 20/22 jobs and `ci-pass`.
+
+## DBG-151 — reject Windows device and alternate-data-stream path aliases — 2026-12-01
+
+**Finding:** The local file tools accepted Windows path segments containing NTFS alternate-data-stream separators, reserved device names, forbidden filename characters, and trailing dots/spaces. These aliases are outside the intended project-file path model and can bypass normal internal-path/secret-path assumptions or address device streams.
+
+**Correction in PR #209:** `confine()` now validates Windows path segments before resolution. It rejects ADS separators, reserved device names, forbidden characters, and trailing dot/space aliases. Standard drive prefixes remain valid. Exact `.` and `..` segments are left to `path.resolve()` and the root-containment check; a Windows regression caught and corrected an initial overbroad rule that rejected `..` too early.
+
+**Validation:** GitHub Actions run [#46553015006](https://github.com/yash936936/Harness/actions/runs/46553015006) passed all 10 jobs on PR #209 head `936c623d938592acf741eed169643f39954f27ff`, including Windows Node 20.19.0 and 22.12.0 path tests. No live Vercel acceptance was run.
+
+**Residuals:** Cross-process write serialization and the narrow same-user check-to-syscall race remain open; see DBG-148.

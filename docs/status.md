@@ -436,3 +436,10 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 
 - CI #1335's docs job failed because the event stream lacked an explicit `kind: "resolution"` for the corrected D-117 test-only assertion failure. The ledger reducer intentionally does not treat a generic review-success event as a resolution.
 - Added the explicit resolution event and regenerated `docs/FAILURE-LEDGER.md` from the full event stream. CI #1335's Ubuntu test jobs are checking the corrected assertion; full matrix remains pending.
+
+## 2026-12-01 Windows local path alias guard
+
+- `confine()` now rejects NTFS alternate data stream separators, reserved device names, forbidden Windows filename characters, and trailing dot/space aliases before resolving the path.
+- Standard drive prefixes remain supported. Exact `.` and `..` segments still pass through `path.resolve()` and the project-root containment check.
+- Windows CI caught an overbroad trailing-dot rule that rejected `../outside.txt` before confinement; the guard now exempts exact dot segments. Full CI run [#46553015006](https://github.com/yash936936/Harness/actions/runs/46553015006) passed all 10 jobs.
+- See DBG-150/151 and AUD-056/057. Live Vercel acceptance remains deferred.

@@ -145,7 +145,7 @@ This is a staged, evidence-based audit. Review each file, then each folder, then
 - [ ] `src/bundles/subagent-scope`
 - [ ] `src/bundles/subprocess`
 - [ ] `src/bundles/tool-registry`
-- [ ] `src/bundles/tools-local`
+- [x] `src/bundles/tools-local` (focused path/write audit complete; cross-process write locking and the documented same-user check-to-syscall race remain explicit limitations; see DBG-148/149/151)
 - [ ] `src/bundles/vectorstore-lancedb`
 - [ ] `src/cli`
 - [ ] `src/profiles`
@@ -300,3 +300,5 @@ Phase 0 is complete. Phase 1 contracts, owner policy approvals, CI, and initial 
 - The full file-by-file and cross-folder audit remains incomplete. D-110/D-117/D-118/D-119 remain binding.
 
 | AUD-056 | P2 | `src/bundles/tools-local/paths.ts`, `test/tools-local.test.ts` | The Windows-invalid path guard treated the literal parent segment `..` as a trailing-dot filename and rejected it before canonical root confinement, producing a platform-specific error and failing the Windows Node 22 regression. | Fixed in PR #209 commit `936c623d938592acf741eed169643f39954f27ff`: exact `.` and `..` segments bypass only the filename trailing-dot check and are still normalized and rejected when they escape the root. Windows device/ADS/trailing-dot aliases remain rejected. Full CI run #46553015006 passed all 10 jobs |
+
+| AUD-057 | P1 | `src/bundles/tools-local/paths.ts`, `test/tools-local-races.test.ts` | Windows ADS paths, reserved device names, forbidden characters, and trailing-dot/space aliases could bypass the intended project-file path model or address device streams. | Fixed in PR #209 head `936c623d938592acf741eed169643f39954f27ff`: validate Windows path segments before resolution; preserve exact `.` and `..` for the normal root-confinement check. Windows regression tests and full CI run #46553015006 passed. See DBG-151 |
