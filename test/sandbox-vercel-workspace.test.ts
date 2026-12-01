@@ -185,6 +185,17 @@ describe('Vercel workspace tree enumeration security', () => {
       .rejects.toThrow(/symbolic links are not transferable/)
   })
 
+  it('rejects an entry swapped to an in-root symlink after lstat', async () => {
+    const fs = treeFs(
+      [{ name: 'alias.txt' }],
+      'file',
+      1,
+      (path) => path === '/workspace/alias.txt' ? '/workspace/target.txt' : path,
+    )
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/symbolic links are not transferable/)
+  })
+
   it('rejects special files instead of treating them as ordinary files', async () => {
     await expect(enumerateWorkspaceTree(treeFs([{ name: 'device' }], 'special'), '/workspace', TREE_LIMITS))
       .rejects.toThrow(/special filesystem entries are not transferable/)
