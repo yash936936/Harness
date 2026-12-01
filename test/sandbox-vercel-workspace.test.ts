@@ -25,7 +25,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean; stagingCleanupFails?: boolean } = {}) {
   const calls: unknown[] = []
   let stdoutIndex = 0
   let hashIndex = 0
@@ -51,7 +51,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
         async closeStdin() { calls.push(['stdin-close']) },
         async wait() {
           if (options.waitMs) await new Promise((resolve) => setTimeout(resolve, options.waitMs))
-          return { exitCode: 0 }
+          return { exitCode: options.stagingCleanupFails && request.args[1]?.includes('workspace-staging-cleanup-failed') ? 1 : 0 }
         },
         async kill(signal) {
           calls.push(['kill', signal])
@@ -375,9 +375,72 @@ describe('Vercel workspace tree enumeration security', () => {
     })
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'stdin')).toBe(true)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'stdin-close')).toBe(true)
+    const cleanupIndex = fake.calls.findIndex((call) => Array.isArray(call) && call[0] === 'run' &&
+      (call[1] as { args?: string[] }).args?.[1]?.includes('workspace-staging-cleanup-failed'))
+    const snapshotIndexes = fake.calls.map((call, index) => ({ call, index }))
+      .filter(({ call }) => Array.isArray(call) && call[0] === 'snapshot').map(({ index }) => index)
+    expect(cleanupIndex).toBeGreaterThan(-1)
+    expect(snapshotIndexes.at(-1)).toBeGreaterThan(cleanupIndex)
     await runtime.close(session.workspaceId, 'test upload cleanup')
   })
 
+
+  it('does not publish an upload checkpoint when staging cleanup is unconfirmed', async () => {
+    const bytes = Buffer.from('abc')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const { fake, provider, runtime, snapshots, clock } = await setup({
+      findOutput: findRecord('f', '3', '644', '1', 'a.txt'),
+      hashOutput: digest + '\n',
+      stagingCleanupFails: true,
+    })
+    const session = await runtime.open({
+      taskId: 'task-upload-cleanup-failure',
+      sessionId: 'session-upload-cleanup-failure',
+      idempotencyKey: 'open-upload-cleanup-failure',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['write', 'list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const manifest = await createWorkspaceSnapshotManifestFromTree({
+      snapshotId: 'snap_upload_cleanup_input',
+      projectId: session.projectId,
+      taskId: session.taskId,
+      createdAt: new Date(clock.value).toISOString(),
+      tree: { entries: [{ path: 'a.txt', kind: 'file', sizeBytes: 3, mode: 0o644 }], fileCount: 1, totalBytes: 3 },
+      limits: TREE_LIMITS,
+      async hashFile() { return digest },
+    })
+    const files = {
+      async *[Symbol.asyncIterator]() {
+        yield { path: 'a.txt', sizeBytes: 3, sha256: digest, chunks: {
+          async *[Symbol.asyncIterator]() { yield { offset: 0, bytes } },
+        } }
+      },
+    }
+    await expect(provider.uploadSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      manifest,
+      files,
+      limits: TREE_LIMITS,
+    })).rejects.toThrow(/staging cleanup command failed/)
+    expect(await snapshots.getCheckpoint(session.workspaceId)).toMatchObject({
+      generation: 1,
+      snapshotId: 'snap_workspace_test_1',
+    })
+    expect((await sessions.getSession(session.workspaceId))?.state).toBe('ready')
+    const snapshotCount = fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot').length
+    expect(snapshotCount).toBe(1)
+    await runtime.close(session.workspaceId, 'upload cleanup failure test cleanup')
+  })
 
   it('atomically applies a validated create change and advances the checkpoint once', async () => {
     const bytes = Buffer.from('new file')
@@ -437,6 +500,12 @@ describe('Vercel workspace tree enumeration security', () => {
       entries: [{ path: 'new.txt', kind: 'file', sizeBytes: bytes.length, sha256: digest, mode: 0o644 }],
     })
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'stdin')).toBe(true)
+    const cleanupIndex = fake.calls.findIndex((call) => Array.isArray(call) && call[0] === 'run' &&
+      (call[1] as { args?: string[] }).args?.[1]?.includes('workspace-staging-cleanup-failed'))
+    const snapshotIndexes = fake.calls.map((call, index) => ({ call, index }))
+      .filter(({ call }) => Array.isArray(call) && call[0] === 'snapshot').map(({ index }) => index)
+    expect(cleanupIndex).toBeGreaterThan(-1)
+    expect(snapshotIndexes.at(-1)).toBeGreaterThan(cleanupIndex)
     await runtime.close(session.workspaceId, 'atomic apply cleanup')
   })
 
