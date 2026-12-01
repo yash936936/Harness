@@ -443,3 +443,8 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Standard drive prefixes remain supported. Exact `.` and `..` segments still pass through `path.resolve()` and the project-root containment check.
 - Windows CI caught an overbroad trailing-dot rule that rejected `../outside.txt` before confinement; the guard now exempts exact dot segments. Full CI run [#46553015006](https://github.com/yash936936/Harness/actions/runs/46553015006) passed all 10 jobs.
 - See DBG-150/151 and AUD-056/057. Live Vercel acceptance remains deferred.
+## 2026-12-01 dangling-symlink parent guard
+
+- Replaced `existsSync()` ancestor discovery with `lstatSync()`. Dangling symlink parents are now detected before recursive `mkdir()` can follow them.
+- Added a regression test verifying that a dangling symlink to a missing outside directory does not create that directory.
+- Full CI run [#46553859083](https://github.com/yash936936/Harness/actions/runs/46553859083) passed all 10 jobs. Same-user check-to-syscall races and cross-process write serialization remain documented limitations.

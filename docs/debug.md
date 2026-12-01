@@ -2378,3 +2378,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Validation:** GitHub Actions run [#46553015006](https://github.com/yash936936/Harness/actions/runs/46553015006) passed all 10 jobs on PR #209 head `936c623d938592acf741eed169643f39954f27ff`, including Windows Node 20.19.0 and 22.12.0 path tests. No live Vercel acceptance was run.
 
 **Residuals:** Cross-process write serialization and the narrow same-user check-to-syscall race remain open; see DBG-148.
+## DBG-149 — reject dangling symlink parents before recursive directory creation — 2026-12-01
+
+**Finding:** The nearest-existing-ancestor walk used `existsSync()`. A dangling symlink returns false, so the resolver treated the symlink as a missing path component. `write_file` then passed the path to recursive `mkdir()`, which could follow the link and create an outside directory before the post-creation confinement check rejected the write.
+
+**Correction in PR #209:** Use `lstatSync()` to discover existing ancestors, which detects the symlink itself even when its target is missing. `realpathSync()` then fails closed for the dangling target before `mkdir()` is called. A regression test creates a dangling directory symlink to a missing outside path and verifies that the outside directory is not created.
+
+**Validation:** The fix is included in source commit `936c623d938592acf741eed169643f39954f27ff`. Full CI run [#46553859083](https://github.com/yash936936/Harness/actions/runs/46553859083) passed all 10 jobs, including Windows and Ubuntu Node 20/22.
+
+**Residuals:** A hostile same-user process can still race a path check and the following filesystem syscall; portable Node path APIs do not provide a fully race-free directory-relative `mkdir`/rename sequence. See DBG-148.
