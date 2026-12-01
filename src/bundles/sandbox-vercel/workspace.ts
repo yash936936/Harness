@@ -455,7 +455,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       return sandbox
     } catch (error) {
       try { await this.stopSandbox(sandbox, session.projectId) }
-      catch (stopError) { throw new Error(`vercel-workspace: reattachment failed (${detail(error)}); sandbox stop was not confirmed (${detail(stopError)})`) }
+      catch (stopError) { throw new WorkspaceTransferUnsafeError(`vercel-workspace: reattachment failed (${detail(error)}); sandbox stop was not confirmed (${detail(stopError)})`) }
       throw error
     }
   }
