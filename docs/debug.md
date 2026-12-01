@@ -2269,3 +2269,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Disposition:** This search did not reveal a new runtime process consumer beyond the already identified generic Subprocess service/held Crabbox adapter, but GitHub code search is not a complete import graph. It does not establish all package exports, build inclusion, runtime reachability, downstream plugin construction, or whether every script/desktop benchmark is gated and invoked only as intended. Loop 7 remains partial. Do not run any of these process paths as an audit probe; continue static tracing only. Preserve D-110/D-117 and keep `COMMAND_TOOL` disabled.
 
 **Validation boundary:** Search results and source snippets were inspected through GitHub. No process was spawned, no desktop app was launched, and no Docker/WSL/Crabbox command was executed. This is a bounded static search, not a completed codebase audit.
+
+
+## DBG-141 — PR #209 Actions green; Vercel deployment status rate-limited — 2026-12-01
+
+**Verification:** PR head `ed9aff96a426caf72c055209ccda3514e72ae72c` passed GitHub Actions run `46543436575` (#1295). Aggregate `ci-pass`, Ubuntu/Windows Node 20.19.0/22.12.0 typecheck/lint/tests, secrets and dependency audit, docs/component drift, license inventory, and architecture performance baseline all completed successfully. The informational `acceptance gates NOT RUN` job is not provider acceptance.
+
+**Separate deployment status:** GitHub commit status context `Vercel` is failure with message `Deployment rate limited — retry in 24 hours.` This is the Vercel deployment integration status, not a failed test or live workspace acceptance result. The PR reports `mergeable_state=unstable`; do not bypass the red status or claim a successful deployment. Keep PR #209 open until the deployment status is reconciled and merge conditions are satisfied. Live Vercel workspace acceptance remains deliberately deferred until the other implementation and audit loops are complete.
+
+**Disposition:** CI verification is green on the exact head above. The PR remains open and unmerged. Continue code, tests, static audits, and documentation without triggering live Vercel acceptance. Preserve D-110/D-117/D-118 and keep `COMMAND_TOOL` disabled.
+
+**Validation boundary:** Evidence was read from GitHub Actions run `46543436575`, the commit status API, and PR #209. No Vercel API, live sandbox, host command, local process, Docker, WSL, or Crabbox action was run.
