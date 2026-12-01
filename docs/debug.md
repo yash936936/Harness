@@ -1,3 +1,16 @@
+## DBG-181 — Snapshot retention blocks durable transfer history — 2026-12-01
+
+**Severity:** P1 architecture blocker for snapshot-backed transfer  
+**Status:** Confirmed by source and upstream SDK documentation; implementation pending.
+
+The current workspace sandbox is created with `keepLastSnapshots: { count: 1, deleteEvicted: true }`. Every successful command, enumeration, or recovery path calls `snapshot()` to stop the VM. That policy intentionally retains only the newest provider snapshot, so a later operation can evict a snapshot still referenced by `WorkspaceSnapshotStore`. The current `VercelWorkspaceClient` abstraction also exposes only named-sandbox `create` and `get`; it does not expose creating a reader sandbox from a specific snapshot or selecting `currentSnapshotId` for rollback.
+
+The upstream SDK documents `Sandbox.create({ source: { type: 'snapshot', snapshotId } })`, `sandbox.update({ currentSnapshotId })`, `Snapshot.get`, and configurable snapshot retention (up to 10). See [Vercel Sandbox SDK snapshot documentation](https://github.com/vercel/sandbox/blob/main/skills/sandbox/SKILL.md) and the [SDK changelog](https://github.com/vercel/sandbox/blob/main/packages/vercel-sandbox/CHANGELOG.md). The current package pin is `@vercel/sandbox@3.9.1`; snapshot-source creation and current-snapshot selection were introduced before that version.
+
+Before implementing `readSnapshotFile`, `uploadSnapshot`, or rollback, the provider must define bounded snapshot retention aligned with metadata quotas, expose snapshot-source creation in its client adapter, and test recovery when a snapshot is expired, evicted, or unavailable. Do not simply raise retention to 10 without also bounding metadata count and defining cleanup. This is a source/API design finding only; no live Vercel call was made.
+
+---
+
 ## DBG-180 — Enumeration and byte-reader path-policy mismatch — 2026-12-01
 
 **Severity:** P2 correctness/security-boundary consistency  
