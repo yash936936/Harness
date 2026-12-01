@@ -292,7 +292,7 @@ export async function runGuestWorkspaceInstall(
       try { next = fs.openSync(path, dirFlags) }
       catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-        fs.mkdirSync(path, { mode: 0o700 })
+        fs.mkdirSync(path, { mode: 0o755 })
         next = fs.openSync(path, dirFlags)
       }
       if (destinationParentFd !== workspaceFd) fs.closeSync(destinationParentFd)
