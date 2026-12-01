@@ -393,7 +393,7 @@ export async function startWorkspaceTransferStagingWriter(
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): Promise<WorkspaceStdinCommand> {
   validateWorkspaceTransferLimits(limits)
-  if (user.homeDir !== '/root' || !input.stagingPath || input.stagingPath.length > 512 ||
+  if (user.homeDir !== '/home/harness' || !input.stagingPath || input.stagingPath.length > 512 ||
       input.stagingPath.startsWith('/') || input.stagingPath.split('/').some((part) => !/^[A-Za-z0-9_-]{1,128}$/.test(part))) {
     throw new TypeError('workspace transfer: staging path is not allowed')
   }
