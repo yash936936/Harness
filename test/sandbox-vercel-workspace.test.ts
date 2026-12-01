@@ -797,6 +797,37 @@ describe('Vercel task-scoped workspace provider', () => {
     expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: true }])
   })
 
+  it('preserves the prior checkpoint and quarantines the workspace when command snapshot collection fails', async () => {
+    const { runtime, sessions, snapshots } = await setup({
+      findOutput: findRecord('l', '0', '777', '1', 'unexpected-link'),
+    })
+    const session = await runtime.open({
+      taskId: 'task-checkpoint-failure',
+      sessionId: 'session-checkpoint-failure',
+      idempotencyKey: 'open-checkpoint-failure',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['execute', 'list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    await expect(runtime.execute(session.workspaceId, capability, {
+      command: 'node',
+      args: ['--version'],
+      cwd: '.',
+      timeoutMs: 2_000,
+      maxOutputBytes: 100,
+    })).rejects.toThrow(/symlinks and special files/)
+    expect(await snapshots.getCheckpoint(session.workspaceId)).toMatchObject({
+      generation: 1,
+      snapshotId: 'snap_workspace_test_1',
+    })
+    expect((await sessions.getSession(session.workspaceId))?.state).toBe('unknown')
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
   it('kills the remote command when combined stdout and stderr exceed the byte cap', async () => {
     const { fake, runtime } = await setup({ stdout: 'abcdef', stderr: 'warning', waitMs: 20 })
     const session = await runtime.open({ taskId: 'task-output', sessionId: 'session-output', idempotencyKey: 'open-output', ttlMs: 120_000 })
