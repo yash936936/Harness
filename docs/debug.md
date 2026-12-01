@@ -2,6 +2,16 @@
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
+## DBG-162 — critical cross-spawn advisory surfaced in dependency audit — 2026-12-01
+
+**Finding:** GitHub Actions run #1535 (`46582603790`) failed the `npm audit --audit-level=high` step after advisory GHSA-ghv9-86vm-4v8m identified `cross-spawn@7.0.6` as vulnerable to Windows command injection when batch files are spawned. The secret scan and dependency installation steps passed; the audit reported one critical vulnerability.
+
+**Correction:** Pin the transitive dependency to patched `cross-spawn@7.1.0` using the root npm override and update the lockfile to the published tarball and integrity. The upstream advisory identifies 7.1.0 as the fixed 7.x release. This is a dependency correction only; fresh `npm ci`, `npm audit`, and full CI must verify the lockfile and override.
+
+**Validation boundary:** The failing audit is confirmed from GitHub Actions logs. The package and lockfile updates are committed on PR #209; no resolution is claimed until the new full CI run passes.
+
+---
+
 ## DBG-161 — fresh-process reindex confirms repeatable high RSS peak — 2026-12-01
 
 **Finding:** The earlier three-sample benchmark ran all 100,000-fact reindexes in one process. Its first sample grew by about 892 MB RSS, while later samples inherited a roughly 1.2 GB process baseline and reported only 59-66 MB additional growth. Those later deltas understated the per-run peak.
