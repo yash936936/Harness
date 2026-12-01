@@ -1,3 +1,7 @@
+## 2026-12-01 snapshot retention design blocker
+
+The current Vercel workspace creation policy retains only the newest snapshot (`keepLastSnapshots.count = 1`) and deletes evicted snapshots. Since the provider snapshots after operations, older snapshot IDs cannot safely remain referenced by durable Harness manifests. The client adapter also lacks a snapshot-source creation surface. Upstream SDK documentation confirms support for creating from a specific snapshot, selecting `currentSnapshotId`, and configurable retention. Before transfer methods are wired, define bounded retention and cleanup together with the snapshot metadata quota, then add snapshot-source restore and expiry/eviction tests. See DBG-181. No live Vercel call was made.
+
 ## 2026-12-01 transfer path-policy consistency follow-up
 
 PR #217 now rejects ASCII control characters during metadata enumeration, matching the guest reader's path validation. Newline, tab, and DEL regression cases were added. This closes an enumerate-then-fail inconsistency; full CI for the follow-up is pending. Snapshot/hash generation, aggregate quotas, provider wiring, diff collection, atomic apply/recovery, and live Vercel acceptance remain open.
