@@ -10,7 +10,7 @@ import { EgressPolicy } from '../src/bundles/egress/index.js'
 import { Sandbox } from '../src/bundles/sandbox/index.js'
 import { LocalTools } from '../src/bundles/tools-local/index.js'
 import { FileTooLarge, readBounded } from '../src/bundles/tools-local/bounded-read.js'
-import { assertSameDir, dirIdentity, PathRefused } from '../src/bundles/tools-local/paths.js'
+import { assertSameDir, confine, dirIdentity, PathRefused } from '../src/bundles/tools-local/paths.js'
 
 const dirs: string[] = []
 const tmp = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'races-'))); dirs.push(d); return d }
@@ -106,5 +106,27 @@ describe.skipIf(process.platform === 'win32')('BUG-05: a directory swapped for a
     const r = await ctx.tools.call('write_file', { path: 'dangling/created/file.txt', content: 'must-not-escape' }, { sessionId: 's' })
     expect(r.ok).toBe(false)
     expect(existsSync(join(outside, 'missing'))).toBe(false)
+  })
+})
+
+describe.skipIf(process.platform !== 'win32')('Windows local path aliases', () => {
+  it.each([
+    'file.txt:secret',
+    '.git./config',
+    '.harness./state',
+    'NUL.txt',
+    'CON',
+    'COM1.log',
+    'folder. /file',
+    '<invalid>/file',
+  ])('rejects Windows-special path segment %s', (path) => {
+    const root = tmp()
+    expect(() => confine(root, path)).toThrow(PathRefused)
+  })
+
+  it('continues to accept ordinary absolute paths inside the project', () => {
+    const root = tmp()
+    const safe = join(root, 'ordinary.txt')
+    expect(confine(root, safe)).toBe(safe)
   })
 })
