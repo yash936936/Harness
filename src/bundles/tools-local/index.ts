@@ -43,6 +43,9 @@ export const WRITE_TOOL = 'write_file'
 const MAX_EDIT_STRING = 20_000
 const MAX_WRITE_CHARS = 100_000
 
+// Serialize writes across every LocalTools instance in this process, not just one Cordis context.
+const WRITE_QUEUES = new Map<string, Promise<void>>()
+
 /** null, "", 0, undefined and the words "null"/"none" mean "not given"; a whole number of 1 or more (or a string of digits) is a line; anything else is refused. */
 function lineArg(v: unknown, name: string): number | undefined {
   if (v === undefined || v === null || v === '' || v === 0 || v === '0') return undefined
@@ -122,7 +125,6 @@ export class LocalTools extends Service {
   private readonly cmdTimeoutMax: number
   private readonly cmdOutput: number
   private readonly allowSecrets: boolean
-  private readonly writeQueues = new Map<string, Promise<void>>()
 
   constructor(ctx: Context, config: LocalToolsConfig = {}) {
     super(ctx, 'localTools')
@@ -192,16 +194,16 @@ export class LocalTools extends Service {
    * concurrent creators cannot both succeed (BUG-03). `create: false` (edit_file) renames over the existing file.
    */
   private async writeAtomic(abs: string, text: string, opts: { create?: boolean; expectedOriginal?: string } = {}): Promise<void> {
-    const previous = this.writeQueues.get(abs) ?? Promise.resolve()
+    const previous = WRITE_QUEUES.get(abs) ?? Promise.resolve()
     let release!: () => void
     const queued = new Promise<void>((resolve) => { release = resolve })
-    this.writeQueues.set(abs, queued)
+    WRITE_QUEUES.set(abs, queued)
     await previous.catch(() => {})
     try {
       await this.writeAtomicUnlocked(abs, text, opts)
     } finally {
       release()
-      if (this.writeQueues.get(abs) === queued) this.writeQueues.delete(abs)
+      if (WRITE_QUEUES.get(abs) === queued) WRITE_QUEUES.delete(abs)
     }
   }
 
@@ -257,6 +259,8 @@ export class LocalTools extends Service {
         // since editTool read it. This is optimistic conflict detection, not an OS-level CAS.
         assertSameDir(this.realRoot, dir, id)
         await assertUnchanged()
+        // The content comparison performs asynchronous I/O; revalidate the parent again before rename.
+        assertSameDir(this.realRoot, dir, id)
         await rename(tmp, abs)
       }
     } catch (e) {
