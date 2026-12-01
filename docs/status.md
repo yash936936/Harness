@@ -1,3 +1,10 @@
+## 2026-12-01 PR #216 parser edge-case follow-up
+
+- Hardened streaming find parsing for unsorted traversal: file-parent collisions are rejected regardless of whether the child or parent record arrives first.
+- Accept native nonzero directory size from GNU find while returning directory sizeBytes as zero.
+- Reject U+FFFD in decoded paths to avoid silent invalid-UTF-8 path substitution.
+- Added regression tests. Latest full CI run is pending; no live Vercel command was run.
+
 ## 2026-12-01 PR #216 streaming enumeration
 
 - Provider list now uses remote argv-only find with NUL-delimited metadata, parsed incrementally.

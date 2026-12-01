@@ -2271,3 +2271,14 @@ Mock tests cover unsorted records, names with spaces, hard-link rejection, entry
 
 ---
 
+## DBG-166 — streaming find parser hardened for unsorted order and native metadata — 2026-12-01
+
+**Severity:** P2 correctness/security  
+**Status:** Corrected on PR #216 branch; fresh CI pending.
+
+Static review of the new streaming parser found three edge cases. First, find traversal order is unspecified, so a child record can arrive before its parent; the parser now tracks prefixes and rejects a file used as a parent regardless of record order. Second, GNU find %s reports a directory's actual metadata size, not zero; the parser now validates the numeric field but normalizes directory size to zero. Third, the SDK exposes log data as text; paths containing the Unicode replacement character are rejected to avoid silently addressing a different path after invalid UTF-8 decoding.
+
+Regression tests cover child-before-file parent conflicts, native directory sizes and replacement-character paths. No live Vercel command has been run; NUL preservation and GNU find -printf compatibility remain final acceptance checks.
+
+---
+

@@ -52,3 +52,6 @@ A host integration registers `VercelSandboxProvider` with `ctx.sandbox` for one-
 ## Enumeration memory boundary
 
 The provider checks the returned child count before mapping names, sorting, or issuing per-entry metadata calls. The SDK `readdir()` call itself still materializes that directory's result array. Peak allocation for one extremely large directory is therefore not fully bounded until the provider exposes streaming enumeration.
+
+
+Streaming enumeration rejects paths containing the Unicode replacement character because the SDK log API delivers text rather than raw filename bytes; this avoids treating a lossy decode as the original path. Directory size reported by find is validated but normalized to zero in the manifest metadata. Hard-linked files are rejected using find's link-count field.
