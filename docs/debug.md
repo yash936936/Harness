@@ -1,3 +1,18 @@
+## DBG-184 — D-118 sandbox persistence contract conflicts with workspace implementation — 2026-12-01
+
+**Severity:** P1 architecture/security decision conflict  
+**Status:** Blocked on owner decision; no code change made.
+
+**Evidence:** D-118 in `docs/decisions.md` explicitly requires non-persistent Vercel sandboxes. The active `VercelWorkspaceSessionProvider` requests `persistent: true` in `VercelWorkspaceClient.create()`, creates persistent task workspaces, and implements reattachment/recovery against those sandboxes. D-119 permits provider-validated workspace recovery after lease expiry but does not explicitly amend D-118's non-persistent requirement. The current component guide documents this persistent behavior, so code, component docs, and the accepted D-118 decision are inconsistent.
+
+**Impact:** Continuing upload, staging reconciliation, and atomic apply against the current lifecycle would extend a provider architecture that conflicts with an accepted owner decision. Replacing persistent sandboxes with non-persistent ones may also change snapshot/reattachment and recovery semantics. This is not safe to resolve by inference.
+
+**Required owner action:** Amend D-118 with an explicit approval for persistent task-scoped sandboxes and the associated snapshot/reattachment lifecycle, or direct a redesign that satisfies non-persistent sandbox requirements while preserving D-119's recovery guarantees. Until then, do not enable `COMMAND_TOOL` or implement further provider-side upload/apply lifecycle code against an assumed persistence model.
+
+**Independent work:** Continue source audit, contract/test review, documentation reconciliation, and CI investigation that do not depend on choosing the sandbox persistence model. Live Vercel acceptance remains deferred as previously requested.
+
+---
+
 ## DBG-180 — PR #218 no-follow hashing and deterministic snapshot manifest primitives — 2026-12-01
 
 **Severity:** P1 security boundary implementation  

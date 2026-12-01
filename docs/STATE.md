@@ -1,3 +1,7 @@
+## 2026-12-01 PR #218 remaining transfer work and decision blocker
+
+A source/decision audit found a P1 conflict recorded as DBG-184: D-118 requires non-persistent Vercel sandboxes, while `VercelWorkspaceSessionProvider` requests `persistent: true` and relies on reattachment/recovery. D-119 does not explicitly amend D-118. Provider upload, staging restart reconciliation, and atomic apply are blocked until the owner explicitly resolves this lifecycle contract. No code change was made to weaken or reinterpret D-118. Continue independent audit and verification work; `COMMAND_TOOL` remains disabled.
+
 ## 2026-12-01 PR #218 fenced snapshot creation
 
 PR #218 adds a digest-only guest hash mode using the existing no-follow reader. It uses a fixed-size buffer, emits only SHA-256, checks exact size and metadata stability, and revalidates root, parent and leaf identities. The host adapter bounds output, validates the digest and exit code, and terminates/waits for failed or cancelled remote commands. A deterministic manifest builder hashes one file at a time from sorted metadata, enforces secret-path and canonical-path policy, checks modes and file/entry/per-file/aggregate quotas, reconciles metadata totals, and computes canonical manifest SHA-256.
