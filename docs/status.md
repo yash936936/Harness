@@ -484,3 +484,11 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Disabled the historical script with a fail-closed D-117 message and added a static regression in `test/d117-host-execution-boundary.test.ts`. No desktop build or host process was executed.
 - Recorded P1 finding AUD-064 / DBG-158. Full D-110/D-117 reachability audit remains open.
 - The prior PR #209 head `b1b5287d52f9d24fa8ea22d1f522a801b176d3ea` passed all 10 mandatory jobs in CI run #1508 (`46563151974`). The new fix is on head `df19a9dc99d647b19d81720d631e5939c4db3948`; fresh CI has not yet completed.
+
+
+## 2026-12-01 D-117 and Phase 3 benchmark follow-up
+
+- AUD-064/DBG-158 disables the standalone host-side Tauri benchmark and adds a static regression.
+- DBG-159 isolates the three 100,000-fact semantic reindex samples into fresh child Node processes. Each worker creates and removes its own fixture and vector database; the parent aggregates only completed sample results.
+- The old run #1493 measurements remain historical evidence from three sequential samples in one process. No isolated-process memory result is claimed until the latest architecture CI job completes.
+- Fresh CI is required for the updated source and documentation. It must pass all mandatory Ubuntu/Windows Node 20/22 jobs, docs, dependency/security, license inventory, architecture baseline, and `ci-pass`.
