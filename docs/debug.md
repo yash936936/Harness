@@ -2566,3 +2566,16 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Remaining:** The task workspace still requests `persistent: true` and still uses named sandbox reattachment. This change is a narrow correction, not completion of DBG-185/188. The full lifecycle must still be redesigned around the durable checkpoint pointer before COMMAND_TOOL can be enabled.
 
 **Validation boundary:** Source and regression assertion committed as `4320f854e53bc109f7ca45bfb820eaa37b874d4c`. No local tests/typecheck or fresh GitHub Actions run were available. Live Vercel acceptance remains deferred.
+
+## DBG-195 — D-118 lifecycle audit: named sandbox reattachment remains cross-cutting — 2026-12-02
+
+**Severity:** P1 security and recovery architecture
+**Status:** Audit complete; implementation not yet changed.
+
+**Finding:** The current provider still creates task sandboxes with `persistent: true`. The shared `getSandbox()` helper inspects and resumes a named sandbox through `client.get()`; it is used by workspace enumeration, change collection, changed-file reads, snapshot reads, snapshot creation, and command execution. Recovery independently performs named inspect/resume/re-tag/verify calls, and close inspects then deletes by workspace name. The provider therefore has no compliant path that restores the committed checkpoint into a fresh `persistent: false` sandbox for normal work or recovery.
+
+**Required implementation boundary:** Replace the lifecycle as a unit, not by flipping the create flag. Each operation must load and validate the current checkpoint and matching manifest, create a uniquely named non-persistent sandbox from that immutable snapshot with deny-all networking and current fence tags, verify the restored workspace/user boundary, and clean up the exact ephemeral sandbox. Mutating operations must publish the new immutable snapshot, manifest, and checkpoint CAS before reporting success. Recovery must validate the previous checkpoint and restore under the new fence without retrieving the old named sandbox. Close must not use named sandbox lookup; it must reconcile only owned ephemeral resources and durable metadata safely.
+
+**Concurrency and failure cases to cover:** concurrent operation exclusion; lease expiry during restore or execution; stale-fence cleanup; crash before/after snapshot creation, manifest save, and checkpoint CAS; cleanup failure; missing/expired/corrupt checkpoint; and recovery retry idempotency. Do not delete a snapshot that may already be referenced by a committed checkpoint.
+
+**Validation boundary:** Static source inspection only. No code was changed for this audit, no local tests/typecheck were run, no fresh Actions run exists for the latest PR head, and no live Vercel calls were made. Keep live Vercel acceptance deferred and `COMMAND_TOOL` disabled.
