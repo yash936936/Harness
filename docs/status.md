@@ -490,3 +490,12 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Close now requires exact workspace scope, owner, lease and fencing token, and an allowed provider-generated name (workspace, `hwsr-` reader, or checkpoint reader). Unknown names or conflicting tags fail closed.
 - Cleanup continues to preserve immutable snapshots with `deleteOrphanSnapshots: false`.
 - Added regression assertion for the stable scope tag. Implementation/test evidence is source-level only; local tests/typecheck and fresh Actions CI remain pending. Live Vercel acceptance is deferred and `COMMAND_TOOL` remains disabled.
+
+
+## 2026-12-02 PR #218 checkpoint-based recovery and command execution
+
+- DBG-200: recovery now validates the durable checkpoint and manifest, restores the checkpoint into a unique non-persistent deny-all reader under the new lease/fence, validates the isolated workspace root, and deletes the reader without deleting snapshots. It no longer calls named sandbox get/resume or retags the previous sandbox.
+- Command execution now starts from a unique non-persistent deny-all sandbox restored from the active durable checkpoint, validates exact fence tags and workspace root, snapshots command output, then deletes the operation VM while preserving the snapshot. The existing manifest validation and generation CAS remain the commit boundary.
+- Regression test asserts exact checkpoint restore source, non-persistence, deny-all, cleanup, no named get(), and execution restore from the committed checkpoint.
+- Remaining D-118: creation, enumeration, snapshot collection, diff collection, changed-file paths and some helper paths still use persistent named workspace lifecycle. Crash-orphan reconciliation for operation readers remains to be completed.
+- No local tests/typecheck or live Vercel calls were run. Fresh Actions CI required. Live acceptance deferred; `COMMAND_TOOL` disabled.
