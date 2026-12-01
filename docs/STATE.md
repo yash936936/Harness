@@ -1,3 +1,9 @@
+## 2026-12-02 PR #219 snapshot-reader cleanup quarantine
+
+PR #219 now treats temporary snapshot-reader deletion failure as an unsafe lifecycle outcome. The reader cleanup path preserves the transfer failure detail, attempts a fence-checked transition of the matching workspace session from ready/running to unknown, and reports both cleanup and quarantine failures. It never mutates a session owned by a newer fence. A fake-client regression injects deletion failure for snapshot-restored readers and asserts that the workspace is quarantined.
+
+The source and regression test are committed on `feat/vercel-snapshot-file-read`. GitHub Actions workflow runs for the inspected head were not returned; the only status was the Vercel preview deployment, which is separate from CI and not live Vercel acceptance. No local commands or tests were run. Keep `COMMAND_TOOL` disabled. Full CI, PR #218 checkpoint lifecycle integration, upload, staging recovery, conflict-safe apply, and final owner-authorized Vercel acceptance remain open.
+
 ## 2026-12-01 PR #218 fenced snapshot creation
 
 PR #218 adds a digest-only guest hash mode using the existing no-follow reader. It uses a fixed-size buffer, emits only SHA-256, checks exact size and metadata stability, and revalidates root, parent and leaf identities. The host adapter bounds output, validates the digest and exit code, and terminates/waits for failed or cancelled remote commands. A deterministic manifest builder hashes one file at a time from sorted metadata, enforces secret-path and canonical-path policy, checks modes and file/entry/per-file/aggregate quotas, reconciles metadata totals, and computes canonical manifest SHA-256.
