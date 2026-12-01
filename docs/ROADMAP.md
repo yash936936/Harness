@@ -1,3 +1,9 @@
+## 2026-12-01 provider enumeration follow-up
+
+PR #216 moves provider workspace enumeration from SDK readdir to a bounded remote find stream. This avoids the SDK's unbounded per-directory result array while retaining task-scoped list capability checks and no-follow policy. Mock CI is pending; live Vercel acceptance remains deferred.
+
+Next: complete byte-stream reads/writes with no-follow guarantees, snapshot manifests and hashes, quotas/secret exclusion, staging/atomic apply, conflict detection and restart recovery. Run Vercel acceptance last.
+
 # Roadmap: Harness audit closeout and scalable architecture
 
 ## 2026-11-21 unified completion loop: current status

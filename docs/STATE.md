@@ -1,3 +1,9 @@
+## 2026-12-01 provider enumeration continuation
+
+PR #212 passed full CI #1612 with bounded SDK readdir enumeration, but the SDK still materializes one complete directory array. Follow-up PR #216 replaces the provider's list path with a remote argv-only find command and incremental NUL-delimited metadata parser. The parser rejects symlinks, special files, hard links, secret paths, collisions and over-limit records; the collector enforces output-byte, entry, file-count, per-file and total-byte limits and sorts the bounded metadata before returning it.
+
+The local SDK readdir helper remains for isolated unit tests; the provider no longer uses it. Mock CI is pending. No live Vercel command has been run. GNU find -printf support and preservation of NUL bytes through SDK logs must be verified only during the final authorized Vercel acceptance stage.
+
 # Current project state
 
 ## 2026-12-01 provider workspace enumeration audit

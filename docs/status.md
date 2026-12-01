@@ -1,3 +1,11 @@
+## 2026-12-01 PR #216 streaming enumeration
+
+- Provider list now uses remote argv-only find with NUL-delimited metadata, parsed incrementally.
+- Added link-count parsing and hard-link rejection; the parser accepts filesystem traversal order and the collector sorts the bounded entries.
+- Added output-byte, entry, file-count, per-file and total-byte limits.
+- Mock tests cover unsorted records, paths with spaces, hard links, entry overflow and list-capability gating.
+- CI pending. No live Vercel command was run; GNU find -printf and NUL preservation through SDK logs remain final acceptance checks.
+
 # Historical status log
 
 ## 2026-12-01 provider workspace enumeration review
