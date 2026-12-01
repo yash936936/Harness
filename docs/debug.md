@@ -2339,3 +2339,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Disposition:** The PowerShell host wrapper is disabled. D-109 still requires labels and their hash sidecar to be committed before scoring; perform those steps only in the selected remote cloud sandbox. Other evaluation-only process helpers remain under static reachability review. Keep `COMMAND_TOOL` disabled.
 
 **Validation boundary:** Source and tests were updated through GitHub. No PowerShell, Git, npx, or scorer command was run on the developer host.
+
+
+## DBG-147 — regenerate failure ledger after D-117 test-only failure resolution — 2026-12-01
+
+**Finding:** CI #1335's documentation job found `docs/FAILURE-LEDGER.md` stale. The prior D-117 test failure had been followed by a successful review event, but the ledger reducer only clears a failure signature on an event with `kind: "resolution"`. A review success does not resolve a failure in the ledger model.
+
+**Correction:** Added an explicit resolution event for the test-only assertion failure after correcting the assertion, then regenerated `docs/FAILURE-LEDGER.md` from the complete event stream using the generator's documented reducer and rendering rules. No existing failure signatures were dropped.
+
+**Validation boundary:** The stale-ledger cause was read from CI #1335's docs job log and the event reducer source. The ledger content was regenerated from the committed event log without running a host command. CI must verify exact generator parity.

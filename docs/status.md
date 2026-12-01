@@ -412,3 +412,9 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Disabled `scripts/commit-eval-labels.ps1`, which invoked Git and npx from the Windows developer host. D-109 label staging, SHA-256 sidecar creation, commit, and verification remain required, but must be performed inside an explicitly selected remote cloud sandbox.
 - Updated `docs/evidence/EVAL-10.md` with the remote-sandbox sequence. The TypeScript provenance helper remains for that workflow and must not be run on the developer host.
 - CI #1333 found one faulty test assertion: the test mistook the wrapper's warning text mentioning `npx` for a command invocation. The assertion now checks actual command forms. No application tests failed; fresh CI is required.
+
+
+## 2026-12-01 failure-ledger synchronization
+
+- CI #1335's docs job failed because the event stream lacked an explicit `kind: "resolution"` for the corrected D-117 test-only assertion failure. The ledger reducer intentionally does not treat a generic review-success event as a resolution.
+- Added the explicit resolution event and regenerated `docs/FAILURE-LEDGER.md` from the full event stream. CI #1335's Ubuntu test jobs are checking the corrected assertion; full matrix remains pending.
