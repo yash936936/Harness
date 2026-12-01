@@ -2378,11 +2378,11 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 ## DBG-169 — snapshot persistence rejected active running sessions — 2026-12-01
 
 **Severity:** P1 correctness  
-**Status:** Corrected on PR #218 branch; fresh CI pending.
+**Status:** Superseded by DBG-182. The original state interpretation was incorrect; do not allow snapshots while running.
 
 **Finding:** `VercelWorkspaceSessionProvider.createSnapshot()` accepts workspace sessions in `ready` or `running` state, but `SQLiteWorkspaceSnapshotStore.save()` accepted only `ready` and `transferring`. A valid snapshot requested during an active coding session could therefore complete remote hashing and Vercel snapshot creation, then fail when persisting its manifest. The store's fenced delete path had the same state restriction.
 
-**Correction:** Permit `running` in both fenced snapshot save and delete state checks. Keep the existing active-lease, owner, lease-ID, fencing-token, manifest-validation, and idempotency checks unchanged. Add a regression that transitions a valid session from `ready` to `running`, persists and retrieves a manifest, then deletes it under the same fence.
+**Correction:** The proposed change to allow `running` was reverted. The session state is active command execution, so snapshot persistence must reject it. Use the existing `transferring` state for snapshot/metadata transfer operations.
 
 **Validation boundary:** Source, test, and documentation changes were committed through the GitHub Git data API. No local typecheck or tests were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred to the final owner-authorized stage.
 
@@ -2397,3 +2397,17 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Regression:** Fake-client test creates and persists a snapshot, reads a three-byte file using two-byte chunks, verifies the reconstructed bytes and chunk boundaries, checks the snapshot source and deny-all policy, and asserts temporary sandbox deletion.
 
 **Validation boundary:** GitHub source and tests were updated. No local typecheck or test command was run; fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel snapshot restore acceptance remains deferred to the final authorized stage.
+
+
+## DBG-182 — transfer operations must fence active command execution — 2026-12-01
+
+**Severity:** P1 concurrency and snapshot consistency  
+**Status:** Implemented on PR #218 branch; fresh CI pending.
+
+**Finding:** `WorkspaceRuntime.execute()` transitions a session from `ready` to `running` while a command is executing. The Vercel provider's metadata enumeration stops the sandbox to obtain a snapshot. Allowing enumeration or snapshot creation in `running` could interrupt an active command and produce a manifest that does not match the intended filesystem state. The earlier DBG-169 conclusion that the snapshot store should accept `running` was incorrect.
+
+**Correction:** Snapshot-store save/delete now accept only `ready` and `transferring`. Live enumeration, snapshot creation, and change collection acquire `transferring` through a compare-and-set transition from `ready`; runtime command execution therefore cannot start concurrently. Successful or safely cleaned-up operations return to `ready`. If sandbox stop/cleanup cannot be confirmed, the session moves to `unknown` rather than becoming executable. Snapshot reads use a separate deny-all sandbox restored from the immutable snapshot and do not stop the live workspace.
+
+**Regression:** Snapshot operations reject a running session before contacting the Vercel client. Snapshot-store tests cover transfer-state persistence and rejection while running. Snapshot creation, change collection, and enumeration execute under the transfer state.
+
+**Validation boundary:** Source, tests, and documentation were committed to PR #218. No local typecheck or test command was run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred.
