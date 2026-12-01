@@ -2489,3 +2489,19 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Regression:** Fake-client test creates a base snapshot, changes a file digest, collects the diff twice (before returning metadata and again under the streaming lock), streams three bytes in two-byte chunks, and checks the workspace returns to `ready`.
 
 **Validation boundary:** Source and regression test committed to PR #218. No local typecheck or tests were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred.
+
+
+## DBG-188 — Snapshot creation is not connected to the committed checkpoint — 2026-12-02
+
+**Severity:** P1 durability and recovery correctness  
+**Status:** Confirmed; provider lifecycle integration remains blocked on the D-118 ephemeral redesign.
+
+**Finding:** The SQLite checkpoint store is not yet used by `VercelWorkspaceSessionProvider`. The provider's `stopSandbox()` creates a Vercel snapshot and returns its ID, but current callers discard that ID. `create()` therefore returns a ready session without persisting an initial manifest or checkpoint. `execute()`, enumeration, and snapshot collection also create provider snapshots without advancing the durable checkpoint pointer. The runtime can transition the session back to `ready` even though SQLite still has no pointer to the resulting workspace image.
+
+**Recovery consequence:** `recover()` still retrieves and resumes the named sandbox, rotates its tags, and stops it before `WorkspaceRuntime.recover()` adopts the new SQLite fence. That is the old persistent-sandbox protocol, not checkpoint validation. A process restart cannot reliably restore the last committed workspace image from the new checkpoint table.
+
+**Required correction:** Replace the task lifecycle as one coherent change. Create fresh uniquely named `persistent: false` sandboxes from the checkpoint ID; initialize and publish the first manifest/checkpoint; after every successful command or mutating transfer, snapshot the resulting tree, save its manifest under the active fence, and CAS-advance the checkpoint before returning success. Keep the previous checkpoint until CAS succeeds. Recovery must validate the previous checkpoint in a fresh ephemeral sandbox under the new lease, clean it up, then allow SQLite adoption; it must not mutate the checkpoint before adoption. Any unconfirmed cleanup or ambiguous publication leaves the session non-executable.
+
+**Regression requirements:** Assert that create cannot return ready without generation 1; each successful command advances exactly one generation; failed snapshot/manifest/CAS leaves the prior pointer intact; crash windows before snapshot, after snapshot before CAS, and after CAS recover deterministically; stale fences cannot publish; recovery never calls named-sandbox get/resume; all created task sandboxes use `persistent: false`; cleanup failure leaves the session unknown.
+
+**Validation boundary:** This is a source-level finding from the current PR head. No code was changed for the lifecycle in this loop. No local tests, typecheck, GitHub Actions CI, or live Vercel acceptance were run. Live Vercel testing remains deferred until the other implementation and verification work is complete.
