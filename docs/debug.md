@@ -2793,3 +2793,17 @@ Recovery now fully consumes provider-tagged sandbox discovery after confirming t
 
 **Validation boundary:** Source fix and regression are committed on PR #218. No local tests/typecheck or live provider calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required.
 
+
+## DBG-210 — Streamed path validation retained every ancestor prefix — 2026-12-02
+
+**Severity:** P2 bounded-memory and enumeration scalability  
+**Status:** Corrected with regression coverage; CI and performance verification pending.
+
+**Finding:** WorkspaceFindRecordParser retained a spelling-map entry and a child-prefix set for every path segment, in addition to the full-path map. With up to 100,000 entries and 1,024-character paths, a deeply nested tree could create hundreds of prefix strings per entry. The output-byte and entry-count caps therefore did not bound this auxiliary metadata to one record per entry; prefix-string retention could grow far beyond the bounded input stream.
+
+**Correction:** The parser now retains one case-folded full-path map entry per emitted path, including its original spelling and kind. At stream completion it validates each immediate parent against the complete map, requiring an explicit directory entry and exact parent spelling. This is order-independent, catches file-as-parent, missing-parent, and case-mismatched-parent paths, and removes the per-ancestor maps/sets. GNU find emits all directories, so requiring parent entries matches the provider's actual tree format.
+
+**Regression coverage:** Existing tests continue to cover unsorted records, file-as-parent in either order, and case-insensitive parent spelling. Added tests for missing immediate and intermediate parent directories.
+
+**Validation boundary:** Source and tests are committed on PR #218. No local test, typecheck, or memory benchmark was run. Fresh Ubuntu/Windows Node 20/22 CI and a bounded large/deep tree benchmark remain required.
+
