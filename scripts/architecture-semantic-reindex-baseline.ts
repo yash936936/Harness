@@ -59,7 +59,15 @@ async function runSample(root: string, sample: number) {
   const inner = new HashingEmbeddingProvider({ dimensions: 64 })
   let peakRss = process.memoryUsage().rss
   const rssBefore = peakRss
-  const observe = () => { peakRss = Math.max(peakRss, process.memoryUsage().rss) }
+  let activeStage = 'reindex-core'
+  const stagePeakRssBytes: Record<string, number> = {}
+  const stagePeakHeapUsedBytes: Record<string, number> = {}
+  const observe = () => {
+    const usage = process.memoryUsage()
+    peakRss = Math.max(peakRss, usage.rss)
+    stagePeakRssBytes[activeStage] = Math.max(stagePeakRssBytes[activeStage] ?? 0, usage.rss)
+    stagePeakHeapUsedBytes[activeStage] = Math.max(stagePeakHeapUsedBytes[activeStage] ?? 0, usage.heapUsed)
+  }
   const monitor = setInterval(observe, 5)
   try {
     fibers.push(await ctx.plugin(EgressPolicy, { projectId: 'semantic-benchmark' }))
@@ -70,7 +78,9 @@ async function runSample(root: string, sample: number) {
       egress: inner.egress,
       embed: async (texts) => {
         batchSizes.push(texts.length)
-        return inner.embed(texts)
+        activeStage = 'embedding'
+        try { return await inner.embed(texts) }
+        finally { activeStage = 'reindex-core'; observe() }
       },
     })
     fibers.push(await ctx.plugin(LanceVectorStore, { path: dbDir }))
@@ -85,7 +95,9 @@ async function runSample(root: string, sample: number) {
         const originalUpsert = collection.upsert.bind(collection)
         collection.upsert = async (rows: any[]) => {
           vectorUpsertBatchSizes.push(rows.length)
-          return originalUpsert(rows)
+          activeStage = 'vector-upsert'
+          try { return await originalUpsert(rows) }
+          finally { activeStage = 'reindex-core'; observe() }
         }
       }
       return opened
@@ -129,6 +141,8 @@ async function runSample(root: string, sample: number) {
       rssBeforeBytes: rssBefore,
       peakRssBytes: peakRss,
       peakRssDeltaBytes: Math.max(0, peakRss - rssBefore),
+      stagePeakRssBytes,
+      stagePeakHeapUsedBytes,
     }
   } finally {
     clearInterval(monitor)
@@ -215,7 +229,7 @@ if (WORKER) {
       samples: SAMPLES,
       provider: 'deterministic local hashing embeddings (not a semantic-quality benchmark)',
       timing: 'MemorySemantic.reindex({ reset: true }); fixture generation and LanceDB module loading are outside the timed interval',
-      memory: 'each sample runs in a fresh child process; process RSS is sampled every 5 ms during setup and reindex within that child and can miss short-lived peaks',
+      memory: 'each sample runs in a fresh child process; process RSS and heap are sampled every 5 ms and at embedding/upsert boundaries; stage peaks are process-wide and can miss short-lived peaks',
       batching: 'MemorySemantic reads indexed fact pages and embeds/upserts one bounded batch at a time. Persistent reindex checkpoints are written after successful idempotent vector upserts and cleared only after a stable source version completes.',
       storage: 'Append-only semantic.events.jsonl is authoritative; semantic.index.jsonl and semantic.index.meta.json are rebuildable projections. semantic.json is retained as a one-time migration backup.',
     },
@@ -234,7 +248,7 @@ if (WORKER) {
       checkpointBytesAfterCompletion: samples.map((s) => s.checkpointBytes),
       samples,
     },
-    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. This measures indexed, paged semantic reindex with bounded embedding/upsert batches and durable restart checkpoints. Event history is append-only and retained; the ID/text projection is rebuildable. RSS is sampled within each child process, so short-lived peaks may be missed. The active searchable-fact quota is separate from durable event-history retention.'
+    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. Stage peaks attribute sampled process-wide RSS and heap to embedding calls, vector upserts, or the remaining reindex path; allocations that outlive a stage can be observed in a later stage. Batches and durable restart checkpoints remain unchanged. Event history is append-only and retained; the ID/text projection is rebuildable. Sampling can miss short-lived peaks. The active searchable-fact quota is separate from durable event-history retention.'
   }
   const output = JSON.stringify(report, null, 2)
   console.log(output)
