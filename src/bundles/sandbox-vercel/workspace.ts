@@ -1729,9 +1729,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       }
     }
     changes.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
-    const baseDirectories = new Map(base.entries
+    const baseDirectories = new Map<string, number | undefined>(base.entries
       .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'directory' }> => entry.kind === 'directory')
-      .map((entry) => [entry.path, entry.mode]))
+      .map((entry) => [entry.path, entry.mode] as const))
     const currentDirectories = new Map<string, number>(tree.entries
       .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'directory' }> => entry.kind === 'directory')
       .map((entry) => [entry.path, entry.mode] as const))
