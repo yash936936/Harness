@@ -779,8 +779,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     const readLimits: WorkspaceTransferLimits = {
       maxFiles: 1,
       maxEntries: 1,
-      maxFileBytes: Math.max(1, input.maxBytes),
-      maxTotalBytes: Math.max(1, input.maxBytes),
+      maxFileBytes: Math.max(1, input.maxBytes, input.chunkBytes),
+      maxTotalBytes: Math.max(1, input.maxBytes, input.chunkBytes),
       chunkBytes: input.chunkBytes,
     }
     validateWorkspaceTransferLimits(readLimits)
@@ -864,7 +864,27 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
             sha256: entry.sha256,
             mode: entry.mode,
           }, readLimits, { signal: input.signal })
-          for await (const chunk of file.chunks) yield chunk
+          for await (const chunk of file.chunks) {
+            input.signal?.throwIfAborted()
+            const latest = await provider.assertSession(input.workspaceId, ['ready', 'running'])
+            if (latest.projectId !== session.projectId || latest.taskId !== session.taskId ||
+                latest.sessionId !== session.sessionId || latest.fencingToken !== session.fencingToken) {
+              throw new Error('vercel-workspace: snapshot read session fence changed during transfer')
+            }
+            await provider.assertEgress(latest.projectId)
+            const stillAllowed = await provider.sessions.authorizeCapability({
+              capability,
+              workspaceId: input.workspaceId,
+              operation: 'read',
+              path: input.path,
+              projectId: latest.projectId,
+              taskId: latest.taskId,
+              sessionId: latest.sessionId,
+              fencingToken: latest.fencingToken,
+            })
+            if (!stillAllowed) throw new Error('vercel-workspace: snapshot read capability expired during transfer')
+            yield chunk
+          }
         } catch (error) {
           failed = true
           throw error
