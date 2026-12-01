@@ -217,13 +217,21 @@ function legacyScopeDigest(session: Pick<WorkspaceSession,
   }), 'utf8').digest('hex')
 }
 
+function ownerLeaseDigest(session: Pick<WorkspaceSession, 'ownerId' | 'leaseId'>): string {
+  return createHash('sha256').update(JSON.stringify({
+    version: 1,
+    ownerId: session.ownerId,
+    leaseId: session.leaseId,
+  }), 'utf8').digest('hex')
+}
+
 function scopeTags(session: WorkspaceSession): Record<string, string> {
   if (!session.leaseId || !Number.isSafeInteger(session.fencingToken)) throw new Error('vercel-workspace: cannot tag a session without a lease fence')
   return {
     harness_provider: PROVIDER_TAG,
+    harness_workspace_scope: scopeDigest(session),
     harness_scope: scopeDigest(session),
-    harness_owner: session.ownerId,
-    harness_lease: session.leaseId,
+    harness_owner_lease: ownerLeaseDigest(session),
     harness_fence: String(session.fencingToken),
   }
 }
@@ -232,13 +240,18 @@ function snapshotReaderScopeDigest(
   session: Pick<WorkspaceSession, 'workspaceId' | 'projectId' | 'taskId' | 'sessionId'>,
   snapshotId: string,
 ): string {
-  const stableScope = scopeDigest(session)
-  const readerDigest = createHash('sha256').update(JSON.stringify({
-    scope: stableScope,
+  return createHash('sha256').update(JSON.stringify({
+    scope: scopeDigest(session),
     role: 'snapshot-reader',
     snapshotId,
   }), 'utf8').digest('hex')
-  return stableScope + ':' + readerDigest
+}
+
+function legacyCompositeSnapshotReaderScopeDigest(
+  session: Pick<WorkspaceSession, 'workspaceId' | 'projectId' | 'taskId' | 'sessionId'>,
+  snapshotId: string,
+): string {
+  return scopeDigest(session) + ':' + snapshotReaderScopeDigest(session, snapshotId)
 }
 
 function assertWorkspaceUserHome(user: VercelWorkspaceUser): VercelWorkspaceUser {
@@ -476,11 +489,15 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
 
   private assertSandboxScope(sandbox: VercelWorkspaceSandbox, session: WorkspaceSession): void {
     const tags = sandbox.tags
-    const current = tags?.['harness_scope'] === scopeDigest(session) &&
-      tags['harness_owner'] === session.ownerId && tags['harness_lease'] === session.leaseId &&
-      tags['harness_fence'] === String(session.fencingToken)
+    const stableScope = tags?.['harness_workspace_scope'] === scopeDigest(session) ||
+      tags?.['harness_scope'] === scopeDigest(session)
+    const currentOwnerLease = tags?.['harness_owner_lease'] === ownerLeaseDigest(session) ||
+      (tags?.['harness_owner'] === session.ownerId && tags?.['harness_lease'] === session.leaseId)
+    const current = stableScope && currentOwnerLease &&
+      tags?.['harness_fence'] === String(session.fencingToken)
     const legacy = tags?.['harness_scope'] === legacyScopeDigest(session) &&
-      tags['harness_owner'] === undefined && tags['harness_lease'] === undefined && tags['harness_fence'] === undefined
+      tags['harness_owner_lease'] === undefined && tags['harness_owner'] === undefined &&
+      tags['harness_lease'] === undefined && tags['harness_fence'] === undefined
     if (sandbox.name !== session.workspaceId || tags?.['harness_provider'] !== PROVIDER_TAG || (!current && !legacy)) {
       throw new Error('vercel-workspace: remote sandbox identity does not match the durable workspace scope')
     }
@@ -493,9 +510,14 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     readerName: string,
   ): void {
     const tags = sandbox.tags
+    const stableScope = tags?.['harness_workspace_scope'] === scopeDigest(session) ||
+      tags?.['harness_scope'] === legacyCompositeSnapshotReaderScopeDigest(session, snapshotId)
+    const readerScope = tags?.['harness_scope'] === snapshotReaderScopeDigest(session, snapshotId) ||
+      tags?.['harness_scope'] === legacyCompositeSnapshotReaderScopeDigest(session, snapshotId)
+    const currentOwnerLease = tags?.['harness_owner_lease'] === ownerLeaseDigest(session) ||
+      (tags?.['harness_owner'] === session.ownerId && tags?.['harness_lease'] === session.leaseId)
     if (sandbox.name !== readerName || tags?.['harness_provider'] !== PROVIDER_TAG ||
-        tags['harness_scope'] !== snapshotReaderScopeDigest(session, snapshotId) ||
-        tags['harness_owner'] !== session.ownerId || tags['harness_lease'] !== session.leaseId ||
+        !stableScope || !readerScope || !currentOwnerLease ||
         tags['harness_fence'] !== String(session.fencingToken)) {
       throw new Error('vercel-workspace: snapshot reader identity does not match the workspace fence and snapshot')
     }
@@ -507,11 +529,13 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     name: string,
   ): void {
     const tags = sandbox.tags
+    const stableScope = tags?.['harness_workspace_scope'] === scopeDigest(session) ||
+      tags?.['harness_scope'] === scopeDigest(session)
+    const currentOwnerLease = tags?.['harness_owner_lease'] === ownerLeaseDigest(session) ||
+      (tags?.['harness_owner'] === session.ownerId && tags?.['harness_lease'] === session.leaseId)
     if (sandbox.name !== name || !name.startsWith('harness-workspace-operation-') ||
         tags?.['harness_provider'] !== PROVIDER_TAG ||
-        tags['harness_scope'] !== scopeDigest(session) ||
-        tags['harness_owner'] !== session.ownerId ||
-        tags['harness_lease'] !== session.leaseId ||
+        !stableScope || !currentOwnerLease ||
         tags['harness_fence'] !== String(session.fencingToken)) {
       throw new Error('vercel-workspace: restored operation sandbox identity does not match the active workspace fence')
     }
