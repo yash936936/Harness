@@ -399,3 +399,9 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Disabled `app/desktop/bench/measure-electron.mjs` and `measure-tauri.mjs` before any setup or command invocation. Their previous instructions required native builds and process launches on a Windows developer host.
 - Removed host child-process use from `measure-lib.mjs`; its command, cold-start and PowerShell helpers now fail closed. Removed dynamic child-process imports from both entrypoints. Added D-117 regression coverage and updated the benchmark README to mark old Windows instructions historical only.
 - Desktop native build measurements are now deferred until a remote-sandbox-compatible workflow and scope are approved. See DBG-144. Fresh CI is required.
+
+
+## 2026-12-01 workspace enumeration allocation bound
+
+- `enumerateWorkspaceTree()` now checks the remaining manifest-entry quota immediately after `readdir()`, before copying child names, sorting, allocating the collision set, or inspecting children. A regression test verifies an oversized listing fails before any lstat call.
+- This bounds Harness-side duplicate metadata allocations only; the SDK has already materialized the `readdir()` result. Streaming directory enumeration remains an SDK-level limitation. See DBG-145. Fresh CI is required.
