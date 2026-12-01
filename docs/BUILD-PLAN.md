@@ -27,3 +27,18 @@ Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #
 
 Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
 
+
+
+## Run script.md execution ledger — 2026-12-01
+
+Baseline: default branch `main` at `f10b42d431d1def70272ffd543945ea078340f48`. Execution branch: `fix/filesystem-edit-conflicts-script-run`. No local development commands or live provider calls were run.
+
+| Loop ID | Goal / acceptance | Dependencies and risk | Status | Evidence / blocker |
+|---|---|---|---|---|
+| HARNESS-2026-12-01-L1 | Finish filesystem security fixes and verify NEW-01/NEW-05, path aliases, symlink and parent-swap handling. | Existing tools-local path/write contracts; residual cross-process and portable same-user TOCTOU risk must remain explicit. | in progress | PR #209 source fixes are present; earlier full CI run #46558474574 passed on head `66eff620`. Subsequent D-117 and benchmark commits require fresh run #1481 (`46560323259`), currently pending with no jobs returned yet. |
+| HARNESS-2026-12-01-L2 | Verify Phase 3 restart/reindex behavior and measure reindex at the 100,000-fact quota. | Depends on semantic paging/checkpoint implementation; risk is CI runtime and sampled RSS missing short-lived peaks. | in progress | DBG-156 raises the three-sample reindex benchmark from 2,000 to 100,000 facts. Run #1481 is pending; no near-quota reindex measurement is claimed. Concurrent-reader rebuild and long retained-history stress remain open. |
+| HARNESS-2026-12-01-L3 | Implement provider-backed byte reads/uploads, durable snapshot-manifest mapping, staged apply, conflict checks, rollback, and interrupted-transfer recovery. | Depends on existing workspace capability/fencing contracts, secret-path rules, SDK 3.9.1 behavior, and SQLite snapshot metadata. | pending | PR #212 supplies bounded metadata enumeration and passed run #1458 (`46559362976`). Transfer primitives and SQLite snapshot store exist, but `VercelWorkspaceSessionProvider` does not implement `WorkspaceTransferProvider`. No live Vercel call is authorized in this loop. |
+| HARNESS-2026-12-01-L4 | Close confirmed D-117 host execution routes and continue static reachability audit. | Must preserve D-110 permanent hold, D-117 cloud-only execution, and disabled `COMMAND_TOOL`. | in progress | PR #213 timing correction and docs passed run #1464 (`46559607614`). PR #209 adds DBG-155/AUD-063 to disable `HARNESS_ROUTER_CMD`; fresh run #1481 is pending. Full script/test/dynamic-import/downstream audit remains open. |
+| HARNESS-2026-12-01-L5 | Run final owner-authorized Vercel acceptance only after transfer, sync, lifecycle, and policy checks pass. | Requires owner-provided Vercel credentials and explicit project egress authorization. | deferred | D-117/D-118 prohibit treating fake-client tests or CI as live acceptance. Keep Vercel testing until the final stage, as requested. Exact owner action: authorize project egress and provide the approved credentials when the non-live gates are complete. |
+| HARNESS-2026-12-01-L6 | Complete full diff review, docs reconciliation, CI, and final handoff. | Depends on L1-L4; PR merge is a separate owner action. | pending | PRs #209, #212, and #213 remain open/unmerged; #212 and #213 passed their latest mandatory CI. PRs #210 and #211 also remain open with passing CI. Do not merge without an explicit merge request. |
+
