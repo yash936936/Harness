@@ -2705,3 +2705,15 @@ The earlier explicit-256 experiment CI #1603 measured 34.056 s p50 and 193,249,2
 
 ---
 
+
+## DBG-170 — semantic sidecar compaction fixture still exceeded 60 seconds on Windows Node 20 — 2026-12-01
+
+**Severity:** P2 CI reliability and test correctness  
+**Status:** Corrected on PR #215 branch; fresh CI pending.
+
+CI #1649 passed Ubuntu Node 20/22 and Windows Node 22, but Windows Node 20 timed out the 900-write sidecar compaction test at 60 seconds. Review also found two JSONL line-count assertions used a double-escaped newline delimiter, which would not split actual lines.
+
+The fixture now uses 600 writes with a 64-character revision suffix, still crossing the 64 KiB compaction threshold; it asserts compaction, a bounded sidecar, 600 durable event rows, and restart recovery of revision 599. The test timeout is 120 seconds. Both JSONL assertions now split on actual newline characters. No production logic was changed. Fresh full CI is required.
+
+---
+
