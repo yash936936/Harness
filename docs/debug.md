@@ -1,3 +1,16 @@
+## DBG-180 — PR #218 no-follow hashing and deterministic snapshot manifest primitives — 2026-12-01
+
+**Severity:** P1 security boundary implementation  
+**Status:** Helper implementation added; full CI and provider integration pending.
+
+PR #218 adds a digest-only guest command reusing the no-follow reader. It uses a fixed-size buffer, does not return file bytes to the host, validates the declared size, rejects symlinks/special files/hard links/privileged modes, and revalidates root, parent and leaf identities after reading. The host hash adapter bounds stdout and stderr, requires a single lowercase SHA-256 plus newline, checks exit status, and kills/waits on abort or failure. `createWorkspaceSnapshotManifestFromTree` hashes one file at a time, enforces sorted canonical paths, secret-path policy, file/entry/per-file/aggregate byte quotas, reconciles metadata totals, and computes the canonical manifest digest.
+
+Static review caught an over-escaped newline in the generated guest script before it was accepted; corrected in commit `6f1ab0ed5cb11c04e27569275d76cce04aee391b`. PR #218 CI run #1706 (`46602427653`) exposed a stale generated component inventory. The inventory was synchronized in commit `a0af075f45dc87dff5d3607c5f010ec0b8135f0f`; a subsequent docs check and complete matrix are still required. The Vercel deployment check also reports the account's daily deployment limit, so cloud deployment acceptance is unavailable and is not required for mock CI.
+
+**Boundary:** Manifest construction is not yet wired into `VercelWorkspaceSessionProvider` or `WorkspaceSnapshotStore`. No capability/fencing orchestration, snapshot persistence, diff collection, apply/recovery, or live Vercel acceptance has been implemented. `COMMAND_TOOL` remains disabled.
+
+---
+
 ## DBG-179 — PR #217 bounded guest byte-transfer primitives and CI closeout — 2026-12-01
 
 **Severity:** P1 security boundary implementation  
