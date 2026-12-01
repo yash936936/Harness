@@ -10,10 +10,11 @@ const limits: WorkspaceTransferLimits = {
   chunkBytes: 256,
 }
 
-function stat(kind: 'file' | 'directory' | 'symlink' | 'special', size = 0): VercelWorkspaceFileStat {
+function stat(kind: 'file' | 'directory' | 'symlink' | 'special', size = 0, nlink = 1): VercelWorkspaceFileStat {
   return {
     size,
     mode: kind === 'directory' ? 0o40755 : 0o100644,
+    nlink,
     isFile: () => kind === 'file',
     isDirectory: () => kind === 'directory',
     isSymbolicLink: () => kind === 'symlink',
@@ -60,6 +61,15 @@ describe('Vercel workspace filesystem enumeration', () => {
       { '/home/harness/workspace/link': stat('symlink') },
     )
     await expect(enumerateWorkspaceTree(fs, '/home/harness/workspace', limits)).rejects.toThrow(/symbolic links/)
+  })
+
+  it('rejects hard links that can alias protected files outside the workspace', async () => {
+    const hardlink = filesystem(
+      { '/home/harness/workspace': ['src.ts'] },
+      { '/home/harness/workspace/src.ts': stat('file', 1, 2) },
+    )
+    await expect(enumerateWorkspaceTree(hardlink, '/home/harness/workspace', limits))
+      .rejects.toThrow(/hard-linked files/)
   })
 
   it('rejects special files and paths covered by secret policy', async () => {
