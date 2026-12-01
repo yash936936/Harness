@@ -227,6 +227,9 @@ export class LocalTools extends Service {
         } catch (e: any) {
           if (e?.code === 'EEXIST') throw new ExistsError()
           if (e?.code === 'EPERM' || e?.code === 'ENOTSUP' || e?.code === 'EXDEV' || e?.code === 'ENOSYS') {
+            // Revalidate after the failed hard-link syscall and immediately before the path-based fallback.
+            // This narrows the directory-swap window for filesystems that cannot create hard links.
+            assertSameDir(this.realRoot, dir, id)
             // Filesystem without hard links: fall back to an exclusive create (not crash-atomic, still never replaces).
             try {
               const fh = await open(abs, 'wx')
