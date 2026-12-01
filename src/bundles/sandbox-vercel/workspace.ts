@@ -688,7 +688,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
   }): Promise<WorkspaceSnapshotManifest> {
     if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
     validateWorkspaceTransferLimits(input.limits)
-    const session = await this.assertSession(input.workspaceId, ['ready', 'running'])
+    const session = await this.assertSession(input.workspaceId, ['ready'])
     const capability = input.capability
     if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
         input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
@@ -702,7 +702,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     const authorize = async (path: string): Promise<void> => {
       input.signal?.throwIfAborted()
       await this.assertEgress(session.projectId)
-      const current = await this.assertSession(input.workspaceId, ['ready', 'running'])
+      const current = await this.assertSession(input.workspaceId, ['ready'])
       if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
           current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken) {
         throw new Error('vercel-workspace: workspace fence changed during snapshot collection')
@@ -722,7 +722,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     await authorize('')
     const tree = await this.enumerateWorkspace(input.workspaceId, capability, input.limits, input.signal)
     input.signal?.throwIfAborted()
-    const active = await this.assertSession(input.workspaceId, ['ready', 'running'])
+    const active = await this.assertSession(input.workspaceId, ['ready'])
     const sandbox = await this.getSandbox(active, true, input.signal)
     let stopped = false
     try {
