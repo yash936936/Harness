@@ -42,3 +42,8 @@ Baseline: default branch `main` at `f10b42d431d1def70272ffd543945ea078340f48`. E
 | HARNESS-2026-12-01-L5 | Run final owner-authorized Vercel acceptance only after transfer, sync, lifecycle, and policy checks pass. | Requires owner-provided Vercel credentials and explicit project egress authorization. | deferred | D-117/D-118 prohibit treating fake-client tests or CI as live acceptance. Keep Vercel testing until the final stage, as requested. Exact owner action: authorize project egress and provide the approved credentials when the non-live gates are complete. |
 | HARNESS-2026-12-01-L6 | Complete full diff review, docs reconciliation, CI, and final handoff. | Depends on L1-L4; PR merge is a separate owner action. | pending | PRs #209, #210, #211, #212, and #213 remain open/unmerged. PR #209 includes AUD-064/DBG-158, AUD-065/DBG-160, DBG-159, DBG-161/164, and the cross-spawn dependency fix; merge-ref run #1548 (`46583961516`) passed all 10 mandatory jobs. PRs #210-213 retain their previously passing PR-head CI evidence. Do not merge without an explicit merge request. |
 
+
+
+## 2026-12-01 Phase 3 reindex benchmark result — DBG-169
+
+CI run #1569 (`46586623560`) passed all 10 mandatory jobs on PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6`. Three fresh-process samples at the 100,000-fact quota measured reindex p50/p95 103.86/108.60 seconds, throughput p50/p95 962.8/968.1 facts/s, and sampled RSS increase p50/p95 855.3/888.0 MiB. Each sample used 64-item embedding/upsert batches and verified all 100,000 vectors. The 839-872 MiB outer-stage RSS increase is not explained by per-invocation nested stage deltas; cumulative native/retained-memory attribution is the next Phase 3 task. See DBG-169. This does not close Loop 2.

@@ -252,3 +252,11 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 
 - DBG-156 expands the architecture semantic-reindex workload from 2,000 to 100,000 facts for three samples, matching the configured active-fact ceiling. It measures elapsed time, facts/second, sampled process RSS, embedding/upsert batch sizes, and durable/index/checkpoint file sizes.
 - Fresh CI run #1480 (`46560242220`) is pending. No 100k reindex performance or memory result is claimed until the architecture job completes. The 5 ms RSS sampler may miss short-lived peaks; three samples do not establish a stable p95 or constant-memory behavior.
+
+
+## 2026-12-01 fresh-process semantic reindex benchmark — CI #1569
+
+- PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run #1569 (`46586623560`), including the full Ubuntu/Windows Node 20/22 matrix and architecture baseline.
+- 100,000 active facts, three fresh child-process samples: reindex elapsed p50/p95 103,859.593/108,598.253 ms; throughput p50/p95 962.8/968.1 facts/s; sampled RSS increase p50/p95 896,860,160/931,106,816 bytes. Event log ~32.6 MiB; compact identity sidecar ~18.0 MiB. Embedding/upsert batches are 64; 100,000 vectors verified.
+- Fresh processes remove prior cross-sample memory carryover, but the 839-872 MiB outer reindex-core RSS increase remains unexplained by per-invocation nested stage deltas. The profiler must add cumulative phase attribution before identifying the source. See DBG-169. This is not constant-memory evidence.
+- Vercel live acceptance remains deferred to the final stage.

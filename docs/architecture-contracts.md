@@ -442,3 +442,10 @@ The four D-119 owner decisions are approved and binding for the initial implemen
 4. **Workspace crash recovery:** another process may resume a crashed workspace only after the prior lease has expired, ownership is explicitly acquired, and the provider validates recoverability. If any condition cannot be established, create a fresh workspace. Lease expiry alone is not proof that recovery is safe.
 
 These choices are recorded as binding D-119 policy in `docs/decisions.md`. Phase 2 implementation and tests must enforce them. Changing any choice requires a new decision record and migration review.
+
+
+### 2026-12-01 semantic reindex at the 100,000-fact quota
+
+CI #1569 (`46586623560`) on PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs. Three fresh child-process samples reindexed 100,000 active facts each using 64-item embedding and vector-upsert batches, verified 100,000 vectors, and removed their fixtures. Elapsed p50/p95 was 103,859.593/108,598.253 ms; throughput p50/p95 was 962.8/968.1 facts/s; sampled RSS increase p50/p95 was 896,860,160/931,106,816 bytes. The source event log was approximately 32.6 MiB and the compact identity sidecar approximately 18.0 MiB.
+
+Fresh processes eliminate cross-sample RSS carryover, but the outer reindex-core stage retained approximately 839-872 MiB of sampled RSS growth. Nested stage deltas are per invocation and do not explain cumulative retention across 1,563 upsert batches. The result is a measured scaling risk, not proof of a native leak or constant-memory behavior. Cumulative stage attribution and a controlled vector-store comparison remain open (DBG-169).

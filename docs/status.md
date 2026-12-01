@@ -548,3 +548,11 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 
 - Added a fail-fast underflow check to `endStage()` and an end-of-sample assertion that no profiler stage frames remain open. This prevents malformed nested stage accounting from producing apparently valid reports. See DBG-168.
 - Commit `f0595cc9cb15956e661affc041142041709f968a`; fresh CI is required.
+
+
+## 2026-12-01 semantic reindex 100k fresh-process benchmark
+
+- CI run #1569 (`46586623560`) passed all 10 mandatory jobs on PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6`.
+- Three fresh-process 100,000-fact reindex samples: elapsed p50/p95 103,859.593/108,598.253 ms; throughput p50/p95 962.8/968.1 facts/s; sampled RSS increase p50/p95 896,860,160/931,106,816 bytes (855.3/888.0 MiB). Each sample embedded/upserted in 64-item batches and verified 100,000 vectors.
+- The outer reindex-core RSS increase was about 839-872 MiB. Individual nested-stage invocation deltas do not explain retained memory across 1,563 batches. The current profiler cannot attribute cumulative native RSS to one stage. See DBG-169. Phase 3 remains open; no constant-memory claim is made.
+- The informational acceptance job did not perform live Vercel acceptance.

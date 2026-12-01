@@ -2543,3 +2543,16 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** `endStage()` now throws on an empty stack, and `runSample()` verifies that all frames are closed after post-reindex validation. This turns scope imbalance into a benchmark failure rather than silently emitting incomplete stage metrics.
 
 **Validation boundary:** Committed on PR #209 at `f0595cc9cb15956e661affc041142041709f968a`. Fresh architecture benchmark and full CI are required. No local benchmark was run.
+
+
+## DBG-169 — 100k semantic reindex memory evidence and unresolved retained RSS — 2026-12-01
+
+**Workload:** CI run #1569 (`46586623560`) ran the 100,000-active-fact semantic reindex benchmark in three fresh child processes on Ubuntu Linux x64 / Node 22.12.0. Each sample created a fresh semantic store and LanceDB collection, embedded/upserted 100,000 facts in 64-item batches (1,563 embedding requests and 1,563 vector upserts), verified 100,000 vectors, and removed its fixture. Durable source history was approximately 32.6 MiB and the compact identity sidecar approximately 18.0 MiB per sample.
+
+**Results:** Reindex elapsed p50/p95 was 103,859.593 / 108,598.253 ms; throughput p50/p95 was 962.8 / 968.1 facts/s. Sampled process RSS increase p50/p95 was 896,860,160 / 931,106,816 bytes (approximately 855.3 / 888.0 MiB). Three-sample p95 is the maximum, not a stable tail estimate. Every sample ran in a fresh process, removing the previous cross-sample RSS carryover.
+
+**Attribution finding:** The outer reindex-core stage recorded approximately 839-872 MiB of sampled RSS growth. Individual nested stage invocation deltas were much smaller: legacy migration approximately 62-64 MiB, index load/rebuild approximately 46-49 MiB, source-page reads approximately 0.4-1.8 MiB, embedding approximately 0 MiB RSS (about 0.2 MiB heap), and a single vector-upsert invocation approximately 25.4-25.6 MiB RSS. The profiler intentionally measures each repeated nested invocation against its own entry baseline, so those deltas do not account for memory retained cumulatively across 1,563 batches. Absolute stage peaks include already-retained process memory. The current evidence therefore does **not** identify a single allocating subsystem or prove a native-memory leak.
+
+**Next investigation:** Add cumulative per-phase retained-RSS accounting and a controlled vector-store comparison, then determine whether repeated LanceDB merge-upserts, fragment/compaction state, allocator retention, or another operation explains the cumulative growth. Do not increase batch sizes or replace idempotent upserts until crash/restart semantics are preserved and comparative evidence exists.
+
+**Validation:** Run #1569 passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, tests, docs/component drift, security/dependency checks, license inventory, architecture baseline, and `ci-pass`. The informational acceptance gate did not run live Vercel tests. No local benchmark or live provider call was made.
