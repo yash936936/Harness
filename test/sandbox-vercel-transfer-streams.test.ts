@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto'
+import * as fs from 'node:fs'
+import { mkdtemp, mkdir, writeFile, lstat, rm, symlink, readdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BoundedBase64Decoder, WorkspaceFindRecordParser, hashWorkspaceTransferFile, writeWorkspaceTransferFileToStdin, type WorkspaceRemoteEntry, type WorkspaceStdinCommand, type WorkspaceTransferRemoteUser } from '../src/bundles/sandbox-vercel/transfer-streams.js'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits } from '../src/architecture/contracts.js'
+import { runGuestWorkspaceCleanupStaging } from '../src/bundles/sandbox-vercel/guest-transfer.js'
 
 const nul = String.fromCharCode(0)
 const record = (kind: string, size: string, mode: string, path: string, nlink = kind === 'f' ? '1' : '2') =>
@@ -16,6 +21,43 @@ const limits: WorkspaceTransferLimits = {
 }
 
 describe('bounded Vercel workspace transfer streams', () => {
+  it('removes an empty private staging directory before snapshot publication', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'workspace-stage-clean-'))
+    try {
+      await mkdir(join(home, '.harness-transfer'), { mode: 0o700 })
+      await runGuestWorkspaceCleanupStaging(fs, [home])
+      await expect(lstat(join(home, '.harness-transfer'))).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  it('fails closed and preserves leftover staged files instead of snapshotting them', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'workspace-stage-leftover-'))
+    const staging = join(home, '.harness-transfer')
+    try {
+      await mkdir(staging, { mode: 0o700 })
+      await writeFile(join(staging, 'unconsumed-upload'), 'must-not-enter-snapshot')
+      await expect(runGuestWorkspaceCleanupStaging(fs, [home])).rejects.toThrow()
+      await expect(readdir(staging)).resolves.toEqual(['unconsumed-upload'])
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  it('does not follow a staging-directory symlink during cleanup', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'workspace-stage-link-'))
+    const outside = await mkdtemp(join(tmpdir(), 'workspace-stage-outside-'))
+    try {
+      await symlink(outside, join(home, '.harness-transfer'))
+      await expect(runGuestWorkspaceCleanupStaging(fs, [home])).rejects.toThrow()
+      await expect(readdir(outside)).resolves.toEqual([])
+    } finally {
+      await rm(home, { recursive: true, force: true })
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
   it('hashes remote files with a no-follow guest script and digest-only output', async () => {
     const digest = 'a'.repeat(64)
     let options: Record<string, unknown> | undefined
