@@ -10,7 +10,6 @@ import * as routerRuntimeBundle from '../src/bundles/router/index.js'
 import { bootProfileCoding } from '../src/profiles/profile-coding.js'
 import { NEEDLE_PIN, ROUTER_BINDING } from '../src/bundles/model-store/index.js'
 
-const FAKE = join(__dirname, 'fixtures', 'fake-needle.mjs')
 const dirs: string[] = []
 afterEach(async () => {
   for (const d of dirs.splice(0)) {
