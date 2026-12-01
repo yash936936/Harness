@@ -2,7 +2,7 @@
 
 | Loop | Goal | Status | Evidence / next check |
 |---|---|---|---|
-| MEM-REINDEX-256 | Determine whether larger vector upsert batches reduce 100k semantic reindex RSS/time | In progress | Baseline CI #1581: 64-row batches, 1,563 upserts, ~902 MB RSS delta p50; experiment branch uses 256-row vector batches, CI comparison pending |
+| MEM-REINDEX-256 | Reduce 100k semantic reindex RSS/time with larger vector upsert batches | Implemented, fresh CI pending | CI #1603: 256-row batches reduced p50 RSS delta from 902 MB to 193 MB and p50 time from 128.245 s to 34.056 s; production default changed and benchmark now verifies it |
 | MEM-REINDEX-READS | Reduce repeated per-fact source range-open overhead without weakening no-follow checks | Pending | Current page reads about 100k fact ranges; requires one-handle bounded range API and cross-platform security tests |
 | MEM-REINDEX-ROOT | Attribute LanceDB mergeInsert retained allocation vs. native table/cache behavior | Pending | Stage metrics point to vector-upsert; need compare 256 batch and inspect memory after table close/reopen |
 
