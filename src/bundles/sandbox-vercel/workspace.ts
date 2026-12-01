@@ -13,9 +13,12 @@ import type {
   WorkspaceSessionStore,
   RecoverWorkspaceSessionInput,
   WorkspaceTransferLimits,
+  WorkspaceTransferScope,
+  WorkspaceSnapshotManifest,
 } from '../../architecture/contracts.js'
 import { validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
-import { enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
+import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
+import { hashWorkspaceTransferFile } from './transfer-streams.js'
 
 const PROVIDER_TAG = 'harness-workspace-v1'
 const WORKSPACE_USER = 'harness'
@@ -630,6 +633,85 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     } finally {
       try { await this.stopSandbox(sandbox, session.projectId) }
       catch (error) { throw new Error(`vercel-workspace: workspace enumeration stop/snapshot was not confirmed (${detail(error)})`) }
+    }
+  }
+
+  /**
+   * Create a content-hashed snapshot under a collect capability. Enumeration
+   * and each per-file hash are independently fenced and capability checked.
+   */
+  async createSnapshot(input: WorkspaceTransferScope & {
+    readonly limits: WorkspaceTransferLimits
+    readonly signal?: AbortSignal
+  }): Promise<WorkspaceSnapshotManifest> {
+    validateWorkspaceTransferLimits(input.limits)
+    const session = await this.assertSession(input.workspaceId, ['ready', 'running'])
+    const capability = input.capability
+    if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
+        input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
+        capability.workspaceId !== input.workspaceId || capability.projectId !== session.projectId ||
+        capability.taskId !== session.taskId || capability.sessionId !== session.sessionId ||
+        capability.fencingToken !== session.fencingToken || !capability.operations.includes('collect') ||
+        !capability.operations.includes('list') || !Number.isFinite(Date.parse(capability.expiresAt)) ||
+        Date.parse(capability.expiresAt) <= this.now()) {
+      throw new Error('vercel-workspace: snapshot capability or workspace scope is invalid')
+    }
+    const authorize = async (path: string): Promise<void> => {
+      input.signal?.throwIfAborted()
+      const current = await this.assertSession(input.workspaceId, ['ready', 'running'])
+      if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
+          current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken) {
+        throw new Error('vercel-workspace: workspace fence changed during snapshot collection')
+      }
+      const allowed = await this.sessions.authorizeCapability({
+        token: capability.token,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        workspaceId: input.workspaceId,
+        operation: 'collect',
+        path,
+        now: this.now(),
+      })
+      if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
+    }
+    await authorize('')
+    const tree = await this.enumerateWorkspace(input.workspaceId, capability, input.limits, input.signal)
+    input.signal?.throwIfAborted()
+    const active = await this.assertSession(input.workspaceId, ['ready', 'running'])
+    const sandbox = await this.getSandbox(active, true, input.signal)
+    let snapshotId: string | undefined
+    try {
+      const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+      const manifestEntries = await createWorkspaceSnapshotManifestFromTree({
+        snapshotId: 'pending-snapshot-id',
+        projectId: session.projectId,
+        taskId: session.taskId,
+        createdAt: new Date(this.now()).toISOString(),
+        tree,
+        limits: input.limits,
+        signal: input.signal,
+        async hashFile(entry) {
+          await authorize(entry.path)
+          return hashWorkspaceTransferFile(user, entry, input.limits, { signal: input.signal })
+        },
+      })
+      await authorize('')
+      snapshotId = await this.stopSandbox(sandbox, session.projectId)
+      return {
+        ...manifestEntries,
+        snapshotId,
+        manifestSha256: '',
+      }
+    } catch (error) {
+      if (!snapshotId) {
+        try { await this.stopSandbox(sandbox, session.projectId) }
+        catch (stopError) {
+          throw new Error('vercel-workspace: snapshot collection failed (' + detail(error) +
+            '); sandbox stop was not confirmed (' + detail(stopError) + ')')
+        }
+      }
+      throw error
     }
   }
 
