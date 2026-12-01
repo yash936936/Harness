@@ -1798,6 +1798,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         capability.fencingToken !== session.fencingToken || !capability.operations.includes('read')) {
       throw new Error('vercel-workspace: snapshot read capability or workspace scope is invalid')
     }
+    if (typeof input.snapshotId !== 'string' || !/^snap_[A-Za-z0-9_-]{1,200}$/.test(input.snapshotId)) {
+      throw new TypeError('vercel-workspace: snapshot ID is invalid')
+    }
     const manifest = await this.snapshots.get(input.workspaceId, input.snapshotId)
     if (!manifest) throw new Error('vercel-workspace: snapshot manifest was not found')
     validateWorkspaceSnapshotManifest(manifest, WORKSPACE_TRANSFER_HARD_LIMITS)
@@ -1826,7 +1829,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         projectId: current.projectId,
         taskId: current.taskId,
         sessionId: current.sessionId,
-        now: provider.now(),
+        now: this.now(),
       })
       if (!allowed) throw new Error('vercel-workspace: snapshot read capability expired or was revoked')
     }
