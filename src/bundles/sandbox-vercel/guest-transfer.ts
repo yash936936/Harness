@@ -238,6 +238,93 @@ export async function runGuestWorkspaceWrite(
   }
 }
 
+
+/** Install one already-validated staged file into an isolated workspace without following parents. */
+export async function runGuestWorkspaceInstall(
+  fs: GuestFs,
+  crypto: GuestCrypto,
+  args: readonly string[],
+): Promise<void> {
+  const [homePath, stagePath, destination, sizeText, expectedSha256, modeText] = args
+  const size = Number(sizeText)
+  const mode = Number(modeText)
+  const validRelative = (value: string, max: number) => value.length > 0 && value.length <= max &&
+    !value.startsWith('/') && !value.includes('\\\\') &&
+    value.split('/').every((part) => part && part !== '.' && part !== '..' && /^[A-Za-z0-9_.-]{1,128}$/.test(part))
+  if (!homePath || !validRelative(stagePath ?? '', 512) || !validRelative(destination ?? '', 1_024) ||
+      !Number.isSafeInteger(size) || size < 0 || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
+      !Number.isSafeInteger(mode) || mode < 0 || mode > 0o777) throw new TypeError('invalid staged install request')
+  const noFollow = fs.constants.O_NOFOLLOW
+  const directory = fs.constants.O_DIRECTORY
+  if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
+  const dirFlags = fs.constants.O_RDONLY | directory | noFollow
+  let homeFd = -1, stageParentFd = -1, workspaceFd = -1, destinationParentFd = -1, fileFd = -1
+  try {
+    homeFd = fs.openSync(homePath, dirFlags)
+    stageParentFd = fs.openSync('/proc/self/fd/' + homeFd + '/.harness-transfer', dirFlags)
+    for (const part of stagePath!.split('/').slice(0, -1)) {
+      const next = fs.openSync('/proc/self/fd/' + stageParentFd + '/' + part, dirFlags)
+      if (stageParentFd !== -1) fs.closeSync(stageParentFd)
+      stageParentFd = next
+    }
+    const stagedName = stagePath!.split('/').at(-1)!
+    fileFd = fs.openSync('/proc/self/fd/' + stageParentFd + '/' + stagedName, fs.constants.O_RDONLY | noFollow)
+    const before = fs.fstatSync(fileFd)
+    if (!before.isFile() || before.nlink !== 1 || before.size !== size) throw new TypeError('staged file metadata mismatch')
+    const hash = crypto.createHash('sha256'), buffer = Buffer.alloc(64 * 1024)
+    let total = 0
+    while (true) {
+      const count = fs.readSync(fileFd, buffer, 0, buffer.length, null)
+      if (!count) break
+      total += count
+      if (total > size) throw new RangeError('staged file exceeds declared size')
+      hash.update(buffer.subarray(0, count))
+    }
+    if (total !== size || hash.digest('hex') !== expectedSha256) throw new TypeError('staged file digest mismatch')
+    fs.closeSync(fileFd); fileFd = -1
+    workspaceFd = fs.openSync('/proc/self/fd/' + homeFd + '/workspace', dirFlags)
+    destinationParentFd = workspaceFd
+    for (const part of destination!.split('/').slice(0, -1)) {
+      const path = '/proc/self/fd/' + destinationParentFd + '/' + part
+      let next: number
+      try { next = fs.openSync(path, dirFlags) }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        fs.mkdirSync(path, { mode: 0o700 })
+        next = fs.openSync(path, dirFlags)
+      }
+      if (destinationParentFd !== workspaceFd) fs.closeSync(destinationParentFd)
+      destinationParentFd = next
+    }
+    const destinationName = destination!.split('/').at(-1)!
+    const destinationPath = '/proc/self/fd/' + destinationParentFd + '/' + destinationName
+    try {
+      const existing = fs.lstatSync(destinationPath)
+      if (!existing.isFile() || existing.nlink !== 1 || (existing.mode & 0o7000) !== 0) {
+        throw new TypeError('destination is not a regular transferable file')
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    fs.renameSync('/proc/self/fd/' + stageParentFd + '/' + stagedName, destinationPath)
+    const installedFd = fs.openSync(destinationPath, fs.constants.O_RDONLY | noFollow)
+    try {
+      const installed = fs.fstatSync(installedFd)
+      if (!installed.isFile() || installed.nlink !== 1 || installed.size !== size || (installed.mode & 0o777) !== mode) {
+        throw new TypeError('installed file metadata mismatch')
+      }
+    } finally { fs.closeSync(installedFd) }
+    fs.fsyncSync(destinationParentFd)
+    fs.fsyncSync(stageParentFd)
+  } finally {
+    if (fileFd >= 0) fs.closeSync(fileFd)
+    if (destinationParentFd >= 0 && destinationParentFd !== workspaceFd) fs.closeSync(destinationParentFd)
+    if (workspaceFd >= 0) fs.closeSync(workspaceFd)
+    if (stageParentFd >= 0) fs.closeSync(stageParentFd)
+    if (homeFd >= 0) fs.closeSync(homeFd)
+  }
+}
+
 export const WORKSPACE_READ_SCRIPT =
   `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), process.stdout, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-read-failed\\n'); process.exitCode = 1 })`
 
@@ -246,3 +333,6 @@ export const WORKSPACE_HASH_SCRIPT =
 
 export const WORKSPACE_WRITE_SCRIPT =
   `(${runGuestWorkspaceWrite.toString()})(require('node:fs'), require('node:crypto'), process.stdin, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-write-failed\\n'); process.exitCode = 1 })`
+
+export const WORKSPACE_INSTALL_SCRIPT =
+  `(${runGuestWorkspaceInstall.toString()})(require('node:fs'), require('node:crypto'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-install-failed\\\\n'); process.exitCode = 1 })`
