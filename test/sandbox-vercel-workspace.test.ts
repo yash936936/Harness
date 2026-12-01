@@ -314,7 +314,7 @@ describe('Vercel workspace tree enumeration security', () => {
     const digest = createHash('sha256').update(bytes).digest('hex')
     const { fake, provider, runtime, snapshots, clock } = await setup({
       findOutput: findRecord('f', '3', '644', '1', 'a.txt'),
-      hashOutput: digest + '\\n',
+      hashOutput: digest + '\n',
     })
     const session = await runtime.open({
       taskId: 'task-upload-snapshot',
