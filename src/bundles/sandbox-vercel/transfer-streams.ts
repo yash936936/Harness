@@ -355,7 +355,7 @@ export function createWorkspaceTransferFileFromLogs(
       if (!waited.ok) throw waited.error
       const result = waited.result
       if (result.exitCode !== 0) {
-        throw new Error(`workspace transfer: remote reader exited with code ${String(result.exitCode)}`)
+        throw new Error('workspace transfer: remote reader exited with code ' + String(result.exitCode))
       }
       if (encodedBytes !== expectedEncodedBytes || offset !== sizeBytes) {
         throw new TypeError('workspace transfer: remote read byte count does not match its declaration')
@@ -489,7 +489,7 @@ export async function writeWorkspaceTransferFileToStdin(
     const result = await command.wait({ signal })
     settled = true
     if (result.exitCode !== 0) {
-      throw new Error(`workspace transfer: remote staging writer exited with code ${String(result.exitCode)}`)
+      throw new Error('workspace transfer: remote staging writer exited with code ' + String(result.exitCode))
     }
   } catch (error) {
     if (!settled) {
