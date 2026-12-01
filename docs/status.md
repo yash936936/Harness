@@ -492,3 +492,10 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - DBG-159 isolates the three 100,000-fact semantic reindex samples into fresh child Node processes. Each worker creates and removes its own fixture and vector database; the parent aggregates only completed sample results.
 - The old run #1493 measurements remain historical evidence from three sequential samples in one process. No isolated-process memory result is claimed until the latest architecture CI job completes.
 - Fresh CI is required for the updated source and documentation. It must pass all mandatory Ubuntu/Windows Node 20/22 jobs, docs, dependency/security, license inventory, architecture baseline, and `ci-pass`.
+
+
+## 2026-12-01 Windows host test runner restriction
+
+- The script inventory found `scripts/test-windows-paused-lock.ps1` still ran `npm run test` on the developer host. Disabled it with a fail-closed D-117 message and added a static regression.
+- The ordinary cross-process session-log tests remain in GitHub Actions. The special PsSuspend host experiment is deferred; no host process or test command was run.
+- Recorded AUD-065 / DBG-160 (P1). Full D-110/D-117 script and downstream reachability review remains open.
