@@ -230,11 +230,8 @@ function snapshotReaderScopeDigest(
   snapshotId: string,
 ): string {
   return createHash('sha256').update(JSON.stringify({
-    version: 1,
-    workspaceId: session.workspaceId,
-    projectId: session.projectId,
-    taskId: session.taskId,
-    sessionId: session.sessionId,
+    scope: scopeDigest(session),
+    role: 'snapshot-reader',
     snapshotId,
   }), 'utf8').digest('hex')
 }
@@ -1372,103 +1369,138 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     readonly signal?: AbortSignal
   }): Promise<WorkspaceTransferFile> {
     if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
+    if (!isWorkspaceTransferPathAllowed(input.path)) throw new TypeError('vercel-workspace: snapshot read path is not allowed')
+    if (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 0 ||
+        input.maxBytes > WORKSPACE_TRANSFER_HARD_LIMITS.maxFileBytes ||
+        !Number.isSafeInteger(input.chunkBytes) || input.chunkBytes < 3 ||
+        input.chunkBytes > WORKSPACE_TRANSFER_HARD_LIMITS.chunkBytes) {
+      throw new RangeError('vercel-workspace: snapshot read limits are invalid')
+    }
+    const readLimits: WorkspaceTransferLimits = {
+      maxFiles: 1,
+      maxEntries: 1,
+      maxFileBytes: Math.max(1, input.maxBytes, input.chunkBytes),
+      maxTotalBytes: Math.max(1, input.maxBytes, input.chunkBytes),
+      chunkBytes: input.chunkBytes,
+    }
+    validateWorkspaceTransferLimits(readLimits)
     const session = await this.assertSession(input.workspaceId, ['ready'])
     const capability = input.capability
     if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
         input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
         capability.workspaceId !== input.workspaceId || capability.projectId !== session.projectId ||
         capability.taskId !== session.taskId || capability.sessionId !== session.sessionId ||
-        capability.fencingToken !== session.fencingToken || !capability.operations.includes('collect') ||
-        !Number.isFinite(Date.parse(capability.expiresAt)) || Date.parse(capability.expiresAt) <= this.now()) {
+        capability.fencingToken !== session.fencingToken || !capability.operations.includes('read')) {
       throw new Error('vercel-workspace: snapshot read capability or workspace scope is invalid')
     }
-    const path = canonicalWorkspacePath(input.path)
-    if (!path || path !== input.path || !isWorkspaceTransferPathAllowed(path)) {
-      throw new TypeError('vercel-workspace: snapshot read path is not allowed')
-    }
-    if (typeof input.snapshotId !== 'string' || !/^snap_[A-Za-z0-9_-]{1,200}$/.test(input.snapshotId) ||
-        !Number.isSafeInteger(input.maxBytes) || input.maxBytes < 1 || input.maxBytes > 64 * 1024 * 1024 ||
-        !Number.isSafeInteger(input.chunkBytes) || input.chunkBytes < 1 ||
-        input.chunkBytes > 1024 * 1024 || input.chunkBytes > input.maxBytes) {
-      throw new RangeError('vercel-workspace: snapshot read limits or ID are invalid')
-    }
-    const limits: WorkspaceTransferLimits = {
-      maxFiles: 50_000,
-      maxEntries: 100_000,
-      maxFileBytes: 64 * 1024 * 1024,
-      maxTotalBytes: 512 * 1024 * 1024,
-      chunkBytes: input.chunkBytes,
-    }
-    validateWorkspaceTransferLimits(limits)
     const manifest = await this.snapshots.get(input.workspaceId, input.snapshotId)
-    if (!manifest || manifest.snapshotId !== input.snapshotId ||
-        manifest.projectId !== session.projectId || manifest.taskId !== session.taskId) {
-      throw new Error('vercel-workspace: snapshot manifest is missing or belongs to another task')
+    if (!manifest) throw new Error('vercel-workspace: snapshot manifest was not found')
+    validateWorkspaceSnapshotManifest(manifest, WORKSPACE_TRANSFER_HARD_LIMITS)
+    if (manifest.projectId !== session.projectId || manifest.taskId !== session.taskId ||
+        manifest.snapshotId !== input.snapshotId) {
+      throw new Error('vercel-workspace: snapshot manifest scope does not match the current workspace')
     }
-    validateWorkspaceSnapshotManifest(manifest, limits)
-    const entry = manifest.entries.find((candidate) => candidate.path === path)
-    if (!entry || entry.kind !== 'file' || entry.sizeBytes > input.maxBytes) {
-      throw new Error('vercel-workspace: snapshot file is missing or exceeds the requested byte limit')
-    }
+    const entry = manifest.entries.find((candidate) => candidate.path === input.path)
+    if (!entry || entry.kind !== 'file') throw new Error('vercel-workspace: snapshot file was not found')
+    if (entry.sizeBytes > input.maxBytes) throw new RangeError('vercel-workspace: snapshot file exceeds the requested byte limit')
+
     const authorize = async (): Promise<void> => {
       input.signal?.throwIfAborted()
       await this.assertEgress(session.projectId)
       const current = await this.assertSession(input.workspaceId, ['ready'])
       if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
-          current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken) {
-        throw new Error('vercel-workspace: workspace fence changed during snapshot read')
+          current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken ||
+          current.leaseId !== session.leaseId) {
+        throw new Error('vercel-workspace: snapshot read session fence changed')
       }
       const allowed = await this.sessions.authorizeCapability({
-        token: capability.token,
-        projectId: session.projectId,
-        taskId: session.taskId,
-        sessionId: session.sessionId,
+        capability,
         workspaceId: input.workspaceId,
-        operation: 'collect',
-        path,
-        now: this.now(),
+        operation: 'read',
+        path: input.path,
+        projectId: current.projectId,
+        taskId: current.taskId,
+        sessionId: current.sessionId,
+        fencingToken: current.fencingToken,
       })
-      if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
+      if (!allowed) throw new Error('vercel-workspace: snapshot read capability expired or was revoked')
     }
     await authorize()
-    const client = await this.getClient()
-    const snapshotFile = {
-      path,
-      sizeBytes: entry.sizeBytes,
-      sha256: entry.sha256!,
-    }
+
     const provider = this
-    async function* readChunks(): AsyncGenerator<WorkspaceTransferChunk> {
-      input.signal?.throwIfAborted()
-      await authorize()
-      const readerName = 'hwsr-' + randomBytes(12).toString('hex')
-      const reader = await client.create({
-        name: readerName,
-        source: { type: 'snapshot', snapshotId: input.snapshotId },
-        persistent: false,
-        networkPolicy: 'deny-all',
-        timeout: provider.sandboxTimeoutMs,
-        snapshotExpiration: provider.snapshotExpirationMs,
-        keepLastSnapshots: { count: 1, deleteEvicted: true },
-        tags: scopeTags(session),
-        signal: input.signal,
-      })
-      try {
-        const expectedTags = scopeTags(session)
-        if (reader.name !== readerName || Object.entries(expectedTags).some(([key, value]) => reader.tags?.[key] !== value)) {
-          throw new Error('vercel-workspace: snapshot reader sandbox identity does not match the workspace fence')
+    const chunks: AsyncIterable<WorkspaceTransferChunk> = {
+      async *[Symbol.asyncIterator]() {
+        await authorize()
+        const current = await provider.assertSession(input.workspaceId, ['ready'])
+        const client = await provider.getClient()
+        const readerName = 'harness-snapshot-reader-' + randomUUID()
+        const tags = {
+          ...scopeTags(current),
+          harness_scope: snapshotReaderScopeDigest(current, input.snapshotId),
         }
-        const user = assertWorkspaceUserHome(reader.asUser(WORKSPACE_USER))
-        const file = createWorkspaceTransferReadFile(user, snapshotFile, limits, { signal: input.signal })
-        for await (const chunk of file.chunks) {
+        const sandbox = await client.create({
+          name: readerName,
+          persistent: false,
+          source: { type: 'snapshot', snapshotId: input.snapshotId },
+          networkPolicy: 'deny-all',
+          timeout: Math.min(provider.sandboxTimeoutMs, DEFAULT_SANDBOX_TIMEOUT_MS),
+          tags,
+          signal: input.signal,
+        })
+        let transferFailure: unknown
+        try {
+          provider.assertSnapshotReaderScope(sandbox, current, input.snapshotId, readerName)
+          await provider.assertEgress(current.projectId)
+          const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+          const file = createWorkspaceTransferReadFile(user, {
+            path: entry.path,
+            sizeBytes: entry.sizeBytes,
+            sha256: entry.sha256,
+            mode: entry.mode,
+          }, readLimits, { signal: input.signal })
+          for await (const chunk of file.chunks) {
+            await authorize()
+            yield chunk
+          }
           await authorize()
-          yield chunk
+        } catch (error) {
+          transferFailure = error
+          throw error
+        } finally {
+          try {
+            await sandbox.delete({ deleteOrphanSnapshots: false })
+          } catch (cleanupError) {
+            let quarantineFailure: unknown
+            try {
+              const latest = await provider.sessions.getSession(input.workspaceId)
+              if (!latest || latest.leaseId !== session.leaseId ||
+                  latest.fencingToken !== session.fencingToken) {
+                throw new Error('current workspace fence changed; newer owner was not modified')
+              }
+              if (latest.state === 'ready' || latest.state === 'running' || latest.state === 'transferring') {
+                await provider.sessions.transitionSession({
+                  workspaceId: latest.workspaceId,
+                  ownerId: latest.ownerId,
+                  leaseId: latest.leaseId!,
+                  fencingToken: latest.fencingToken!,
+                  expectedState: latest.state,
+                  nextState: 'unknown',
+                })
+              } else if (latest.state !== 'unknown' && latest.state !== 'closing' && latest.state !== 'closed') {
+                throw new Error('workspace state cannot be quarantined from ' + latest.state)
+              }
+            } catch (error) {
+              quarantineFailure = error
+            }
+            const transferDetail = transferFailure ? '; transfer also failed: ' + detail(transferFailure) : ''
+            const quarantineDetail = quarantineFailure ? '; workspace quarantine failed: ' + detail(quarantineFailure) : ''
+            throw new Error('vercel-workspace: temporary snapshot reader cleanup was not confirmed: ' +
+              detail(cleanupError) + transferDetail + quarantineDetail)
+          }
         }
-      } finally {
-        await reader.delete({ deleteOrphanSnapshots: false })
-      }
+      },
     }
-    return { ...snapshotFile, chunks: readChunks() }
+    return { path: entry.path, sizeBytes: entry.sizeBytes, sha256: entry.sha256, chunks }
   }
 
   async createSnapshot(input: WorkspaceTransferScope & {
