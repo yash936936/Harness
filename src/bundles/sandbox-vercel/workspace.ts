@@ -16,10 +16,11 @@ import type {
   WorkspaceTransferScope,
   WorkspaceSnapshotManifest,
   WorkspaceSnapshotStore,
+  WorkspaceTransferFile,
 } from '../../architecture/contracts.js'
 import { validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
-import { hashWorkspaceTransferFile } from './transfer-streams.js'
+import { createWorkspaceTransferReadFile, hashWorkspaceTransferFile } from './transfer-streams.js'
 
 const PROVIDER_TAG = 'harness-workspace-v1'
 const WORKSPACE_USER = 'harness'
@@ -66,16 +67,27 @@ export interface VercelWorkspaceSandbox {
 }
 
 export interface VercelWorkspaceClient {
-  create(options: {
-    name: string
-    persistent: true
-    networkPolicy: 'deny-all'
-    timeout: number
-    snapshotExpiration: number
-    keepLastSnapshots: { count: 1; deleteEvicted: true }
-    tags: Record<string, string>
-    signal?: AbortSignal
-  }): Promise<VercelWorkspaceSandbox>
+  create(options:
+    | {
+        name: string
+        persistent: true
+        networkPolicy: 'deny-all'
+        timeout: number
+        snapshotExpiration: number
+        keepLastSnapshots: { count: 1; deleteEvicted: true }
+        tags: Record<string, string>
+        signal?: AbortSignal
+      }
+    | {
+        name: string
+        persistent: false
+        source: { type: 'snapshot'; snapshotId: string }
+        networkPolicy: 'deny-all'
+        timeout: number
+        tags: Record<string, string>
+        signal?: AbortSignal
+      }
+  ): Promise<VercelWorkspaceSandbox>
   get(options: { name: string; resume: boolean; signal?: AbortSignal }): Promise<VercelWorkspaceSandbox>
 }
 
