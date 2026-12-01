@@ -2446,3 +2446,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Each benchmark sample now runs in a fresh child Node process using the repository's established CI benchmark worker pattern. The child owns its fixture, vector database, RSS sampler, and teardown; it sends only the bounded JSON result to the parent. The parent computes p50/p95 after each worker exits. The workload, 100,000-fact quota, 64-item embedding/upsert batches, and timed reindex interval are unchanged.
 
 **Validation boundary:** Source change is committed on PR #209. CI run #1512 was superseded while Windows and architecture jobs were still running. Fresh full CI run #1514 (`46572315374`) is queued against the isolated-sample implementation. No new benchmark measurement is claimed until that architecture job completes. Five-millisecond RSS sampling can still miss short-lived peaks; fresh processes improve cross-sample isolation but do not prove constant-memory behavior.
+
+
+## DBG-160 — disable host-side Windows paused-lock test runner under D-117 — 2026-12-01
+
+**Finding:** The full tracked-script review found `scripts/test-windows-paused-lock.ps1` still invoked `npm run test -- --run test/session-log-multiprocess.test.ts` on the developer host after checking for a local PsSuspend executable and installed dependencies. It was a manual process-suspension test helper and was not covered by the D-117 boundary test.
+
+**Correction:** Replaced the PowerShell runner with a fail-closed D-117 message. Added a static regression asserting the script no longer invokes npm, PsSuspend, or process-launch commands. The underlying cross-process session-log tests remain part of the normal GitHub Actions test suite; the special host-suspension experiment is deferred until an authorized remote execution design exists.
+
+**Validation boundary:** Source and test are committed on PR #209. No PowerShell, npm, PsSuspend, or host process was executed. Fresh full CI is required. This does not close the complete D-110/D-117 script and downstream reachability audit.
