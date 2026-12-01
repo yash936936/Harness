@@ -224,6 +224,8 @@ export class SQLiteWorkspaceStore implements WorkspaceSessionStore {
       sql += ' WHERE workspace_id = ? AND owner_id = ? AND lease_id = ? AND fencing_token = ? AND state = ?'
       values.push(input.workspaceId, input.ownerId, input.leaseId, input.fencingToken, input.expectedState)
       db.run(sql, values)
+      const changed = Number(query(db, 'SELECT changes() AS changed')[0]?.['changed'] ?? 0)
+      if (changed !== 1) throw new Error('workspace store: stale owner or unexpected session state')
       const row = query(db, 'SELECT * FROM workspace_sessions WHERE workspace_id = ?', [input.workspaceId])[0]
       if (!row) throw new Error('workspace store: session does not exist')
       if (String(row['state']) !== input.nextState || Number(row['fencing_token']) !== input.fencingToken || String(row['owner_id']) !== input.ownerId || String(row['lease_id']) !== input.leaseId || (expiresAt !== undefined && Number(row['expires_at']) !== expiresAt)) {
