@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { BoundedBase64Decoder, WorkspaceFindRecordParser, writeWorkspaceTransferFileToStdin, type WorkspaceStdinCommand } from '../src/bundles/sandbox-vercel/transfer-streams.js'
+import { BoundedBase64Decoder, WorkspaceFindRecordParser, writeWorkspaceTransferFileToStdin, type WorkspaceRemoteEntry, type WorkspaceStdinCommand } from '../src/bundles/sandbox-vercel/transfer-streams.js'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 
 const nul = String.fromCharCode(0)
@@ -30,16 +30,19 @@ describe('bounded Vercel workspace transfer streams', () => {
   })
 
   it('rejects links, special files, secret paths, privileged modes, and oversized enumeration', () => {
-    const parse = (value: string, maxEntries = 10) => {
+    const parse = (value: string, maxEntries = 10): WorkspaceRemoteEntry[] => {
       const parser = new WorkspaceFindRecordParser(maxEntries)
-      parser.push(value, () => {})
+      const entries: WorkspaceRemoteEntry[] = []
+      parser.push(value, (entry) => entries.push(entry))
       parser.finish()
+      return entries
     }
     expect(() => parse(record('l', '1', '777', 'link'))).toThrow(/symlinks and special files/)
     expect(() => parse(record('f', '1', '4755', 'setuid'))).toThrow(/privileged remote file mode/)
     expect(() => parse(record('d', 'not-size', '755', 'directory'))).toThrow(/invalid remote file size/)
     expect(parse(record('d', '4096', '755', 'directory'))[0]?.sizeBytes).toBe(0)
     expect(() => parse(record('f', '1', '600', '.env.local'))).toThrow(/remote path is not allowed/)
+    expect(() => parse(record('f', '1', '600', 'bad\uFFFDname'))).toThrow(/remote path is not allowed/)
     expect(() => parse(record('f', '1', '600', 'a') + record('f', '1', '600', 'b'), 1)).toThrow(/entry count/)
     expect(() => parse('f' + nul + '1')).toThrow(/truncated record/)
     const unsorted = new WorkspaceFindRecordParser(10)
