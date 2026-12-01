@@ -2245,3 +2245,15 @@ This bounds additional provider work and avoids a second names array for oversiz
 
 ---
 
+
+## DBG-160 — oversized-directory test initially violated the transfer-limit contract — 2026-12-01
+
+**Severity:** P2 test setup  
+**Status:** Corrected on PR #212 branch; fresh CI pending.
+
+The new regression test set `maxEntries: 2` while retaining the default `maxFiles` value. `validateWorkspaceTransferLimits()` correctly rejects that inconsistent configuration before enumeration, so the test never reached the early child-count guard. The fixture now sets `maxFiles: 1` with `maxEntries: 2`, preserving the invariant and exercising the intended oversized-directory path.
+
+No production code change was needed for this failure. Fresh cross-platform CI must pass before the test is considered verified.
+
+---
+
