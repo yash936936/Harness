@@ -51,7 +51,6 @@ export function validateWorkspaceTransferLimits(limits: WorkspaceTransferLimits)
     }
   }
   if (limits.maxEntries < limits.maxFiles) throw new RangeError('workspace transfer: maxEntries must be at least maxFiles')
-  if (limits.chunkBytes < 3) throw new RangeError('workspace transfer: chunkBytes must be at least 3 for Base64 alignment')
   if (limits.chunkBytes > limits.maxFileBytes || limits.chunkBytes > limits.maxTotalBytes) {
     throw new RangeError('workspace transfer: chunkBytes exceeds the configured byte limits')
   }
