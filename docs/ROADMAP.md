@@ -1,3 +1,20 @@
+## 2026-12-01 active continuation
+
+Default-branch baseline: `f10b42d431d1def70272ffd543945ea078340f48`. Open PRs #209-213 remain unmerged. PR #209 CI run #1576 has four platform verification jobs plus docs, dependency/security and license jobs passed; its architecture benchmark remains in progress with no retrievable job log, so the run is not complete.
+
+**New confirmed security loop**
+- AUD-061: the router evaluation script exposed `HARNESS_ROUTER_CMD` and a host `child_process.spawn()` adapter. Fix is implemented on `fix/d117-disable-router-host-exec`: remove the environment-variable path, retain only a fail-closed compatibility stub, and add regression tests. Full CI is pending.
+- This closes only the router evaluation path, not the full D-110/D-117 audit.
+
+**Continue in dependency order**
+1. Verify the router boundary fix through GitHub Actions and review its complete PR diff.
+2. Resolve PR #209 filesystem write and bounded-record findings; wait for its architecture benchmark to finish or diagnose a new, evidence-backed failure.
+3. Verify PR #210 semantic text indexing and compare before/after memory and duplicate-check performance on identical workloads.
+4. Verify PR #211 Windows compaction test timing without weakening assertions.
+5. Verify PR #212 bounded workspace enumeration, then implement bounded no-follow byte transfer, hashes, conflict-safe apply and recovery in separate tested slices.
+6. Continue the subprocess call-path audit beyond router evaluation and retrieval benchmark scripts.
+7. Reconcile current docs, then schedule owner-authorized live Vercel acceptance only after safe transfer and result synchronization exist.
+
 # Roadmap: Harness audit closeout and scalable architecture
 
 ## 2026-11-21 unified completion loop: current status
