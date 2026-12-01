@@ -234,12 +234,12 @@ if (WORKER) {
       checkpointBytesAfterCompletion: samples.map((s) => s.checkpointBytes),
       samples,
     },
-    interpretation: 'This measures indexed, paged semantic reindex with bounded embedding/upsert batches and durable restart checkpoints. Event history is append-only and retained; the ID/text projection is rebuildable. RSS is process-wide and sampled, so short-lived peaks may be missed. The active searchable-fact quota is separate from durable event-history retention.'
+    interpretation: 'Each sample runs in a fresh process, reducing cross-sample RSS carryover. This measures indexed, paged semantic reindex with bounded embedding/upsert batches and durable restart checkpoints. Event history is append-only and retained; the ID/text projection is rebuildable. RSS is sampled within each child process, so short-lived peaks may be missed. The active searchable-fact quota is separate from durable event-history retention.'
   }
   const output = JSON.stringify(report, null, 2)
   console.log(output)
   if (process.env.GITHUB_STEP_SUMMARY) {
     const { appendFile } = await import('node:fs/promises')
-    await appendFile(process.env.GITHUB_STEP_SUMMARY, ['', '## Semantic reindex baseline', '', '```json', output, '```', ''].join('\\n'))
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, ['', '## Semantic reindex baseline', '', '```json', output, '```', ''].join('\n'))
   }
 }
