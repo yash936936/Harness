@@ -628,17 +628,21 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
   it('compacts the live semantic sidecar after repeated updates without trimming durable history', async () => {
     const dir = await tmp()
     const store = new SemanticFactStore(join(dir, 'mem'))
+    const compactSidecar = vi.spyOn(store as any, 'compactSidecar')
     await store.withLock(async () => {
       for (let revision = 0; revision < 900; revision++) {
         await store.put({
           tier: 'semantic',
           id: 'stable-id',
-          text: `revision ${revision}`,
+          // Keep the write count low enough for Windows CI while making the
+          // sidecar cross its byte threshold deterministically.
+          text: `revision ${revision} ${'x'.repeat(24)}`,
           why: WHY,
           ts: '2026-11-21T00:00:00.000Z',
         }, { maxFacts: 10, maxFactBytes: 8_192 })
       }
     })
+    expect(compactSidecar).toHaveBeenCalled()
 
     const eventPath = join(dir, 'mem', 'semantic.events.jsonl')
     const indexPath = join(dir, 'mem', 'semantic.index.jsonl')
