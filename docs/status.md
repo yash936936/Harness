@@ -1,3 +1,7 @@
+## 2026-12-01 PR #215 Windows test follow-up
+
+CI #1635 passed Ubuntu Node 20/22 and Windows Node 22, but Windows Node 20 timed out one Git provenance test at 5.048 seconds while creating a temporary committed-label fixture. The other 1,442 tests passed. The affected test file now allows 30 seconds (60 seconds for hooks) without changing assertions. Fresh CI is pending.
+
 ## 2026-12-01 PR #215 production-default test correction
 
 The first production-default CI run exposed a bad test assumption: the small test store can use the non-persistent iterator path, which does not call `SemanticFactStore.page()`. The test now checks the configured `reindexBatchSize` directly and runs a successful reindex. The 100k architecture benchmark independently asserts the default reindex batch produces a maximum vector-upsert batch of 256. Fresh CI is pending. No production code change was required for this correction.
