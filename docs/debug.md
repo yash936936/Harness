@@ -2348,3 +2348,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Added an explicit resolution event for the test-only assertion failure after correcting the assertion, then regenerated `docs/FAILURE-LEDGER.md` from the complete event stream using the generator's documented reducer and rendering rules. No existing failure signatures were dropped.
 
 **Validation boundary:** The stale-ledger cause was read from CI #1335's docs job log and the event reducer source. The ledger content was regenerated from the committed event log without running a host command. CI must verify exact generator parity.
+
+
+## DBG-148 — same-process local file edit races and redirected cleanup — 2026-12-01
+
+**Review findings:** The optimistic `expectedOriginal` check could race when two `edit_file` calls overlapped: both could compare the same original contents before either rename. A queue stored on each `LocalTools` instance did not coordinate separate service instances in the same process. A second parent-directory identity check was also needed after the asynchronous content comparison and immediately before rename. On filesystems that reject hard links, the exclusive-create fallback and temporary-file cleanup needed fresh parent validation after the failed link operation.
+
+**Correction in PR #209:** Move the per-path write queue to module scope so all `LocalTools` instances in the process serialize the same target. Normalize queue keys on Windows to account for case-insensitive path aliases. Recheck parent identity after the content comparison and immediately before rename; revalidate before the exclusive-create fallback; and refuse temporary-file cleanup if the parent directory identity changed. Add a two-context same-path edit regression and a fallback directory-swap test that verifies an outside decoy file is not deleted. The symlink-specific fallback test is skipped on Windows where symlink creation may require unavailable privileges.
+
+**Limitations:** The queue coordinates one process only; it is not a cross-process lock or OS-level compare-and-swap. Portable Node APIs still leave a narrow same-user check-to-syscall directory replacement race. If a directory changes, cleanup intentionally leaves the temporary file rather than following the redirected path.
+
+**Validation:** PR #209 head `8c10342ce39a1aec4b9e6772af1e031f196c4f9b` passed GitHub Actions run [#46551697291](https://github.com/yash936936/Harness/actions/runs/46551697291): all 10 jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`. The informational acceptance job did not run live Vercel checks.
