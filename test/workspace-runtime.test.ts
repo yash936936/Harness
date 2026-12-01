@@ -160,15 +160,18 @@ describe('WorkspaceRuntime', () => {
       String(session.fencingToken), String(clock.value), '300',
     ])
     await worker.marker
-    await expect(sessions.transitionSession({
-      workspaceId: session.workspaceId,
-      ownerId: session.ownerId,
-      leaseId: session.leaseId!,
-      fencingToken: session.fencingToken!,
-      expectedState: 'ready',
-      nextState: 'transferring',
-    })).rejects.toThrow(/stale owner or unexpected session state/)
-    await worker.exit
+    try {
+      await expect(sessions.transitionSession({
+        workspaceId: session.workspaceId,
+        ownerId: session.ownerId,
+        leaseId: session.leaseId!,
+        fencingToken: session.fencingToken!,
+        expectedState: 'ready',
+        nextState: 'transferring',
+      })).rejects.toThrow(/stale owner or unexpected session state/)
+    } finally {
+      await worker.exit
+    }
     expect((await sessions.getSession(session.workspaceId))?.state).toBe('ready')
     await sessions.transitionSession({
       workspaceId: session.workspaceId,
