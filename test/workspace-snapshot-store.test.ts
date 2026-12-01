@@ -99,7 +99,7 @@ describe('SQLite workspace snapshot metadata', () => {
     await expect(reopened.list('workspace-1')).resolves.toEqual([value])
   })
 
-  it('persists snapshots while the fenced workspace session is running', async () => {
+  it('persists snapshots while the fenced workspace session is transferring', async () => {
     const state = await setup()
     await state.sessions.transitionSession({
       workspaceId: 'workspace-1',
@@ -107,7 +107,7 @@ describe('SQLite workspace snapshot metadata', () => {
       leaseId: state.lease.leaseId,
       fencingToken: state.lease.fencingToken,
       expectedState: 'ready',
-      nextState: 'running',
+      nextState: 'transferring',
     })
     await expect(state.snapshots.save({
       workspaceId: 'workspace-1',
@@ -203,7 +203,7 @@ describe('SQLite workspace snapshot metadata', () => {
       fencingToken: state.lease.fencingToken,
       manifest: manifest(),
       limits,
-    })).rejects.toThrow(/current ready workspace fence/)
+    })).rejects.toThrow(/current active workspace fence/)
   })
 
   it('rejects invalid manifests and out-of-range list limits before persistence', async () => {
