@@ -2186,4 +2186,13 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Correction on PR #211:** Reduce the fixture to 900 repeated updates. The serialized index entry is approximately 74 bytes, so 900 entries still exceed the 64 KiB compaction threshold. Assertions continue to require 900 append-only durable events, a compacted sidecar under 64 KiB, and restart recovery of revision 899. This changes test workload only, not runtime compaction behavior.
 
-**Validation boundary:** The original failure is confirmed from Windows job log 142217288657. PR #211 CI run #46551642647 is in progress; no passing result is claimed yet. A resolution event will be recorded only after the full required matrix passes.
+**Validation:** PR #211 head `7b19dee74743b789415748c82869c3cc7e066589` passed all 10 jobs in CI run [#46552049115](https://github.com/yash936936/Harness/actions/runs/46552049115), including Ubuntu/Windows Node 20.19.0/22.12.0 and `ci-pass`. The failure event is now explicitly resolved. Subsequent failure-ledger reducer changes are covered by a new test and require fresh CI.
+
+
+## DBG-149 — failure ledger mistook “threshold” for an on-hold decision — 2026-12-01
+
+**Finding:** `scripts/events/lib.mjs` classified a resolved failure as `on-hold` whenever its resolution summary contained the substring `hold`. The ordinary word “threshold” contains that substring, so a valid resolution summary about the 64 KiB compaction threshold was incorrectly rendered as an on-hold item.
+
+**Correction:** Require a whole-word `hold` match when deriving the `on-hold` status. Added `test/events.test.ts` to prove that “threshold” resolves normally while an explicit “Put on hold” summary remains `on-hold`. Updated the resolution wording and regenerated the failure ledger from the full event stream.
+
+**Validation boundary:** The timeout correction passed full CI run #46552049115 before this reducer fix. The reducer correction and new tests are committed to PR #211 and require a fresh full CI run. No live Vercel test was performed.
