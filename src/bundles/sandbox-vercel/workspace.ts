@@ -1263,7 +1263,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       let operationFailure: unknown
       try {
         const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
-        const root = posix.join(user.homeDir, 'workspace')
         const find = await user.runCommand({
           cmd: 'find',
           args: ['-P', 'workspace', '-mindepth', '1', '-printf', '%y\\0%s\\0%#m\\0%n\\0%P\\0'],
