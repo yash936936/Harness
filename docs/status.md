@@ -458,3 +458,10 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 
 - DBG-196 fixed two referenced but undefined provider symbols: `snapshotReaderScopeDigest()` and `assertSnapshotReaderScope()`. The digest binds workspace/project/task/session and the exact snapshot ID; the assertion binds unique reader name, provider, digest, owner, lease, and fence.
 - Static source check confirms both definitions and use sites are present. No local typecheck/tests or live Vercel calls were run. Fresh CI is still required.
+
+
+## 2026-12-02 PR #218 duplicate binding correction
+
+- DBG-197: removed the unused imported `canonicalWorkspacePath` binding from `workspace.ts`. The module also declares its own local validator with that name, creating a TypeScript duplicate identifier. The local validator and behavior were preserved.
+- Commit: `7bf52b521aee792b3d05af2ce41f811f6ffb09f6`.
+- Status: source correction only. No local typecheck/tests were run; fresh Actions CI is required. The D-118 ephemeral sandbox lifecycle redesign remains open. Live Vercel testing remains deferred; `COMMAND_TOOL` remains disabled.
