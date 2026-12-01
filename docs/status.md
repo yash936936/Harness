@@ -1,3 +1,11 @@
+## 2026-12-01 semantic reindex batch-size experiment passed
+
+- CI #1603 on the 100,000-fact workload measured 256-row vector upserts, while embedding batches remained 64.
+- Compared with the 64-row baseline in CI #1581, p50 elapsed time fell from 128.245 s to 34.056 s and p50 sampled RSS delta fell from 902,221,824 B to 193,249,280 B. p95 elapsed time fell from 128.626 s to 34.972 s; p95 RSS delta fell from 904,548,352 B to 194,736,128 B.
+- Vector upsert calls fell from 1,563 to 391 per sample. The controlled experiment passed all 10 CI jobs.
+- Production `MemorySemantic.reindexBatchSize` default is changed from 64 to 256. The benchmark now exercises the default instead of overriding it, and a focused test asserts the default page size. Fresh full CI is pending.
+- No local command or benchmark was run.
+
 ## 2026-12-01 semantic reindex memory baseline and batch-size experiment
 
 - CI run #1581 measured the 100,000-fact workload on Ubuntu x64 / Node 22.12.0. Reindex elapsed p50/p95: 128.245/128.626 s; throughput: 779.8/783.6 facts/s; sampled RSS delta: 902,221,824/904,548,352 bytes.
