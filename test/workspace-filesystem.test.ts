@@ -117,7 +117,7 @@ describe('Vercel workspace filesystem enumeration', () => {
       async lstat() { return stat('file', 1) },
     }
     await expect(enumerateWorkspaceTree(oversized, '/home/harness/workspace', {
-      ...limits, maxEntries: 2,
+      ...limits, maxEntries: 2, maxFiles: 1,
     })).rejects.toThrow(/entry count/)
   })
 
