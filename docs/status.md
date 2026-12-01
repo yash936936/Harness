@@ -1,3 +1,11 @@
+## 2026-12-01 semantic reindex profiling instrumentation
+
+- DBG-166 adds stage-level memory attribution to the 100,000-fact architecture benchmark: legacy migration, semantic index loading/rebuild, source-page reads, embedding, vector upsert, and reindex core are measured separately.
+- The report now records stage start baselines and RSS, V8 heap, external-memory, and ArrayBuffer peaks/deltas. The benchmark explicitly configures `maxFacts: 100_000`.
+- The instrumentation is committed on PR #209. Fresh CI must validate the wrappers and report schema before any new stage-level conclusion is drawn. No local benchmark or host command was run.
+
+---
+
 ## 2026-12-01 PR #209 full CI closeout and repeat reindex evidence
 
 - PR #209 merge-ref run #1548 (`46583961516`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, full tests, docs/component drift, generated failure-ledger validation, secrets/dependencies, license inventory, architecture baseline, and aggregate `ci-pass`. The informational acceptance job did not run Vercel acceptance.
