@@ -2671,3 +2671,19 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Remaining D-118 work:** Crash-orphan reconciliation for ephemeral operation sandboxes and snapshot readers; harden close/recovery to clean only exact-scope orphan resources without touching committed snapshots; complete validated snapshot upload, conflict-safe atomic apply, staging cleanup/restart recovery, and full security/performance audit.
 
 **Validation boundary:** Source and test edits committed through GitHub. No local test/typecheck or live Vercel call was run. Fresh CI required. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
+
+## DBG-202 — Crash-orphaned ephemeral sandbox reconciliation — 2026-12-02
+
+**Severity:** P1 resource cleanup and ownership safety
+**Status:** Implementation and regression coverage committed; CI verification pending.
+
+**Change:** Extended close-time discovery to recognize the provider-generated `harness-workspace-operation-<UUID>` name used by ephemeral checkpoint restores. Existing provider-tag discovery still consumes the complete paginated listing, verifies stable workspace scope plus exact owner/lease/fence, and fails closed on conflicting tags or unknown names. Cleanup deletes only sandbox VMs with `deleteOrphanSnapshots: false`, preserving snapshots referenced by durable checkpoints.
+
+**Regression:** Added a simulated crash-orphan operation sandbox with the exact current fence and asserted that close discovers and deletes it while preserving snapshots.
+
+**Safety boundary:** A resource with the same stable workspace scope but a different owner, lease, or fencing token is not deleted. Cleanup remains unconfirmed rather than guessing ownership. This intentionally avoids deleting a resource that may belong to a newer or independently adopted owner. Snapshot-reader name formats remain supported by the same discovery path.
+
+**Validation:** Source/test edits committed. No local tests/typecheck or live Vercel calls were run. Fresh GitHub Actions is required. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
+**Commits:** `3e5b1ab83bfeaa2ba9e1cff9f70fc0060282f2c9`, `54a6021b5cb61e816b20b8598d9125d262ff98a8`.
