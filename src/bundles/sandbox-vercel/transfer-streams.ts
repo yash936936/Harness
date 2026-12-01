@@ -234,7 +234,7 @@ function validateTransferCommandTimeout(timeoutMs: number): void {
 /** Start a no-follow remote reader rooted at the dedicated user's workspace. */
 export async function startWorkspaceTransferReadCommand(
   user: WorkspaceTransferRemoteUser,
-  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'>,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'> & { readonly mode?: number },
   limits: WorkspaceTransferLimits,
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): Promise<WorkspaceReadCommand> {
@@ -261,6 +261,7 @@ export async function startWorkspaceTransferReadCommand(
       file.sha256,
       String(limits.maxFileBytes),
       String(limits.chunkBytes),
+      file.mode === undefined ? '-' : String(file.mode),
     ],
     cwd: user.homeDir,
     timeoutMs,
@@ -272,7 +273,7 @@ export async function startWorkspaceTransferReadCommand(
 /** Start a no-follow guest-side hasher without returning file contents. */
 export async function startWorkspaceTransferHashCommand(
   user: WorkspaceTransferRemoteUser,
-  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes'>,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes'> & { readonly mode: number },
   limits: WorkspaceTransferLimits,
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): Promise<WorkspaceReadCommand> {
@@ -296,6 +297,7 @@ export async function startWorkspaceTransferHashCommand(
       '-',
       String(limits.maxFileBytes),
       String(limits.chunkBytes),
+      String(file.mode),
     ],
     cwd: user.homeDir,
     timeoutMs,
