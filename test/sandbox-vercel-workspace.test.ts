@@ -112,7 +112,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
       })()
     },
   }
-  return { client, calls, sandboxes }
+  return { client, calls, sandboxes, deleted }
 }
 
 async function setup(
@@ -846,10 +846,18 @@ describe('Vercel task-scoped workspace provider', () => {
     const original = [...fake.sandboxes.values()][0]
     expect(original).toBeDefined()
     const name = 'harness-workspace-operation-123e4567-e89b-12d3-a456-426614174000'
-    fake.sandboxes.set(name, { ...original!, name })
+    fake.sandboxes.set(name, {
+      ...original!,
+      name,
+      async delete(options) {
+        fake.calls.push(['delete-orphan', options])
+        fake.deleted.add(name)
+      },
+    })
     const result = await runtime.close(session.workspaceId, 'reconcile orphan')
     expect(result.confirmed).toBe(true)
-    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
+    expect(fake.calls).toContainEqual(['delete-orphan', { deleteOrphanSnapshots: false }])
+    expect(fake.deleted.has(name)).toBe(true)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'list' &&
       (call[1] as { tags?: Record<string, string> }).tags?.harness_provider === 'harness-workspace-v1')).toBe(true)
   })
