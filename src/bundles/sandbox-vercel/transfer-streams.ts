@@ -298,7 +298,10 @@ export function createWorkspaceTransferFileFromLogs(
     signal?.throwIfAborted()
     const command = await startCommand()
     let settled = false
-    const wait = command.wait()
+    const wait = command.wait().then(
+      (result) => ({ ok: true as const, result }),
+      (error: unknown) => ({ ok: false as const, error }),
+    )
     const decoder = new BoundedBase64Decoder(Math.max(3, limits.chunkBytes), sizeBytes)
     const digest = createHash('sha256')
     const maxEncodedSlice = Math.max(4, Math.floor(Math.max(3, limits.chunkBytes) / 3) * 4)
@@ -347,8 +350,10 @@ export function createWorkspaceTransferFileFromLogs(
           yield chunk
         }
       }
-      const result = await wait
+      const waited = await wait
       settled = true
+      if (!waited.ok) throw waited.error
+      const result = waited.result
       if (result.exitCode !== 0) {
         throw new Error(\`workspace transfer: remote reader exited with code \${String(result.exitCode)}\`)
       }
