@@ -1,6 +1,6 @@
 ### Fenced workspace checkpoint primitive (DBG-186)
 
-`WorkspaceCheckpointStore` provides a durable current-snapshot pointer with a monotonic generation. SQLite advancement is a transaction fenced by the active session and lease; it only accepts a snapshot manifest written by the same owner, lease and fencing token. A SHA-256 checksum protects the serialized checkpoint record. The primitive is not yet wired into the Vercel provider and does not by itself satisfy D-118.
+`WorkspaceCheckpointStore` provides a durable current-snapshot pointer with a monotonic generation. SQLite advancement is a transaction fenced by the active session and lease; it only accepts a snapshot manifest written by the same owner, lease and fencing token. A SHA-256 checksum protects the serialized checkpoint record. Checkpoint reads validate the checksummed payload against indexed columns and reject expired pointers. Advancement is fenced by the active session and lease, constrains checkpoint expiry to both, and accepts `running` so a completed command can publish before the runtime transitions to `ready`. The primitive is not yet wired into the Vercel provider and does not by itself satisfy D-118.
 
 ### D-118-compliant workspace lifecycle redesign
 

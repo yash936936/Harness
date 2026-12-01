@@ -186,7 +186,7 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
     const workspaceId = required('workspaceId', workspaceIdValue)
     await this.ready()
     return this.database.read((db) => {
-      const row = query(db, 'SELECT checkpoint_json, checkpoint_sha256 FROM workspace_checkpoints WHERE workspace_id = ?', [workspaceId])[0]
+      const row = query(db, 'SELECT * FROM workspace_checkpoints WHERE workspace_id = ?', [workspaceId])[0]
       if (!row) return undefined
       const json = String(row['checkpoint_json'])
       const digest = createHash('sha256').update(json, 'utf8').digest('hex')
@@ -196,13 +196,22 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
       catch { throw new Error('workspace checkpoint store: persisted checkpoint JSON is corrupt') }
       if (!checkpoint || checkpoint.workspaceId !== workspaceId ||
           !Number.isSafeInteger(checkpoint.generation) || checkpoint.generation < 1 ||
-          !checkpoint.snapshotId || !checkpoint.projectId || !checkpoint.taskId || !checkpoint.sessionId) {
-        throw new Error('workspace checkpoint store: persisted checkpoint payload is invalid')
+          required('projectId', checkpoint.projectId) === '' ||
+          required('taskId', checkpoint.taskId) === '' ||
+          required('sessionId', checkpoint.sessionId) === '' ||
+          required('snapshotId', checkpoint.snapshotId) === '' ||
+          Number(row['generation']) !== checkpoint.generation ||
+          String(row['project_id']) !== checkpoint.projectId ||
+          String(row['task_id']) !== checkpoint.taskId ||
+          String(row['session_id']) !== checkpoint.sessionId ||
+          String(row['snapshot_id']) !== checkpoint.snapshotId) {
+        throw new Error('workspace checkpoint store: persisted checkpoint payload or indexed columns are invalid')
       }
-      canonicalTime(checkpoint.createdAt)
-      canonicalTime(checkpoint.expiresAt)
-      if (Date.parse(checkpoint.expiresAt) <= Date.parse(checkpoint.createdAt)) {
-        throw new Error('workspace checkpoint store: persisted checkpoint expiry is invalid')
+      const createdAt = canonicalTime(checkpoint.createdAt)
+      const expiresAt = canonicalTime(checkpoint.expiresAt)
+      const now = this.now()
+      if (!Number.isSafeInteger(now) || now < 0 || createdAt > now || expiresAt <= now || expiresAt <= createdAt) {
+        throw new Error('workspace checkpoint store: persisted checkpoint is expired or has invalid timestamps')
       }
       return checkpoint
     })
@@ -237,7 +246,7 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
     const digest = createHash('sha256').update(json, 'utf8').digest('hex')
     await this.ready()
     return this.database.transaction((db) => {
-      const session = query(db, `SELECT s.project_id, s.task_id, s.session_id, s.owner_id, s.lease_id, s.fencing_token, s.expires_at, s.state
+      const session = query(db, `SELECT s.project_id, s.task_id, s.session_id, s.owner_id, s.lease_id, s.fencing_token, s.expires_at, s.state, l.expires_at AS lease_expires_at
         FROM workspace_sessions s JOIN resource_leases l ON l.lease_id = s.lease_id
         WHERE s.workspace_id = ? AND l.owner_id = s.owner_id AND l.fencing_token = s.fencing_token
           AND l.state = 'active' AND l.expires_at > ?`, [workspaceId, now])[0]
@@ -245,7 +254,8 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
           String(session['task_id']) !== checkpoint.taskId || String(session['session_id']) !== checkpoint.sessionId ||
           String(session['owner_id']) !== ownerId || String(session['lease_id']) !== leaseId ||
           Number(session['fencing_token']) !== input.fencingToken || Number(session['expires_at']) <= now ||
-          !['creating', 'transferring'].includes(String(session['state']))) {
+          expiresAt > Number(session['expires_at']) || expiresAt > Number(session['lease_expires_at']) ||
+          !['creating', 'transferring', 'running'].includes(String(session['state']))) {
         throw new Error('workspace checkpoint store: current active workspace fence is required')
       }
       const snapshot = query(db, `SELECT project_id, task_id, owner_id, lease_id, fencing_token

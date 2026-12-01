@@ -304,6 +304,79 @@ describe('SQLite workspace snapshot metadata', () => {
   })
 
 
+
+  it('allows a checkpoint to commit after command execution while the fenced session is running', async () => {
+    const state = await setup()
+    const value = manifest('snapshot-checkpoint-running')
+    await state.snapshots.save({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, manifest: value, limits,
+    })
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, expectedState: 'ready', nextState: 'running',
+    })
+    const checkpoint = {
+      workspaceId: 'workspace-1', projectId: 'project-1', taskId: 'task-1', sessionId: 'session-1',
+      snapshotId: value.snapshotId, generation: 1,
+      createdAt: new Date(state.clock.value).toISOString(),
+      expiresAt: new Date(state.clock.value + 30_000).toISOString(),
+    }
+    await expect(state.snapshots.advance({
+      checkpoint, expectedGeneration: 0, ownerId: 'owner-1',
+      leaseId: state.lease.leaseId, fencingToken: state.lease.fencingToken,
+    })).resolves.toBe(true)
+  })
+
+  it('rejects checkpoint expiry beyond the workspace session or lease lifetime', async () => {
+    const state = await setup()
+    const value = manifest('snapshot-checkpoint-expiry')
+    await state.snapshots.save({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, manifest: value, limits,
+    })
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, expectedState: 'ready', nextState: 'transferring',
+    })
+    const checkpoint = {
+      workspaceId: 'workspace-1', projectId: 'project-1', taskId: 'task-1', sessionId: 'session-1',
+      snapshotId: value.snapshotId, generation: 1,
+      createdAt: new Date(state.clock.value).toISOString(),
+      expiresAt: new Date(state.clock.value + 300_000).toISOString(),
+    }
+    await expect(state.snapshots.advance({
+      checkpoint, expectedGeneration: 0, ownerId: 'owner-1',
+      leaseId: state.lease.leaseId, fencingToken: state.lease.fencingToken,
+    })).rejects.toThrow(/current active workspace fence/)
+  })
+
+  it('rejects a checkpoint after its recorded expiry', async () => {
+    const state = await setup()
+    const value = manifest('snapshot-checkpoint-expired')
+    await state.snapshots.save({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, manifest: value, limits,
+    })
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, expectedState: 'ready', nextState: 'transferring',
+    })
+    const checkpoint = {
+      workspaceId: 'workspace-1', projectId: 'project-1', taskId: 'task-1', sessionId: 'session-1',
+      snapshotId: value.snapshotId, generation: 1,
+      createdAt: new Date(state.clock.value).toISOString(),
+      expiresAt: new Date(state.clock.value + 30_000).toISOString(),
+    }
+    await state.snapshots.advance({
+      checkpoint, expectedGeneration: 0, ownerId: 'owner-1',
+      leaseId: state.lease.leaseId, fencingToken: state.lease.fencingToken,
+    })
+    state.clock.value += 30_001
+    await expect(state.snapshots.getCheckpoint('workspace-1')).rejects.toThrow(/expired/)
+  })
+
+
   it('serializes competing checkpoint generation-zero advances across store instances', async () => {
     const state = await setup()
     const firstManifest = manifest('snapshot-cas-left')

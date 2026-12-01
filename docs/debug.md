@@ -1,3 +1,18 @@
+## DBG-187 — Checkpoint expiry and command-commit fence — 2026-12-02
+
+**Severity:** P1 durability correctness  
+**Status:** Implemented; execution remains unverified.
+
+**Findings fixed:** Checkpoint reads previously trusted the JSON payload without checking its indexed SQLite columns and returned expired pointers. Advancement did not bound checkpoint expiry by the active session and lease expiry, and the allowed session states omitted `running`, preventing a completed command from publishing its snapshot before the runtime returns to `ready`.
+
+**Changes:** Reads now verify the JSON checksum, indexed scope/generation columns, canonical timestamps, and non-expired lifetime. Advancement requires checkpoint expiry to fit within both active session and lease expiry. It permits `running` in addition to `creating` and `transferring`; the provider must call it only after the command has finished and the immutable snapshot is confirmed.
+
+**Tests added:** command-state checkpoint publication, expiry bounded by session/lease, and rejection of expired checkpoint reads.
+
+**Remaining:** wire the store into provider lifecycle; restore and create only `persistent: false` sandboxes; implement snapshot publication/cleanup crash handling and test recovery before and after lease adoption. No local tests, typecheck, CI, or live Vercel acceptance have been run for this change.
+
+---
+
 ## DBG-186 — Durable workspace checkpoint pointer — 2026-12-02
 
 **Severity:** P1 lifecycle prerequisite  

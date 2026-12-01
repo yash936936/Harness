@@ -1,5 +1,7 @@
 ## 2026-12-02 PR #218 checkpoint-store progress
 
+DBG-187 tightened checkpoint integrity and lifetime checks: indexed columns must match the checksummed JSON, expired pointers are rejected, checkpoint expiry cannot exceed session/lease expiry, and `running` is accepted for post-command checkpoint publication. Added tests for these cases. Provider integration is still pending.
+
 - Added `WorkspaceCheckpoint` and `WorkspaceCheckpointStore` contracts plus SQLite migration 8.
 - Implemented SHA-256 checked checkpoint reads and fenced generation compare-and-set advancement. A pointer can only reference a snapshot manifest saved by the same active owner/lease/fencing token.
 - Added tests for generation 1 publication, stale generation replay, generation 2 advance, stale-owner rejection, uncommitted snapshot rejection, and competing generation-zero advances from two SQLite store instances.

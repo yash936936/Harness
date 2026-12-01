@@ -1,3 +1,7 @@
+## 2026-12-02 PR #218 checkpoint-store hardening
+
+DBG-187 adds indexed-column integrity checks, expired-pointer rejection, session/lease expiry bounds, and support for committing a checkpoint while a command session is `running` after execution completes. Regression tests were added. The provider must only advance after snapshot creation succeeds.
+
 ## 2026-12-02 PR #218 checkpoint-store implementation
 
 DBG-186 adds a fenced, generation-based durable checkpoint pointer to SQLite. The store only advances when the current active workspace fence is in `creating` or `transferring` and the referenced snapshot manifest was saved by that same fence. The checkpoint JSON has a SHA-256 integrity check. Regression tests cover initial publication, stale generation replay, monotonic advancement, stale owner rejection, and uncommitted snapshot rejection. Provider lifecycle integration is still pending; this does not yet make the Vercel provider D-118 compliant.
