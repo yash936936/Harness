@@ -2216,3 +2216,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Require the helper's resolved root to equal the supplied canonical absolute root path, not merely be absolute. Add a regression proving a root that resolves to `/etc` is rejected before `readdir()` is called. The provider wrapper retains its own root identity check as defense in depth.
 
 **Validation boundary:** Full Ubuntu/Windows Node 20/22 CI required. No live Vercel call or host command was used.
+
+
+## DBG-140 — in-root symlink swaps could bypass secret-path names — 2026-12-01
+
+**Finding:** Enumeration rejected symlinks reported by `lstat()` and paths resolving outside the workspace, but a regular file could be replaced with a symlink to another path inside the workspace after `lstat()`. The subsequent `realpath()` remained inside the root, so containment alone accepted it. An allowed filename could therefore alias a blocked secret path such as `.env` within the workspace.
+
+**Correction:** After `realpath()`, require the resolved entry path to equal the exact canonical path passed to `lstat()`/lookup. Reject any path redirection, including links that remain inside the workspace. Add a regression where `lstat()` reports a regular file but `realpath()` resolves it to another in-root file.
+
+**Validation boundary:** The new source/test commits are included in PR #212. Fresh full Ubuntu/Windows Node 20/22 CI is pending. No live Vercel call was made.
