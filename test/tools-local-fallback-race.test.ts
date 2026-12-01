@@ -1,7 +1,7 @@
 import { Context } from 'cordis'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const { linkMock } = vi.hoisted(() => ({ linkMock: vi.fn() }))
@@ -43,8 +43,11 @@ describe('tools-local exclusive-create fallback directory race', () => {
     await ctx.plugin(Sandbox)
     await ctx.plugin(LocalTools, { root })
 
-    linkMock.mockImplementation(async () => {
+    let outsideDecoy = ''
+    linkMock.mockImplementation(async (source: string) => {
       renameSync(targetDirectory, join(root, 'nested-original'))
+      outsideDecoy = join(outside, basename(source))
+      writeFileSync(outsideDecoy, 'must-not-be-deleted')
       symlinkSync(outside, targetDirectory, 'dir')
       throw Object.assign(new Error('hard links are unavailable'), { code: 'ENOTSUP' })
     })
@@ -58,5 +61,7 @@ describe('tools-local exclusive-create fallback directory race', () => {
     expect(linkMock).toHaveBeenCalledTimes(1)
     expect(result.ok).toBe(false)
     expect(existsSync(join(outside, 'new.txt'))).toBe(false)
+    expect(outsideDecoy).not.toBe('')
+    expect(readFileSync(outsideDecoy, 'utf8')).toBe('must-not-be-deleted')
   })
 })
