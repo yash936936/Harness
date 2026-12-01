@@ -2736,3 +2736,19 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 
 
 **DBG-204 hardening follow-up — 2026-12-02:** Rechecked checkpoint generation after acquiring the transfer lock to prevent applying against a stale pre-lock base; per-path collect authorization is rechecked for base and final file hashing; legacy manifests without mode metadata preserve actual restored file modes; directory/file and case-fold collisions are rejected; guest opens use non-blocking no-follow flags for replaced non-regular targets. Latest hardening commit: `da16b3a6b310ffb14267e0ab5e36f5b30a1a39cf`. CI remains pending.
+
+## DBG-206 — Staging cleanup and stale-fence orphan reconciliation — 2026-12-02
+
+**Severity:** P1 snapshot hygiene, crash recovery, and ownership safety  
+**Status:** Implementation and regression coverage committed; CI verification pending.
+
+**Finding:** Upload and incremental apply stage bytes under the dedicated user's `.harness-transfer` directory, outside the manifest's workspace root. A successful install moves each staged file into the workspace but leaves the private staging directory behind. A process crash can also leave an ephemeral operation sandbox with staged bytes. Current-fence close cleanup cannot remove an orphan from an expired prior fence after a new owner takes over.
+
+**Correction:** Added a no-follow guest cleanup script that opens the dedicated home and staging directory by descriptor, verifies directory identity and private permissions, and removes the staging directory only with non-recursive `rmdir`. Any unconsumed staged file, unexpected entry, or symlink causes the operation to fail before snapshot publication. Both full upload and incremental apply run this cleanup after final file verification and before creating the immutable snapshot.
+
+Recovery now fully consumes provider-tagged sandbox discovery after confirming the prior lease is stale and the replacement lease is current. It matches stable workspace scope (including role-bound snapshot-reader digests), exact previous owner/lease/fence, and known provider-generated sandbox names. It deletes only those old-fence VM resources with `deleteOrphanSnapshots: false`, preserving all committed checkpoint snapshots. Foreign/newer fences are untouched. Unknown old-fence names, incomplete listing, stale replacement leases, or unconfirmed deletion abort recovery before session adoption; retries can safely continue after partial cleanup.
+
+**Regression coverage:** Guest tests remove an empty staging directory, reject and preserve leftover staged files, and reject staging symlinks. Provider tests assert cleanup runs before upload/apply snapshots, failed cleanup leaves the previous checkpoint generation unchanged, recovery deletes old operation and snapshot-reader orphans but preserves foreign fences, and incomplete listing or deletion failure prevents adoption.
+
+**Validation boundary:** Source, tests, and documentation are committed on PR #218. No local tests/typecheck or live Vercel calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
