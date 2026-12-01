@@ -643,7 +643,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
 
     for (const sandbox of matches) {
       signal?.throwIfAborted()
-      if (await this.leases.isCurrent(previous.leaseId, previous.ownerId, previous.fencingToken)) {
+      if (await this.leases.isCurrent(previous.leaseId, previous.ownerId, previous.fencingToken!)) {
         throw new WorkspaceTransferUnsafeError('vercel-workspace: previous lease became current before orphan deletion')
       }
       if (!await this.leases.isCurrent(next.leaseId, next.ownerId, next.fencingToken)) {
