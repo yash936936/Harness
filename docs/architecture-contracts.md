@@ -46,6 +46,25 @@ Elapsed p50/p95 was 71,394.546/71,591.525 ms, throughput p50/p95 was 1,400.7/1,4
 
 This independent CI run reproduces the roughly 900 MB RSS increase from run #1528. Runtime varied substantially between runs (about 71 seconds here versus about 126 seconds in #1528), while the memory peak remained similar. Do not infer a speed improvement from the cross-run difference. Both runs used three samples; p95 is the maximum observation, and 5 ms RSS sampling can miss short-lived peaks. The high peak is repeatable, not proof of a leak or constant-memory behavior. Allocation attribution and reduction remain open.
  
+
+#### Reindex batch-size comparison: CI runs #1581 and #1603
+
+The comparison below uses the same 100,000-fact fixture, fresh-process sampling, Ubuntu x64 / Node 22.12.0, real LanceDB, and deterministic 64-dimensional hashing embeddings. Run #1581 is the 64-row baseline; run #1603 is the 256-row `MemorySemantic.reindexBatchSize` experiment. Both runs passed all mandatory CI jobs.
+
+| Measurement | 64-row baseline, #1581 | 256-row experiment, #1603 | Change |
+|---|---:|---:|---:|
+| Reindex elapsed p50 | 128.245 s | 34.056 s | 73.4% lower |
+| Reindex elapsed p95 | 128.626 s | 34.972 s | 72.8% lower |
+| Sampled RSS delta p50 | 902,221,824 B | 193,249,280 B | 78.6% lower |
+| Sampled RSS delta p95 | 904,548,352 B | 194,736,128 B | 78.5% lower |
+| Vector upsert calls per sample | 1,563 | 391 | 75.0% fewer |
+| Embedding requests per sample | 1,563 | 1,563 | unchanged |
+
+This is an **end-to-end reindex batch-size comparison**, not an isolated vector-upsert experiment. Raising `reindexBatchSize` changes the number of facts read per page and sent to each vector upsert, as well as page, lock, and checkpoint frequency. The Embeddings service continues to split the input into requests of at most 64 texts; the measured 256-row configuration still made 1,563 embedding requests. All three 256-row samples indexed 100,000 facts and 100,000 vectors, with a maximum vector upsert of 256 rows and no checkpoint left after completion.
+
+The result supports the 256 default for this workload, but it does not identify which part of the combined change accounts for the improvement. It also does not prove constant-memory behavior, a production workload guarantee, or the absence of allocator/native-library retention. Three-sample p95 is the maximum sample, and the 5 ms RSS sampler can miss short-lived peaks. Keep source-page allocation analysis, concurrent-reader stress, crash/restart tests, and post-close/reopen native-memory investigation open.
+
+
 ### Large-file retrieval memory benchmark
 
 `scripts/architecture-retrieval-memory-baseline.ts` exercises the real lexical `RetrievalRank.search` path against one 12 MiB text file containing 196,608 fixed-width lines and a single matching line. It uses the configured 16 MiB per-file, 200,000-line, 5,000-chunk, and 5,000-candidate limits, then reports five-sample p50/p95 latency and sampled deltas for process RSS, V8 heap, external memory, and array buffers. The architecture CI job runs it through `npm run bench:architecture` and publishes the raw JSON to the job summary. Sampling every 1 ms is observational, process-wide, and can miss short-lived allocation peaks; the workload is lexical-only and does not establish semantic-vector or concurrent-search memory bounds.
@@ -456,3 +475,57 @@ Fresh processes eliminate cross-sample RSS carryover, but the outer reindex-core
 CI #1576 (`46588306049`) passed all 10 mandatory jobs. Three fresh-process samples each made 1,563 vector-upsert calls. The vector-upsert stage accumulated 713.5-792.3 MiB net RSS change and 792.8-797.5 MiB positive end-of-invocation RSS growth; the outer reindex-core stage accumulated 841.1-846.5 MiB net RSS change. Embedding RSS change was zero, and source-page net changes were small. This locates most growth within repeated vector-upsert invocations, which use LanceDB `mergeInsert` with matched-row updates and inserts. It does not prove a native leak or distinguish LanceDB internal buffers, fragment metadata, and allocator retention.
 
 The measured reindex p50/p95 was 132.95/132.98 seconds, but this profiler version made an extra `process.memoryUsage()` call at every stage end. DBG-172 reuses the observer's sample; a fresh run is required for comparable timing.
+
+### Controlled semantic reindex batch-size comparison: CI run #1603
+
+An end-to-end reindex batch-size comparison on PR #215 used the same 100,000-fact fixture, real LanceDB, deterministic 64-dimensional hashing embeddings, three fresh child processes, and 5 ms RSS sampling. The configured `reindexBatchSize` changed from 64 to 256. This setting controls source-page size and vector-upsert rows per call, so it also reduces page, lock, and checkpoint cycles. The embedding provider independently chunks inputs to at most 64 texts.
+
+| Measurement | 64-row batches, CI #1581 | 256-row batches, CI #1603 |
+|---|---:|---:|
+| Reindex elapsed p50 | 128.245 s | 34.056 s |
+| Reindex elapsed p95 | 128.626 s | 34.972 s |
+| Throughput p50 | 779.8 facts/s | 2,936.3 facts/s |
+| Throughput p95 | 783.6 facts/s | 2,975.7 facts/s |
+| Sampled RSS delta p50 | 902,221,824 B | 193,249,280 B |
+| Sampled RSS delta p95 | 904,548,352 B | 194,736,128 B |
+| Vector upsert calls per sample | 1,563 | 391 |
+
+The 256-row experiment reduced sampled peak RSS delta by approximately 78.6% and elapsed time by approximately 73.5% versus the 64-row baseline. The embedding provider still processed texts in chunks of at most 64, while the larger reindex page reduced repeated page/lock/checkpoint cycles and the number of vector-upsert calls. The result supports the 256-row end-to-end reindex setting for this workload, but does not isolate how much of the gain comes from fewer upsert calls versus fewer page and checkpoint cycles. It does not prove a native memory leak or generalize to other dimensions, providers, or hardware.
+
+The production default is now 256. The benchmark no longer overrides `reindexBatchSize`; it asserts that the observed maximum vector upsert batch equals the production default. A focused test also asserts the configured default reindex batch size. CI #1672 passed all 10 mandatory jobs and verified this production-default change.
+
+
+
+### Latest production-default confirmation: CI run #1672
+
+The latest production-default run used Node 22.12.0 on Linux x64 with 4 reported CPUs, 100,000 facts, 64-text embedding requests, the default 256-fact reindex batch, and three fresh child processes. All 10 mandatory CI jobs passed.
+
+| Measurement | 64-row baseline, CI #1581 | 256-row production default, CI #1672 |
+|---|---:|---:|
+| Reindex elapsed p50 | 128.245 s | 55.482 s |
+| Reindex elapsed p95 | 128.626 s | 56.072 s |
+| Throughput p50 | 779.8 facts/s | 1,802.4 facts/s |
+| Throughput p95 | 783.6 facts/s | 1,803.1 facts/s |
+| Sampled RSS delta p50 | 902,221,824 B | 196,923,392 B |
+| Sampled RSS delta p95 | 904,548,352 B | 198,684,672 B |
+| Vector upsert calls | 1,563 | 391 |
+| Embedding requests | 1,563 | 1,563 |
+
+The CI #1672 production-default run measured about 56.7% lower p50 elapsed time and 78.2% lower p50 sampled RSS delta than the 64-row baseline. It retained 64-text embedding requests and used 391 vector upserts with a maximum upsert size of 256. This is an end-to-end reindex batch-size comparison, not an isolated vector-upsert experiment. It does not identify which part of the combined page/upsert/lock/checkpoint change accounts for the improvement, prove constant-memory behavior, or rule out native allocator retention. Three-sample p95 is the maximum observation; 5 ms RSS sampling can miss short-lived peaks.
+
+
+### Previous production-default confirmation: CI run #1644
+
+The fresh production-default run used Node 22.12.0 on Linux x64 with 4 reported CPUs, 100,000 facts, 64-text embedding batches, the default 256-fact reindex batch, and three fresh child processes. All 10 CI jobs passed.
+
+| Measurement | 64-row baseline, CI #1581 | 256-row production default, CI #1644 |
+|---|---:|---:|
+| Reindex elapsed p50 | 128.245 s | 56.376 s |
+| Reindex elapsed p95 | 128.626 s | 56.398 s |
+| Throughput p50 | 779.8 facts/s | 1,773.8 facts/s |
+| Throughput p95 | 783.6 facts/s | 1,789.1 facts/s |
+| Sampled RSS delta p50 | 902,221,824 B | 200,933,376 B |
+| Sampled RSS delta p95 | 904,548,352 B | 203,481,088 B |
+| Vector upsert calls | 1,563 | 391 |
+
+This production-default run conservatively demonstrates about 56% lower p50 elapsed time and 77.7% lower p50 sampled RSS delta versus the 64-row baseline. The earlier explicit-256 experiment in CI #1603 was faster (34.056 s p50, 193,249,280 B RSS p50) than the production-default run #1644, despite the same reported Node/platform/CPU configuration and 391 upserts. These are separate CI runs; do not assume the faster result is guaranteed. The memory result is consistent, while runtime has measurable run-to-run variation. The production-default benchmark and regression test passed in #1644.

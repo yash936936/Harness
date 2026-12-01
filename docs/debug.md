@@ -1,3 +1,15 @@
+## DBG-173 — semantic reindex batch experiment scope clarified — 2026-12-01
+
+**Review finding:** PR #215 review noted that the benchmark's 256 setting is passed as `MemorySemantic.reindexBatchSize`, not as an independent vector-store upsert slice. It changes page size, upsert rows, and page/lock/checkpoint frequency. The Embeddings service still caps provider requests at 64 texts.
+
+**Disposition:** No production behavior change was needed. Corrected the experiment description and build-plan wording to call it an end-to-end reindex batch-size comparison. Published the matching 64-row and 256-row CI measurements in `docs/architecture-contracts.md`. The result is not attributed to vector-upsert size alone.
+
+**Evidence:** CI #1581 (64 rows) and CI #1603 (256 rows) each passed all mandatory jobs. Across three fresh-process samples, elapsed p50/p95 changed from 128.245/128.626 s to 34.056/34.972 s; sampled RSS delta p50/p95 changed from 902,221,824/904,548,352 B to 193,249,280/194,736,128 B. Embedding requests remained 1,563 per sample; vector upserts fell from 1,563 to 391. All samples indexed 100,000 facts and vectors.
+
+**Verification boundary:** The 256-row run verifies the experiment, not the current PR #215 head. Fresh full CI on the current head remains required. Three-sample p95 is the maximum observation; RSS sampling can miss transient peaks. Attribution of the improvement within the combined change remains open.
+
+---
+
 ## DBG-169 — stage-level semantic reindex profiler validated by CI — 2026-12-01
 
 **Validation:** PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in GitHub Actions run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560). This includes Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, lint, full tests, docs/component drift, secrets/dependencies, license inventory, architecture performance baseline, and aggregate `ci-pass`. The architecture benchmark step completed successfully with DBG-166's stage instrumentation and DBG-168's stack-balance guards.
@@ -11,6 +23,47 @@
 ---
 
 # Technical debug history
+
+---
+
+## DBG-177 — PR #215 production-default and Windows compaction verification — 2026-12-01
+
+**Status:** Verified; CI #1672 passed all 10 mandatory jobs.
+
+The full Ubuntu/Windows Node 20.19.0/22.12.0 matrix, docs/failure-ledger, dependency/security, license inventory, architecture benchmark, and `ci-pass` succeeded. Windows Node 20 passed 1,445 tests (29 skipped); the semantic compaction regression completed in 19.462 seconds. The 600-write fixture with a 64-character suffix explicitly observes `compactSidecar()`, preserves exactly 600 durable events, keeps the sidecar under 64 KiB, and recovers revision 599 after restart.
+
+The production-default 100k reindex benchmark confirmed batch size 256, 64-text embedding requests, 1,563 embedding requests, 391 vector upserts, and maximum upsert size 256. Elapsed p50/p95 was 55.482/56.072 s; sampled RSS-delta p50/p95 was 196,923,392/198,684,672 B. The result is an end-to-end batch-size comparison, not proof of constant-memory behavior or causal attribution.
+
+No local commands or live provider execution were run.
+
+
+---
+
+## DBG-175 — make the Windows compaction fixture exact and fix failure-ledger hold matching — 2026-12-01
+
+**Severity:** P2 test reliability and generated-status correctness  
+**Status:** Corrected on PR #215; full CI pending.
+
+The first fixture port left two assertions at the old 900-write count and retained the 24-character restart suffix after the workload was reduced. Corrected the final fixture to 600 writes with a 64-character suffix, assert `compactSidecar()` was called, require fewer than 600 sidecar rows, preserve exactly 600 durable events, and verify restart restores revision 599 with the exact suffix. Set a 120-second test timeout to avoid cleanup racing a still-running writer.
+
+The generated failure ledger also classified the resolution summary's word `threshold` as an explicit hold because the reducer used a substring match. Updated the reducer to require a whole-word `hold` and added regression tests for both ordinary threshold wording and explicit on-hold decisions. This matches the correction already made on PR #211.
+
+**Validation:** PR #211's 900-write fixture passed CI #1611; the final 600-write fixture and reducer changes require fresh CI on PR #215. No local commands were run.
+
+
+---
+
+## DBG-174 — Windows Node 20 semantic sidecar compaction test exceeded timeout — 2026-12-01
+
+**Severity:** P2 test reliability  
+**Status:** Corrected on PR #215; fresh full CI pending.
+
+**Failure:** PR #215 CI run #1649 (`46594932469`) failed only on Windows Node 20.19.0. `test/memory-semantic.test.ts > compacts the live semantic sidecar after repeated updates without trimming durable history` exceeded Vitest's 60-second timeout during 1,200 serialized writes. The other 1,442 tests passed; the cleanup hook also reported `ENOTEMPTY` because the timed-out test was still writing.
+
+**Correction:** Ported the already-reviewed PR #211 fixture correction to this stacked branch: reduce writes from 1,200 to 900, add a 24-character suffix so the sidecar deterministically crosses its 64 KiB compaction threshold, spy on `compactSidecar()`, assert the call occurred, preserve all 900 append-only events, and verify restart restores the exact final revision. Production compaction behavior is unchanged.
+
+**Validation:** The correction is source/test-only and has not yet run in CI. No local command was run. A fresh full Ubuntu/Windows Node 20/22 matrix must pass before this loop is marked complete.
+
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
@@ -2599,3 +2652,95 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Fix:** `observe()` now returns the memory snapshot it already sampled. `endStage()` reuses that exact snapshot for net/positive end-of-invocation accounting, avoiding a second native memory query. Per-invocation peak metrics and cumulative stage accounting are unchanged.
 
 **Validation:** Source change committed to PR #209. Fresh full CI and architecture benchmark are required to validate compilation and quantify the timing overhead reduction.
+
+
+## DBG-159 — 100k semantic reindex has repeatable high peak RSS — 2026-12-01
+
+**Severity:** P2 performance finding  
+**Status:** Baseline confirmed; batch-size experiment in progress.
+
+PR #209 architecture CI run #1581 measured 100,000 semantic facts in three fresh processes using real LanceDB and deterministic 64-dimensional hashing embeddings. Reindex p50/p95 was 128.245/128.626 seconds, throughput p50/p95 was 779.8/783.6 facts/s, and sampled RSS-delta p50/p95 was 902,221,824/904,548,352 bytes. Each sample made 1,563 vector upserts of at most 64 rows.
+
+Stage attribution shows the reindex/vector-upsert path accounts for most of the peak. The current vector store uses `mergeInsert` for each upsert; repeated small batches may retain table/fragment and Arrow allocation overhead. This is a hypothesis, not a proven root cause. The benchmark also performs roughly 100,000 individual no-follow source-range reads across 1,565 pages; the source-page stage accumulates large positive allocation volume but has negative net heap change, so that is allocation churn, not evidence of a retained leak.
+
+**Experiment:** Compare the same 100k workload with `reindexBatchSize` 256 versus 64. This changes source-page size, vector-upsert rows, and the number of page/lock/checkpoint cycles together; the embedding provider still chunks inputs to 64. Three-sample p95 is the maximum observation, and RSS is sampled every 5 ms.
+
+No local benchmark or development command was run. GitHub Actions is the only authorized execution environment.
+
+---
+
+
+## DBG-162 — 256-row semantic reindex batches reduce measured peak RSS — 2026-12-01
+
+**Severity:** P2 performance finding  
+**Status:** Controlled experiment passed in CI #1603; production default changed on PR #215; fresh verification pending.
+
+On the same 100,000-fact workload, changing `reindexBatchSize` from 64 to 256 reduced p50 reindex time from 128.245 s to 34.056 s and p50 sampled RSS delta from 902,221,824 bytes to 193,249,280 bytes. p95 time changed from 128.626 s to 34.972 s; p95 RSS delta changed from 904,548,352 bytes to 194,736,128 bytes. Vector upsert calls fell from 1,563 to 391 per sample. The setting changes source-page size, upsert rows, and page/lock/checkpoint cycles together; embedding inputs are still chunked to at most 64.
+
+The experiment supports the 256-row end-to-end reindex setting for this workload. It does not isolate the contribution of upsert size from fewer page/lock/checkpoint cycles, and it does not prove a native leak. The production default is now 256; the benchmark was changed to use the default and assert its observed maximum batch size, and a focused test checks the default page size. Fresh full CI is required before closure.
+
+---
+
+
+## DBG-163 — default-batch regression test initially used the non-persistent store path — 2026-12-01
+
+**Severity:** P2 test setup  
+**Status:** Corrected on PR #215 branch; fresh CI pending.
+
+The first production-default CI run failed because the test booted `MemorySemantic` without a persistent path. That selects the in-memory `iterate()` reindex path, which does not call the paginated `SemanticFactStore.page()` method being asserted. The test now supplies a temporary persistent path, so it exercises the same paginated code path as the 100,000-fact benchmark.
+
+The production default itself was not implicated. Fresh CI must pass before the change is verified.
+
+---
+
+
+## DBG-163 — default reindex test spied on a non-observed page method — 2026-12-01
+
+**Severity:** P2 test defect  
+**Status:** Corrected on PR #215 branch; fresh CI pending.
+
+The first production-default CI run failed the new focused test because it expected an instance spy on `SemanticFactStore.page()` to capture the first reindex call. The test received no spy calls. Reindex has a non-persistent path that iterates facts directly and does not use paginated reads, so asserting a page invocation is not a valid way to verify the configured default in every store mode.
+
+The regression now asserts the `MemorySemantic.reindexBatchSize` configuration directly equals 256, then runs a successful reindex. The 100k architecture benchmark separately verifies the actual maximum vector-upsert batch equals the production default. This separates configuration coverage from end-to-end batch evidence.
+
+No production behavior change was needed for this test failure. Fresh full CI must pass before PR #215 is verified.
+
+---
+
+
+## DBG-165 — Windows Git provenance fixture exceeded the 5-second test timeout — 2026-12-01
+
+**Severity:** P2 CI reliability  
+**Status:** Corrected on PR #215 branch; fresh CI pending.
+
+CI #1635 passed Ubuntu Node 20/22 and Windows Node 22. Windows Node 20 failed one test in `test/eval-label-provenance.test.ts`: creating and committing the temporary Git fixture took 5.048 seconds, just over Vitest's 5-second default. The other three tests in that file passed, as did 1,442 other tests in that job.
+
+The file now uses a 30-second test timeout and 60-second hook timeout. Assertions and provenance checks are unchanged. Fresh full CI is required before the production reindex default is verified.
+
+---
+
+
+
+## DBG-167 — production 256-row default verified; runtime varies across CI runs — 2026-12-01
+
+**Severity:** P2 performance evidence  
+**Status:** Production default verified in CI #1644; runtime variance documented.
+
+CI #1644 passed all 10 jobs with the benchmark exercising the production default rather than overriding it. On the 100,000-fact workload it measured 56.376 s p50 / 56.398 s p95 and 200,933,376 B p50 / 203,481,088 B p95 sampled RSS delta. Compared with the 64-row baseline CI #1581, this is approximately 56% lower p50 time and 77.7% lower p50 RSS delta.
+
+The earlier explicit-256 experiment CI #1603 measured 34.056 s p50 and 193,249,280 B RSS p50. Both 256-row runs made 391 vector upserts and had similar memory results, but elapsed time differed materially. They are separate CI runs with the same reported Node/platform/CPU configuration; the cause of the runtime difference is not established. Use the conservative production-default run for claims and retain the earlier result as experiment evidence, not a guaranteed performance figure.
+
+---
+
+
+## DBG-170 — semantic sidecar compaction fixture still exceeded 60 seconds on Windows Node 20 — 2026-12-01
+
+**Severity:** P2 CI reliability and test correctness  
+**Status:** Corrected on PR #215 branch; fresh CI pending.
+
+CI #1649 passed Ubuntu Node 20/22 and Windows Node 22, but Windows Node 20 timed out the 900-write sidecar compaction test at 60 seconds. Review also found two JSONL line-count assertions used a double-escaped newline delimiter, which would not split actual lines.
+
+The fixture now uses 600 writes with a 64-character revision suffix, still crossing the 64 KiB compaction threshold; it asserts compaction, a bounded sidecar, 600 durable event rows, and restart recovery of revision 599. The test timeout is 120 seconds. Both JSONL assertions now split on actual newline characters. No production logic was changed. Fresh full CI is required.
+
+---
+

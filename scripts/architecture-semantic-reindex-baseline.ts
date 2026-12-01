@@ -15,7 +15,7 @@ const SAMPLES = 3
 const WORKER = process.env.HARNESS_SEMANTIC_REINDEX_WORKER === '1'
 const FACTS = 100_000
 const EMBEDDING_BATCH_SIZE = 64
-const VECTOR_UPSERT_BATCH_SIZE = 64
+const REINDEX_BATCH_SIZE = 256
 
 function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b)
@@ -183,7 +183,7 @@ async function runSample(root: string, sample: number) {
     wrapStoreMethod('ensureIndex', 'index-load')
     wrapStoreMethod('rebuildIndex', 'index-rebuild')
     wrapStoreMethod('page', 'source-page')
-    fibers.push(await ctx.plugin(MemorySemantic, { path: dataDir, reindexBatchSize: VECTOR_UPSERT_BATCH_SIZE, maxFacts: FACTS }))
+    fibers.push(await ctx.plugin(MemorySemantic, { path: dataDir, maxFacts: FACTS }))
 
     const vectorStore = ctx.vectorstore as any
     const originalOpen = vectorStore.open.bind(vectorStore)
@@ -210,6 +210,10 @@ async function runSample(root: string, sample: number) {
     const elapsedMs = performance.now() - started
     if (!result.ok) throw new Error(`semantic reindex failed: ${result.error.kind}: ${result.error.detail}`)
     if (result.indexed !== FACTS) throw new Error(`expected ${FACTS} facts, indexed ${result.indexed}`)
+    const maxVectorUpsertBatch = Math.max(0, ...vectorUpsertBatchSizes)
+    if (maxVectorUpsertBatch !== REINDEX_BATCH_SIZE) {
+      throw new Error(`expected default reindex batch ${REINDEX_BATCH_SIZE}, observed maximum vector upsert batch ${maxVectorUpsertBatch}`)
+    }
 
     startStage('post-reindex-validation')
     const info = ctx.embeddings.info()
@@ -350,7 +354,7 @@ if (WORKER) {
     workload: {
       facts: FACTS,
       embeddingBatchSize: EMBEDDING_BATCH_SIZE,
-      vectorUpsertBatchSize: VECTOR_UPSERT_BATCH_SIZE,
+      reindexBatchSize: REINDEX_BATCH_SIZE,
       samples: SAMPLES,
       provider: 'deterministic local hashing embeddings (not a semantic-quality benchmark)',
       timing: 'MemorySemantic.reindex({ reset: true }); fixture generation and LanceDB module loading are outside the timed interval',

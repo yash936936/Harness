@@ -235,6 +235,23 @@ describe('semantic tier configuration and persisted data validation', () => {
     expect(recoveredEvents.map((line) => JSON.parse(line).fact.id)).toEqual(['committed', 'after-recovery'])
   })
 
+  it('uses bounded 256-fact pages by default during semantic reindex', async () => {
+    const dir = await tmp()
+    const { ctx } = await boot({ sem: { path: dir } })
+    const store = (ctx.memorySemantic as unknown as { store: SemanticFactStore }).store
+    await store.withLock(async () => {
+      await store.put({
+        tier: 'semantic',
+        id: 'default-batch',
+        text: 'default reindex batch fact',
+        why: WHY,
+        ts: '2026-11-21T00:00:00.000Z',
+      }, { maxFacts: 10, maxFactBytes: 8_192 })
+    })
+    expect((ctx.memorySemantic as unknown as { reindexBatchSize: number }).reindexBatchSize).toBe(256)
+    await expect(ctx.memorySemantic.reindex({ reset: true })).resolves.toEqual({ ok: true, indexed: 1 })
+  })
+
   it('rebuilds the disposable index when a process stops after appending the durable event', async () => {
     const dir = await tmp()
     const opts = { sem: { path: dir }, dbPath: join(dir, 'db') }
@@ -628,33 +645,37 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
   it('compacts the live semantic sidecar after repeated updates without trimming durable history', async () => {
     const dir = await tmp()
     const store = new SemanticFactStore(join(dir, 'mem'))
+    const compactSidecar = vi.spyOn(store as any, 'compactSidecar')
     await store.withLock(async () => {
-      for (let revision = 0; revision < 1_200; revision++) {
+      for (let revision = 0; revision < 600; revision++) {
         await store.put({
           tier: 'semantic',
           id: 'stable-id',
-          text: `revision ${revision}`,
+          // Keep the write count low enough for Windows CI while making the
+          // sidecar cross its byte threshold deterministically.
+          text: `revision ${revision} ${'x'.repeat(64)}`,
           why: WHY,
           ts: '2026-11-21T00:00:00.000Z',
         }, { maxFacts: 10, maxFactBytes: 8_192 })
       }
     })
+    expect(compactSidecar).toHaveBeenCalled()
 
     const eventPath = join(dir, 'mem', 'semantic.events.jsonl')
     const indexPath = join(dir, 'mem', 'semantic.index.jsonl')
-    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(1_200)
+    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(600)
     const sidecar = (await readFile(indexPath, 'utf8')).trimEnd().split('\n').map((line) => JSON.parse(line))
-    expect(sidecar.length).toBeLessThan(1_200)
+    expect(sidecar.length).toBeLessThan(600)
     expect(sidecar.every((entry) => entry.id === 'stable-id')).toBe(true)
     expect(Buffer.byteLength(await readFile(indexPath, 'utf8'), 'utf8')).toBeLessThanOrEqual(64 * 1024)
 
     const restarted = new SemanticFactStore(join(dir, 'mem'))
     await restarted.withLock(async () => {
       expect(await restarted.count()).toBe(1)
-      expect((await restarted.get('stable-id'))?.text).toBe('revision 1199')
+      expect((await restarted.get('stable-id'))?.text).toBe(`revision 599 ${'x'.repeat(64)}`)
     })
-    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(1_200)
-  })
+    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(600)
+  }, 120_000)
 
   it('compacts a rebuilt semantic sidecar to live facts while retaining append-only history', async () => {
     const dir = await tmp()

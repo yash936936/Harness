@@ -1,3 +1,54 @@
+## 2026-12-01 PR #215 full CI verification
+
+- CI #1672 (`46596498199`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/failure-ledger checks, dependency/security, licenses, architecture benchmark, and `ci-pass`.
+- Windows Node 20 ran 1,445 tests successfully (29 skipped). The corrected semantic compaction regression completed in 19.462 seconds with 600 writes, a 64-character suffix, explicit compaction assertion, exact durable-event count, and restart recovery.
+- The production-default 100,000-fact reindex benchmark used batch size 256 and 64-text embedding requests: elapsed p50/p95 55.482/56.072 s; sampled RSS-delta p50/p95 196,923,392/198,684,672 B; 1,563 embedding requests and 391 vector upserts, maximum upsert 256.
+- Failure-ledger generation and docs checks passed. No local command or live provider execution was run.
+
+## 2026-12-01 PR #215 final Windows compaction and ledger corrections
+
+- Final compaction regression fixture: 600 writes with a 64-character suffix, explicit `compactSidecar()` invocation assertion, fewer than 600 sidecar rows, exactly 600 durable events, and restart recovery of revision 599. The test timeout is 120 seconds.
+- Corrected stale assertions after the workload change. Fixed failure-ledger status matching so `threshold` is not treated as an explicit `hold`; added tests for ordinary threshold wording and explicit on-hold decisions.
+- Fresh full CI is pending. No local test or benchmark was run.
+
+## 2026-12-01 PR #215 Windows Node 20 compaction timeout correction
+
+- CI #1649 (`46594932469`) failed only on Windows Node 20.19.0: the 1,200-write semantic sidecar compaction test exceeded its 60-second timeout. The remaining 1,442 tests passed; cleanup also reported `ENOTEMPTY` after the timed-out writer.
+- Ported the proven PR #211 fixture correction: 900 writes with a 24-character revision suffix, an explicit `compactSidecar()` spy assertion, 900 durable event assertions, a compacted sidecar ceiling, and restart recovery of revision 899. No production code changed.
+- Fresh full CI is pending. No local test or benchmark was run.
+
+## 2026-12-01 PR #215 production default verified
+
+- CI #1644 passed all 10 jobs, including the fresh architecture benchmark and all four Ubuntu/Windows Node 20/22 verification jobs.
+- The benchmark exercised the production default of 256 rather than passing a reindexBatchSize override. The regression test also verified the persistent page size.
+- Production-default 100k-fact metrics: p50/p95 elapsed 56.376/56.398 s; p50/p95 sampled RSS delta 200,933,376/203,481,088 B; 391 vector upserts.
+- Compared with 64-row baseline CI #1581, this is approximately 56% lower p50 elapsed time and 77.7% lower p50 sampled RSS delta. Earlier explicit-256 experiment #1603 was faster at 34.056 s p50; separate CI runs varied in elapsed time, so use #1644 as the conservative production figure.
+- No local command or benchmark was run.
+
+## 2026-12-01 PR #215 Windows test follow-up
+
+CI #1635 passed Ubuntu Node 20/22 and Windows Node 22, but Windows Node 20 timed out one Git provenance test at 5.048 seconds while creating a temporary committed-label fixture. The other 1,442 tests passed. The affected test file now allows 30 seconds (60 seconds for hooks) without changing assertions. Fresh CI is pending.
+
+## 2026-12-01 PR #215 production-default test correction
+
+The first production-default CI run exposed a bad test assumption: the small test store can use the non-persistent iterator path, which does not call `SemanticFactStore.page()`. The test now checks the configured `reindexBatchSize` directly and runs a successful reindex. The 100k architecture benchmark independently asserts the default reindex batch produces a maximum vector-upsert batch of 256. Fresh CI is pending. No production code change was required for this correction.
+
+## 2026-12-01 semantic reindex batch-size experiment passed
+
+- CI #1603 on the 100,000-fact workload measured `reindexBatchSize=256`; embedding inputs were still internally chunked to at most 64 texts.
+- Compared with the 64-row baseline in CI #1581, p50 elapsed time fell from 128.245 s to 34.056 s and p50 sampled RSS delta fell from 902,221,824 B to 193,249,280 B. p95 elapsed time fell from 128.626 s to 34.972 s; p95 RSS delta fell from 904,548,352 B to 194,736,128 B.
+- Vector upsert calls fell from 1,563 to 391 per sample. The end-to-end batch-size comparison passed all 10 CI jobs. It changes page size, upsert rows, and page/lock/checkpoint frequency together; it does not isolate the upsert-size contribution.
+- Production `MemorySemantic.reindexBatchSize` default is changed from 64 to 256. The benchmark now exercises the default instead of overriding it, and a focused test asserts the configured default reindex batch size. Fresh full CI is pending.
+- No local command or benchmark was run.
+
+## 2026-12-01 semantic reindex memory baseline and batch-size experiment
+
+- CI run #1581 measured the 100,000-fact workload on Ubuntu x64 / Node 22.12.0. Reindex elapsed p50/p95: 128.245/128.626 s; throughput: 779.8/783.6 facts/s; sampled RSS delta: 902,221,824/904,548,352 bytes.
+- The run used 64-row vector upserts, 1,563 calls per sample, and real LanceDB with deterministic 64-dimensional hashing embeddings.
+- The separate 256-row experiment changed `MemorySemantic.reindexBatchSize`, which changes page size, vector-upsert rows, and checkpoint frequency together. The embedding service still capped each provider request at 64 texts. Production defaults were unchanged until the comparison passed CI #1603.
+- The source-page stage also performs about 100,000 bounded no-follow range reads. It shows high cumulative positive allocation but negative net heap change; this is churn, not evidence of retained memory.
+- No local commands or benchmarks were run.
+
 ## 2026-12-01 stage-level semantic reindex profiling CI validation
 
 - PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560), including all four Ubuntu/Windows Node 20.19.0/22.12.0 verification jobs, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`.

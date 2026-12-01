@@ -1,3 +1,12 @@
+## 2026-12-01 memory investigation loop
+
+| Loop | Goal | Status | Evidence / next check |
+|---|---|---|---|
+| MEM-COMPACTION-WIN | Keep the semantic compaction regression deterministic and within Windows CI limits | Verified, CI #1672 passed | Use 600 writes with a 64-character suffix, assert compaction was called, verify fewer than 600 sidecar rows, exactly 600 durable events, and restart recovery; correct failure-ledger whole-word hold matching |
+| MEM-REINDEX-256 | Reduce 100k semantic reindex RSS/time with larger end-to-end page/upsert batches | Verified, CI #1672 passed | CI #1603: 256-row batches reduced p50 RSS delta from 902 MB to 193 MB and p50 time from 128.245 s to 34.056 s; production default changed and benchmark now verifies it |
+| MEM-REINDEX-READS | Reduce repeated per-fact source range-open overhead without weakening no-follow checks | Pending | Current page reads about 100k fact ranges; requires one-handle bounded range API and cross-platform security tests |
+| MEM-REINDEX-ROOT | Attribute LanceDB mergeInsert retained allocation vs. native table/cache behavior | Pending | Compare stage-level retention under the verified 256-row default and inspect memory after table close/reopen |
+
 # Build plan
 
 Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged); PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run #1569 (`46586623560`). PR #209 remains open and unmerged. PR #209 merge-ref CI run #1528 (`46573022719`) passed all 10 mandatory jobs, including the fresh-process architecture benchmark. Run #1539 (`46582864397`) verified `npm ci` and `npm audit --audit-level=high` with 0 vulnerabilities after pinning `cross-spawn@7.1.0`, but its docs job found the generated failure ledger stale after the resolution event. The ledger was regenerated and PR #209 merge-ref run #1548 (`46583961516`) then passed all 10 mandatory jobs, including `ci-pass` and the full Ubuntu/Windows Node 20/22 matrix. The separate Vercel deployment status is rate-limited and is not live acceptance. The active nine-loop queue is summarized below; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), verified state and blockers in [STATE.md](STATE.md).
