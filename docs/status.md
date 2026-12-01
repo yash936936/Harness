@@ -1,3 +1,12 @@
+## 2026-12-01 D-117 router evaluation host-execution closure (branch pending)
+
+- Baseline: default branch `main` at `f10b42d431d1def70272ffd543945ea078340f48`.
+- Confirmed AUD-061: `scripts/eval-router.ts` accepted `HARNESS_ROUTER_CMD` and instantiated `CommandBackend`, whose implementation launched an arbitrary host executable with `child_process.spawn()`.
+- Removed the environment-variable execution path. `scripts/router-command-backend.ts` is now a fail-closed compatibility stub; the router evaluation script uses only in-process rules and worker backends. Removed the obsolete fake executable fixture and replaced process-launch tests with fail-closed and static boundary tests.
+- No host command, Docker, WSL, Crabbox, local test, or local benchmark was run. Focused tests, typecheck, lint, docs, security and full CI are pending GitHub Actions for the task branch.
+- Existing open PRs #209-213 remain separate workstreams. PR #209 CI run #1576 had its Ubuntu/Windows Node 20/22 verification jobs and documentation/security/license jobs pass, but the architecture benchmark remained in progress without retrievable logs at the last check.
+- The append-only event log was not changed: the repository has no authorized remote event-command bridge, and the disabled host event runner must not be used. The review and status record are documented here and in `docs/debug.md`.
+
 # Historical status log
 
 > This file is a dated implementation history, not the active project status. Use [STATE.md](STATE.md) for verified current state and [ROADMAP.md](ROADMAP.md) for the active completion order.
