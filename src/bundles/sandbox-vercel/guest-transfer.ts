@@ -14,7 +14,7 @@ export async function runGuestWorkspaceRead(
   crypto: GuestCrypto,
   output: Writable,
   args: readonly string[],
-): Promise<void> {
+): Promise<string> {
   const [rootPath, relativePath, sizeText, expectedSha256, maxFileText, chunkText] = args
   const expectedSize = Number(sizeText)
   const maxFileBytes = Number(maxFileText)
@@ -41,7 +41,8 @@ export async function runGuestWorkspaceRead(
   let verifyFd = -1
   try {
     rootFd = fs.openSync(rootPath, directoryFlags)
-    if (!fs.fstatSync(rootFd).isDirectory()) throw new TypeError('workspace root is not a directory')
+    const rootIdentity = fs.fstatSync(rootFd)
+    if (!rootIdentity.isDirectory()) throw new TypeError('workspace root is not a directory')
     parentFd = rootFd
     for (const segment of segments.slice(0, -1)) {
       const nextFd = fs.openSync(`/proc/self/fd/${parentFd}/${segment}`, directoryFlags)
@@ -86,10 +87,14 @@ export async function runGuestWorkspaceRead(
     if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size ||
         after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs ||
         !currentLeaf.isFile() || currentLeaf.dev !== before.dev || currentLeaf.ino !== before.ino ||
-        currentLeaf.nlink !== 1 || total !== expectedSize || digest.digest('hex') !== expectedSha256) {
+        currentLeaf.nlink !== 1 || total !== expectedSize) {
       throw new TypeError('workspace file changed during transfer or failed integrity validation')
     }
     verifyFd = fs.openSync(rootPath, directoryFlags)
+    const verifiedRoot = fs.fstatSync(verifyFd)
+    if (verifiedRoot.dev !== rootIdentity.dev || verifiedRoot.ino !== rootIdentity.ino) {
+      throw new TypeError('workspace root path changed during transfer')
+    }
     for (const segment of segments.slice(0, -1)) {
       const nextFd = fs.openSync(`/proc/self/fd/${verifyFd}/${segment}`, directoryFlags)
       fs.closeSync(verifyFd)
@@ -102,6 +107,11 @@ export async function runGuestWorkspaceRead(
     }
     fs.closeSync(verifyFd)
     verifyFd = -1
+    const actualSha256 = digest.digest('hex')
+    if (expectedSha256 !== '-' && actualSha256 !== expectedSha256) {
+      throw new TypeError('workspace file SHA-256 mismatch')
+    }
+    return actualSha256
   } finally {
     if (fileFd >= 0) fs.closeSync(fileFd)
     if (verifyFd >= 0) fs.closeSync(verifyFd)
@@ -226,6 +236,9 @@ export async function runGuestWorkspaceWrite(
 
 export const WORKSPACE_READ_SCRIPT =
   `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), process.stdout, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-read-failed\\n'); process.exitCode = 1 })`
+
+export const WORKSPACE_HASH_SCRIPT =
+  `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), new (require('node:stream').Writable)({ write(_chunk, _encoding, callback) { callback() } }), process.argv.slice(1)).then((sha256) => process.stdout.write(sha256 + '\\n')).catch(() => { process.stderr.write('workspace-hash-failed\\n'); process.exitCode = 1 })`
 
 export const WORKSPACE_WRITE_SCRIPT =
   `(${runGuestWorkspaceWrite.toString()})(require('node:fs'), require('node:crypto'), process.stdin, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-write-failed\\n'); process.exitCode = 1 })`
