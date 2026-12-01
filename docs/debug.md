@@ -1,3 +1,20 @@
+## DBG-155 — router evaluation exposed an arbitrary host executable path — 2026-12-01
+
+**Severity:** P1  
+**Status:** Fix implemented on `fix/d117-disable-router-host-exec`; CI verification pending.
+
+**Baseline:** Default branch `main` at `f10b42d431d1def70272ffd543945ea078340f48`.
+
+**Confirmed behavior:** `scripts/eval-router.ts` read `HARNESS_ROUTER_CMD`, split it into an executable and arguments, and constructed `CommandBackend`. `scripts/router-command-backend.ts` used `child_process.spawn()` to run that executable on the host. Moving the adapter outside the runtime bundle did not satisfy D-117, which prohibits host command execution and local fallback.
+
+**Correction:** Removed `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES` handling from the evaluation script. Replaced the old process adapter with a fail-closed compatibility stub that always throws a D-117 error. Replaced process-launch tests with a constructor-denial regression test and static checks that guard the evaluation script and adapter from reintroducing host process execution. Removed the now-unused fake executable fixture. The in-process rules and worker evaluation paths remain unchanged.
+
+**Verification boundary:** No local command or test was run. No host executable was launched. GitHub Actions must run the focused router tests, D-117 boundary tests, typecheck, lint, documentation checks, security/dependency checks, and full cross-platform matrix before this finding can be marked verified. Live model and Vercel acceptance are not part of this fix.
+
+**Residual scope:** This resolves only the router evaluation route. It does not close the broader D-110/D-117 audit of generic subprocess consumers, retrieval bundles, CI/test subprocesses, Git metadata helpers, and any downstream direct construction. Keep `COMMAND_TOOL` disabled.
+
+---
+
 # Technical debug history
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
