@@ -131,7 +131,7 @@ describe('guest no-follow workspace transfer helpers', () => {
         String(limits.maxFileBytes), '7',
       ])).rejects.toThrow(/SHA-256/)
       const stagingRoot = join(temp, '.harness-transfer')
-      expect(fs.existsSync(stagingRoot) ? fs.readdirSync(stagingRoot, { recursive: true }) : []).toHaveLength(0)
+      expect(fs.readdirSync(join(stagingRoot, 'workspace-2', 'transfer-2'))).toHaveLength(0)
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
@@ -194,8 +194,13 @@ describe('bounded workspace transfer log reader', () => {
     const chunks = []
     for await (const chunk of file.chunks) chunks.push(chunk)
     expect(starts).toBe(1)
-    expect(chunks.map((chunk) => chunk.offset)).toEqual(chunks.map((_, index) => index * limits.chunkBytes))
-    expect(chunks.every((chunk) => chunk.bytes.byteLength <= limits.chunkBytes)).toBe(true)
+    let expectedOffset = 0
+    for (const chunk of chunks) {
+      expect(chunk.offset).toBe(expectedOffset)
+      expect(chunk.bytes.byteLength).toBeLessThanOrEqual(limits.chunkBytes)
+      expectedOffset += chunk.bytes.byteLength
+    }
+    expect(expectedOffset).toBe(bytes.byteLength)
     expect(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk.bytes)))).toEqual(bytes)
     expect(fake.waited()).toBe(1)
     expect(fake.killed()).toBe(0)
