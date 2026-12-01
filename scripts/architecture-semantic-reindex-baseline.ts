@@ -183,7 +183,7 @@ async function runSample(root: string, sample: number) {
     wrapStoreMethod('ensureIndex', 'index-load')
     wrapStoreMethod('rebuildIndex', 'index-rebuild')
     wrapStoreMethod('page', 'source-page')
-    fibers.push(await ctx.plugin(MemorySemantic, { path: dataDir, reindexBatchSize: VECTOR_UPSERT_BATCH_SIZE, maxFacts: FACTS }))
+    fibers.push(await ctx.plugin(MemorySemantic, { path: dataDir, maxFacts: FACTS }))
 
     const vectorStore = ctx.vectorstore as any
     const originalOpen = vectorStore.open.bind(vectorStore)
@@ -210,6 +210,10 @@ async function runSample(root: string, sample: number) {
     const elapsedMs = performance.now() - started
     if (!result.ok) throw new Error(`semantic reindex failed: ${result.error.kind}: ${result.error.detail}`)
     if (result.indexed !== FACTS) throw new Error(`expected ${FACTS} facts, indexed ${result.indexed}`)
+    const maxVectorUpsertBatch = Math.max(0, ...vectorUpsertBatchSizes)
+    if (maxVectorUpsertBatch !== VECTOR_UPSERT_BATCH_SIZE) {
+      throw new Error(`expected default vector upsert batch ${VECTOR_UPSERT_BATCH_SIZE}, observed ${maxVectorUpsertBatch}`)
+    }
 
     startStage('post-reindex-validation')
     const info = ctx.embeddings.info()
