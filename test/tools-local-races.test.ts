@@ -1,6 +1,6 @@
 /** BUG-03/04/05: filesystem races in the local tools. */
 import { Context } from 'cordis'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -98,5 +98,13 @@ describe.skipIf(process.platform === 'win32')('BUG-05: a directory swapped for a
     const r = await ctx.tools.call('read_file', { path: 'link.txt' }, { sessionId: 's' })
     expect(r.ok).toBe(false)
     expect(String(r.content)).not.toContain('TOP-SECRET')
+  })
+  it('rejects a dangling symlink parent before recursive mkdir can create outside the project', async () => {
+    const root = tmp(); const outside = tmp()
+    symlinkSync(join(outside, 'missing'), join(root, 'dangling'), 'dir')
+    const ctx = await boot(root)
+    const r = await ctx.tools.call('write_file', { path: 'dangling/created/file.txt', content: 'must-not-escape' }, { sessionId: 's' })
+    expect(r.ok).toBe(false)
+    expect(existsSync(join(outside, 'missing'))).toBe(false)
   })
 })
