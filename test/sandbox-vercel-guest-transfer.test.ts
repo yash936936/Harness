@@ -260,12 +260,18 @@ describe('guest no-follow workspace transfer helpers', () => {
         temp, stagingPath, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
       ])
       await runGuestWorkspaceInstall(fs, crypto, [
-        temp, stagingPath, 'src/nested/file.txt', String(bytes.length), sha256(bytes), String(0o644),
+        temp, stagingPath, 'src/nested/file.txt', String(bytes.length), sha256(bytes), String(0o644), 'create',
       ])
       const installed = join(workspace, 'src', 'nested', 'file.txt')
       expect(readFileSync(installed)).toEqual(bytes)
       expect(statSync(installed).mode & 0o777).toBe(0o644)
       expect(fs.existsSync(join(temp, '.harness-transfer', stagingPath))).toBe(false)
+      await runGuestWorkspaceWrite(fs, crypto, Readable.from([bytes]), [
+        temp, stagingPath, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
+      ])
+      await expect(runGuestWorkspaceInstall(fs, crypto, [
+        temp, stagingPath, 'src/nested/file.txt', String(bytes.length), sha256(bytes), String(0o644), 'create',
+      ])).rejects.toThrow()
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
