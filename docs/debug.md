@@ -2225,3 +2225,10 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** After `realpath()`, require the resolved entry path to equal the exact canonical path passed to `lstat()`/lookup. Reject any path redirection, including links that remain inside the workspace. Add a regression where `lstat()` reports a regular file but `realpath()` resolves it to another in-root file.
 
 **Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466. No live Vercel call was made.
+
+
+## DBG-141 — transient 5-second policy integration test timeout on Ubuntu Node 22 — 2026-12-01
+
+**Finding:** PR #212's full CI run #46557532378 attempt 1 had one unrelated timeout in `test/profile-coding.test.ts > all five action classes in one session (5.6)` on Ubuntu Node 22.12.0. The test exceeded Vitest's default 5,000 ms limit; the workspace enumeration tests and all other test files passed. Windows Node 20/22 and Ubuntu Node 20 passed.
+
+**Resolution:** Reran only the failed Ubuntu Node 22.12.0 job. Attempt 2 passed the same test suite without code changes, and the workflow's `ci-pass` job succeeded. The event stream records the failure and resolution; the generated failure ledger shows it as resolved. No product or test timeout was changed because the retry passed.
