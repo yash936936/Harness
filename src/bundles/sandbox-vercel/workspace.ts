@@ -594,24 +594,72 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       state: 'ready',
       expiresAt: input.expiresAt,
     }
-    await this.assertEgress(previous.projectId)
-    const client = await this.getClient()
-    const inspected = await client.get({ name: previous.workspaceId, resume: false, signal: input.signal })
-    const inspectedFence = this.recoveryFence(inspected, previous, target)
+    if (!this.snapshots || !this.checkpoints) {
+      throw new Error('vercel-workspace: durable snapshot and checkpoint stores are required for recovery')
+    }
+    const checkpoint = await this.checkpoints.getCheckpoint(previous.workspaceId)
+    if (!checkpoint || checkpoint.workspaceId !== previous.workspaceId ||
+        checkpoint.projectId !== previous.projectId || checkpoint.taskId !== previous.taskId ||
+        checkpoint.sessionId !== previous.sessionId || checkpoint.expiresAt !== previous.expiresAt ||
+        !Number.isSafeInteger(checkpoint.generation) || checkpoint.generation < 1 ||
+        typeof checkpoint.snapshotId !== 'string' || !/^snap_[A-Za-z0-9_-]{1,200}$/.test(checkpoint.snapshotId) ||
+        Date.parse(checkpoint.expiresAt) <= this.now()) {
+      throw new Error('vercel-workspace: durable checkpoint is missing, expired, or outside the prior session scope')
+    }
+    const manifest = await this.snapshots.get(previous.workspaceId, checkpoint.snapshotId)
+    if (!manifest || manifest.snapshotId !== checkpoint.snapshotId ||
+        manifest.projectId !== previous.projectId || manifest.taskId !== previous.taskId) {
+      throw new Error('vercel-workspace: recovery snapshot manifest is missing or outside the prior task scope')
+    }
+    validateWorkspaceSnapshotManifest(manifest, WORKSPACE_TRANSFER_HARD_LIMITS)
 
-    await this.assertEgress(previous.projectId)
-    const sandbox = await client.get({ name: previous.workspaceId, resume: true, signal: input.signal })
-    const resumedFence = this.recoveryFence(sandbox, previous, target)
-    if (resumedFence !== inspectedFence) {
-      throw new Error('vercel-workspace: remote sandbox identity changed while resuming for recovery')
+    // Recovery proves the committed checkpoint can be restored under the new fence.
+    // It never retrieves or resumes the previous named sandbox.
+    const readerName = 'harness-recovery-reader-' + randomUUID()
+    const tags = {
+      ...scopeTags(target),
+      harness_scope: snapshotReaderScopeDigest(target, checkpoint.snapshotId),
     }
     await this.assertEgress(previous.projectId)
-    await sandbox.update({ networkPolicy: 'deny-all', tags: scopeTags(target) })
-    const verified = await client.get({ name: previous.workspaceId, resume: false, signal: input.signal })
-    this.assertSandboxScope(verified, target)
-    await this.stopSandbox(sandbox, previous.projectId)
+    const sandbox = await (await this.getClient()).create({
+      name: readerName,
+      persistent: false,
+      source: { type: 'snapshot', snapshotId: checkpoint.snapshotId },
+      networkPolicy: 'deny-all',
+      timeout: Math.min(this.sandboxTimeoutMs, DEFAULT_SANDBOX_TIMEOUT_MS),
+      snapshotExpiration: this.snapshotExpirationMs,
+      keepLastSnapshots: { count: 1, deleteEvicted: true },
+      tags,
+      signal: input.signal,
+    })
+    let validationFailure: unknown
+    try {
+      this.assertSnapshotReaderScope(sandbox, target, checkpoint.snapshotId, readerName)
+      await this.assertEgress(previous.projectId)
+      const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+      const root = posix.join(user.homeDir, 'workspace')
+      const realRoot = await sandbox.fs.realpath(root, { signal: input.signal })
+      if (realRoot !== root) {
+        throw new Error('vercel-workspace: restored recovery checkpoint root escaped its dedicated home')
+      }
+      if (!await this.leases.isCurrent(input.leaseId, input.ownerId, input.fencingToken)) {
+        throw new Error('vercel-workspace: recovery lease expired while validating the committed checkpoint')
+      }
+    } catch (error) {
+      validationFailure = error
+      throw error
+    } finally {
+      try {
+        await sandbox.delete({ deleteOrphanSnapshots: false })
+      } catch (cleanupError) {
+        throw new WorkspaceTransferUnsafeError(
+          'vercel-workspace: recovery checkpoint reader cleanup was not confirmed (' +
+          detail(cleanupError) + (validationFailure ? '; checkpoint validation also failed: ' + detail(validationFailure) : '') + ')',
+        )
+      }
+    }
     if (!await this.leases.isCurrent(input.leaseId, input.ownerId, input.fencingToken)) {
-      throw new Error('vercel-workspace: recovery lease expired during remote rebinding')
+      throw new Error('vercel-workspace: recovery lease expired before session adoption')
     }
   }
 
