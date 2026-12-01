@@ -3,7 +3,7 @@
 | Loop | Goal | Status | Evidence / next check |
 |---|---|---|---|
 | WS-STREAM-216 | Replace provider SDK readdir enumeration with bounded remote find stream | Verified, CI #1675 passed | Uses `find -P workspace` from the dedicated home directory, `%#m`, NUL-delimited parsing, link-count validation, output/entry/file/byte quotas and canonical sorting. Regression tests cover root-path anchoring, unpadded modes, unsorted output, spaces, hardlinks and overflow |
-| WS-TRANSFER-READ | Implement bounded no-follow remote byte reads/writes | Helper primitives implemented; PR #217 full CI passed; PR #218 CI pending | Guest no-follow reader, private staging writer, digest-only guest hashing, bounded host adapters, deterministic manifest builder and canonical manifest SHA-256. Still wire provider capability/fence checks, persistence, snapshot collection and apply |
+| WS-TRANSFER-READ | Implement bounded no-follow remote byte reads/writes and snapshot creation | Low-level helpers and fenced provider snapshot creation implemented; PR #217 CI #1689 passed; PR #218 CI pending | Guest no-follow reader/hasher, private staging writer, bounded host adapters, deterministic manifest builder, per-file collect authorization and Vercel snapshot binding. Still implement snapshot persistence, bounded read/upload, diff collection and conflict-safe apply |
 | WS-MANIFEST | Add snapshot manifests, content hashes, secret exclusion and quotas | Pending | Must bind metadata to the active task/session/fencing scope |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | Pending | Must compare base hashes and apply no paths on any conflict |
 
