@@ -1,3 +1,4 @@
+/** Bounded remote workspace byte readers, decoders, and staging writers. */
 import { createHash } from 'node:crypto'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits, WorkspaceTransferChunk } from '../../architecture/contracts.js'
 import { WORKSPACE_READ_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
