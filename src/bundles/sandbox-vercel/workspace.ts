@@ -1233,6 +1233,188 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     }
   }
 
+  private async commitCheckpointFromSnapshot(
+    session: WorkspaceSession,
+    capability: WorkspaceCapability,
+    snapshotId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (!this.snapshots || !this.checkpoints) {
+      throw new Error('vercel-workspace: snapshot and checkpoint stores are required for command completion')
+    }
+    const limits = WORKSPACE_TRANSFER_HARD_LIMITS
+    const authorize = async (operation: 'list' | 'collect', path: string): Promise<void> => {
+      signal?.throwIfAborted()
+      await this.assertEgress(session.projectId)
+      const current = await this.assertSession(session.workspaceId, ['running'])
+      if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
+          current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken ||
+          current.leaseId !== session.leaseId) {
+        throw new Error('vercel-workspace: command checkpoint fence changed during collection')
+      }
+      const allowed = await this.sessions.authorizeCapability({
+        token: capability.token,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        workspaceId: session.workspaceId,
+        operation,
+        path,
+        now: this.now(),
+      })
+      if (!allowed) throw new Error('vercel-workspace: command checkpoint ' + operation + ' capability denied')
+    }
+    await authorize('list', '')
+    await authorize('collect', '')
+    const previous = await this.checkpoints.getCheckpoint(session.workspaceId)
+    if (!previous || previous.workspaceId !== session.workspaceId || previous.projectId !== session.projectId ||
+        previous.taskId !== session.taskId || previous.sessionId !== session.sessionId ||
+        !Number.isSafeInteger(previous.generation) || previous.generation < 1) {
+      throw new Error('vercel-workspace: current durable checkpoint is missing or belongs to another session')
+    }
+    const client = await this.getClient()
+    const readerName = 'harness-checkpoint-reader-' + randomUUID()
+    const tags = {
+      ...scopeTags(session),
+      harness_scope: snapshotReaderScopeDigest(session, snapshotId),
+    }
+    await this.assertEgress(session.projectId)
+    const sandbox = await client.create({
+      name: readerName,
+      persistent: false,
+      source: { type: 'snapshot', snapshotId },
+      networkPolicy: 'deny-all',
+      timeout: Math.min(this.sandboxTimeoutMs, DEFAULT_SANDBOX_TIMEOUT_MS),
+      tags,
+      signal,
+    })
+    let operationFailure: unknown
+    try {
+      this.assertSnapshotReaderScope(sandbox, session, snapshotId, readerName)
+      await this.assertEgress(session.projectId)
+      const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+      const root = posix.join(user.homeDir, 'workspace')
+      const realRoot = await sandbox.fs.realpath(root, { signal })
+      if (realRoot !== root) throw new Error('vercel-workspace: checkpoint reader workspace root escaped its dedicated home')
+      const find = await user.runCommand({
+        cmd: 'find',
+        args: ['-P', 'workspace', '-mindepth', '1', '-printf', '%y\\0%s\\0%#m\\0%n\\0%P\\0'],
+        cwd: user.homeDir,
+        timeoutMs: MAX_SESSION_COMMAND_TIMEOUT_MS,
+        signal,
+        detached: true,
+      })
+      let wait: Promise<{ exitCode: number | null }> | undefined
+      let tree: WorkspaceTreeEnumeration
+      try {
+        wait = find.wait({ signal })
+        const output = (async function* () {
+          let stderrBytes = 0
+          for await (const log of find.logs({ signal })) {
+            signal?.throwIfAborted()
+            if (log.stream === 'stdout') yield log.data
+            else {
+              stderrBytes += Buffer.byteLength(log.data, 'utf8')
+              if (stderrBytes > MAX_WORKSPACE_FIND_STDERR_BYTES) {
+                throw new RangeError('vercel-workspace: checkpoint enumeration stderr exceeds its limit')
+              }
+            }
+          }
+        })()
+        tree = await enumerateWorkspaceTreeFromFindOutput(output, limits, signal)
+        const completed = await wait
+        if (completed.exitCode !== 0) throw new Error('vercel-workspace: checkpoint enumeration command failed')
+      } catch (error) {
+        try { await find.kill('SIGTERM') } catch { /* command may have exited */ }
+        if (wait) {
+          try { await wait } catch { /* preserve the enumeration error */ }
+        }
+        throw error
+      }
+      const hashes = new Map<string, string>()
+      for (const entry of tree.entries) {
+        signal?.throwIfAborted()
+        if (entry.kind !== 'file') continue
+        await authorize('collect', entry.path)
+        hashes.set(entry.path, await hashWorkspaceTransferFile(user, entry, limits, { signal }))
+      }
+      await authorize('collect', '')
+      const createdAt = new Date(this.now()).toISOString()
+      const manifest = await createWorkspaceSnapshotManifestFromTree({
+        snapshotId,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        createdAt,
+        tree,
+        limits,
+        async hashFile(entry) {
+          const digest = hashes.get(entry.path)
+          if (!digest) throw new Error('vercel-workspace: command checkpoint file hash is missing')
+          return digest
+        },
+      })
+      await this.snapshots.save({
+        workspaceId: session.workspaceId,
+        ownerId: this.ownerId,
+        leaseId: session.leaseId!,
+        fencingToken: session.fencingToken!,
+        manifest,
+        limits,
+      })
+      const checkpoint: WorkspaceCheckpoint = {
+        workspaceId: session.workspaceId,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        snapshotId,
+        generation: previous.generation + 1,
+        createdAt,
+        expiresAt: session.expiresAt,
+      }
+      const advanced = await this.checkpoints.advance({
+        checkpoint,
+        expectedGeneration: previous.generation,
+        ownerId: this.ownerId,
+        leaseId: session.leaseId!,
+        fencingToken: session.fencingToken!,
+      })
+      if (!advanced) throw new Error('vercel-workspace: command checkpoint compare-and-set lost its generation')
+    } catch (error) {
+      operationFailure = error
+      throw error
+    } finally {
+      try {
+        await sandbox.delete({ deleteOrphanSnapshots: false })
+      } catch (cleanupError) {
+        let quarantineFailure: unknown
+        try {
+          const latest = await this.sessions.getSession(session.workspaceId)
+          if (!latest || latest.leaseId !== session.leaseId || latest.fencingToken !== session.fencingToken) {
+            throw new Error('current workspace fence changed; newer owner was not modified')
+          }
+          if (latest.state === 'ready' || latest.state === 'running' || latest.state === 'transferring') {
+            await this.sessions.transitionSession({
+              workspaceId: latest.workspaceId,
+              ownerId: latest.ownerId,
+              leaseId: latest.leaseId!,
+              fencingToken: latest.fencingToken!,
+              expectedState: latest.state,
+              nextState: 'unknown',
+            })
+          } else if (latest.state !== 'unknown' && latest.state !== 'closing' && latest.state !== 'closed') {
+            throw new Error('workspace state cannot be quarantined from ' + latest.state)
+          }
+        } catch (error) {
+          quarantineFailure = error
+        }
+        const operationDetail = operationFailure ? '; checkpoint collection also failed: ' + detail(operationFailure) : ''
+        const quarantineDetail = quarantineFailure ? '; workspace quarantine failed: ' + detail(quarantineFailure) : ''
+        throw new Error('vercel-workspace: checkpoint reader cleanup was not confirmed: ' +
+          detail(cleanupError) + operationDetail + quarantineDetail)
+      }
+    }
+  }
+
   async execute(workspaceId: string, capability: WorkspaceCapability, command: WorkspaceCommand): Promise<WorkspaceCommandResult> {
     const session = await this.assertSession(workspaceId, ['running'])
     if (!capability || capability.workspaceId !== workspaceId || capability.projectId !== session.projectId ||
