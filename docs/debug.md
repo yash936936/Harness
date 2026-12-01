@@ -2178,3 +2178,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/skills-directory-symlink-boundary-2026-11-v2`:** Resolve each child directory and reject it if outside the configured root; require `SKILL.md` to be a regular non-symlink file; use `readTextFileNoFollow()` for instruction loading; and open resource files with `O_NOFOLLOW` where supported, validating the opened file identity and parent path before bounded reading. Add tests for an external child-directory symlink and an external `SKILL.md` symlink.
 
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
+
+
+## DBG-134 — architecture retrieval benchmark launched a host subprocess — 2026-12-01
+
+**Finding:** `scripts/architecture-retrieval-memory-baseline.ts` instantiated the production `Subprocess` and `RetrievalGrep` bundles. The architecture benchmark therefore launched host ripgrep through `ctx.subprocess.run()` during CI. D-117 explicitly prohibits host command execution and local subprocess fallback; the benchmark's generated temporary fixture did not create an exception to that policy.
+
+**Correction in `fix/remove-host-subprocess-from-architecture-benchmark`:** Replace the host-backed retrieval service with a deterministic `FixtureRetrievalGrep` service that returns the one known candidate file created by the benchmark. Keep RetrievalRank's actual file reading, chunk generation, BM25 scoring, ranking, and memory measurements. Remove the Subprocess and RetrievalGrep imports and plugin setup. The benchmark now measures ranker memory on a fixed candidate set rather than measuring the ripgrep process itself.
+
+**Validation boundary:** No local test/typecheck/lint command was run. CI's architecture performance baseline and full Ubuntu/Windows Node 20/22 matrix must pass. No host process was run by this audit.
