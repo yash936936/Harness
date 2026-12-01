@@ -648,7 +648,7 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
     const indexPath = join(dir, 'mem', 'semantic.index.jsonl')
     expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(900)
     const sidecar = (await readFile(indexPath, 'utf8')).trimEnd().split('\n').map((line) => JSON.parse(line))
-    expect(sidecar.length).toBeLessThan(1_200)
+    expect(sidecar.length).toBeLessThan(900)
     expect(sidecar.every((entry) => entry.id === 'stable-id')).toBe(true)
     expect(Buffer.byteLength(await readFile(indexPath, 'utf8'), 'utf8')).toBeLessThanOrEqual(64 * 1024)
 
