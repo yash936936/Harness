@@ -2,6 +2,18 @@
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
+## DBG-166 — instrument reindex memory by storage and vector stages — 2026-12-01
+
+**Finding:** Runs #1528 and #1548 repeat a roughly 900 MB RSS increase, but the existing benchmark groups legacy JSON migration, semantic sidecar/index loading, source paging, embedding and vector upserts too coarsely to attribute the peak.
+
+**Change:** The architecture benchmark now instruments `SemanticFactStore` legacy migration, index loading/rebuild and source-page reads separately from embedding, vector upsert and the remaining reindex core. It records per-stage start baselines and peak deltas for RSS, V8 heap, external memory and ArrayBuffers. Temporary prototype wrappers are restored in `finally`. The fixture explicitly sets `maxFacts: 100_000` so it measures the configured active-fact ceiling rather than relying on the default 10,000-fact limit.
+
+**Validation:** The change is committed on PR #209. Fresh typecheck, tests and architecture CI are pending; no new memory attribution is claimed yet. No host command or local benchmark was run.
+
+**Next:** Use the stage breakdown to identify the allocation source before changing production batching or storage behavior. Preserve source-event durability, checkpoint idempotency, and the configured hard quota.
+
+---
+
 ## DBG-165 — D-109 label provenance Git calls traced to remote-only evaluator — 2026-12-01
 
 **Trace:** `scripts/eval-calibrate.ts` is the only production caller of `verifyCommittedLabels()`; tests also exercise the helper. `scripts/eval-label-provenance.ts` uses `execFileSync('git', ...)` to inspect the staged label blob, committed tree, clean status, and HEAD contents. The host-side PowerShell commit wrapper is a fail-closed D-117 stub. `docs/evidence/EVAL-10.md` explicitly requires label staging, hashing, commit, and scoring inside an explicitly selected remote cloud sandbox.
