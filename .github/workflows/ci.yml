@@ -50,6 +50,11 @@ jobs:
       - name: verify the committed failure ledger
         if: always()
         run: node scripts/events/failure-report.mjs --check
+      - name: temporary failure-ledger regeneration output
+        if: always()
+        run: |
+          node scripts/events/failure-report.mjs
+          cat docs/FAILURE-LEDGER.md
   security:
     name: secrets and dependencies
     runs-on: ubuntu-latest
