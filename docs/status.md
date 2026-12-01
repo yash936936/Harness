@@ -1,3 +1,13 @@
+## 2026-12-01 fresh-process semantic reindex result and CI closeout
+
+- PR #209 merge-ref GitHub Actions run #1528 (`46573022719`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, full typecheck/lint/tests, docs/component drift, failure-ledger validation, secrets/dependencies, license inventory, architecture performance baseline, and aggregate `ci-pass`.
+- DBG-159's three 100,000-fact semantic reindex samples each ran in a fresh child process. Elapsed p50/p95 was 126,587.027/126,685.025 ms; throughput was 790.0/794.6 facts/s; sampled RSS-delta p50/p95 was 904,142,848/905,490,432 bytes. The three workers started at 256,540,672, 251,355,136, and 258,228,224 bytes RSS and peaked at 1,152,012,288, 1,156,845,568, and 1,162,371,072 bytes. Each indexed 100,000 facts/vectors in 1,563 embedding requests and 1,563 vector upserts, with batches capped at 64. Fresh-process isolation removes cross-sample RSS carryover; the high peak is repeatable, not proof of a leak. RSS is sampled every 5 ms and can miss short-lived peaks; three samples are not a stable tail estimate.
+- Loop 3 remains open. Next work is allocation attribution and reduction, semantic metadata-scan review, concurrent-reader rebuild stress, and crash/restart failure injection. Do not claim constant-memory reindexing.
+- AUD-064/065 disable the standalone Tauri benchmark and Windows paused-lock test runner that previously executed host commands. Their D-117 regressions passed in this run. The complete dynamic/import/downstream execution-reachability audit remains open.
+- PR #209 remains open and unmerged. Vercel's separate deployment status is rate-limited; this is not a GitHub CI failure and no live Vercel acceptance is claimed.
+
+---
+
 ## 2026-12-01 quota reindex evidence and CI closeout
 
 - PR #209 code head passed all 10 mandatory jobs in GitHub Actions run #1493 (`46561721726`): Ubuntu/Windows Node 20.19.0/22.12.0, typecheck, lint, full tests, docs/component drift, generated failure-ledger validation, secrets/dependencies, license inventory, architecture baseline, and aggregate `ci-pass`. Subsequent documentation-only commits synchronized the failure resolution and regenerated ledger; fresh full CI is required for the latest head. Use the current Actions run for exact status.
