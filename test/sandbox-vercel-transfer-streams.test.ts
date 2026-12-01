@@ -50,6 +50,7 @@ describe('bounded Vercel workspace transfer streams', () => {
     expect(() => parse(record('f', '1', '600', 'hardlink', '2'))).toThrow(/hard-linked files/)
 
     expect(() => parse(record('f', '1', '600', 'a') + record('f', '1', '600', 'a/child'))).toThrow(/file path is also used as a directory/)
+    expect(() => parse(record('f', '1', '600', 'a/child') + record('f', '1', '600', 'a'))).toThrow(/file path is also used as a directory/)
     expect(() => parse(record('d', '0', '755', 'Src') + record('f', '1', '600', 'src/file'))).toThrow(/case-insensitive collision/)
   })
 
