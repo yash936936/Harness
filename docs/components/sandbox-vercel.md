@@ -47,3 +47,8 @@ A host integration registers `VercelSandboxProvider` with `ctx.sandbox` for one-
 
 ---
 **Next:** Return to [context.md](../../context.md).
+
+
+## Enumeration memory boundary
+
+The provider checks the returned child count before mapping names, sorting, or issuing per-entry metadata calls. The SDK `readdir()` call itself still materializes that directory's result array. Peak allocation for one extremely large directory is therefore not fully bounded until the provider exposes streaming enumeration.
