@@ -181,6 +181,18 @@ function finalizeCapture(capture: Capture, redact: (text: string) => string, lim
   return result
 }
 
+function hasSortedPathDescendant(paths: readonly string[], parentPath: string): boolean {
+  const prefix = parentPath + '/'
+  let low = 0
+  let high = paths.length
+  while (low < high) {
+    const middle = low + ((high - low) >> 1)
+    if (paths[middle]! < prefix) low = middle + 1
+    else high = middle
+  }
+  return low < paths.length && paths[low]!.startsWith(prefix)
+}
+
 function canonicalRelativePath(value: string): boolean {
   if (typeof value !== 'string' || value.length === 0 || value.length > 1_024 ||
       value.includes('\0') || value.includes('\\') || value.startsWith('/') || /^[A-Za-z]:/.test(value)) return false
@@ -1311,6 +1323,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     validateWorkspaceSnapshotManifest(base, input.limits)
 
     const baseEntries = new Map(base.entries.map((entry) => [entry.path, entry]))
+    const basePaths = base.entries.map((entry) => entry.path)
     const baseDirectories = new Map<string, number | undefined>(base.entries
       .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'directory' }> => entry.kind === 'directory')
       .map((entry) => [entry.path, entry.mode] as const))
@@ -1330,7 +1343,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       previousPath = change.path
       const prior = baseEntries.get(change.path)
       if (change.operation === 'create') {
-        if (prior || [...baseEntries.keys()].some((path) => path.startsWith(change.path + '/')) || !/^[a-f0-9]{64}$/.test(change.resultSha256) ||
+        if (prior || hasSortedPathDescendant(basePaths, change.path) || !/^[a-f0-9]{64}$/.test(change.resultSha256) ||
             !Number.isSafeInteger(change.sizeBytes) || change.sizeBytes < 0 || change.sizeBytes > input.limits.maxFileBytes) {
           return { applied: false, reason: prior ? 'conflict' : 'invalid-manifest', paths: [change.path] }
         }
@@ -1703,7 +1716,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       .map((entry) => entry.path)
     for (const [path, mode] of currentDirectories) {
       if (baseDirectories.has(path)) continue
-      if (mode !== 0o755 || !createdFiles.some((filePath) => filePath.startsWith(path + '/'))) {
+      if (mode !== 0o755 || !hasSortedPathDescendant(createdFiles, path)) {
         throw new TypeError('vercel-workspace: empty directory creation or non-default directory modes are not supported by incremental transfer')
       }
     }
