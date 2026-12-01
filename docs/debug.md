@@ -2186,7 +2186,7 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Correction in `fix/remove-host-subprocess-from-architecture-benchmark`:** Replace the host-backed retrieval service with a deterministic `FixtureRetrievalGrep` service that returns the one known candidate file created by the benchmark. Keep RetrievalRank's actual file reading, chunk generation, BM25 scoring, ranking, and memory measurements. Remove the Subprocess and RetrievalGrep imports and plugin setup. Add a D-117 source-boundary regression test that rejects either import or `ctx.subprocess` use in this benchmark. The benchmark now measures ranker memory on a fixed candidate set rather than measuring the ripgrep process itself.
 
-**Validation boundary:** No local test/typecheck/lint command or local host process was invoked by the agent. The prior CI architecture benchmark did run the host-backed path identified above; the updated branch's architecture baseline must verify that the fixture-backed replacement works. Full Ubuntu/Windows Node 20/22 CI is required.
+**Validation:** PR #213 source head `efce198fd8bc087ee8fd4b078493a3d16cf9b5a5` passed all 10 mandatory jobs in CI run #46556419353, including the architecture performance baseline and the D-117 source-boundary regression test. No local test/typecheck/lint command or local host process was invoked by the agent. The prior CI architecture benchmark did run the host-backed path identified above; this branch replaces it.
 
 
 ## DBG-136 — optional router evaluation still accepts a local executable — 2026-12-01
