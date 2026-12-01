@@ -168,6 +168,18 @@ const TREE_LIMITS: WorkspaceTransferLimits = {
 }
 
 describe('Vercel workspace tree enumeration security', () => {
+  it('rejects a workspace root that resolves through a symlink before reading children', async () => {
+    let readdirCalls = 0
+    const fs: VercelWorkspaceFileSystem = {
+      async readdir() { readdirCalls++; return [] },
+      async lstat() { return treeStat('file') },
+      async realpath(path) { return path === '/workspace' ? '/etc' : path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/workspace root resolves outside its dedicated path/)
+    expect(readdirCalls).toBe(0)
+  })
+
   it('rejects symbolic links before resolving or traversing their targets', async () => {
     await expect(enumerateWorkspaceTree(treeFs([{ name: 'src.ts' }], 'symlink'), '/workspace', TREE_LIMITS))
       .rejects.toThrow(/symbolic links are not transferable/)
