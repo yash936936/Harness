@@ -5,7 +5,7 @@
 - Found that `scripts/architecture-retrieval-memory-baseline.ts` launched host ripgrep through the generic `Subprocess` service during the CI architecture benchmark. This conflicts with D-117's no-host-command rule.
 - The audit branch replaces host-backed `RetrievalGrep` with a deterministic fixture candidate provider. RetrievalRank still performs real file reads, chunking, BM25 scoring, ranking, and memory measurement. The benchmark no longer measures ripgrep execution.
 - AUD-059 remains open: `HARNESS_ROUTER_CMD` in `scripts/eval-router.ts` can launch a configured local executable through the evaluation-only `CommandBackend`. It was not executed. Keep the variable unset until a new owner decision authorizes a narrow exception or the adapter is replaced by a remote evaluation service.
-- This does not close the full D-110/D-117 audit. The evaluation-only command backend, unused Crabbox provider source, generic direct construction, and all downstream call paths still require reachability review. Full CI is pending; no host command was executed during this audit.
+- This does not close the full D-110/D-117 audit. The evaluation-only command backend, unused Crabbox provider source, generic direct construction, and all downstream call paths still require reachability review. Full CI is pending. No local host command was invoked by the agent; prior CI used the host-backed benchmark path identified above, and this branch removes that path.
 
 
 > This file is a dated implementation history, not the active project status. Use [STATE.md](STATE.md) for verified current state and [ROADMAP.md](ROADMAP.md) for the active completion order.
