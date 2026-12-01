@@ -212,7 +212,7 @@ describe('startup and wiring (4.5 criterion 3 and 1)', () => {
     const root = tmp(); mkdirSync(join(root, 'src'))
     await expect(bootProfileCoding({
       projectId: 'p', projectRoot: root, sessionLog: { memory: true },
-      router: { needle: { command: process.execPath, args: [FAKE, 'last'] }, owned: ['agent', 'playbook', 'tool'] },
+      router: { needle: { command: process.execPath, args: [] }, owned: ['agent', 'playbook', 'tool'] },
     } as any)).rejects.toThrow('router.needle is disabled under D-117')
   })
   it('no router config: ctx.router exists, owns nothing', async () => {
