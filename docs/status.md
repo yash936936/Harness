@@ -1,3 +1,9 @@
+## 2026-12-02 snapshot list read-amplification optimization (DBG-213)
+
+- Snapshot-store list previously loaded IDs and then called get() once per ID. Each read reloads the SQLite database, creating an N+1 full-database read pattern for up to 100 manifests.
+- list() now performs one database.read() and steps the prepared statement row by row, validating record and manifest digests while retaining only parsed results.
+- Existing snapshot-store tests cover ordering and digest validation. No local test or performance benchmark was run; fresh CI and a large-manifest list benchmark remain pending.
+
 ## 2026-12-02 incremental directory-delta correctness (DBG-212)
 
 - collectChanges previously compared only files, so empty-directory add/remove and directory-mode changes were silently omitted. applyChanges also checked only the final file set.
