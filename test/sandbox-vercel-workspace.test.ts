@@ -355,9 +355,9 @@ describe('Vercel workspace tree enumeration security', () => {
       maxBytes: 3,
       chunkBytes: 3,
     })
-    await expect(async () => {
+    await expect((async () => {
       for await (const _chunk of file.chunks) { /* consume to trigger remote cleanup */ }
-    }).rejects.toThrow(/temporary snapshot reader cleanup was not confirmed/)
+    })()).rejects.toThrow(/temporary snapshot reader cleanup was not confirmed/)
     expect((await sessions.getSession(session.workspaceId))?.state).toBe('unknown')
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' &&
       String(call[1]).startsWith('harness-snapshot-reader-'))).toBe(true)
