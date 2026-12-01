@@ -1,3 +1,11 @@
+## 2026-12-02 workspace enumeration memory audit (DBG-210)
+
+- WorkspaceFindRecordParser previously retained a map and set entry for every ancestor prefix, multiplying memory use for deep paths beyond the stream's entry/output bounds.
+- Replaced prefix retention with one case-folded full-path map entry per record. At finish, each path's immediate parent must exist as a directory with exact spelling. This catches missing parents, file parents, and case-mismatched parents independent of stream order.
+- Added tests for missing immediate and intermediate parent directories; existing unsorted, file-parent, and case-collision cases remain.
+- No local tests/typecheck or memory benchmark was run. CI and a bounded large/deep tree benchmark remain pending.
+- Next: continue the D-110/D-117 repository trace, review workspace snapshot/manifest persistence and resource bounds, refresh generated component docs through the approved runner, then obtain full CI. Keep COMMAND_TOOL disabled.
+
 ## 2026-12-02 Loop 17 audit hardening: SQLite CAS and reader ownership
 
 - DBG-208 found that transitionSession could report success when its conditional UPDATE changed zero rows but another process had already moved the row to the requested next state. This could let two processes both believe they acquired ready-to-transferring.
