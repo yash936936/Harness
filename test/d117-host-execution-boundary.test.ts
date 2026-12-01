@@ -36,3 +36,15 @@ describe('D-117 host process execution boundary', () => {
     expect(consumers).toEqual(['bundles/sandbox-crabbox/index.ts'])
   })
 })
+
+describe('D-117 evaluation script boundary', () => {
+  it('does not expose a host executable through router evaluation', () => {
+    const scripts = join(__dirname, '..', 'scripts')
+    const evaluation = readFileSync(join(scripts, 'eval-router.ts'), 'utf8')
+    const retiredAdapter = readFileSync(join(scripts, 'router-command-backend.ts'), 'utf8')
+
+    expect(evaluation).not.toMatch(/child_process|HARNESS_ROUTER_CMD|HARNESS_ROUTER_FILES|CommandBackend/)
+    expect(retiredAdapter).not.toMatch(/child_process|spawn\\s*\\(|exec(?:File)?\\s*\\(/)
+    expect(retiredAdapter).toMatch(/host command execution is disabled under D-117/)
+  })
+})
