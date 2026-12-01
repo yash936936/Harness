@@ -954,6 +954,22 @@ describe('Vercel task-scoped workspace provider', () => {
       keepLastSnapshots: { count: 1, deleteEvicted: true },
       tags: { ...initialCreate[1].tags, harness_scope: readerDigest },
     })
+    const unscopedReaderName = 'harness-snapshot-reader-00000000-0000-4000-8000-000000000005'
+    await fake.client.create({
+      name: unscopedReaderName,
+      persistent: false,
+      source: { type: 'snapshot', snapshotId: checkpoint!.snapshotId },
+      networkPolicy: 'deny-all',
+      timeout: 60_000,
+      snapshotExpiration: 120_000,
+      keepLastSnapshots: { count: 1, deleteEvicted: true },
+      tags: {
+        harness_provider: initialCreate[1].tags.harness_provider,
+        harness_scope: readerDigest,
+        harness_owner_lease: initialCreate[1].tags.harness_owner_lease,
+        harness_fence: initialCreate[1].tags.harness_fence,
+      },
+    })
     const foreignName = 'harness-workspace-operation-00000000-0000-4000-8000-000000000002'
     await fake.client.create({
       name: foreignName,
@@ -1015,6 +1031,7 @@ describe('Vercel task-scoped workspace provider', () => {
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'get')).toBe(false)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === orphanName)).toBe(true)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === orphanReaderName)).toBe(true)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === unscopedReaderName)).toBe(false)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === foreignName)).toBe(false)
     expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
     expect(await sessions.authorizeCapability({
