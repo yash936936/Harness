@@ -2,6 +2,16 @@
 
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
+## DBG-165 — D-109 label provenance Git calls traced to remote-only evaluator — 2026-12-01
+
+**Trace:** `scripts/eval-calibrate.ts` is the only production caller of `verifyCommittedLabels()`; tests also exercise the helper. `scripts/eval-label-provenance.ts` uses `execFileSync('git', ...)` to inspect the staged label blob, committed tree, clean status, and HEAD contents. The host-side PowerShell commit wrapper is a fail-closed D-117 stub. `docs/evidence/EVAL-10.md` explicitly requires label staging, hashing, commit, and scoring inside an explicitly selected remote cloud sandbox.
+
+**Disposition:** This is an explicitly owner-invoked remote-only evaluation path, not an automatic host fallback. The script does not independently attest its execution environment; do not run `npm run eval` or the helper on the developer host. The remote-only condition remains an operator boundary until the workspace execution integration can enforce it. No Git command or evaluation was executed during this trace.
+
+**Next:** Include this path in the remaining D-110/D-117 script and downstream reachability audit. Do not weaken D-109's committed-label/hash-before-scorer rule.
+
+---
+
 ## DBG-164 — repeat isolated reindex confirms high memory peak — 2026-12-01
 
 **Finding:** Run #1528 established a roughly 900 MB RSS increase for each fresh-process 100,000-fact reindex. A repeat was required to check whether that result was specific to one CI run.
