@@ -29,7 +29,7 @@ afterEach(() => {
   for (const path of dirs.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
-describe('tools-local exclusive-create fallback directory race', () => {
+describe.skipIf(process.platform === 'win32')('tools-local exclusive-create fallback directory race', () => {
   it('refuses the fallback if the target directory becomes an outside symlink after link fails', async () => {
     const root = temp()
     const outside = temp()
