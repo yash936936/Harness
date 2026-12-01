@@ -1393,6 +1393,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
           if (change.operation === 'create') {
             if (current || baseEntries.get(change.path)) conflicts.push(change.path)
           } else {
+            await authorize('collect', change.path)
             const prior = baseEntries.get(change.path)
             if (!current || current.kind !== 'file' || !prior || prior.kind !== 'file' ||
                 current.sizeBytes !== prior.sizeBytes ||
@@ -1494,6 +1495,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         if (actualFiles.length !== expectedFiles.size) throw new TypeError('vercel-workspace: final apply file set differs from the requested changes')
         const hashes = new Map<string, string>()
         for (const entry of actualFiles) {
+          await authorize('collect', entry.path)
           const expected = expectedFiles.get(entry.path)
           if (!expected || expected.sizeBytes !== entry.sizeBytes ||
               expected.mode !== entry.mode ||
