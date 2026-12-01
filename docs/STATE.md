@@ -1,3 +1,14 @@
+## 2026-12-01 current execution update
+
+- Current default-branch baseline: `f10b42d431d1def70272ffd543945ea078340f48`.
+- Open implementation PRs #209-213 cover filesystem writes/workspace record bounds, in-memory semantic text indexing, Windows semantic compaction test runtime, bounded Vercel workspace enumeration, and removal of host subprocess use from the architecture retrieval benchmark. None is merged at this baseline.
+- PR #209 CI run #1576: secrets/dependencies, docs/component drift, license inventory, and Ubuntu/Windows Node 20.19/22.12 verification jobs passed. The architecture performance benchmark remained in progress and its job log was not retrievable at the last check. Therefore run #1576 is not a completed CI pass.
+- AUD-061 is confirmed on main: router evaluation could execute an arbitrary local command through `HARNESS_ROUTER_CMD`. A separate task branch removes that route and adds fail-closed regression coverage; its CI is pending.
+- Phase 3 still needs metadata-scan and large-store/large-file memory evidence, including restart and concurrency stress. PR #210's in-memory text index is pending review and CI.
+- Phase 4 still needs bounded no-follow byte reads/writes, actual manifest/hash production, conflict-safe governed apply, provider recovery/reconciliation, and live Vercel acceptance. PR #212 currently bounds metadata enumeration results but does not implement byte transfer.
+- The D-110/D-117 whole-repository audit remains incomplete. Do not infer closure from PR #213's benchmark-only correction or the router-specific AUD-061 fix.
+- `COMMAND_TOOL` remains disabled. No Vercel live acceptance, host execution, Docker/WSL/Crabbox probe, or local test command was performed in this continuation.
+
 # Current project state
 
 ## 2026-11-21 current verified state
