@@ -2,17 +2,32 @@ import { closeSync, mkdtempSync, openSync, rmSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { Context } from 'cordis'
-import { RetrievalGrep } from '../src/bundles/retrieval-grep/index.js'
+import { Context, Service } from 'cordis'
 import { RetrievalRank } from '../src/bundles/retrieval-rank/index.js'
 import { RetrievalTreesitter } from '../src/bundles/retrieval-treesitter/index.js'
-import { Subprocess } from '../src/bundles/subprocess/index.js'
 
 const SOURCE_BYTES = 12 * 1024 * 1024
 const LINE_BYTES = 64
 const LINES = SOURCE_BYTES / LINE_BYTES
 const SAMPLES = 5
 const QUERY = 'needle'
+
+/** Deterministic fixture candidate lookup; this benchmark measures ranking and file preparation, not ripgrep. */
+class FixtureRetrievalGrep extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'retrievalGrep')
+  }
+
+  async search(query: string) {
+    return {
+      ok: true as const,
+      results: query.split('|').includes(QUERY)
+        ? [{ file: 'large-retrieval.txt', matches: [{ line: 1, text: QUERY }], matchCount: 1 }]
+        : [],
+      truncated: false,
+    }
+  }
+}
 
 function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b)
@@ -51,8 +66,7 @@ async function main(): Promise<void> {
   try {
     createFixture(root)
     const ctx = new Context()
-    await ctx.plugin(Subprocess)
-    await ctx.plugin(RetrievalGrep, { root, maxResults: 20, maxMatchesPerFile: 5 })
+    await ctx.plugin(FixtureRetrievalGrep)
     await ctx.plugin(RetrievalTreesitter)
     await ctx.plugin(RetrievalRank, {
       root,
@@ -139,7 +153,7 @@ async function main(): Promise<void> {
           maxCandidateChunks: 5_000,
         },
         memory: 'process RSS, V8 heapUsed, external and arrayBuffers sampled every 1 ms during rank.search; deltas are process-wide and sampling can miss short-lived peaks',
-        timing: 'end-to-end RetrievalRank.search including ripgrep, bounded file read, line/chunk preparation, tokenization and BM25 scoring; fixture creation excluded',
+        timing: 'end-to-end RetrievalRank.search including deterministic in-process fixture candidate lookup, bounded file read, line/chunk preparation, tokenization and BM25 scoring; fixture creation excluded',
       },
       results: {
         elapsedMs: stats(samples.map((sample) => sample.elapsedMs)),
