@@ -1,3 +1,11 @@
+## 2026-12-02 incremental directory-delta correctness (DBG-212)
+
+- collectChanges previously compared only files, so empty-directory add/remove and directory-mode changes were silently omitted. applyChanges also checked only the final file set.
+- Incremental diff now fails closed for directory removal, empty-directory creation, and directory-mode changes because WorkspaceChange currently models file operations only.
+- New directories are allowed only as mode-0755 parents required by newly created files. Apply verifies the base directory set/modes and the final directory set/modes before checkpoint publication.
+- Added regressions for empty-directory addition, directory removal, and directory-mode changes. Fresh CI and a directory-delta integration test remain pending.
+- No local tests/typecheck or live Vercel calls were run.
+
 ## 2026-12-02 immutable snapshot reads during command execution
 
 - Snapshot-file reads now accept both ready and running workspace sessions. Each read restores the exact immutable checkpoint snapshot into a separate non-persistent deny-all reader sandbox, so it does not access or mutate the command's active sandbox.
