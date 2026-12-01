@@ -184,6 +184,41 @@ const TREE_LIMITS: WorkspaceTransferLimits = {
 }
 
 describe('Vercel workspace tree enumeration security', () => {
+  it('refuses snapshot creation while a workspace command is running', async () => {
+    const { fake, provider, runtime, sessions } = await setup()
+    const session = await runtime.open({
+      taskId: 'task-snapshot-running-rejected',
+      sessionId: 'session-snapshot-running-rejected',
+      idempotencyKey: 'open-snapshot-running-rejected',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    await sessions.transitionSession({
+      workspaceId: session.workspaceId,
+      ownerId: session.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'ready',
+      nextState: 'running',
+    })
+    await expect(provider.createSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      limits: TREE_LIMITS,
+    })).rejects.toThrow(/invalid state/)
+    expect(fake.calls.some((call) => Array.isArray(call) && ['run', 'snapshot'].includes(String(call[0])))).toBe(false)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
   it('requires collect capability before remote snapshot enumeration', async () => {
     const { fake, provider, runtime } = await setup()
     const session = await runtime.open({
@@ -240,6 +275,7 @@ describe('Vercel workspace tree enumeration security', () => {
     })
     expect(manifest.snapshotId).toBe('snap_workspace_test')
     expect(await snapshots.get(session.workspaceId, manifest.snapshotId)).toEqual(manifest)
+    expect((await sessions.getSession(session.workspaceId))?.state).toBe('ready')
     expect(manifest.entries).toEqual([
       { path: 'src/a.txt', kind: 'file', sizeBytes: 3, sha256: digest, mode: 0o644 },
     ])
