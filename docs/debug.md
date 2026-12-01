@@ -2579,3 +2579,14 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Concurrency and failure cases to cover:** concurrent operation exclusion; lease expiry during restore or execution; stale-fence cleanup; crash before/after snapshot creation, manifest save, and checkpoint CAS; cleanup failure; missing/expired/corrupt checkpoint; and recovery retry idempotency. Do not delete a snapshot that may already be referenced by a committed checkpoint.
 
 **Validation boundary:** Static source inspection only. No code was changed for this audit, no local tests/typecheck were run, no fresh Actions run exists for the latest PR head, and no live Vercel calls were made. Keep live Vercel acceptance deferred and `COMMAND_TOOL` disabled.
+
+## DBG-196 — Snapshot-reader scope helpers were referenced but undefined — 2026-12-02
+
+**Severity:** P1 typecheck and snapshot isolation
+**Status:** Corrected in PR #218; fresh CI pending.
+
+**Finding:** The checkpoint snapshot collector called `snapshotReaderScopeDigest()` and `this.assertSnapshotReaderScope()`, but neither symbol had a definition in the provider source. This would fail TypeScript compilation and left the intended reader identity check absent.
+
+**Correction:** Added a stable SHA-256 scope digest binding workspace, project, task, session, and exact snapshot ID. Added strict reader validation for the unique sandbox name, provider tag, digest, owner, lease, and fencing token.
+
+**Validation boundary:** Source-level symbol check confirms both definitions and their call sites now exist. No local typecheck/tests were run, and fresh GitHub Actions CI remains pending. Live Vercel acceptance remains deferred; keep `COMMAND_TOOL` disabled.
