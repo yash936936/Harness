@@ -206,6 +206,52 @@ describe('SQLite workspace snapshot metadata', () => {
     await expect(state.snapshots.get('workspace-1', 'snapshot-1')).resolves.toBeUndefined()
   })
 
+  it('refuses to delete the manifest referenced by the current checkpoint', async () => {
+    const state = await setup()
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1',
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+      expectedState: 'ready',
+      nextState: 'transferring',
+    })
+    const value = manifest('snapshot-current-checkpoint')
+    await state.snapshots.save({
+      workspaceId: 'workspace-1',
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+      manifest: value,
+      limits,
+    })
+    const checkpoint = {
+      workspaceId: 'workspace-1',
+      projectId: 'project-1',
+      taskId: 'task-1',
+      sessionId: 'session-1',
+      snapshotId: value.snapshotId,
+      generation: 1,
+      createdAt: new Date(state.clock.value).toISOString(),
+      expiresAt: new Date(state.clock.value + 30_000).toISOString(),
+    }
+    await expect(state.snapshots.advance({
+      checkpoint,
+      expectedGeneration: 0,
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+    })).resolves.toBe(true)
+    await expect(state.snapshots.delete({
+      workspaceId: 'workspace-1',
+      snapshotId: value.snapshotId,
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+    })).rejects.toThrow(/current checkpoint/)
+    await expect(state.snapshots.get('workspace-1', value.snapshotId)).resolves.toEqual(value)
+  })
+
   it('requires the session lease to remain active when saving snapshot metadata', async () => {
     const state = await setup()
     state.clock.value += 60_001
