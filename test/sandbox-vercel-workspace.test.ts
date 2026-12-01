@@ -126,7 +126,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
       })()
     },
   }
-  return { client, calls, sandboxes, deleted }
+  return { client, calls, sandboxes, deleted, options }
 }
 
 async function setup(
