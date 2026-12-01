@@ -1,5 +1,12 @@
 # Historical status log
 
+## 2026-12-01 D-117 architecture benchmark audit
+
+- Found that `scripts/architecture-retrieval-memory-baseline.ts` launched host ripgrep through the generic `Subprocess` service during the CI architecture benchmark. This conflicts with D-117's no-host-command rule.
+- The audit branch replaces host-backed `RetrievalGrep` with a deterministic fixture candidate provider. RetrievalRank still performs real file reads, chunking, BM25 scoring, ranking, and memory measurement. The benchmark no longer measures ripgrep execution.
+- This does not close the full D-110/D-117 audit. The evaluation-only command backend, unused Crabbox provider source, generic direct construction, and all downstream call paths still require reachability review. Full CI is pending; no host command was executed during this audit.
+
+
 > This file is a dated implementation history, not the active project status. Use [STATE.md](STATE.md) for verified current state and [ROADMAP.md](ROADMAP.md) for the active completion order.
 
 ## 2026-11-21 router host process boundary
