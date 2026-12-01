@@ -135,7 +135,8 @@ try {
       cpus: (await import('node:os')).cpus().length,
     },
     workload: {
-      factsWritten: FACTS + DELETIONS + REINSERTIONS,
+      eventsWritten: FACTS + DELETIONS + REINSERTIONS,
+      factsWritten: FACTS + REINSERTIONS,
       deletes: DELETIONS,
       reinsertions: REINSERTIONS,
       liveFacts: FACTS,
