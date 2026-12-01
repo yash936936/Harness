@@ -2426,3 +2426,14 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** The remaining profile-coding rejection test now supplies a harmless literal command configuration. The profile must reject router.needle under D-117 before any backend can be constructed. No process is launched by this test.
 
 **Validation:** Fresh run #46561721726 passed typecheck, lint, and full tests on Ubuntu/Windows Node 20.19.0/22.12.0; docs/component drift, secrets/dependencies, license inventory, architecture performance baseline, and aggregate ci-pass also passed. The corrected test launches no process. The original failure is resolved in the append-only event log. No local command was run.
+
+
+## DBG-158 — disable standalone host-side Tauri benchmark under D-117 — 2026-12-01
+
+**Finding:** The repository-wide script inventory found `scripts/tauri-benchmark.ps1` still built the Tauri desktop application with `npm exec tauri build`, launched the generated executable with `Start-Process`, and terminated it with `Stop-Process`. The script was not covered by the existing D-117 source-boundary regression, which checked the desktop benchmark wrappers under `app/desktop/bench` but not this standalone root script.
+
+**Disposition:** P1 policy-boundary finding AUD-064. The historical script now fails closed with a D-117 message and contains no build or process-launch commands. Added a regression to `test/d117-host-execution-boundary.test.ts` that checks the disabled marker and absence of `Start-Process`, `Stop-Process`, `npm exec`, and `cargo`.
+
+**Audit scope:** Enumerated all 44 tracked files under `scripts/` at PR #209's prior head and inspected process-execution matches. Git metadata helpers and the independent-process reservation benchmark were not classified as violations: they serve Git provenance or CI-only concurrency measurement and require their own execution context. This does not close the full D-110/D-117 import-graph, dynamic-loading, desktop, or downstream-construction audit.
+
+**Validation boundary:** The code and regression are committed on the existing PR #209 branch. No host command, desktop build, or process was executed. Fresh GitHub Actions CI is required; until then the finding is fixed in source but not verified.
