@@ -3,8 +3,8 @@
 - Added an independent Node worker that acquires the durable SQLite `ready -> transferring` CAS from a second process and holds it while the parent attempts a competing transition. The parent is rejected while the lock is held and succeeds after release.
 - Added a second-process stale-owner test: after recovery adopts a higher fencing token, a worker using the old owner/lease/fence cannot transition the session.
 - The tests use the same `tsx` process-launch pattern as the existing SQLite multi-process suite. No provider-side code changes were needed because upload/apply/snapshot operations share this durable session-state CAS.
-- No local tests/typecheck or live Vercel calls were run. Fresh full CI remains required.
-- Next: whole-repository D-110/D-117 reachability, security, edge-case, and performance audit; regenerate component docs through the approved documentation workflow; then obtain fresh full CI and defer live Vercel acceptance until last. Keep `COMMAND_TOOL` disabled.
+- No local tests/typecheck or live Vercel calls were run. Fresh full CI remains required. The append-only event log and generated component inventory were not regenerated because no approved remote command runner is available; D-117 prohibits local host commands and no command event was fabricated.
+- Next: whole-repository D-110/D-117 reachability, security, edge-case, and performance audit; obtain an approved remote runner for documentation/event scripts; then fresh full CI and live Vercel acceptance last. Keep `COMMAND_TOOL` disabled.
 
 ## 2026-12-02 Loop 16 staging cleanup and restart reconciliation
 
