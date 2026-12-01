@@ -1,5 +1,12 @@
 # Historical status log
 
+## 2026-12-01 provider workspace enumeration review
+
+- Found that provider-backed workspace metadata enumeration enforced `maxEntries` only after materializing and sorting the directory's names. PR #212 rejects an oversized listing immediately after `readdir()`, before secondary name-array allocation and per-entry metadata calls; its test verifies early rejection and normal snapshot cleanup.
+- The Vercel SDK has already materialized the `readdir()` array, so SDK-internal allocation is not bounded. Paged/streaming listing remains a provider capability gap.
+- Metadata enumeration already excludes secret-bearing paths, symlinks, special files, case-colliding names, and paths resolving outside the workspace. Actual byte transfer, no-follow byte reads/writes, hashes, conflict-safe apply, provider recovery, and live Vercel acceptance remain open. PR #212 requires full CI; no live provider call was made.
+
+
 > This file is a dated implementation history, not the active project status. Use [STATE.md](STATE.md) for verified current state and [ROADMAP.md](ROADMAP.md) for the active completion order.
 
 ## 2026-11-21 router host process boundary
