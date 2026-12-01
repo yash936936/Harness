@@ -15,6 +15,7 @@ import type {
   WorkspaceTransferLimits,
   WorkspaceTransferScope,
   WorkspaceSnapshotManifest,
+  WorkspaceSnapshotStore,
 } from '../../architecture/contracts.js'
 import { validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
@@ -90,6 +91,8 @@ export interface VercelWorkspaceProviderOptions {
   /** Injected SDK client for tests or controlled integrations. */
   readonly client?: VercelWorkspaceClient
   readonly sessions: WorkspaceSessionStore
+  /** Durable provider-snapshot to manifest mapping. */
+  readonly snapshots?: WorkspaceSnapshotStore
   readonly leases: LeaseStore
   readonly ownerId: string
   readonly now?: () => number
@@ -274,6 +277,7 @@ async function loadClient(): Promise<VercelWorkspaceClient> {
 export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider {
   readonly name = 'vercel'
   private readonly sessions: WorkspaceSessionStore
+  private readonly snapshots?: WorkspaceSnapshotStore
   private readonly leases: LeaseStore
   private readonly ownerId: string
   private readonly egress: VercelWorkspaceEgressGate
@@ -289,6 +293,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       throw new TypeError('vercel-workspace: ownerId is required')
     }
     this.sessions = options.sessions
+    this.snapshots = options.snapshots
     this.leases = options.leases
     this.ownerId = options.ownerId
     this.egress = options.egress
@@ -644,6 +649,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     readonly limits: WorkspaceTransferLimits
     readonly signal?: AbortSignal
   }): Promise<WorkspaceSnapshotManifest> {
+    if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
     validateWorkspaceTransferLimits(input.limits)
     const session = await this.assertSession(input.workspaceId, ['ready', 'running'])
     const capability = input.capability
@@ -694,7 +700,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       await authorize('')
       const snapshotId = await this.stopSandbox(sandbox, session.projectId)
       stopped = true
-      return await createWorkspaceSnapshotManifestFromTree({
+      const manifest = await createWorkspaceSnapshotManifestFromTree({
         snapshotId,
         projectId: session.projectId,
         taskId: session.taskId,
@@ -707,6 +713,15 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
           return digest
         },
       })
+      await this.snapshots.save({
+        workspaceId: input.workspaceId,
+        ownerId: this.ownerId,
+        leaseId: session.leaseId,
+        fencingToken: session.fencingToken,
+        manifest,
+        limits: input.limits,
+      })
+      return manifest
     } catch (error) {
       if (!stopped) {
         try { await this.stopSandbox(sandbox, session.projectId) }
