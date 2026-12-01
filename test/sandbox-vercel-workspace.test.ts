@@ -23,10 +23,9 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean; hashOutput?: string } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean; hashOutput?: string; readOutput?: string } = {}) {
   const calls: unknown[] = []
-  let sandbox: VercelWorkspaceSandbox | undefined
-  let deleted = false
+  const sandboxes = new Map<string, { sandbox: VercelWorkspaceSandbox; deleted: boolean }>()
   const user: VercelWorkspaceUser = {
     homeDir: options.homeDir ?? '/home/harness',
     async mkDir(path) { calls.push(['mkdir', path]) },
@@ -35,7 +34,8 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
       const command: VercelWorkspaceCommand = {
         async *logs() {
           const hashing = request.args[1]?.includes('workspace-hash-failed') === true
-          yield { stream: 'stdout', data: hashing ? options.hashOutput ?? 'a'.repeat(64) + '\n' : options.stdout ?? 'ok' }
+          const reading = request.args[1]?.includes('workspace-read-failed') === true
+          yield { stream: 'stdout', data: reading ? options.readOutput ?? 'YWJj' : hashing ? options.hashOutput ?? 'a'.repeat(64) + '\n' : options.stdout ?? 'ok' }
           yield { stream: 'stderr', data: options.stderr ?? 'warn' }
         },
         async wait() {
@@ -68,7 +68,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
         },
         async update(value) { calls.push(['update', value]); if (value.tags) tags = value.tags },
         async snapshot(value) { calls.push(['snapshot', value]); return { snapshotId: 'snap_workspace_test', status: 'created' } },
-        async delete(value) { calls.push(['delete', value]); deleted = true },
+        async delete(value) { calls.push(['delete', value]); const record = sandboxes.get(request.name); if (record) record.deleted = true },
         fs: {
           async realpath(path) { return options.realpath ? options.realpath(path) : path },
           async readdir(path, request) { calls.push(['readdir', path, request]); return options.directoryEntries ?? [] },
@@ -86,13 +86,14 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
           },
         },
       }
-      sandbox = created
+      sandboxes.set(request.name, { sandbox: created, deleted: false })
       return created
     },
     async get(request) {
       calls.push(['get', request])
-      if (!sandbox || deleted) throw Object.assign(new Error('not found'), { status: 404 })
-      return sandbox
+      const record = sandboxes.get(request.name)
+      if (!record || record.deleted) throw Object.assign(new Error('not found'), { status: 404 })
+      return record.sandbox
     },
   }
   return { client, calls }
