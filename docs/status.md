@@ -1,3 +1,10 @@
+## 2026-12-01 AUD-060 router host execution removed (updated PR #213)
+
+- Removed `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES` from `scripts/eval-router.ts`; the evaluation uses only in-process rules and worker backends.
+- Replaced the former arbitrary host process adapter with a fail-closed `CommandBackend` compatibility stub. Removed its fake executable fixture and process-launch tests. Added a regression test that asserts the stub throws and static checks that guard the evaluation script.
+- No host executable or local test was run. Updated PR #213 requires a fresh full GitHub Actions matrix before this finding is verified.
+- The broader D-110/D-117 audit remains open for generic subprocess consumers, retrieval bundles, CI/test helpers, Git metadata helpers, and unused Crabbox source.
+
 # Historical status log
 
 ## 2026-12-01 D-117 architecture benchmark audit
