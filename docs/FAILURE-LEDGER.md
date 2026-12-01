@@ -6,12 +6,12 @@
 | # | Count | Total | Status | Area | Signature | First seen | Last seen | Last command |
 |--:|--:|--:|---|---|---|---|---|---|
 | 1 | 2 | 2 | watch | CI | `ci: test expectation stale after intentional behavior change` | 2026-11-10 | 2026-11-10 |  |
-| 2 | 1 | 1 | seen | retrieval-rank | `src/bundles/retrieval-rank/index.ts(313,20): error TS2304: Cannot find name 'IndexSkip'.` | 2026-11-11 | 2026-11-11 | `npm run typecheck (GitHub Actions run #474)` |
-| 3 | 0 | 2 | on-hold | S0 | `crabbox: cannot create : directory nonexistent` | 2026-11-08 | 2026-11-08 |  |
-| 4 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
-| 5 | 0 | 1 | resolved | D-110-D-117-audit | `D-117 wrapper test rejects warning text instead of executable command` | 2026-12-01 | 2026-12-01 |  |
-| 6 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
-| 7 | 0 | 1 | resolved | CI | `Windows Node 22.12.0 path traversal test rejected by invalid-segment validation before root confinement` | 2026-12-01 | 2026-12-01 | `npm test (GitHub Actions run #46552513066, job 142319381079)` |
+| 2 | 1 | 1 | seen | CI | `router.test.ts retained undefined FAKE fixture reference after host subprocess tests were removed` | 2026-12-01 | 2026-12-01 | `npm run typecheck (GitHub Actions run #1482, Ubuntu/Windows Node 20.19.0 and 22.` |
+| 3 | 1 | 1 | seen | retrieval-rank | `src/bundles/retrieval-rank/index.ts(313,20): error TS2304: Cannot find name 'IndexSkip'.` | 2026-11-11 | 2026-11-11 | `npm run typecheck (GitHub Actions run #474)` |
+| 4 | 0 | 2 | on-hold | S0 | `crabbox: cannot create : directory nonexistent` | 2026-11-08 | 2026-11-08 |  |
+| 5 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
+| 6 | 0 | 1 | resolved | D-110-D-117-audit | `D-117 wrapper test rejects warning text instead of executable command` | 2026-12-01 | 2026-12-01 |  |
+| 7 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
 
 **HOLD** = the same failure recurred at least the threshold number of times without a resolution. Stop retrying it. See AGENTS.md, "Repeated failure rule". Log a `resolution` event once the part is changed wholesale or put on hold with a decision ID.
 
