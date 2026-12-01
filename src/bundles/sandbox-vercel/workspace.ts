@@ -1004,7 +1004,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         throw new Error('vercel-workspace: upload workspace root escaped its dedicated home')
       }
       let fileIndex = 0
-        const iterator = input.files[Symbol.asyncIterator]()
+      const iterator = input.files[Symbol.asyncIterator]()
+      try {
       for (const entry of input.manifest.entries) {
         input.signal?.throwIfAborted()
         await authorize('write', entry.path)
@@ -1060,6 +1061,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       }
       const extra = await iterator.next()
       if (!extra.done) throw new TypeError('vercel-workspace: upload contains files absent from its manifest')
+      } finally {
+        if (iterator.return) await iterator.return()
+      }
 
       const find = await user.runCommand({
         cmd: 'find',
