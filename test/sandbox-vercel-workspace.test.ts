@@ -648,6 +648,7 @@ describe('Vercel workspace tree enumeration security', () => {
       persistent: false,
       networkPolicy: 'deny-all',
     })
+    expect(Object.keys(((restore as unknown[])[1] as { tags: Record<string, string> }).tags)).toHaveLength(5)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete' &&
       (call[1] as { deleteOrphanSnapshots?: boolean }).deleteOrphanSnapshots === false)).toBe(true)
     await runtime.close(session.workspaceId, 'test cleanup')
@@ -836,6 +837,37 @@ describe('Vercel task-scoped workspace provider', () => {
       pathPrefixes: [''],
       ttlMs: 30_000,
     })
+    const initialCreate = fake.calls.find((call) => Array.isArray(call) && call[0] === 'create') as
+      [string, { tags: Record<string, string> }]
+    const checkpoint = await snapshots.getCheckpoint(session.workspaceId)
+    expect(checkpoint).toBeDefined()
+    const orphanName = 'harness-workspace-operation-00000000-0000-4000-8000-000000000001'
+    await fake.client.create({
+      name: orphanName,
+      persistent: false,
+      source: { type: 'snapshot', snapshotId: checkpoint!.snapshotId },
+      networkPolicy: 'deny-all',
+      timeout: 60_000,
+      snapshotExpiration: 120_000,
+      keepLastSnapshots: { count: 1, deleteEvicted: true },
+      tags: initialCreate[1].tags,
+    })
+    const foreignName = 'harness-workspace-operation-00000000-0000-4000-8000-000000000002'
+    await fake.client.create({
+      name: foreignName,
+      persistent: false,
+      source: { type: 'snapshot', snapshotId: checkpoint!.snapshotId },
+      networkPolicy: 'deny-all',
+      timeout: 60_000,
+      snapshotExpiration: 120_000,
+      keepLastSnapshots: { count: 1, deleteEvicted: true },
+      tags: {
+        ...initialCreate[1].tags,
+        harness_owner: 'foreign-owner',
+        harness_lease: 'foreign-lease',
+        harness_fence: '99',
+      },
+    })
     clock.value += 120_001
 
     const provider = new VercelWorkspaceSessionProvider({
@@ -878,6 +910,8 @@ describe('Vercel task-scoped workspace provider', () => {
       networkPolicy: 'deny-all',
     })
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'get')).toBe(false)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === orphanName)).toBe(true)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete-sandbox' && call[1] === foreignName)).toBe(false)
     expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
     expect(await sessions.authorizeCapability({
       token: oldCapability.token,
