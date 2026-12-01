@@ -499,3 +499,12 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Regression test asserts exact checkpoint restore source, non-persistence, deny-all, cleanup, no named get(), and execution restore from the committed checkpoint.
 - Remaining D-118: creation, enumeration, snapshot collection, diff collection, changed-file paths and some helper paths still use persistent named workspace lifecycle. Crash-orphan reconciliation for operation readers remains to be completed.
 - No local tests/typecheck or live Vercel calls were run. Fresh Actions CI required. Live acceptance deferred; `COMMAND_TOOL` disabled.
+
+
+## 2026-12-02 PR #218 ephemeral workspace lifecycle continuation
+
+- DBG-201: initial creation now uses a unique non-persistent deny-all sandbox, publishes generation-1 manifest/checkpoint, then deletes the VM while preserving its snapshot.
+- Enumeration, snapshot creation/hash collection, diff collection and changed-file reads now restore the current durable checkpoint into unique non-persistent operation sandboxes and delete the VM after use. The normal lifecycle no longer calls named `Sandbox.get()` or resumes a persistent sandbox.
+- Removed the obsolete named-resume/fence helpers and removed the SDK adapter's `Sandbox.get()` dependency. Updated lifecycle tests for ephemeral creation and cleanup.
+- Remaining D-118: crash-orphan reconciliation for operation sandboxes/readers; exact-scope close cleanup; validated snapshot upload, conflict-safe atomic apply, staging cleanup/restart recovery, full security/performance audit.
+- No local tests/typecheck or live Vercel calls were run. Fresh Actions CI required. Live acceptance deferred; `COMMAND_TOOL` disabled.
