@@ -303,4 +303,40 @@ describe('SQLite workspace snapshot metadata', () => {
     await expect(state.snapshots.getCheckpoint('workspace-1')).resolves.toBeUndefined()
   })
 
+
+  it('serializes competing checkpoint generation-zero advances across store instances', async () => {
+    const state = await setup()
+    const firstManifest = manifest('snapshot-cas-left')
+    const secondManifest = manifest('snapshot-cas-right')
+    for (const value of [firstManifest, secondManifest]) {
+      await state.snapshots.save({
+        workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+        fencingToken: state.lease.fencingToken, manifest: value, limits,
+      })
+    }
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, expectedState: 'ready', nextState: 'transferring',
+    })
+    const secondStore = new SQLiteWorkspaceSnapshotStore(state.databasePath, { now: () => state.clock.value })
+    const checkpoint = (value: WorkspaceSnapshotManifest) => ({
+      workspaceId: 'workspace-1', projectId: 'project-1', taskId: 'task-1', sessionId: 'session-1',
+      snapshotId: value.snapshotId, generation: 1,
+      createdAt: new Date(state.clock.value).toISOString(),
+      expiresAt: new Date(state.clock.value + 30_000).toISOString(),
+    })
+    const args = (value: WorkspaceSnapshotManifest) => ({
+      checkpoint: checkpoint(value), expectedGeneration: 0, ownerId: 'owner-1',
+      leaseId: state.lease.leaseId, fencingToken: state.lease.fencingToken,
+    })
+    const results = await Promise.all([
+      state.snapshots.advance(args(firstManifest)),
+      secondStore.advance(args(secondManifest)),
+    ])
+    expect(results.filter(Boolean)).toHaveLength(1)
+    const stored = await state.snapshots.getCheckpoint('workspace-1')
+    expect(stored?.generation).toBe(1)
+    expect([firstManifest.snapshotId, secondManifest.snapshotId]).toContain(stored?.snapshotId)
+  })
+
 })
