@@ -6,7 +6,7 @@ PR #217 adds low-level no-follow guest reads, private staged writes, bounded bas
 
 PR #218 adds digest-only no-follow guest hashing, deterministic manifest construction, fenced SQLite manifest persistence, and generation-CAS checkpoints. The D-118 lifecycle migration now creates and restores fresh `persistent: false`, deny-all sandboxes for task creation, commands, transfers, and recovery; close discovers only exact-fence resources and preserves checkpoint snapshots. `readSnapshotFile()` uses a separate exact-snapshot reader and explicit read capability. `collectChanges()` returns sorted metadata under the transfer lock, while `readChangeFile()` revalidates the diff during bounded streaming. `uploadSnapshot()` validates a full snapshot import into an empty checkpoint, streams and re-hashes staged files, verifies the installed tree, and publishes a new immutable snapshot/manifest/checkpoint. Snapshot-reader cleanup failure now quarantines only the matching fence. The latest PR head still needs fresh full Ubuntu/Windows Node 20/22 CI.
 
-Next: implement incremental conflict-safe atomic apply, staging/restart reconciliation, and whole-repository security audit. Run live Vercel acceptance last.
+Loop 16 now removes staging before snapshot publication and reconciles exact previous-fence VM orphans during recovery, without deleting checkpoint snapshots. Next: Loop 17 cross-process concurrency and stale-fence acceptance; then the whole-repository security/performance audit. Run live Vercel acceptance last.
 
 # Roadmap: Harness audit closeout and scalable architecture
 
