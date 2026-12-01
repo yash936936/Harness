@@ -1,5 +1,23 @@
 # Technical debug history
 
+---
+
+## DBG-173 — secure PR #216 streaming enumeration launch and metadata parsing — 2026-12-01
+
+**Severity:** P2 security/correctness hardening  
+**Status:** Implemented on PR #216; full CI pending; live Vercel acceptance deferred.
+
+**Review findings:** Automated review identified a race in which a concurrent workspace command could replace the `workspace` root with a symlink after `realpath()` validation but before the enumeration command used `cwd: root`. It also flagged GNU `find` mode formatting for zero-padded permission values. The separate directory-size finding was already corrected in the current branch: the parser validates the reported numeric size and normalizes directory entries to `sizeBytes: 0`.
+
+**Correction:** Launch `find -P workspace` with `cwd` set to the validated dedicated user's home directory, rather than using the mutable workspace path as the process working directory. This makes a replaced workspace-root symlink a non-followed starting-point entry instead of the command's cwd. Use GNU `find`'s `%#m` mode format and accept one-to-four octal digits in the parser while continuing to reject modes above `0o777`.
+
+**Regression coverage:** Provider tests assert the anchored home-directory cwd and `find -P workspace` arguments. Parser tests cover unpadded and zero-padded zero modes; existing coverage rejects privileged modes and normalizes nonzero directory sizes.
+
+**Review disposition:** The three automated review threads were resolved after checking the current branch implementation. The directory-size thread was outdated because normalization was already present; the root-path and mode-format findings were corrected in this follow-up.
+
+**Validation boundary:** Changes were committed through GitHub's file API. No local commands or tests were run. Fresh GitHub Actions CI is required. No live Vercel command was run; GNU `find -printf` availability and NUL preservation through SDK logs remain final owner-authorized acceptance checks.
+
+
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
 ---
