@@ -127,6 +127,26 @@ describe('SQLite workspace snapshot metadata', () => {
     })).resolves.toBe(true)
   })
 
+  it('rejects snapshot persistence while a workspace command is running', async () => {
+    const state = await setup()
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1',
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+      expectedState: 'ready',
+      nextState: 'running',
+    })
+    await expect(state.snapshots.save({
+      workspaceId: 'workspace-1',
+      ownerId: 'owner-1',
+      leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken,
+      manifest: manifest('snapshot-running-rejected'),
+      limits,
+    })).rejects.toThrow(/current active workspace fence/)
+  })
+
   it('rejects snapshot ID reuse with different manifest bytes', async () => {
     const state = await setup()
     await state.snapshots.save({
