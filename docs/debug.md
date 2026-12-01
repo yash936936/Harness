@@ -2397,3 +2397,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Evidence:** CI #1392 (`46555165713`), Ubuntu Linux x64, Node v22.12.0, 4 CPUs. Cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms; sampled RSS delta 28,139,520/31,985,664 bytes; warm 50-row pages p50/p95 22.042/22.956 ms (cursor 49,999), 20.475/24.950 ms (89,999), and 18.413/25.360 ms (99,899). Source log 26,350,000 bytes; sidecar 9,973,979 bytes.
 
 **Limitations:** Three index/RSS samples make p95 the maximum, not a stable tail estimate. RSS is process-wide and sampled every 5 ms. The benchmark does not measure concurrent readers, long retained-history growth, or reindex metadata scans, and it does not prove constant-memory identity indexing. The ID/text projection remains in memory.
+
+
+## DBG-155 — disable evaluation-only host router subprocess under D-117 — 2026-12-01
+
+**Finding:** DBG-136 identified that scripts/eval-router.ts still instantiated CommandBackend when HARNESS_ROUTER_CMD was set. The adapter used child_process.spawn() and, on Windows, spawned taskkill. Moving the adapter under scripts/ did not remove the host-execution route, and the opt-in environment variable was not an authorization boundary.
+
+**Correction:** Replaced scripts/router-command-backend.ts with a fail-closed compatibility stub that contains no process APIs. scripts/eval-router.ts now rejects HARNESS_ROUTER_CMD and no longer imports or instantiates the adapter. Replaced process-spawning adapter tests with a fail-closed constructor regression and extended the D-117 source-boundary test to inspect both scripts.
+
+**Validation boundary:** Changes were written through GitHub's API. No host process or local development command was executed. Fresh PR CI must verify typecheck, lint, tests, docs, and the complete Ubuntu/Windows Node 20/22 matrix. This closes the identified eval-router route only; the complete D-110/D-117 reachability audit remains open. Keep COMMAND_TOOL disabled.
