@@ -806,7 +806,7 @@ describe('Vercel task-scoped workspace provider', () => {
     expect(closed.confirmed).toBe(true)
     expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'list' &&
-      (call[1] as { tags?: Record<string, string> }).tags?.harness_provider === 'harness-vercel-workspace')).toBe(true)
+      (call[1] as { tags?: Record<string, string> }).tags?.harness_provider === 'harness-workspace-v1')).toBe(true)
   })
 
   it('preserves the prior checkpoint and quarantines the workspace when command snapshot collection fails', async () => {
