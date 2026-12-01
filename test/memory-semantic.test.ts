@@ -655,7 +655,7 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
     const restarted = new SemanticFactStore(join(dir, 'mem'))
     await restarted.withLock(async () => {
       expect(await restarted.count()).toBe(1)
-      expect((await restarted.get('stable-id'))?.text).toBe('revision 899')
+      expect((await restarted.get('stable-id'))?.text).toBe(`revision 899 ${'x'.repeat(24)}`)
     })
     expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(900)
   })
