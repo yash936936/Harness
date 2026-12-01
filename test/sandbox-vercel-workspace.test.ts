@@ -342,6 +342,60 @@ describe('Vercel workspace tree enumeration security', () => {
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
+  it('streams a changed file only after rechecking its base diff and current digest', async () => {
+    const baseDigest = 'a'.repeat(64)
+    const currentDigest = createHash('sha256').update('abc').digest('hex')
+    const { provider, runtime, sessions } = await setup({
+      stdoutOutputs: [
+        findRecord('f', '3', '644', '1', 'src/a.txt'),
+        findRecord('f', '3', '644', '1', 'src/a.txt'),
+        findRecord('f', '3', '644', '1', 'src/a.txt'),
+      ],
+      hashOutputs: [baseDigest + '\n', currentDigest + '\n', currentDigest + '\n'],
+      readOutput: 'YWJj',
+    })
+    const session = await runtime.open({
+      taskId: 'task-read-change',
+      sessionId: 'session-read-change',
+      idempotencyKey: 'open-read-change',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const base = await provider.createSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      limits: TREE_LIMITS,
+    })
+    const file = await provider.readChangeFile({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      snapshotId: base.snapshotId,
+      path: 'src/a.txt',
+      maxBytes: 3,
+      chunkBytes: 2,
+    })
+    expect(file.sha256).toBe(currentDigest)
+    const chunks = []
+    for await (const chunk of file.chunks) chunks.push(Buffer.from(chunk.bytes))
+    expect(Buffer.concat(chunks).toString('utf8')).toBe('abc')
+    expect(chunks.map((chunk) => chunk.length)).toEqual([2, 1])
+    expect((await sessions.getSession(session.workspaceId))?.state).toBe('ready')
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
   it('reads a snapshot file from an isolated restored sandbox with bounded verified chunks', async () => {
     const digest = createHash('sha256').update('abc').digest('hex')
     const { fake, provider, runtime, sessions } = await setup({
