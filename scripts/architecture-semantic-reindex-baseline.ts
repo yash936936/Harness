@@ -146,7 +146,7 @@ async function runSample(root: string, sample: number) {
       const original = storePrototype[method]
       if (typeof original !== 'function') throw new Error(`semantic benchmark: missing store method ${method}`)
       originalStoreMethods.set(method, original)
-      storePrototype[method] = function (...args: any[]) {
+      storePrototype[method] = function (this: any, ...args: any[]) {
         return withStage(stage, () => original.apply(this, args))
       }
     }
