@@ -99,7 +99,7 @@ export function validateWorkspaceSnapshotManifest(manifest: WorkspaceSnapshotMan
   let totalBytes = 0
   let fileCount = 0
   let previousPath: string | undefined
-  const seen = new Map<string, WorkspaceSnapshotEntry['kind']>()
+  const seen = new Map<string, { readonly kind: WorkspaceSnapshotEntry['kind']; readonly path: string }>()
   for (const entry of manifest.entries) {
     if (!entry || typeof entry !== 'object') throw new TypeError('workspace transfer: manifest entry must be an object')
     const path = canonicalWorkspacePath(entry.path)
@@ -109,13 +109,16 @@ export function validateWorkspaceSnapshotManifest(manifest: WorkspaceSnapshotMan
     previousPath = path
     const folded = path.toLocaleLowerCase('en-US')
     if (seen.has(folded)) throw new TypeError('workspace transfer: case-insensitive path collision')
-    const segments = folded.split('/')
-    let ancestor = ''
-    for (let index = 0; index < segments.length - 1; index += 1) {
-      ancestor = ancestor ? `${ancestor}/${segments[index]}` : segments[index]!
-      if (seen.get(ancestor) === 'file') throw new TypeError('workspace transfer: file path is also used as a directory')
+    const separator = folded.lastIndexOf('/')
+    if (separator >= 0) {
+      const parentFolded = folded.slice(0, separator)
+      const parent = seen.get(parentFolded)
+      if (!parent) throw new TypeError('workspace transfer: manifest path is missing its parent directory')
+      if (parent.kind !== 'directory') throw new TypeError('workspace transfer: file path is also used as a directory')
+      const originalParent = path.slice(0, path.lastIndexOf('/'))
+      if (parent.path !== originalParent) throw new TypeError('workspace transfer: case-insensitive path collision')
     }
-    seen.set(folded, entry.kind)
+    seen.set(folded, { kind: entry.kind, path })
     if (entry.mode !== undefined && (!Number.isSafeInteger(entry.mode) || entry.mode < 0 || entry.mode > 0o777)) {
       throw new TypeError('workspace transfer: invalid file mode')
     }
