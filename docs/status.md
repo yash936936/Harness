@@ -1,3 +1,13 @@
+## 2026-12-01 continuation checkpoint
+
+- PR #209 CI #1581: all 10 jobs passed.
+- PR #210 CI #1595: all 10 jobs passed.
+- PR #212 CI #1612: all 10 jobs passed; early provider directory quota rejection is covered by a regression test. Remaining limitation: SDK readdir allocates the full child array before the provider can inspect its length.
+- PR #213 CI #1609: all 10 jobs passed; AUD-060 host router executable route and retrieval benchmark host subprocess are disabled. PR #214 was closed as superseded.
+- PR #211 CI #1611: running. Compaction threshold test and slow-test timeout adjustments are included.
+- PR #215 CI #1623: running. Controlled experiment CI #1603 passed and supports changing the production reindex default to 256.
+- Phase 4 byte transfer/apply and live Vercel acceptance remain pending. No live provider test or host command was run.
+
 ## 2026-12-01 AUD-060 router host execution removed (updated PR #213)
 
 - Removed `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES` from `scripts/eval-router.ts`; the evaluation uses only in-process rules and worker backends.

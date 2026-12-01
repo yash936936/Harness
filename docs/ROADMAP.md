@@ -1,3 +1,17 @@
+## 2026-12-01 active continuation status
+
+PR #209, #210, #212 and #213 have passing full CI runs (#1581, #1595, #1612 and #1609 respectively). PR #211 is awaiting its updated CI #1611. PR #215 is stacked on PR #209 and is verifying the measured 256-row production reindex default in CI #1623. PR #214 was closed after its router fix was integrated into #213.
+
+The 100,000-fact experiment reduced p50 reindex RSS delta from 902 MB to 193 MB and p50 time from 128.245 s to 34.056 s. The production default is now 256; fresh full CI is pending.
+
+Next work after current PR verification:
+1. Finish PR #211's Windows/Ubuntu CI and resolve any remaining timeout or compaction issue without weakening assertions.
+2. Finish PR #215's production-default CI and update the benchmark record from the default path.
+3. Continue provider-backed streaming enumeration and bounded remote byte reads/writes.
+4. Implement digest-checked manifests, quotas/secret exclusion, staged atomic apply and restart recovery.
+5. Complete the D-110/D-117 source reachability audit.
+6. Run live Vercel acceptance last, with explicit owner-approved egress and credentials.
+
 # Roadmap: Harness audit closeout and scalable architecture
 
 ## 2026-11-21 unified completion loop: current status

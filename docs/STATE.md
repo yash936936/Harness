@@ -1,3 +1,15 @@
+## 2026-12-01 current state
+
+- Default branch baseline remains f10b42d431d1def70272ffd543945ea078340f48; no PR has been merged in this continuation.
+- PR #209 passed all 10 jobs in CI #1581. PR #210 passed all 10 jobs in CI #1595. PR #212 passed all 10 jobs in CI #1612. PR #213 passed all 10 jobs in CI #1609 and now contains the AUD-060 router host-execution fix.
+- PR #211 is still in CI #1611. Its stricter compaction test proves the compaction method is called and the sidecar is reduced; its slow profile/workspace setup tests now have explicit 30-second timeouts. Earlier run #1601 had unrelated default-timeout failures on Ubuntu Node 22.
+- PR #215 is stacked on PR #209. The controlled CI #1603 experiment showed that 256-row vector upserts reduce 100k-fact p50 RSS delta from 902 MB to 193 MB and p50 reindex time from 128.245 s to 34.056 s. The production default is now 256; CI #1623 is verifying the default change.
+- PR #214 was closed as superseded by PR #213 after its router fix and tests were integrated into #213.
+- PR #212's early count check bounds provider-side enumeration work, but the Vercel SDK readdir still allocates the full child array. Streaming enumeration remains a follow-up.
+- Phase 4 byte transfer, remote no-follow reads/writes, manifest hashes, quotas, secret exclusion, staged atomic apply and restart recovery remain incomplete.
+- The full D-110/D-117 source reachability audit remains open. COMMAND_TOOL stays disabled. Live Vercel acceptance remains deferred until implementation and tests are complete and owner-authorized egress is available.
+- No local host command, local test, Docker/WSL/Crabbox probe, or live Vercel acceptance was run.
+
 # Current project state
 
 ## 2026-12-01 latest audit and CI state

@@ -1,3 +1,16 @@
+## 2026-12-01 active task ledger
+
+| Loop | Goal | Status | Evidence / blocker |
+|---|---|---|---|
+| SEC-060 | Remove host executable from router evaluation and retrieval benchmark | Verified in PR #213 | CI #1609 passed all 10 jobs; AUD-060 fixed, CommandBackend fail-closed, host benchmark subprocess removed |
+| FS-209 | Verify filesystem write hardening and bounded workspace records | Verified in PR #209 | CI #1581 passed all 10 jobs, including architecture baseline |
+| MEM-210 | Verify in-memory semantic text index | Verified in PR #210 | CI #1595 passed all 10 jobs |
+| WIN-211 | Reduce Windows semantic compaction test runtime without weakening coverage | In progress | CI #1611 running; test proves compaction threshold crossing and slow profile/workspace setup files have explicit 30 s timeouts |
+| WS-212 | Bound Vercel workspace enumeration | Verified in PR #212 | CI #1612 passed all 10 jobs; oversized-directory early rejection tested. SDK readdir still materializes one directory array |
+| MEM-REINDEX-256 | Reduce 100k semantic reindex RSS and runtime | In progress in stacked PR #215 | CI #1603 experiment passed all 10 jobs: p50 RSS delta 902 MB to 193 MB and p50 time 128.245 s to 34.056 s. Production default now 256; fresh CI #1623 running |
+| SEC-AUDIT | Complete whole-repository D-110/D-117 reachability audit | Pending | Router/benchmark paths fixed; generic subprocess consumers, test/CI helpers, Git metadata helpers, desktop paths and held Crabbox source remain |
+| VERCEL | Live provider acceptance | Blocked/deferred | Requires bounded byte transfer, digest/manifest validation, conflict-safe apply, recovery and owner-authorized egress credentials |
+
 # Build plan
 
 Updated 2026-11-21 against main `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #165 merged). Post-merge main CI #44837164572 is in progress. This is the active execution queue; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), with evidence and blockers in [STATE.md](STATE.md).
