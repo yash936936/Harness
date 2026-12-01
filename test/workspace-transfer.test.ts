@@ -61,6 +61,8 @@ describe('workspace transfer validation', () => {
       (m) => { m.entries[0] = { path: '../outside', kind: 'directory', sizeBytes: 0 } },
       (m) => { m.entries.reverse() },
       (m) => { m.entries[0] = { path: 'SRC', kind: 'directory', sizeBytes: 0 }; m.entries[1] = { path: 'src', kind: 'directory', sizeBytes: 0 } },
+      (m) => { m.entries[0] = { path: 'SRC', kind: 'directory', sizeBytes: 0 } },
+      (m) => { m.entries.shift() },
       (m) => { m.entries.push({ path: 'src/index.ts/child', kind: 'directory', sizeBytes: 0 }) },
     ]
     for (const mutate of mutations) {
