@@ -1,3 +1,9 @@
+## 2026-12-01 PR #216 review corrections
+
+- Bound the enumeration command to the dedicated user's home directory: it now runs `find -P workspace` with `cwd: user.homeDir`, rather than making the mutable workspace directory the process cwd. A workspace-root symlink swap is therefore not followed as the starting point.
+- Switched GNU find mode output to `%#m` and expanded parser coverage for one-to-four octal digits, including zero-padded and unpadded zero modes. Privileged modes remain rejected. Confirmed the parser already normalizes nonzero directory sizes to zero.
+- Resolved all three automated review threads after verifying the code changes or existing correction. Fresh CI is pending; no local command or live Vercel test was run.
+
 ## 2026-12-01 PR #216 parser edge-case follow-up
 
 - Hardened streaming find parsing for unsorted traversal: file-parent collisions are rejected regardless of whether the child or parent record arrives first.
