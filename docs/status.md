@@ -481,3 +481,12 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Fake client/test updated for async-iterable listing and snapshot-preserving close behavior.
 - This is not the complete D-118 redesign: persistent named sandboxes and named get/resume remain in ordinary operations; ephemeral operation/snapshot-reader crash cleanup remains open.
 - No local tests/typecheck or live Vercel calls were run. Live acceptance remains deferred; `COMMAND_TOOL` remains disabled.
+
+
+
+## 2026-12-02 PR #218 cleanup ownership correction (DBG-199)
+
+- Added stable `harness_workspace_scope` to every task workspace and reader tag set, so snapshot-reader-specific `harness_scope` digests do not hide crash-orphaned readers from close-time discovery.
+- Close now requires exact workspace scope, owner, lease and fencing token, and an allowed provider-generated name (workspace, `hwsr-` reader, or checkpoint reader). Unknown names or conflicting tags fail closed.
+- Cleanup continues to preserve immutable snapshots with `deleteOrphanSnapshots: false`.
+- Added regression assertion for the stable scope tag. Implementation/test evidence is source-level only; local tests/typecheck and fresh Actions CI remain pending. Live Vercel acceptance is deferred and `COMMAND_TOOL` remains disabled.
