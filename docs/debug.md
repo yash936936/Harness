@@ -2704,7 +2704,7 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 
 **Commits:** `2285e664da1bd7127656b853d211fc68807e9c50`, `5bca4710a00d6dc71a1ae6b2f01eb7616137b5c6`, `e23f78318350f3e61635dad98dc1bcf67f6ff684`, `41a23b795a4e6f67fd977e4b40514a7a1dcfc05d`, `d79fcec19a9a20c1205e021937a1f1e99f05c1df`, `42a1288a758dad1fffa00835b254110d39e4363b`, `ff28ee336944c2019eed6c55f9f50da6a589c06b`, `8a4a46fa241496e2d31b8a48e8149096897a1d40`.
 
-## DBG-204 — Snapshot reads require read authority and cleanup quarantine — 2026-12-02
+## DBG-205 — Snapshot reads require read authority and cleanup quarantine — 2026-12-02
 
 **Severity:** P1 transfer authorization and resource lifecycle  
 **Status:** Implemented on PR #218 branch; CI verification pending.
