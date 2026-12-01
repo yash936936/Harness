@@ -48,7 +48,7 @@ Live Vercel acceptance is deferred until non-live transfer, sync, lifecycle, and
 
 ## D-110/D-117 security audit
 
-The built-in profiles exclude host Subprocess and Crabbox remains held. Direct imports under `src/` are guarded, and PR #209 disables the evaluation-only host router executable path, the obsolete host probe, native desktop benchmark host build/launch, and the host-side D-109 PowerShell label-commit wrapper. The complete indirect reachability audit remains open across generic bundles, scripts, tests, desktop paths, dynamic imports, and downstream construction.
+The built-in profiles exclude host Subprocess and Crabbox remains held. Direct imports under `src/` are guarded, and PR #209 disables the evaluation-only host router executable path, the obsolete host probe, native desktop benchmark host build/launch, and the host-side D-109 PowerShell label-commit wrapper. The complete indirect reachability audit remains open across generic bundles, scripts, tests, desktop paths, dynamic imports, and downstream construction. The D-109 evaluator's `eval-label-provenance.ts` helper invokes Git through `execFileSync`; its only production caller is `eval-calibrate.ts`, and `docs/evidence/EVAL-10.md` requires the workflow to run only inside an explicitly selected remote cloud sandbox. The host PowerShell wrapper is disabled. This remains an operator-enforced remote-only path, not a host fallback.
 
 ## Source of truth
 
