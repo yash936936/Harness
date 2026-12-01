@@ -1,3 +1,11 @@
+## 2026-12-02 PR #218 command checkpoint advancement
+
+- Command completion now creates a provider snapshot, restores that exact snapshot into a temporary deny-all reader, enumerates and hashes its contents, persists the manifest, and CAS-advances checkpoint generation N to N+1 under the unchanged running-session fence before returning the command result.
+- Execution requires execute, list, and collect operations with root-scoped list/collect authority. Collection failure preserves the previous checkpoint and moves the active session to unknown.
+- Regression tests cover generation 1 to 2 advancement and preservation/quarantine on collection failure.
+- Still open: checkpoint-based recovery and D-118. Workspace creation and reattachment still use persistent:true and named sandbox get/resume. Fresh CI is not available for latest head 7cf1a44182a6a415a1d5578141475422b45d8e6c; no local tests/typecheck or live Vercel acceptance were run.
+- Next: replace named persistent lifecycle with ephemeral snapshot restore, then validate restart adoption and cleanup crash windows. Keep COMMAND_TOOL disabled.
+
 ## 2026-12-02 PR #218 CI failure reconciliation
 
 - Historical run #1709 (46602561188) failed: all four platform typecheck jobs hit TS2304 for missing limits in the merge-tree version of test/sandbox-vercel-transfer-streams.test.ts; the docs job found a stale generated export order.
