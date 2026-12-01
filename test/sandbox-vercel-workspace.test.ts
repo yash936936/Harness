@@ -25,7 +25,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean; stagingCleanupFails?: boolean; deleteWorkspaceOperationFails?: boolean } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean; stagingCleanupFails?: boolean; deleteWorkspaceOperationName?: string } = {}) {
   const calls: unknown[] = []
   let stdoutIndex = 0
   let hashIndex = 0
@@ -85,7 +85,7 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
           if (options.deleteSnapshotReaderFails && request.name.startsWith('harness-snapshot-reader-')) {
             throw new Error('snapshot reader delete failed')
           }
-          if (options.deleteWorkspaceOperationFails && request.name.startsWith('harness-workspace-operation-')) {
+          if (options.deleteWorkspaceOperationName === request.name) {
             throw new Error('workspace operation delete failed')
           }
           deleted.add(request.name)
@@ -1096,9 +1096,7 @@ describe('Vercel task-scoped workspace provider', () => {
   })
 
   it('does not adopt a checkpoint when stale-fence orphan deletion is unconfirmed', async () => {
-    const { fake, runtime, sessions, snapshots, leases, clock, egress } = await setup({
-      deleteWorkspaceOperationFails: true,
-    })
+    const { fake, runtime, sessions, snapshots, leases, clock, egress } = await setup()
     const session = await runtime.open({
       taskId: 'task-recovery-delete-failure',
       sessionId: 'session-recovery-delete-failure',
@@ -1119,6 +1117,7 @@ describe('Vercel task-scoped workspace provider', () => {
       keepLastSnapshots: { count: 1, deleteEvicted: true },
       tags: initialCreate[1].tags,
     })
+    fake.options.deleteWorkspaceOperationName = orphanName
     clock.value += 120_001
     const provider = new VercelWorkspaceSessionProvider({
       client: fake.client, egress, sessions, snapshots, checkpoints: snapshots, leases,
