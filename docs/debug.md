@@ -2766,3 +2766,30 @@ Recovery now fully consumes provider-tagged sandbox discovery after confirming t
 
 **Validation boundary:** Tests and worker fixture are committed on PR #218. No local tests/typecheck or live Vercel calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required. Live Vercel acceptance remains deferred; `COMMAND_TOOL` remains disabled.
 
+
+## DBG-208 — Session transition compare-and-set accepted a no-op — 2026-12-02
+
+**Severity:** P1 cross-process concurrency and workspace ownership  
+**Status:** Corrected with regression coverage; CI verification pending.
+
+**Finding:** `SQLiteWorkspaceStore.transitionSession()` executed an `UPDATE ... WHERE state = expectedState` and then validated only that the stored row had the requested next state and same owner/lease/fence. If another process had already performed the same transition, the second UPDATE changed zero rows but the subsequent SELECT observed the first process's next state and returned success. Two callers could therefore both believe they had acquired `ready -> transferring`, defeating the workspace transfer lock.
+
+**Correction:** The transaction now reads SQLite's `changes()` immediately after the conditional UPDATE and requires exactly one changed row before reading/returning the session. A zero-row compare-and-set fails with the existing stale-owner/unexpected-state error. This keeps the transaction and filesystem-backed cross-process lock as the serialization boundary.
+
+**Regression coverage:** The Loop 17 independent-process test starts a child process that acquires `ready -> transferring` and holds it. The parent attempts the same transition while the child holds it and must be rejected; after the child releases, the parent can acquire and release the lock. This test previously exposed the no-op acceptance path and now exercises the affected CAS.
+
+**Validation boundary:** Source fix and test are committed on PR #218. No local tests/typecheck or live provider calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required.
+
+## DBG-209 — Orphan reader cleanup accepted an unbound standalone digest — 2026-12-02
+
+**Severity:** P2 provider resource ownership and cleanup scope  
+**Status:** Corrected with regression coverage; CI verification pending.
+
+**Finding:** Previous-fence recovery and close discovery accepted a reader-named sandbox with a 64-character `harness_scope` digest and matching owner/lease/fence even when the stable workspace-scope tag was absent. No historical reader tag format used that standalone digest: the prior reader format embedded the stable workspace digest in a composite value, while the current format stores stable workspace scope and reader/snapshot digest in separate tags. The fallback could classify a resource without a verifiable workspace binding as belonging to the workspace.
+
+**Correction:** Removed the standalone-digest fallback from both recovery and close. Reader resources must now carry the current stable workspace-scope tag and a separate 64-character reader/snapshot digest, or the recognized historical composite scope. Exact owner/lease/fence validation remains mandatory. Unbound resources are not deleted.
+
+**Regression coverage:** Added a recovery fixture with a reader-shaped sandbox carrying a matching owner/lease digest and fence but no stable workspace-scope tag. Recovery must preserve it while still deleting the properly scoped old-fence reader.
+
+**Validation boundary:** Source fix and regression are committed on PR #218. No local tests/typecheck or live provider calls were run. Fresh Ubuntu/Windows Node 20/22 CI is required.
+
