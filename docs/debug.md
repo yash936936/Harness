@@ -2291,3 +2291,16 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Disposition:** The identified CI benchmark path no longer launches host ripgrep. This closes that specific finding only. Other scripts, tests, desktop benchmark utilities, package/build entrypoints, dynamic imports, and downstream plugin construction still need static reachability review. Do not run host commands to investigate them. Preserve D-110/D-117 and keep `COMMAND_TOOL` disabled.
 
 **Validation boundary:** Source and import paths were inspected through GitHub. The code and regression test were committed to PR #209; fresh CI is required. No local command, child process, Docker, WSL, Crabbox, or live Vercel operation was run.
+
+
+## DBG-143 — Vercel session snapshots are created but not associated with durable manifests — 2026-12-01
+
+**Finding:** The provider's `stopSandbox()` calls `sandbox.snapshot()` and validates the returned `snapshotId`, but every caller discards that ID. This occurs after workspace creation, recovery, metadata enumeration, and command execution. `VercelWorkspaceProviderOptions` has no `WorkspaceSnapshotStore`; the provider does not implement `WorkspaceTransferProvider`; and its client interface has no named-snapshot restore method. Consequently, the durable SQLite snapshot store added earlier is not connected to the remote lifecycle. The current remote snapshot retention configuration keeps only the last snapshot and deletes evicted snapshots, while no Harness manifest association is saved.
+
+**Impact:** Current snapshots are lifecycle checkpoints only. They cannot be reliably selected by a Harness manifest, used as the source for bounded file reads, restored by snapshot ID through this provider, or used as the base for conflict-checked result collection. Metadata enumeration does not establish a transfer snapshot. This is a concrete integration gap, not just missing file-byte methods.
+
+**Required implementation order:** Inject the durable snapshot store and transfer limits; define the snapshot/manifest lifecycle and idempotent association rules; verify the exact SDK named-snapshot restore and filesystem APIs; implement bounded guest-side reads that do not use whole-file-buffering `readFile()`; hash and validate every stream; implement staged uploads and restart-safe publish; then collect changes and apply them with base-hash, capability, and fencing rechecks. Preserve uncertain outcomes for reconciliation rather than deleting or overwriting the only recoverable snapshot.
+
+**Disposition:** No provider transfer code was added because the current interface cannot restore a named snapshot and the SDK's `readFile()` buffers whole files. Do not claim snapshot persistence is integrated. Loops 4-6 remain open; `COMMAND_TOOL` stays disabled. Live Vercel acceptance remains deferred until all non-live implementation and audit work is complete.
+
+**Validation boundary:** Static source inspection only. No live Vercel SDK call, sandbox creation, guest command, or provider acceptance was performed.
