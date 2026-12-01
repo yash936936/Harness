@@ -1,3 +1,10 @@
+## 2026-12-02 PR #218 CI failure reconciliation
+
+- Historical run #1709 (46602561188) failed: all four platform typecheck jobs hit TS2304 for missing limits in the merge-tree version of test/sandbox-vercel-transfer-streams.test.ts; the docs job found a stale generated export order.
+- The latest branch test file now defines WorkspaceTransferLimits at module scope and passes the full metadata fixture to hash tests. The current component inventory was regenerated from source order, and the failure ledger was regenerated from events.
+- The failed run is on an older merge commit and does not validate the latest branch. No GitHub Actions workflow run is present for the latest head; no local typecheck/tests were run.
+- Next: continue checkpoint generation advancement and ephemeral restore/recovery work, then obtain fresh full CI. Live Vercel acceptance remains deferred.
+
 ## 2026-12-02 PR #218 initial checkpoint publication
 
 - VercelWorkspaceSessionProvider.create() now requires snapshot and checkpoint stores, persists an empty validated manifest, and CAS-publishes checkpoint generation 1 before returning the new session as ready.
