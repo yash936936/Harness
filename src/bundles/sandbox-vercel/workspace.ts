@@ -84,6 +84,7 @@ export interface VercelWorkspaceClient {
     signal?: AbortSignal
   }): Promise<VercelWorkspaceSandbox>
   get(options: { name: string; resume: boolean; signal?: AbortSignal }): Promise<VercelWorkspaceSandbox>
+  list(options: { tags: { harness_provider: string }; signal?: AbortSignal }): Promise<AsyncIterable<VercelWorkspaceSandbox>>
 }
 
 export interface VercelWorkspaceEgressGate {
@@ -283,8 +284,9 @@ async function loadClient(): Promise<VercelWorkspaceClient> {
   } catch {
     throw new Error('vercel-workspace: install @vercel/sandbox and configure Vercel authentication')
   }
-  if (!mod?.Sandbox || typeof mod.Sandbox.create !== 'function' || typeof mod.Sandbox.get !== 'function') {
-    throw new Error('vercel-workspace: installed SDK must expose Sandbox.create and Sandbox.get')
+  if (!mod?.Sandbox || typeof mod.Sandbox.create !== 'function' ||
+      typeof mod.Sandbox.get !== 'function' || typeof mod.Sandbox.list !== 'function') {
+    throw new Error('vercel-workspace: installed SDK must expose Sandbox.create, Sandbox.get, and Sandbox.list')
   }
   const token = process.env.VERCEL_TOKEN
   const teamId = process.env.VERCEL_TEAM_ID
@@ -295,6 +297,7 @@ async function loadClient(): Promise<VercelWorkspaceClient> {
   return {
     create: (options) => mod.Sandbox.create({ ...options, token, teamId, projectId }),
     get: (options) => mod.Sandbox.get({ ...options, token, teamId, projectId }),
+    list: (options) => mod.Sandbox.list({ ...options, token, teamId, projectId }),
   }
 }
 
@@ -1620,25 +1623,43 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
         session.fencingToken !== input.fencingToken) {
       return { confirmed: false, detail: 'workspace owner or fencing token does not match' }
     }
-    let sandbox: VercelWorkspaceSandbox
+    const matches: VercelWorkspaceSandbox[] = []
     try {
       await this.assertEgress(session.projectId)
-      sandbox = await (await this.getClient()).get({ name: input.workspaceId, resume: false })
+      const resources = await (await this.getClient()).list({
+        tags: { harness_provider: PROVIDER_TAG },
+      })
+      for await (const sandbox of resources) {
+        const tags = sandbox.tags
+        if (tags?.['harness_provider'] !== PROVIDER_TAG) continue
+        if (tags['harness_scope'] !== scopeDigest(session) &&
+            !(sandbox.name === session.workspaceId && tags['harness_scope'] === legacyScopeDigest(session))) continue
+        const currentFence = tags['harness_scope'] === scopeDigest(session) &&
+          tags['harness_owner'] === session.ownerId && tags['harness_lease'] === session.leaseId &&
+          tags['harness_fence'] === String(session.fencingToken)
+        const legacyFence = sandbox.name === session.workspaceId &&
+          tags['harness_scope'] === legacyScopeDigest(session) &&
+          tags['harness_owner'] === undefined && tags['harness_lease'] === undefined &&
+          tags['harness_fence'] === undefined
+        if (!currentFence && !legacyFence) {
+          return { confirmed: false, detail: 'matching workspace resource has incomplete or conflicting ownership tags' }
+        }
+        matches.push(sandbox)
+      }
     } catch (error) {
-      if (notFound(error)) return { confirmed: true, detail: 'remote sandbox was already absent' }
-      return { confirmed: false, detail: `could not verify remote sandbox: ${detail(error)}` }
+      return { confirmed: false, detail: `could not completely discover remote workspace resources: ${detail(error)}` }
     }
-    try {
-      this.assertSandboxScope(sandbox, session)
-    } catch (error) {
-      return { confirmed: false, detail: detail(error) }
+    for (const sandbox of matches) {
+      try {
+        await this.assertEgress(session.projectId)
+        // Keep checkpoint-referenced snapshots. Closing a workspace deletes only its VM resources.
+        await sandbox.delete({ deleteOrphanSnapshots: false })
+      } catch (error) {
+        return { confirmed: false, detail: `sandbox ${sandbox.name} deletion was not confirmed: ${detail(error)}` }
+      }
     }
-    try {
-      await this.assertEgress(session.projectId)
-      await sandbox.delete({ deleteOrphanSnapshots: true })
-      return { confirmed: true }
-    } catch (error) {
-      return { confirmed: false, detail: `sandbox deletion was not confirmed: ${detail(error)}` }
-    }
+    return { confirmed: true, detail: matches.length
+      ? `deleted ${matches.length} verified workspace sandbox resource(s)`
+      : 'no matching remote workspace resources remain' }
   }
 }
