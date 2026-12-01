@@ -318,7 +318,7 @@ export async function runGuestWorkspaceInstall(
     if (operation === 'create' && existing) throw new TypeError('create target already exists')
     if (operation === 'modify' && !existing) throw new TypeError('modify target is missing')
     if (operation === 'modify') {
-      const currentFd = fs.openSync(destinationPath, fs.constants.O_RDONLY | noFollow)
+      const currentFd = fs.openSync(destinationPath, fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK ?? 0))
       try {
         const current = fs.fstatSync(currentFd)
         if (current.dev !== existing!.dev || current.ino !== existing!.ino || current.nlink !== 1) {
@@ -392,7 +392,7 @@ export async function runGuestWorkspaceDelete(
     }
     const name = destination.split('/').at(-1)!
     const path = '/proc/self/fd/' + parentFd + '/' + name
-    fileFd = fs.openSync(path, fs.constants.O_RDONLY | noFollow)
+    fileFd = fs.openSync(path, fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK ?? 0))
     const before = fs.fstatSync(fileFd)
     if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o7000) !== 0) {
       throw new TypeError('delete target is not a regular transferable file')
