@@ -272,7 +272,7 @@ describe('Vercel workspace tree enumeration security', () => {
   it('creates a fenced snapshot manifest with a guest-computed file digest', async () => {
     const digest = 'b'.repeat(64)
     const { fake, provider, runtime, sessions, snapshots } = await setup({
-      findOutput: findRecord('f', '3', '644', '1', 'src/a.txt'),
+      findOutput: findRecord('d', '0', '755', '2', 'src') + findRecord('f', '3', '644', '1', 'src/a.txt'),
       hashOutput: digest + '\n',
     })
     const session = await runtime.open({
@@ -683,8 +683,8 @@ describe('Vercel workspace tree enumeration security', () => {
     const currentDigest = 'c'.repeat(64)
     const { provider, runtime, sessions } = await setup({
       stdoutOutputs: [
-        findRecord('f', '3', '644', '1', 'src/a.txt'),
-        findRecord('f', '4', '644', '1', 'src/b.txt'),
+        findRecord('d', '0', '755', '2', 'src') + findRecord('f', '3', '644', '1', 'src/a.txt'),
+        findRecord('d', '0', '755', '2', 'src') + findRecord('f', '4', '644', '1', 'src/b.txt'),
       ],
       hashOutputs: [baseDigest + '\n', currentDigest + '\n'],
     })
@@ -736,9 +736,9 @@ describe('Vercel workspace tree enumeration security', () => {
     const currentDigest = createHash('sha256').update('abc').digest('hex')
     const { provider, runtime, sessions } = await setup({
       stdoutOutputs: [
-        findRecord('f', '3', '644', '1', 'src/a.txt'),
-        findRecord('f', '3', '644', '1', 'src/a.txt'),
-        findRecord('f', '3', '644', '1', 'src/a.txt'),
+        findRecord('d', '0', '755', '2', 'src') + findRecord('f', '3', '644', '1', 'src/a.txt'),
+        findRecord('d', '0', '755', '2', 'src') + findRecord('f', '3', '644', '1', 'src/a.txt'),
+        findRecord('d', '0', '755', '2', 'src') + findRecord('f', '3', '644', '1', 'src/a.txt'),
       ],
       hashOutputs: [baseDigest + '\n', currentDigest + '\n', currentDigest + '\n'],
       readOutput: 'YWJj',
