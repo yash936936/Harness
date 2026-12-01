@@ -9,6 +9,8 @@ export interface VercelWorkspaceFileEntry {
 export interface VercelWorkspaceFileStat {
   readonly size: number
   readonly mode: number
+  /** Node Stats link count; files with multiple hard links can alias secret files outside the workspace. */
+  readonly nlink: number
   isFile(): boolean
   isDirectory(): boolean
   isSymbolicLink(): boolean
@@ -103,6 +105,9 @@ export async function enumerateWorkspaceTree(
         continue
       }
       if (!stat.isFile()) throw new Error('vercel-workspace: special filesystem entries are not transferable')
+      if (!Number.isSafeInteger(stat.nlink) || stat.nlink !== 1) {
+        throw new Error('vercel-workspace: hard-linked files are not transferable')
+      }
       if (!Number.isSafeInteger(stat.size) || stat.size < 0 || stat.size > limits.maxFileBytes) {
         throw new RangeError('vercel-workspace: workspace file size exceeds its limit')
       }
