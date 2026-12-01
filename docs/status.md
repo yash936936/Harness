@@ -476,3 +476,11 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 
 - Increased the architecture benchmark to 100,000 live semantic facts after 25,000 deletions and 25,000 reinserts (150,000 events). CI #1392 recorded cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms, sampled RSS delta 28,139,520/31,985,664 bytes, and warm 50-row pages p50/p95 22.042/22.956 ms, 20.475/24.950 ms, and 18.413/25.360 ms at early/middle/late cursors.
 - The event log was 26,350,000 bytes and compact sidecar 9,973,979 bytes. Three-sample p95 is the maximum; RSS sampling may miss peaks. This does not close constant-memory indexing, retained-history scaling, or reindex metadata scans. See DBG-153.
+
+
+## 2026-12-01 D-117 standalone desktop benchmark audit
+
+- Enumerated all 44 tracked files under `scripts/` on the PR #209 branch and inspected process-execution matches. Found `scripts/tauri-benchmark.ps1` still invoked `npm exec tauri build`, `Start-Process`, and `Stop-Process` on the host.
+- Disabled the historical script with a fail-closed D-117 message and added a static regression in `test/d117-host-execution-boundary.test.ts`. No desktop build or host process was executed.
+- Recorded P1 finding AUD-064 / DBG-158. Full D-110/D-117 reachability audit remains open.
+- The prior PR #209 head `b1b5287d52f9d24fa8ea22d1f522a801b176d3ea` passed all 10 mandatory jobs in CI run #1508 (`46563151974`). The new fix is on head `df19a9dc99d647b19d81720d631e5939c4db3948`; fresh CI has not yet completed.
