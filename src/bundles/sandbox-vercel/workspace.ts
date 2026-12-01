@@ -231,11 +231,13 @@ function snapshotReaderScopeDigest(
   session: Pick<WorkspaceSession, 'workspaceId' | 'projectId' | 'taskId' | 'sessionId'>,
   snapshotId: string,
 ): string {
-  return createHash('sha256').update(JSON.stringify({
-    scope: scopeDigest(session),
+  const stableScope = scopeDigest(session)
+  const readerDigest = createHash('sha256').update(JSON.stringify({
+    scope: stableScope,
     role: 'snapshot-reader',
     snapshotId,
   }), 'utf8').digest('hex')
+  return stableScope + ':' + readerDigest
 }
 
 function assertWorkspaceUserHome(user: VercelWorkspaceUser): VercelWorkspaceUser {
@@ -1641,7 +1643,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
             workspaceId: input.workspaceId,
             operation: 'collect',
             path,
-            now: provider.now(),
+            now: this.now(),
           })
           if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
         }
@@ -2278,8 +2280,13 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       for await (const sandbox of resources) {
         const tags = sandbox.tags
         if (tags?.['harness_provider'] !== PROVIDER_TAG) continue
-        const stableScope = tags['harness_workspace_scope'] === scopeDigest(session) ||
-          tags['harness_scope'] === scopeDigest(session)
+        const stableDigest = scopeDigest(session)
+        const readerName = /^harness-(?:snapshot|checkpoint|recovery)-reader-[0-9a-f-]{36}$/.test(sandbox.name)
+        const readerScope = typeof tags['harness_scope'] === 'string' &&
+          tags['harness_scope'].startsWith(stableDigest + ':') &&
+          /^[a-f0-9]{64}$/.test(tags['harness_scope'].slice(stableDigest.length + 1))
+        const stableScope = tags['harness_workspace_scope'] === stableDigest ||
+          tags['harness_scope'] === stableDigest || (readerName && readerScope)
         const legacyScope = sandbox.name === session.workspaceId &&
           tags['harness_scope'] === legacyScopeDigest(session)
         if (!stableScope && !legacyScope) continue
@@ -2290,8 +2297,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         const knownName = sandbox.name === session.workspaceId ||
           /^harness-workspace-operation-[0-9a-f-]{36}$/.test(sandbox.name) ||
           /^hwsr-[a-f0-9]{24}$/.test(sandbox.name) ||
-          /^harness-snapshot-reader-[0-9a-f-]{36}$/.test(sandbox.name) ||
-          /^harness-checkpoint-reader-[0-9a-f-]{36}$/.test(sandbox.name)
+          /^harness-(?:snapshot|checkpoint|recovery)-reader-[0-9a-f-]{36}$/.test(sandbox.name)
         if (!knownName || (!currentFence && !legacyFence)) {
           return { confirmed: false, detail: 'matching workspace resource has an unknown name or conflicting ownership tags' }
         }
