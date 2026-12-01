@@ -99,4 +99,13 @@ describe('D-117 host process execution boundary', () => {
     expect(benchmark).not.toContain('npm exec')
     expect(benchmark).not.toContain('cargo')
   })
+
+  it('disables the standalone Windows paused-lock script that invoked npm on the host', () => {
+    const script = readFileSync(join(__dirname, '..', 'scripts', 'test-windows-paused-lock.ps1'), 'utf8')
+    expect(script).toContain('disabled')
+    expect(script).toContain('D-117')
+    expect(script).not.toContain('npm run test')
+    expect(script).not.toContain('PsSuspend.exe')
+    expect(script).not.toContain('Start-Process')
+  })
 })
