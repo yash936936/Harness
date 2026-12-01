@@ -1,3 +1,16 @@
+## DBG-179 — PR #217 bounded guest byte-transfer primitives and CI closeout — 2026-12-01
+
+**Severity:** P1 security boundary implementation  
+**Status:** Low-level transfer primitives verified by full CI; provider lifecycle integration remains pending.
+
+PR #217 adds guest-side no-follow reads rooted at the dedicated `/home/harness/workspace` directory. The reader opens each parent and leaf with `O_NOFOLLOW`, rejects symlinks, special files, and hard links, checks file identity and metadata after streaming, and verifies exact byte count and SHA-256. Host-side adapters decode bounded base64 log fragments into contiguous `WorkspaceTransferFile` chunks, cap stderr and encoded output, check exit status and digest, and terminate remote reads on abort or early iterator closure. Staging writes stream stdin into a `.harness-transfer` tree under the dedicated user's home, use exclusive temporary files, enforce size/digest limits, and publish without overwriting an existing target. Incoming stdin chunks are split into configured bounded writes. Tests cover traversal/control characters, symlinks, hard links, concurrent path replacement, truncated/corrupt streams, digest/size mismatch, early cancellation, and incomplete staging cleanup.
+
+CI #1676 exposed a parser error in two interpolated error messages and a stale generated component inventory. The error messages were changed to string concatenation and the generated docs were synchronized. CI #1687 then exposed a stale expectation that an already-started writer would not be cleaned up when an invalid secret path was rejected; the test now requires kill, stdin close, and wait. Final CI #1689 (`46600698393`) passed all mandatory jobs: Ubuntu and Windows on Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`. Ubuntu passed 1,469 tests with 10 skipped; Windows passed 1,445 with 34 skipped.
+
+**Boundary:** These are helper primitives, not a completed `WorkspaceTransferProvider`. Snapshot manifests and hashes, aggregate snapshot quotas, diff collection, fenced/capability-checked provider orchestration, atomic apply/recovery, and live Vercel acceptance remain open. `COMMAND_TOOL` stays disabled. No local commands or live Vercel calls were run.
+
+---
+
 # Technical debug history
 
 ---
