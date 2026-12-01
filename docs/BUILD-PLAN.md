@@ -1,3 +1,11 @@
+## 2026-12-01 memory investigation loop
+
+| Loop | Goal | Status | Evidence / next check |
+|---|---|---|---|
+| MEM-REINDEX-256 | Determine whether larger vector upsert batches reduce 100k semantic reindex RSS/time | In progress | Baseline CI #1581: 64-row batches, 1,563 upserts, ~902 MB RSS delta p50; experiment branch uses 256-row vector batches, CI comparison pending |
+| MEM-REINDEX-READS | Reduce repeated per-fact source range-open overhead without weakening no-follow checks | Pending | Current page reads about 100k fact ranges; requires one-handle bounded range API and cross-platform security tests |
+| MEM-REINDEX-ROOT | Attribute LanceDB mergeInsert retained allocation vs. native table/cache behavior | Pending | Stage metrics point to vector-upsert; need compare 256 batch and inspect memory after table close/reopen |
+
 # Build plan
 
 Updated 2026-12-01 against main `f10b42d431d1def70272ffd543945ea078340f48` (PR #208 merged); PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run #1569 (`46586623560`). PR #209 remains open and unmerged. PR #209 merge-ref CI run #1528 (`46573022719`) passed all 10 mandatory jobs, including the fresh-process architecture benchmark. Run #1539 (`46582864397`) verified `npm ci` and `npm audit --audit-level=high` with 0 vulnerabilities after pinning `cross-spawn@7.1.0`, but its docs job found the generated failure ledger stale after the resolution event. The ledger was regenerated and PR #209 merge-ref run #1548 (`46583961516`) then passed all 10 mandatory jobs, including `ci-pass` and the full Ubuntu/Windows Node 20/22 matrix. The separate Vercel deployment status is rate-limited and is not live acceptance. The active nine-loop queue is summarized below; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), verified state and blockers in [STATE.md](STATE.md).
