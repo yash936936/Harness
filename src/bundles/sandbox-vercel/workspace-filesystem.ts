@@ -1,6 +1,7 @@
 import { posix } from 'node:path'
 import type { WorkspaceTransferLimits } from '../../architecture/contracts.js'
 import { isWorkspaceTransferPathAllowed, validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
+import { WorkspaceFindRecordParser } from './transfer-streams.js'
 
 export interface VercelWorkspaceFileEntry {
   readonly name: string
@@ -30,6 +31,53 @@ export interface WorkspaceTreeEnumeration {
   readonly entries: readonly WorkspaceTreeEntry[]
   readonly fileCount: number
   readonly totalBytes: number
+}
+
+/**
+ * Build a bounded metadata result from streaming find -printf output.
+ * The parser validates paths, modes, links and collisions; this layer enforces
+ * transfer quotas and sorts the bounded result into canonical manifest order.
+ */
+export async function enumerateWorkspaceTreeFromFindOutput(
+  chunks: AsyncIterable<string>,
+  limits: WorkspaceTransferLimits,
+  signal?: AbortSignal,
+): Promise<WorkspaceTreeEnumeration> {
+  validateWorkspaceTransferLimits(limits)
+  if (!chunks || typeof chunks[Symbol.asyncIterator] !== 'function') {
+    throw new TypeError('vercel-workspace: find output must be an async iterable')
+  }
+  const parser = new WorkspaceFindRecordParser(limits.maxEntries)
+  const entries: WorkspaceTreeEntry[] = []
+  const maxOutputBytes = Math.min(128 * 1024 * 1024, limits.maxEntries * 1_100)
+  let outputBytes = 0
+  let fileCount = 0
+  let totalBytes = 0
+
+  for await (const chunk of chunks) {
+    signal?.throwIfAborted()
+    if (typeof chunk !== 'string') throw new TypeError('vercel-workspace: find output chunk must be text')
+    outputBytes += Buffer.byteLength(chunk, 'utf8')
+    if (outputBytes > maxOutputBytes) throw new RangeError('vercel-workspace: find metadata output exceeds its limit')
+    parser.push(chunk, (entry) => {
+      if (entry.kind === 'file') {
+        fileCount += 1
+        if (fileCount > limits.maxFiles || entry.sizeBytes > limits.maxFileBytes) {
+          throw new RangeError('vercel-workspace: workspace file quota exceeded')
+        }
+        totalBytes += entry.sizeBytes
+        if (!Number.isSafeInteger(totalBytes) || totalBytes > limits.maxTotalBytes) {
+          throw new RangeError('vercel-workspace: workspace byte quota exceeded')
+        }
+        entries.push({ path: entry.path, kind: 'file', sizeBytes: entry.sizeBytes, mode: entry.mode })
+      } else {
+        entries.push({ path: entry.path, kind: 'directory', sizeBytes: 0, mode: entry.mode })
+      }
+    })
+  }
+  parser.finish()
+  entries.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+  return { entries, fileCount, totalBytes }
 }
 
 function inside(root: string, candidate: string): boolean {
