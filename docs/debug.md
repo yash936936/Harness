@@ -2534,3 +2534,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction:** Removed the duplicate pop. The reindex-core stage now ends exactly once after the timed call; post-reindex validation begins as a separate stage. Nested store, embedding and vector-upsert frames still attribute samples to their active parents.
 
 **Validation boundary:** Corrected on PR #209 at `92dcedf90371b8389b4b6941457ac1c1ec345d43`. Run #1565 was still in progress on the preceding head; fresh CI on this commit is required. No local benchmark or host command was run.
+
+
+## DBG-168 — fail on unbalanced semantic benchmark stage stacks — 2026-12-01
+
+**Finding:** DBG-167 removed the duplicate stage pop. The profiler still silently accepted any future underflow or leaked stage frame, which could make later stage attribution misleading without failing the benchmark.
+
+**Correction:** `endStage()` now throws on an empty stack, and `runSample()` verifies that all frames are closed after post-reindex validation. This turns scope imbalance into a benchmark failure rather than silently emitting incomplete stage metrics.
+
+**Validation boundary:** Committed on PR #209 at `f0595cc9cb15956e661affc041142041709f968a`. Fresh architecture benchmark and full CI are required. No local benchmark was run.
