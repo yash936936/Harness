@@ -1,3 +1,11 @@
+## 2026-12-01 PR #209 latest-head CI verification
+
+- Branch head `dfb453f85064ce52b3dfcd6172a53c9f41ef42d6` passed GitHub Actions run #1286 (`46540620068`). All 10 jobs succeeded: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, failure-ledger validation, secrets/dependencies, license inventory, architecture performance baseline, aggregate `ci-pass`, and the informational acceptance job.
+- The acceptance job explicitly did not run live Vercel checks. No live provider acceptance is claimed.
+- PR #209 remains open and unmerged. The filesystem TOCTOU residual and broader audit scope remain open.
+
+---
+
 ## 2026-12-01 current-head verification and security trace
 
 - PR #209 current head `0fef329b819582227a7cac42ea2e02ab2c3f65b2` passed GitHub Actions run #1279 (`46539115253`), including all Ubuntu/Windows Node 20.19.0/22.12.0 test jobs, typecheck, lint, docs/component drift, failure-ledger validation, secrets/dependencies, license inventory, architecture performance baseline, and `ci-pass`. The informational acceptance job did not run live Vercel acceptance.
