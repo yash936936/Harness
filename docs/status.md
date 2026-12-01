@@ -1,3 +1,12 @@
+## 2026-12-02 Loop 16 staging cleanup and restart reconciliation
+
+- Full upload and incremental apply now remove the private `.harness-transfer` directory through a no-follow guest script before snapshot publication. Cleanup is non-recursive; any leftover file or symlink aborts publication.
+- Recovery now enumerates provider-tagged resources after validating that the old lease is stale and the replacement lease is current. It removes only known resources with exact prior workspace scope and owner/lease/fence, preserving snapshots with `deleteOrphanSnapshots: false`.
+- Foreign/newer fences are preserved. Incomplete listing, unknown old-fence names, stale replacement leases, and cleanup failure abort recovery before adoption.
+- Regression coverage includes staging leftovers, symlink staging, cleanup-before-snapshot ordering, unchanged checkpoint after cleanup failure, stale operation/reader orphan deletion, foreign-fence preservation, and listing/deletion failure.
+- No local tests/typecheck or live Vercel calls were run. Fresh full CI remains required.
+- Next: Loop 17 cross-process concurrency and stale-fence acceptance, then the repository-wide security/performance audit. Keep `COMMAND_TOOL` disabled.
+
 ## 2026-12-02 snapshot reader authorization and cleanup hardening
 
 - Snapshot file reads now require the explicit `read` capability for the exact canonical path instead of reusing `collect`.
