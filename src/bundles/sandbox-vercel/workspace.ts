@@ -333,6 +333,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     })
     try {
       const result = await operation()
+      if (!await this.leases.isCurrent(transfer.leaseId!, this.ownerId, transfer.fencingToken!)) {
+        throw new Error('vercel-workspace: transfer lease expired before completion')
+      }
       await this.sessions.transitionSession({
         workspaceId,
         ownerId: this.ownerId,
@@ -343,16 +346,18 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       })
       return result
     } catch (error) {
-      try {
-        await this.sessions.transitionSession({
-          workspaceId,
-          ownerId: this.ownerId,
-          leaseId: transfer.leaseId!,
-          fencingToken: transfer.fencingToken!,
-          expectedState: 'transferring',
-          nextState: 'unknown',
-        })
-      } catch { /* retain a newer fence or an independently closing session */ }
+      if (await this.leases.isCurrent(transfer.leaseId!, this.ownerId, transfer.fencingToken!)) {
+        try {
+          await this.sessions.transitionSession({
+            workspaceId,
+            ownerId: this.ownerId,
+            leaseId: transfer.leaseId!,
+            fencingToken: transfer.fencingToken!,
+            expectedState: 'transferring',
+            nextState: 'unknown',
+          })
+        } catch { /* retain a newer fence or an independently closing session */ }
+      }
       throw error
     }
   }
