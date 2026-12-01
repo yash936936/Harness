@@ -65,6 +65,23 @@ describe('guest no-follow workspace transfer helpers', () => {
     }
   })
 
+  it.skipIf(process.platform !== 'linux')('rejects traversal and control characters before opening guest paths', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(workspace)
+      const bytes = Buffer.from('path validation')
+      const rejectRead = (path: string) => runGuestWorkspaceRead(fs, crypto, new PassThrough(), [
+        workspace, path, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
+      ])
+      await expect(rejectRead('../outside')).rejects.toThrow(/invalid relative path/)
+      await expect(rejectRead('nested/\\0file')).rejects.toThrow(/invalid relative path/)
+      await expect(rejectRead('nested/\\u001ffile')).rejects.toThrow(/invalid relative path/)
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
   it.skipIf(process.platform !== 'linux')('rejects root, parent, and leaf symlinks plus hard-linked files', async () => {
     const temp = temporaryDirectory()
     try {
