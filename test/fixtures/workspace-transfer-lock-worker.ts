@@ -27,17 +27,17 @@ async function main(): Promise<void> {
     const holdMs = Number(holdText ?? '250')
     await new Promise((resolve) => setTimeout(resolve, holdMs))
     await transition('transferring', 'ready')
-    process.stdout.write('released\\n')
+    process.stdout.write('released\n')
     return
   }
   if (mode === 'stale') {
     try {
       await transition('ready', 'transferring')
-      process.stdout.write('unexpected-success\\n')
+      process.stdout.write('unexpected-success\n')
       process.exitCode = 1
     } catch (error) {
       if (!(error instanceof Error) || !/stale owner|unexpected session state/.test(error.message)) throw error
-      process.stdout.write('rejected\\n')
+      process.stdout.write('rejected\n')
     }
     return
   }
@@ -45,6 +45,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  process.stderr.write((error instanceof Error ? error.message : 'worker failed') + '\\n')
+  process.stderr.write((error instanceof Error ? error.message : 'worker failed') + '\n')
   process.exitCode = 1
 })
