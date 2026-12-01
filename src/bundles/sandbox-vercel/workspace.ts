@@ -700,6 +700,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       await authorize('')
       const snapshotId = await this.stopSandbox(sandbox, session.projectId)
       stopped = true
+      await authorize('')
       const manifest = await createWorkspaceSnapshotManifestFromTree({
         snapshotId,
         projectId: session.projectId,
