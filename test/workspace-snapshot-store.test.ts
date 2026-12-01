@@ -239,4 +239,68 @@ describe('SQLite workspace snapshot metadata', () => {
     })).rejects.toThrow(/SHA-256 mismatch/)
     await expect(state.snapshots.list('workspace-1', 101)).rejects.toThrow(/list limit/)
   })
+
+  it('advances a fenced checkpoint pointer with a monotonic compare-and-set generation', async () => {
+    const state = await setup()
+    const firstManifest = manifest('snapshot-checkpoint-1')
+    await state.snapshots.save({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, manifest: firstManifest, limits,
+    })
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, expectedState: 'ready', nextState: 'transferring',
+    })
+    const first = {
+      workspaceId: 'workspace-1', projectId: 'project-1', taskId: 'task-1', sessionId: 'session-1',
+      snapshotId: firstManifest.snapshotId, generation: 1,
+      createdAt: new Date(state.clock.value).toISOString(),
+      expiresAt: new Date(state.clock.value + 30_000).toISOString(),
+    }
+    const input = {
+      checkpoint: first, expectedGeneration: 0, ownerId: 'owner-1',
+      leaseId: state.lease.leaseId, fencingToken: state.lease.fencingToken,
+    }
+    await expect(state.snapshots.advance(input)).resolves.toBe(true)
+    await expect(state.snapshots.advance(input)).resolves.toBe(false)
+    await expect(state.snapshots.getCheckpoint('workspace-1')).resolves.toEqual(first)
+
+    const secondManifest = manifest('snapshot-checkpoint-2')
+    await state.snapshots.save({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, manifest: secondManifest, limits,
+    })
+    const second = { ...first, snapshotId: secondManifest.snapshotId, generation: 2 }
+    await expect(state.snapshots.advance({ ...input, checkpoint: second, expectedGeneration: 1 })).resolves.toBe(true)
+    await expect(state.snapshots.getCheckpoint('workspace-1')).resolves.toEqual(second)
+  })
+
+  it('rejects checkpoint advancement from a stale fence or an uncommitted snapshot', async () => {
+    const state = await setup()
+    const value = manifest('snapshot-checkpoint-stale')
+    await state.snapshots.save({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, manifest: value, limits,
+    })
+    await state.sessions.transitionSession({
+      workspaceId: 'workspace-1', ownerId: 'owner-1', leaseId: state.lease.leaseId,
+      fencingToken: state.lease.fencingToken, expectedState: 'ready', nextState: 'transferring',
+    })
+    const checkpoint = {
+      workspaceId: 'workspace-1', projectId: 'project-1', taskId: 'task-1', sessionId: 'session-1',
+      snapshotId: value.snapshotId, generation: 1,
+      createdAt: new Date(state.clock.value).toISOString(),
+      expiresAt: new Date(state.clock.value + 30_000).toISOString(),
+    }
+    await expect(state.snapshots.advance({
+      checkpoint, expectedGeneration: 0, ownerId: 'owner-2',
+      leaseId: state.lease.leaseId, fencingToken: state.lease.fencingToken,
+    })).rejects.toThrow(/current active workspace fence/)
+    await expect(state.snapshots.advance({
+      checkpoint: { ...checkpoint, snapshotId: 'missing-snapshot' }, expectedGeneration: 0,
+      ownerId: 'owner-1', leaseId: state.lease.leaseId, fencingToken: state.lease.fencingToken,
+    })).rejects.toThrow(/snapshot saved by the current fence/)
+    await expect(state.snapshots.getCheckpoint('workspace-1')).resolves.toBeUndefined()
+  })
+
 })

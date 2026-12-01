@@ -449,6 +449,30 @@ export type WorkspaceApplyResult =
   | { readonly applied: true; readonly appliedPaths: readonly string[] }
   | { readonly applied: false; readonly reason: 'conflict' | 'invalid-manifest' | 'limit-exceeded' | 'unauthorized' | 'stale-fence'; readonly paths?: readonly string[] }
 
+/** Last durably committed workspace image. Generation is monotonic per workspace. */
+export interface WorkspaceCheckpoint {
+  readonly workspaceId: ResourceId
+  readonly projectId: ProjectId
+  readonly taskId: TaskId
+  readonly sessionId: SessionId
+  readonly snapshotId: ResourceId
+  readonly generation: number
+  readonly createdAt: string
+  readonly expiresAt: string
+}
+
+/** Fenced compare-and-set pointer to the last known-good immutable provider snapshot. */
+export interface WorkspaceCheckpointStore {
+  getCheckpoint(workspaceId: ResourceId): Promise<WorkspaceCheckpoint | undefined>
+  advance(input: {
+    readonly checkpoint: WorkspaceCheckpoint
+    readonly expectedGeneration: number
+    readonly ownerId: string
+    readonly leaseId: ResourceId
+    readonly fencingToken: number
+  }): Promise<boolean>
+}
+
 /** Durable association between a provider snapshot and its validated Harness manifest. */
 export interface WorkspaceSnapshotStore {
   /** Save only for the exact current workspace fence; identical retries are idempotent. */
