@@ -1,9 +1,9 @@
 ## 2026-12-01 PR #218 remaining transfer work and decision blocker
 
 - Re-read `docs/script.md`, current PR #218, the default branch, active branch instructions, workspace contracts, Vercel component guide, and accepted decisions.
-- Confirmed a P1 architecture conflict (DBG-184): D-118 requires non-persistent Vercel sandboxes, while the current task-scoped provider creates persistent sandboxes and supports reattachment/recovery. D-119 does not explicitly supersede that requirement.
-- Snapshot upload, staging restart reconciliation, and atomic apply are not being extended until the owner resolves the persistence contract. This is a decision blocker, not a test failure. `COMMAND_TOOL` stays disabled.
-- Latest PR head observed: `1f82753b51c18b70eba87335c513dc9607d4d33d`. GitHub returned zero check runs and zero workflow runs for this SHA. Latest PR CI is therefore unverified. No local commands or live Vercel calls were run.
+- Corrected DBG-184's disposition in DBG-185: D-118 already requires non-persistent sandboxes. The current provider's `persistent: true` and named-sandbox reattachment/recovery are implementation non-compliance; no owner clarification is required to follow the accepted decision.
+- Vercel documentation confirms explicit snapshots can be created from non-persistent sandboxes and restored into newly created non-persistent sandboxes. The required redesign is a fenced durable checkpoint pointer plus fresh ephemeral sandbox restore for each operation. Provider upload, staging recovery, and atomic apply remain blocked until this lifecycle is implemented and tested.
+- Actual PR head observed: `1f518a263cce68f65470abcc5ef51537acdd44c9`. Its only check run is Vercel Preview Comments (success, not a test); GitHub Actions workflow runs: 0. CI is unverified. No local commands or live Vercel calls were run.
 - Default branch `main` remains `f10b42d431d1def70272ffd543945ea078340f48`; PR #218 remains draft and open. Vercel deployment rate limiting is separate from GitHub Actions verification.
 
 ---

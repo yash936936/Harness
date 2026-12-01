@@ -1,6 +1,6 @@
-### Decision conflict blocking remaining Vercel transfer work
+### D-118-compliant workspace lifecycle redesign
 
-DBG-184 records a mismatch between D-118 (non-persistent Vercel sandboxes) and the current persistent task-workspace provider with reattachment/recovery. D-119 permits guarded recovery but does not explicitly amend D-118. Do not implement upload, staging restart reconciliation, or atomic apply against an assumed persistence model until the owner resolves this conflict.
+DBG-185 confirms D-118 already requires `persistent: false`; the current task-workspace provider's persistent creation and named-sandbox reattachment are implementation non-compliance. Vercel's public snapshot documentation supports creating explicit snapshots from non-persistent sandboxes and restoring them into fresh non-persistent sandboxes. The provider must replace named-sandbox resume with a fenced durable checkpoint pointer and ephemeral restore/cleanup for every operation. The checkpoint record must use compare-and-set fencing and preserve the previous known-good snapshot until a replacement is durably committed. Recovery must validate and restore the checkpoint under a new lease fence. Upload, staging recovery, and atomic apply remain blocked until these lifecycle guarantees are implemented and tested.
 
 # Architecture contracts and migration safety
 

@@ -1,3 +1,26 @@
+## DBG-185 — D-118 requires a non-persistent workspace lifecycle — 2026-12-02
+
+**Severity:** P1 architecture/security non-compliance  
+**Status:** Confirmed; implementation redesign required. This supersedes the owner-action disposition in DBG-184.
+
+**Decision:** D-118 is explicit: all Vercel sandboxes used by this provider must be non-persistent. No owner clarification is needed to follow that rule. An exception would require a new, explicit owner decision.
+
+**Evidence:** `VercelWorkspaceClient.create()` currently types `persistent: true`; `VercelWorkspaceSessionProvider.create()` requests it; `getSandbox()`, `recover()`, and `close()` retrieve/resume the named sandbox. The component guide describes the task workspace as persistent. These behaviors conflict with D-118. D-119's guarded-recovery rule does not override D-118.
+
+**Verified design constraint:** Vercel's public Sandbox documentation describes explicit snapshots from non-persistent sandboxes and restoring a snapshot into a newly created sandbox using `source: { type: 'snapshot', snapshotId }` with `persistent: false`. Therefore a compliant design can use immutable snapshots as durable checkpoints while every compute sandbox remains ephemeral. The current provider's named-sandbox reattachment model must be replaced, not extended. See Vercel's [snapshot restore guide](https://vercel.com/academy/vercel-sandbox/sandbox-snapshots-for-speed) and [persistence guide](https://vercel.com/kb/guide/vercel-sandbox-duration-and-persistence).
+
+**Required implementation loops:**
+1. Add a fenced durable current-checkpoint record (snapshot ID, scope digest, owner/lease/fence, generation and expiry) with compare-and-set updates. Do not infer the current checkpoint from an unordered manifest list.
+2. Create and initialize a uniquely named `persistent: false` sandbox, explicitly snapshot it, persist the checkpoint, and confirm sandbox cleanup.
+3. For every command or mutating transfer, restore the last committed checkpoint into a new `persistent: false` sandbox. Publish a new checkpoint only after the operation succeeds and the new snapshot is confirmed. Keep the previous checkpoint until the new one is durably committed.
+4. Make reads and diff collection restore immutable checkpoints into isolated non-persistent sandboxes and delete them on completion/cancellation.
+5. Recover only by validating the durable checkpoint under a newly acquired fence and restoring it into a fresh non-persistent sandbox. Never retrieve/resume a named persistent sandbox.
+6. Test crash windows before snapshot, after snapshot but before checkpoint CAS, after checkpoint CAS, lease expiry, stale writers, cleanup failure, cancellation, and snapshot expiry. Preserve D-119's fail-closed recovery rules.
+
+**Impact:** Upload, staging restart reconciliation, and atomic apply remain blocked until the provider lifecycle and checkpoint store use this ephemeral model. Keep `COMMAND_TOOL` disabled. Live Vercel acceptance remains deferred to the final owner-authorized stage.
+
+---
+
 ## DBG-184 — D-118 sandbox persistence contract conflicts with workspace implementation — 2026-12-01
 
 **Severity:** P1 architecture/security decision conflict  

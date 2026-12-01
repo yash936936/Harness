@@ -1,6 +1,6 @@
 ## 2026-12-01 PR #218 remaining transfer work and decision blocker
 
-A source/decision audit found a P1 conflict recorded as DBG-184: D-118 requires non-persistent Vercel sandboxes, while `VercelWorkspaceSessionProvider` requests `persistent: true` and relies on reattachment/recovery. D-119 does not explicitly amend D-118. Provider upload, staging restart reconciliation, and atomic apply are blocked until the owner explicitly resolves this lifecycle contract. No code change was made to weaken or reinterpret D-118. Continue independent audit and verification work; `COMMAND_TOOL` remains disabled.
+DBG-185 supersedes DBG-184's owner-action wording. D-118 already explicitly requires non-persistent Vercel sandboxes; the current provider's `persistent: true` creation and named-sandbox reattachment/recovery are implementation non-compliance, not an ambiguous decision. No owner clarification is needed to follow D-118. Redesign the provider around fenced durable snapshot checkpoints restored into fresh `persistent: false` sandboxes. Snapshot upload, staging recovery, and atomic apply remain blocked until this lifecycle is implemented and tested. Keep `COMMAND_TOOL` disabled.
 
 ## 2026-12-01 PR #218 fenced snapshot creation
 
