@@ -1,3 +1,10 @@
+## 2026-12-01 main CI failure and PR #211 correction
+
+- Main `f10b42d431d1def70272ffd543945ea078340f48` failed GitHub Actions run #46523165506 only on Windows Node 22.12.0: one 60-second timeout in the repeated semantic sidecar-compaction test. Ubuntu Node 20/22 and Windows Node 20 passed; all other mandatory jobs passed.
+- PR #211 (`fix/windows-semantic-compaction-test-timeout`) reduces the test workload from 1,200 to 900 writes while retaining append-only event count, 64 KiB sidecar bound, and restart/latest-revision assertions. CI run #46551642647 is pending. No resolution is claimed.
+
+---
+
 # Historical status log
 
 > This file is a dated implementation history, not the active project status. Use [STATE.md](STATE.md) for verified current state and [ROADMAP.md](ROADMAP.md) for the active completion order.
