@@ -788,7 +788,7 @@ describe('Vercel workspace tree enumeration security', () => {
   it('reads a snapshot file from an isolated restored sandbox with bounded verified chunks', async () => {
     const digest = createHash('sha256').update('abc').digest('hex')
     const { fake, provider, runtime, sessions } = await setup({
-      findOutput: findRecord('f', '3', '644', '1', 'src/a.txt'),
+      findOutput: findRecord('d', '0', '755', '2', 'src') + findRecord('f', '3', '644', '1', 'src/a.txt'),
       hashOutput: digest + '\n',
       readOutput: 'YWJj',
     })
@@ -880,7 +880,7 @@ describe('Vercel workspace tree enumeration security', () => {
   it('quarantines the matching workspace fence when snapshot-reader deletion fails', async () => {
     const digest = createHash('sha256').update('abc').digest('hex')
     const { fake, provider, runtime, sessions } = await setup({
-      findOutput: findRecord('f', '3', '644', '1', 'src/a.txt'),
+      findOutput: findRecord('d', '0', '755', '2', 'src') + findRecord('f', '3', '644', '1', 'src/a.txt'),
       hashOutput: digest + '\n',
       readOutput: 'YWJj',
       deleteSnapshotReaderFails: true,
