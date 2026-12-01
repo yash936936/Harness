@@ -573,7 +573,7 @@ describe('Vercel task-scoped workspace provider', () => {
   })
 
   it('validates the prior stable scope and rotates remote tags before SQLite workspace adoption', async () => {
-    const { fake, runtime, sessions, leases, clock, egress } = await setup()
+    const { fake, runtime, sessions, snapshots, leases, clock, egress } = await setup()
     const session = await runtime.open({
       taskId: 'task-recover',
       sessionId: 'session-recover',
@@ -592,6 +592,8 @@ describe('Vercel task-scoped workspace provider', () => {
       client: fake.client,
       egress,
       sessions,
+      snapshots,
+      checkpoints: snapshots,
       leases,
       ownerId: 'owner-2',
       now: () => clock.value,
