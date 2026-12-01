@@ -603,6 +603,15 @@ describe('Vercel workspace tree enumeration security', () => {
       findRecord('d', '0', '755', '2', 'src/empty') +
       findRecord('f', '3', '644', '1', 'src/a.txt')
     await expect(provider.collectChanges(input)).rejects.toThrow(/directory removals and mode changes/)
+    options.findOutput = findRecord('d', '0', '755', '2', 'src') +
+      findRecord('d', '0', '755', '2', 'src/empty') +
+      findRecord('d', '0', '755', '2', 'src/new-dir') +
+      findRecord('f', '3', '644', '1', 'src/a.txt') +
+      findRecord('f', '3', '644', '1', 'src/new-dir/b.txt')
+    await expect(provider.collectChanges(input)).resolves.toMatchObject({
+      changes: [{ path: 'src/new-dir/b.txt', operation: 'create', sizeBytes: 3 }],
+      totalBytes: 3,
+    })
     await runtime.close(session.workspaceId, 'directory diff test cleanup')
   })
 
