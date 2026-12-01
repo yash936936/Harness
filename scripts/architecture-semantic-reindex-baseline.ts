@@ -60,15 +60,25 @@ async function runSample(root: string, sample: number) {
   const inner = new HashingEmbeddingProvider({ dimensions: 64 })
   let peakRss = process.memoryUsage().rss
   const rssBefore = peakRss
-  let activeStage = 'setup'
-  let stageStartRss = rssBefore
-  let stageStartHeapUsed = process.memoryUsage().heapUsed
-  let stageStartExternal = process.memoryUsage().external
-  let stageStartArrayBuffers = process.memoryUsage().arrayBuffers
+  type StageFrame = {
+    name: string
+    startRss: number
+    startHeapUsed: number
+    startExternal: number
+    startArrayBuffers: number
+  }
+  const initialMemory = process.memoryUsage()
+  const stageStack: StageFrame[] = [{
+    name: 'setup',
+    startRss: rssBefore,
+    startHeapUsed: initialMemory.heapUsed,
+    startExternal: initialMemory.external,
+    startArrayBuffers: initialMemory.arrayBuffers,
+  }]
   const stageStartRssBytes: Record<string, number> = { setup: rssBefore }
-  const stageStartHeapUsedBytes: Record<string, number> = { setup: stageStartHeapUsed }
-  const stageStartExternalBytes: Record<string, number> = { setup: stageStartExternal }
-  const stageStartArrayBuffersBytes: Record<string, number> = { setup: stageStartArrayBuffers }
+  const stageStartHeapUsedBytes: Record<string, number> = { setup: initialMemory.heapUsed }
+  const stageStartExternalBytes: Record<string, number> = { setup: initialMemory.external }
+  const stageStartArrayBuffersBytes: Record<string, number> = { setup: initialMemory.arrayBuffers }
   const stagePeakRssBytes: Record<string, number> = {}
   const stagePeakRssDeltaBytes: Record<string, number> = {}
   const stagePeakHeapUsedBytes: Record<string, number> = {}
@@ -81,35 +91,40 @@ async function runSample(root: string, sample: number) {
   const observe = () => {
     const usage = process.memoryUsage()
     peakRss = Math.max(peakRss, usage.rss)
-    stagePeakRssBytes[activeStage] = Math.max(stagePeakRssBytes[activeStage] ?? 0, usage.rss)
-    stagePeakRssDeltaBytes[activeStage] = Math.max(stagePeakRssDeltaBytes[activeStage] ?? 0, Math.max(0, usage.rss - stageStartRss))
-    stagePeakHeapUsedBytes[activeStage] = Math.max(stagePeakHeapUsedBytes[activeStage] ?? 0, usage.heapUsed)
-    stagePeakHeapUsedDeltaBytes[activeStage] = Math.max(stagePeakHeapUsedDeltaBytes[activeStage] ?? 0, Math.max(0, usage.heapUsed - stageStartHeapUsed))
-    stagePeakExternalBytes[activeStage] = Math.max(stagePeakExternalBytes[activeStage] ?? 0, usage.external)
-    stagePeakExternalDeltaBytes[activeStage] = Math.max(stagePeakExternalDeltaBytes[activeStage] ?? 0, Math.max(0, usage.external - stageStartExternal))
-    stagePeakArrayBuffersBytes[activeStage] = Math.max(stagePeakArrayBuffersBytes[activeStage] ?? 0, usage.arrayBuffers)
-    stagePeakArrayBuffersDeltaBytes[activeStage] = Math.max(stagePeakArrayBuffersDeltaBytes[activeStage] ?? 0, Math.max(0, usage.arrayBuffers - stageStartArrayBuffers))
+    for (const stage of stageStack) {
+      stagePeakRssBytes[stage.name] = Math.max(stagePeakRssBytes[stage.name] ?? 0, usage.rss)
+      stagePeakRssDeltaBytes[stage.name] = Math.max(stagePeakRssDeltaBytes[stage.name] ?? 0, Math.max(0, usage.rss - stage.startRss))
+      stagePeakHeapUsedBytes[stage.name] = Math.max(stagePeakHeapUsedBytes[stage.name] ?? 0, usage.heapUsed)
+      stagePeakHeapUsedDeltaBytes[stage.name] = Math.max(stagePeakHeapUsedDeltaBytes[stage.name] ?? 0, Math.max(0, usage.heapUsed - stage.startHeapUsed))
+      stagePeakExternalBytes[stage.name] = Math.max(stagePeakExternalBytes[stage.name] ?? 0, usage.external)
+      stagePeakExternalDeltaBytes[stage.name] = Math.max(stagePeakExternalDeltaBytes[stage.name] ?? 0, Math.max(0, usage.external - stage.startExternal))
+      stagePeakArrayBuffersBytes[stage.name] = Math.max(stagePeakArrayBuffersBytes[stage.name] ?? 0, usage.arrayBuffers)
+      stagePeakArrayBuffersDeltaBytes[stage.name] = Math.max(stagePeakArrayBuffersDeltaBytes[stage.name] ?? 0, Math.max(0, usage.arrayBuffers - stage.startArrayBuffers))
+    }
   }
   const startStage = (name: string) => {
     const usage = process.memoryUsage()
-    activeStage = name
-    stageStartRss = usage.rss
-    stageStartHeapUsed = usage.heapUsed
-    stageStartExternal = usage.external
-    stageStartArrayBuffers = usage.arrayBuffers
     stageStartRssBytes[name] ??= usage.rss
     stageStartHeapUsedBytes[name] ??= usage.heapUsed
     stageStartExternalBytes[name] ??= usage.external
     stageStartArrayBuffersBytes[name] ??= usage.arrayBuffers
+    stageStack.push({
+      name,
+      startRss: usage.rss,
+      startHeapUsed: usage.heapUsed,
+      startExternal: usage.external,
+      startArrayBuffers: usage.arrayBuffers,
+    })
     observe()
   }
-  const endStage = () => observe()
+  const endStage = () => {
+    observe()
+    stageStack.pop()
+  }
   const withStage = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
-    const previous = activeStage
-    endStage()
     startStage(name)
     try { return await fn() }
-    finally { endStage(); startStage(previous) }
+    finally { endStage() }
   }
   const monitor = setInterval(observe, 5)
   try {
@@ -158,15 +173,17 @@ async function runSample(root: string, sample: number) {
 
     await import('@lancedb/lancedb')
     observe()
+    endStage()
     startStage('reindex-core')
     const started = performance.now()
     const result = await ctx.memorySemantic.reindex({ reset: true })
     endStage()
     const elapsedMs = performance.now() - started
-    observe()
+    endStage()
     if (!result.ok) throw new Error(`semantic reindex failed: ${result.error.kind}: ${result.error.detail}`)
     if (result.indexed !== FACTS) throw new Error(`expected ${FACTS} facts, indexed ${result.indexed}`)
 
+    startStage('post-reindex-validation')
     const info = ctx.embeddings.info()
     if (!info?.fingerprint || !info.dimensions) throw new Error('embedding fingerprint unavailable after reindex')
     const opened = await ctx.vectorstore.open('memory-semantic', { fingerprint: info.fingerprint, dimensions: info.dimensions, owner: 'memory.semantic' })
@@ -178,6 +195,7 @@ async function runSample(root: string, sample: number) {
     const identityIndexBytes = await fileBytes(join(dataDir, 'semantic.index.jsonl'))
     const indexManifestBytes = await fileBytes(join(dataDir, 'semantic.index.meta.json'))
     const checkpointBytes = await fileBytes(join(dataDir, 'semantic.reindex.checkpoint.json'))
+    endStage()
 
     return {
       sample,
