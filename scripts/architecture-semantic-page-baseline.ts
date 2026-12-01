@@ -58,9 +58,21 @@ async function runSample(root: string, sample: number) {
   await pipeline(Readable.from(eventLines()), createWriteStream(sourcePath, { encoding: 'utf8', mode: 0o600 }))
   const sourceBytes = (await stat(join(dir, 'semantic.events.jsonl'))).size
   const store = new SemanticFactStore(dir)
-  const rssBefore = process.memoryUsage().rss
-  let peakRss = rssBefore
-  const monitor = setInterval(() => { peakRss = Math.max(peakRss, process.memoryUsage().rss) }, 5)
+  const baselineMemory = process.memoryUsage()
+  const peakMemory = {
+    rss: baselineMemory.rss,
+    heapUsed: baselineMemory.heapUsed,
+    external: baselineMemory.external,
+    arrayBuffers: baselineMemory.arrayBuffers,
+  }
+  const observeMemory = () => {
+    const current = process.memoryUsage()
+    peakMemory.rss = Math.max(peakMemory.rss, current.rss)
+    peakMemory.heapUsed = Math.max(peakMemory.heapUsed, current.heapUsed)
+    peakMemory.external = Math.max(peakMemory.external, current.external)
+    peakMemory.arrayBuffers = Math.max(peakMemory.arrayBuffers, current.arrayBuffers)
+  }
+  const monitor = setInterval(observeMemory, 5)
   try {
     const buildStarted = performance.now()
     const last = await store.get(fact(FACTS - 1).id)
@@ -104,9 +116,14 @@ async function runSample(root: string, sample: number) {
         firstId: value.firstId,
         lastId: value.lastId,
       }])),
-      rssBeforeBytes: rssBefore,
-      peakRssBytes: peakRss,
-      peakRssDeltaBytes: Math.max(0, peakRss - rssBefore),
+      baselineMemoryBytes: baselineMemory,
+      peakMemoryBytes: peakMemory,
+      peakMemoryDeltaBytes: {
+        rss: Math.max(0, peakMemory.rss - baselineMemory.rss),
+        heapUsed: Math.max(0, peakMemory.heapUsed - baselineMemory.heapUsed),
+        external: Math.max(0, peakMemory.external - baselineMemory.external),
+        arrayBuffers: Math.max(0, peakMemory.arrayBuffers - baselineMemory.arrayBuffers),
+      },
     }
   } finally {
     clearInterval(monitor)
@@ -147,12 +164,17 @@ try {
       tailCursorPosition: FACTS - 1,
       samples: SAMPLES,
       warmPageRepeatsPerCursorPerSample: 5,
-      memory: 'process RSS sampled every 5 ms during index build and warm page reads; process-wide and may miss short-lived peaks',
+      memory: 'process RSS, V8 heapUsed, external and arrayBuffers sampled every 5 ms during index build and warm page reads; process-wide and may miss short-lived peaks',
       timing: 'index build includes sidecar rebuild on a prewritten event log; warm page timings exclude fixture creation and index build',
     },
     results: {
       indexBuildMs: stats(samples.map((sample) => sample.indexBuildMs)),
-      peakRssDeltaBytes: stats(samples.map((sample) => sample.peakRssDeltaBytes)),
+      peakMemoryDeltaBytes: {
+        rss: stats(samples.map((sample) => sample.peakMemoryDeltaBytes.rss)),
+        heapUsed: stats(samples.map((sample) => sample.peakMemoryDeltaBytes.heapUsed)),
+        external: stats(samples.map((sample) => sample.peakMemoryDeltaBytes.external)),
+        arrayBuffers: stats(samples.map((sample) => sample.peakMemoryDeltaBytes.arrayBuffers)),
+      },
       warmPageMsByCursor: pageStats,
       sourceBytes: samples.map((sample) => sample.sourceBytes),
       indexBytes: samples.map((sample) => sample.indexBytes),
