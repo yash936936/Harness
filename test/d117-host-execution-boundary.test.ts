@@ -24,6 +24,14 @@ describe('D-117 host process execution boundary', () => {
     expect(imports).toEqual(['bundles/subprocess/index.ts'])
   })
 
+  it('keeps the architecture retrieval-memory benchmark independent of host subprocess execution', () => {
+    const benchmark = readFileSync(join(__dirname, '..', 'scripts', 'architecture-retrieval-memory-baseline.ts'), 'utf8')
+    expect(benchmark).toContain('FixtureRetrievalGrep')
+    expect(benchmark).not.toMatch(/from\s+['"][^'"]*subprocess\/index\.js['"]/)
+    expect(benchmark).not.toMatch(/from\s+['"][^'"]*retrieval-grep\/index\.js['"]/)
+    expect(benchmark).not.toContain('ctx.subprocess')
+  })
+
   it('keeps the generic host subprocess service isolated to the held Crabbox adapter', () => {
     const consumers = sourceFiles(sourceRoot).flatMap((path) => {
       const source = readFileSync(path, 'utf8')
