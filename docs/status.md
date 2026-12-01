@@ -1,3 +1,11 @@
+## 2026-12-01 semantic reindex memory baseline and batch-size experiment
+
+- CI run #1581 measured the 100,000-fact workload on Ubuntu x64 / Node 22.12.0. Reindex elapsed p50/p95: 128.245/128.626 s; throughput: 779.8/783.6 facts/s; sampled RSS delta: 902,221,824/904,548,352 bytes.
+- The run used 64-row vector upserts, 1,563 calls per sample, and real LanceDB with deterministic 64-dimensional hashing embeddings.
+- A separate experiment branch changes only the benchmark's vector-upsert batch to 256 while keeping embedding batches at 64. Production defaults are unchanged until comparative CI evidence is available.
+- The source-page stage also performs about 100,000 bounded no-follow range reads. It shows high cumulative positive allocation but negative net heap change; this is churn, not evidence of retained memory.
+- No local commands or benchmarks were run.
+
 ## 2026-12-01 stage-level semantic reindex profiling CI validation
 
 - PR #209 head `51bcd514f644e41c3059e4b49d278c930c40f7d6` passed all 10 mandatory jobs in run [#1569](https://github.com/yash936936/Harness/actions/runs/46586623560), including all four Ubuntu/Windows Node 20.19.0/22.12.0 verification jobs, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`.
