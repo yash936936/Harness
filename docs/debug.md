@@ -2821,3 +2821,17 @@ Recovery now fully consumes provider-tagged sandbox discovery after confirming t
 
 **Validation boundary:** Source and test are committed on PR #218. No local test/typecheck or live provider call was run. Fresh Ubuntu/Windows Node 20/22 CI is required.
 
+
+## DBG-212 — Incremental apply ignored directory-only deltas — 2026-12-02
+
+**Severity:** P1 snapshot consistency  
+**Status:** Corrected conservatively with regression coverage; CI verification pending.
+
+**Finding:** collectChanges() compared only file entries. Empty-directory additions/removals and directory mode changes were omitted from the change set. applyChanges() also verified only the final file set, so it could publish a checkpoint whose directory tree differed from the source tree or retain directories the caller intended to remove.
+
+**Correction:** Incremental transfer now fails closed for directory removals, empty-directory additions, and directory-mode changes because the current WorkspaceChange contract represents file operations only. New directories are accepted only when they are mode 0755 parents required by newly created files. Apply verifies the restored base directory set/modes against the base manifest, derives the only supported new parent directories from create paths, and verifies the final directory set and modes before publishing. Full snapshot upload remains the route for unsupported tree changes when the target checkpoint policy permits it.
+
+**Regression coverage:** Added a provider test for empty-directory creation, directory removal, and directory-mode changes. Existing atomic apply tests cover file operations; final-tree directory verification is now part of the same apply commit gate.
+
+**Validation boundary:** Source and tests are committed on PR #218. No local test/typecheck or live provider call was run. Fresh Ubuntu/Windows Node 20/22 CI and a directory-delta integration test remain required.
+
