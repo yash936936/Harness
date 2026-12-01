@@ -18,7 +18,7 @@ import type {
   WorkspaceSnapshotStore,
   WorkspaceTransferFile,
 } from '../../architecture/contracts.js'
-import { validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
+import { isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits, WORKSPACE_TRANSFER_HARD_LIMITS } from '../app-core/workspace-transfer.js'
 import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTreeFromFindOutput, type WorkspaceTreeEnumeration, type VercelWorkspaceFileSystem } from './workspace-filesystem.js'
 import { createWorkspaceTransferReadFile, hashWorkspaceTransferFile } from './transfer-streams.js'
 
@@ -349,6 +349,20 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       throw new Error('vercel-workspace: project-scoped remote egress consent is required')
     }
     this.egress.assertAllowedHost('vercel.com')
+  }
+
+  private assertSnapshotReaderScope(sandbox: VercelWorkspaceSandbox, session: WorkspaceSession, snapshotId: string): void {
+    const tags = sandbox.tags
+    const valid = tags?.['harness_provider'] === PROVIDER_TAG &&
+      tags['harness_scope'] === scopeDigest(session) &&
+      tags['harness_owner'] === session.ownerId &&
+      tags['harness_lease'] === session.leaseId &&
+      tags['harness_fence'] === String(session.fencingToken) &&
+      tags['harness_role'] === 'snapshot-reader' &&
+      tags['harness_snapshot'] === snapshotId
+    if (!valid || sandbox.name === session.workspaceId) {
+      throw new Error('vercel-workspace: temporary snapshot reader identity does not match the durable workspace scope')
+    }
   }
 
   private assertSandboxScope(sandbox: VercelWorkspaceSandbox, session: WorkspaceSession): void {
@@ -745,6 +759,125 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       }
       throw error
     }
+  }
+
+  async readSnapshotFile(input: WorkspaceTransferScope & {
+    readonly snapshotId: string
+    readonly path: string
+    readonly maxBytes: number
+    readonly chunkBytes: number
+    readonly signal?: AbortSignal
+  }): Promise<WorkspaceTransferFile> {
+    if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
+    if (!isWorkspaceTransferPathAllowed(input.path)) throw new TypeError('vercel-workspace: snapshot read path is not allowed')
+    if (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 0 ||
+        input.maxBytes > WORKSPACE_TRANSFER_HARD_LIMITS.maxFileBytes ||
+        !Number.isSafeInteger(input.chunkBytes) || input.chunkBytes < 1 ||
+        input.chunkBytes > WORKSPACE_TRANSFER_HARD_LIMITS.chunkBytes) {
+      throw new RangeError('vercel-workspace: snapshot read limits are invalid')
+    }
+    const readLimits: WorkspaceTransferLimits = {
+      maxFiles: 1,
+      maxEntries: 1,
+      maxFileBytes: Math.max(1, input.maxBytes),
+      maxTotalBytes: Math.max(1, input.maxBytes),
+      chunkBytes: input.chunkBytes,
+    }
+    validateWorkspaceTransferLimits(readLimits)
+    const session = await this.assertSession(input.workspaceId, ['ready', 'running'])
+    const capability = input.capability
+    if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
+        input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
+        capability.workspaceId !== input.workspaceId || capability.projectId !== session.projectId ||
+        capability.taskId !== session.taskId || capability.sessionId !== session.sessionId ||
+        capability.fencingToken !== session.fencingToken) {
+      throw new Error('vercel-workspace: snapshot read capability or workspace scope is invalid')
+    }
+    await this.assertEgress(session.projectId)
+    const authorized = await this.sessions.authorizeCapability({
+      capability,
+      workspaceId: input.workspaceId,
+      operation: 'read',
+      path: input.path,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      fencingToken: session.fencingToken,
+    })
+    if (!authorized) throw new Error('vercel-workspace: snapshot read capability is not authorized')
+    const manifest = await this.snapshots.get(input.workspaceId, input.snapshotId)
+    if (!manifest) throw new Error('vercel-workspace: snapshot manifest was not found')
+    validateWorkspaceSnapshotManifest(manifest, WORKSPACE_TRANSFER_HARD_LIMITS)
+    if (manifest.projectId !== session.projectId || manifest.taskId !== session.taskId ||
+        manifest.snapshotId !== input.snapshotId) {
+      throw new Error('vercel-workspace: snapshot manifest scope does not match the current workspace')
+    }
+    const entry = manifest.entries.find((candidate) => candidate.path === input.path)
+    if (!entry || entry.kind !== 'file') throw new Error('vercel-workspace: snapshot file was not found')
+    if (entry.sizeBytes > input.maxBytes) throw new RangeError('vercel-workspace: snapshot file exceeds the requested byte limit')
+
+    const provider = this
+    const chunks: AsyncIterable<{ readonly offset: number; readonly bytes: Uint8Array }> = {
+      async *[Symbol.asyncIterator]() {
+        input.signal?.throwIfAborted()
+        const current = await provider.assertSession(input.workspaceId, ['ready', 'running'])
+        if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
+            current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken) {
+          throw new Error('vercel-workspace: snapshot read session fence changed before transfer')
+        }
+        await provider.assertEgress(current.projectId)
+        const allowed = await provider.sessions.authorizeCapability({
+          capability,
+          workspaceId: input.workspaceId,
+          operation: 'read',
+          path: input.path,
+          projectId: current.projectId,
+          taskId: current.taskId,
+          sessionId: current.sessionId,
+          fencingToken: current.fencingToken,
+        })
+        if (!allowed) throw new Error('vercel-workspace: snapshot read capability expired or was revoked')
+        const client = await provider.getClient()
+        const readerName = 'harness-snapshot-reader-' + randomUUID()
+        const tags = {
+          ...scopeTags(current),
+          harness_role: 'snapshot-reader',
+          harness_snapshot: input.snapshotId,
+        }
+        const sandbox = await client.create({
+          name: readerName,
+          persistent: false,
+          source: { type: 'snapshot', snapshotId: input.snapshotId },
+          networkPolicy: 'deny-all',
+          timeout: Math.min(provider.sandboxTimeoutMs, DEFAULT_SANDBOX_TIMEOUT_MS),
+          tags,
+          signal: input.signal,
+        })
+        let failed = false
+        try {
+          provider.assertSnapshotReaderScope(sandbox, current, input.snapshotId)
+          await provider.assertEgress(current.projectId)
+          const user = assertWorkspaceUserHome(sandbox.asUser(WORKSPACE_USER))
+          const file = createWorkspaceTransferReadFile(user, {
+            path: entry.path,
+            sizeBytes: entry.sizeBytes,
+            sha256: entry.sha256,
+            mode: entry.mode,
+          }, readLimits, { signal: input.signal })
+          for await (const chunk of file.chunks) yield chunk
+        } catch (error) {
+          failed = true
+          throw error
+        } finally {
+          try {
+            await sandbox.delete()
+          } catch (error) {
+            if (!failed) throw new Error('vercel-workspace: temporary snapshot reader cleanup failed: ' + detail(error))
+          }
+        }
+      },
+    }
+    return { path: entry.path, sizeBytes: entry.sizeBytes, sha256: entry.sha256, chunks }
   }
 
   async execute(workspaceId: string, capability: WorkspaceCapability, command: WorkspaceCommand): Promise<WorkspaceCommandResult> {
