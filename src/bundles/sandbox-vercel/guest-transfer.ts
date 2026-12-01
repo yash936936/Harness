@@ -250,7 +250,7 @@ export async function runGuestWorkspaceInstall(
   const mode = Number(modeText)
   const operation = operationText ?? 'replace'
   const validRelative = (value: string, max: number) => value.length > 0 && value.length <= max &&
-    !value.startsWith('/') && !value.includes('\\\\') &&
+    !value.startsWith('/') && !value.includes('\\') &&
     value.split('/').every((part) => part && part !== '.' && part !== '..' &&
       part.length <= 255 && !/[\\u0000-\\u001f\\u007f]/.test(part))
   const validStage = (value: string) => validRelative(value, 512) &&
@@ -372,7 +372,7 @@ export async function runGuestWorkspaceDelete(
 ): Promise<void> {
   const [homePath, destination, expectedSha256] = args
   if (!homePath || !destination || destination.length > 1_024 || destination.startsWith('/') ||
-      destination.includes('\\\\') || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
+      destination.includes('\\') || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
       destination.split('/').some((part) => !part || part === '.' || part === '..' || /[\\u0000-\\u001f\\u007f]/.test(part))) {
     throw new TypeError('invalid delete request')
   }
