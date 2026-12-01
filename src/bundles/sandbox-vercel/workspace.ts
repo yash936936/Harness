@@ -22,6 +22,7 @@ import type {
   WorkspaceTransferChunk,
   WorkspaceChange,
   WorkspaceChangeSet,
+  WorkspaceTransferProvider,
   WorkspaceApplyRequest,
   WorkspaceApplyResult,
 } from '../../architecture/contracts.js'
@@ -306,7 +307,7 @@ async function loadClient(): Promise<VercelWorkspaceClient> {
  * a dedicated unprivileged Linux user. SQLite session/capability metadata and
  * lease fences are rechecked before every operation.
  */
-export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider {
+export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider, WorkspaceTransferProvider {
   readonly name = 'vercel'
   private readonly sessions: WorkspaceSessionStore
   private readonly snapshots?: WorkspaceSnapshotStore
