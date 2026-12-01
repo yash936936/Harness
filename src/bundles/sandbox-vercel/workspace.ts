@@ -654,7 +654,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
             (tags['harness_owner'] === previous.ownerId && tags['harness_lease'] === previous.leaseId)) &&
           tags['harness_fence'] === String(previous.fencingToken)
         const exactLegacyFence = legacyScope &&
-          tags['harness_owner'] === undefined &&
+          tags['harness_owner_lease'] === undefined && tags['harness_owner'] === undefined &&
           tags['harness_lease'] === undefined &&
           tags['harness_fence'] === undefined
         if (!exactPreviousFence && !exactLegacyFence) continue
@@ -2436,7 +2436,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
           (tags['harness_owner'] === session.ownerId && tags['harness_lease'] === session.leaseId)
         const currentFence = stableScope && currentOwnerLease &&
           tags['harness_fence'] === String(session.fencingToken)
-        const legacyFence = legacyScope && tags['harness_owner'] === undefined &&
+        const legacyFence = legacyScope && tags['harness_owner_lease'] === undefined && tags['harness_owner'] === undefined &&
           tags['harness_lease'] === undefined && tags['harness_fence'] === undefined
         const knownName = sandbox.name === session.workspaceId ||
           /^harness-workspace-operation-[0-9a-f-]{36}$/.test(sandbox.name) ||
