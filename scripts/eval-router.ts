@@ -40,7 +40,7 @@ try {
       showMisses(b.name, r.misses)
     }
   }
-  console.log('\n"rules" is the always-available fallback; only a Needle row marked OWNS justifies adding that class to router.owned. Not measured here: real traffic, longer tasks, other phrasings.')
+  console.log('\n"rules" is the in-process fallback; no host-executable router backend is supported under D-117. Not measured here: real traffic, longer tasks, other phrasings.')
 } finally {
   rmSync(root, { recursive: true, force: true })
 }
