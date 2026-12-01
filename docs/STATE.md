@@ -1,5 +1,15 @@
 # Current project state
 
+## 2026-12-01 latest audit and CI state
+
+- PR #209 filesystem branch head `dffc333d32ae92749ebeb284f48f8923e6697c33` passed all 10 mandatory jobs in run #46553859083. Same-process edit serialization, Windows path-case queue keys, parent identity checks, and guarded fallback cleanup are implemented. Cross-process edit CAS and the narrow portable-Node TOCTOU boundary remain explicit limits.
+- PR #210 semantic text index passed full CI run #46540968450 and remains open/unmerged.
+- PR #211's 900-update Windows semantic compaction test correction passed all 10 jobs in run #46552915874. The failure-ledger whole-word resolution fix and regression tests are included in that passing head.
+- PR #212 adds early local `maxEntries` enforcement after provider `readdir()`, hard-link rejection (`nlink === 1` for regular files), and tests for symlink, special-file, secret-path, case-collision, outside-root, hard-link, and quota behavior. Current head `0226b89a0657b3a4c06b3c1a31794f16197c481f` is under full CI run #46555863585. SDK-internal `readdir()` allocation remains unbounded.
+- PR #213 removes host ripgrep execution from the architecture retrieval-memory benchmark and adds a D-117 regression guard. Current head `e9491432b381d959d35b8fc255ee7b2363280b0d` is under full CI run #46555994222. Its earlier head passed the architecture baseline and Ubuntu Node 20/22 checks; Windows checks remain to be confirmed on the latest head.
+- AUD-059 remains open: `HARNESS_ROUTER_CMD` can launch a local executable through the evaluation-only router adapter. Keep it unset until a new owner decision authorizes a narrow exception or the adapter is replaced with a remote evaluation service. Unused Crabbox source and direct downstream subprocess construction remain under reachability audit.
+- Live Vercel acceptance remains deferred. No live provider execution is claimed, and `COMMAND_TOOL` remains disabled.
+
 ## 2026-11-21 current verified state
 
 - Main commit: `0bbd15617f250d42484fd1164e383fda7aae7f5f`, PR #159 merged. Post-merge main CI #44832920650 passed all mandatory jobs.
