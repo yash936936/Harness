@@ -1,3 +1,21 @@
+## 2026-12-02 current Phase 4 workspace transfer state
+
+PR #218 now contains the D-118 ephemeral lifecycle migration: creation publishes a generation-1 checkpoint from a fresh non-persistent sandbox; command execution, enumeration, snapshot collection, change collection, changed-file reads, snapshot reads, and recovery restore exact committed snapshots into uniquely named non-persistent deny-all sandboxes. Close-time provider-tag discovery reconciles only exact owner/lease/fence resources and preserves snapshots referenced by checkpoints.
+
+The provider persists canonical content-hashed manifests and advances command checkpoints through generation CAS. It implements metadata-only diff collection, bounded no-follow snapshot/change reads, and validated full-snapshot upload for empty checkpoints. Upload validates scope and capabilities, streams exactly the manifest's files into private staging, verifies hashes and metadata, re-enumerates the installed tree, then publishes a new snapshot/manifest/checkpoint. Incremental conflict-safe apply and staging/restart reconciliation remain open.
+
+Snapshot reads now use explicit `read` capability, bind the temporary reader scope to the exact snapshot ID and reader role, recheck fence/egress/capability during streaming, and quarantine the matching session as `unknown` if reader deletion cannot be confirmed. This correction is committed but not yet CI-verified.
+
+**Verification boundary:** PR #217 passed full CI #1689. PR #218's historical run #1709 failed on an older merge commit; the latest PR #218 head and subsequent reader-hardening commits have no fresh GitHub Actions run. No local tests/typecheck or live Vercel calls were run. The Vercel deployment rate-limit status is not CI. Live Vercel acceptance remains deferred and `COMMAND_TOOL` remains disabled.
+
+## Remaining Phase 4 execution queue
+
+1. Obtain fresh full Ubuntu/Windows Node 20/22 CI for the complete PR #218 head, including the latest reader-hardening changes.
+2. Implement incremental conflict-safe atomic apply with complete preflight validation, base-hash conflict detection, staging re-hash, transfer locking, and all-or-nothing publication.
+3. Implement crash-safe staging cleanup and restart reconciliation, preserving committed checkpoint snapshots and quarantining uncertain fences.
+4. Run the whole-repository D-110/D-117 reachability audit and reconcile current documentation.
+5. Defer live Vercel acceptance until all implementation, automated verification, and documentation gates pass. Keep `COMMAND_TOOL` disabled.
+
 ## 2026-12-02 PR #218 command checkpoint advancement
 
 Successful provider commands now snapshot the resulting workspace, restore that exact immutable snapshot into a temporary deny-all reader, enumerate the tree with bounded metadata parsing, hash regular files one at a time, persist the validated manifest, and compare-and-set the checkpoint from generation N to N+1 while the same workspace fence remains in running state. Command execution now requires execute plus root-scoped list and collect capability authority. The reader is deleted after collection; cleanup failure attempts a fenced transition to unknown and never mutates a newer fence.
