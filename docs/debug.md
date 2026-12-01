@@ -1,3 +1,20 @@
+## DBG-192 — Workspace creation must publish checkpoint generation one — 2026-12-02
+
+**Severity:** P1 durability correctness  
+**Status:** Initial publication implemented on PR #218 branch; CI and lifecycle integration remain unverified.
+
+**Finding:** The checkpoint store supported generation-based CAS, including the creating session state, but VercelWorkspaceSessionProvider.create() discarded the snapshot ID returned after workspace initialization. A newly ready session therefore had no durable pointer to its initial workspace image.
+
+**Correction:** Provider creation now requires snapshot and checkpoint stores, builds an empty canonical manifest for the initialized workspace, persists it under the current creating owner/lease/fence, and CAS-publishes generation 1 before returning ready. Snapshot metadata persistence accepts the creating state. If publication fails, creation cleanup does not ask Vercel to delete orphan snapshots, so a partially committed checkpoint cannot be deleted by broad cleanup.
+
+**Regression:** The workspace-open test asserts generation 1 and its matching empty manifest are present before the runtime transitions the session to ready. The fake client now emits unique snapshot IDs across snapshot operations to avoid unrealistic ID reuse.
+
+**Remaining:** This is only the first checkpoint publication. Command completion must snapshot/hash and advance the pointer before success; recovery must validate and restore the committed checkpoint under the new fence; all task sandboxes must become persistent:false and named sandbox get/resume must be removed to satisfy D-118. Crash-window tests remain required.
+
+**Validation boundary:** Source and regression are committed on PR #218. No local tests/typecheck were run. The latest head has no GitHub Actions workflow run in the inspected query. Vercel preview status is not CI or live acceptance.
+
+---
+
 ## DBG-187 — Checkpoint expiry and command-commit fence — 2026-12-02
 
 **Severity:** P1 durability correctness  
