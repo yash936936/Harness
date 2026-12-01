@@ -1311,6 +1311,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     validateWorkspaceSnapshotManifest(base, input.limits)
 
     const baseEntries = new Map(base.entries.map((entry) => [entry.path, entry]))
+    const baseDirectories = new Map(base.entries
+      .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'directory' }> => entry.kind === 'directory')
+      .map((entry) => [entry.path, entry.mode]))
     const expectedFiles = new Map<string, { sizeBytes: number; sha256: string; mode: number }>()
     for (const entry of base.entries) {
       if (entry.kind === 'file') expectedFiles.set(entry.path, {
@@ -1412,6 +1415,31 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         const findResult = await find.wait({ signal: input.signal })
         if (findResult.exitCode !== 0) throw new Error('vercel-workspace: apply base enumeration failed')
         const currentEntries = new Map(tree.entries.map((entry) => [entry.path, entry]))
+        const currentDirectories = new Map(tree.entries
+          .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'directory' }> => entry.kind === 'directory')
+          .map((entry) => [entry.path, entry.mode]))
+        if (currentDirectories.size !== baseDirectories.size) {
+          return { applied: false, reason: 'conflict', paths: [...new Set([...baseDirectories.keys(), ...currentDirectories.keys()])] }
+        }
+        const expectedDirectories = new Map<string, number>()
+        for (const [path, mode] of baseDirectories) {
+          const currentMode = currentDirectories.get(path)
+          if (currentMode === undefined || (mode !== undefined && currentMode !== mode)) {
+            return { applied: false, reason: 'conflict', paths: [path] }
+          }
+          expectedDirectories.set(path, mode ?? currentMode)
+        }
+        for (const change of input.changes) {
+          if (change.operation !== 'create') continue
+          const parts = change.path.split('/')
+          for (let index = 1; index < parts.length; index += 1) {
+            const parent = parts.slice(0, index).join('/')
+            if (!expectedDirectories.has(parent)) expectedDirectories.set(parent, 0o755)
+          }
+        }
+        for (const [path] of currentDirectories) {
+          if (!baseDirectories.has(path)) return { applied: false, reason: 'conflict', paths: [path] }
+        }
         for (const [path, expected] of expectedFiles) {
           const prior = baseEntries.get(path)
           const current = currentEntries.get(path)
@@ -1526,6 +1554,17 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         if ((await finalFind.wait({ signal: input.signal })).exitCode !== 0) throw new Error('vercel-workspace: final apply enumeration failed')
         const actualFiles = finalTree.entries.filter((entry) => entry.kind === 'file')
         if (actualFiles.length !== expectedFiles.size) throw new TypeError('vercel-workspace: final apply file set differs from the requested changes')
+        const actualDirectories = new Map(finalTree.entries
+          .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'directory' }> => entry.kind === 'directory')
+          .map((entry) => [entry.path, entry.mode]))
+        if (actualDirectories.size !== expectedDirectories.size) {
+          throw new TypeError('vercel-workspace: final apply directory set differs from the supported change set')
+        }
+        for (const [path, mode] of expectedDirectories) {
+          if (actualDirectories.get(path) !== mode) {
+            throw new TypeError('vercel-workspace: final apply directory metadata differs from the supported change set')
+          }
+        }
         const hashes = new Map<string, string>()
         for (const entry of actualFiles) {
           await authorize('collect', entry.path)
@@ -1690,6 +1729,25 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       }
     }
     changes.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+    const baseDirectories = new Map(base.entries
+      .filter((entry): entry is Extract<WorkspaceSnapshotManifest['entries'][number], { readonly kind: 'directory' }> => entry.kind === 'directory')
+      .map((entry) => [entry.path, entry.mode]))
+    const currentDirectories = new Map(tree.entries
+      .filter((entry): entry is Extract<WorkspaceTreeEntry, { readonly kind: 'directory' }> => entry.kind === 'directory')
+      .map((entry) => [entry.path, entry.mode]))
+    for (const [path, mode] of baseDirectories) {
+      const currentMode = currentDirectories.get(path)
+      if (currentMode === undefined || (mode !== undefined && currentMode !== mode)) {
+        throw new TypeError('vercel-workspace: directory removals and mode changes are not supported by incremental transfer')
+      }
+    }
+    const createdFiles = changes.filter((change) => change.operation === 'create').map((change) => change.path)
+    for (const [path, mode] of currentDirectories) {
+      if (baseDirectories.has(path)) continue
+      if (mode !== 0o755 || !createdFiles.some((filePath) => filePath.startsWith(path + '/'))) {
+        throw new TypeError('vercel-workspace: empty directory creation or non-default directory modes are not supported by incremental transfer')
+      }
+    }
     if (!Number.isSafeInteger(totalBytes) || totalBytes > input.limits.maxTotalBytes) {
       throw new RangeError('vercel-workspace: changed file bytes exceed the transfer quota')
     }
