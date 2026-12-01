@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, linkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, linkSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
@@ -14,6 +14,7 @@ import {
   createWorkspaceTransferFileFromLogs,
   startWorkspaceTransferReadCommand,
   startWorkspaceTransferStagingWriter,
+  writeWorkspaceTransferFileToStdin,
   type WorkspaceReadCommand,
   type WorkspaceTransferRemoteUser,
 } from '../src/bundles/sandbox-vercel/transfer-streams.js'
@@ -89,6 +90,44 @@ describe('guest no-follow workspace transfer helpers', () => {
       await expect(rejectRead(workspace, 'linked-parent/file')).rejects.toThrow()
       await expect(rejectRead(workspace, 'linked-file')).rejects.toThrow()
       await expect(rejectRead(workspace, 'hard-link')).rejects.toThrow()
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('rejects a parent directory replaced by a symlink during a read', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      const parent = join(workspace, 'nested')
+      const outside = join(temp, 'outside')
+      mkdirSync(parent, { recursive: true })
+      mkdirSync(outside)
+      const bytes = Buffer.from('stable bytes')
+      writeFileSync(join(parent, 'file.bin'), bytes)
+      writeFileSync(join(outside, 'file.bin'), bytes)
+      let swapped = false
+      const guardedFs = new Proxy(fs, {
+        get(target, property) {
+          if (property === 'readSync') {
+            return (...args: Parameters<typeof fs.readSync>) => {
+              const result = target.readSync(...args)
+              if (!swapped) {
+                swapped = true
+                renameSync(parent, join(workspace, 'nested-old'))
+                symlinkSync(outside, parent, 'dir')
+              }
+              return result
+            }
+          }
+          return Reflect.get(target, property, target)
+        },
+      }) as typeof fs
+      const output = new PassThrough()
+      await expect(runGuestWorkspaceRead(guardedFs, crypto, output, [
+        workspace, 'nested/file.bin', String(bytes.length), sha256(bytes),
+        String(limits.maxFileBytes), '7',
+      ])).rejects.toThrow()
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
@@ -229,6 +268,47 @@ describe('bounded workspace transfer log reader', () => {
         for await (const _chunk of file.chunks) { /* consume to verify the trailer */ }
       }).rejects.toThrow()
     }
+  })
+
+  it('splits decoded data to the configured one- or two-byte chunk limit', async () => {
+    const bytes = Buffer.from([0, 1, 2, 3, 4, 5, 6])
+    const smallLimits = { ...limits, chunkBytes: 2 }
+    const fake = command([{ stream: 'stdout', data: bytes.toString('base64') }])
+    const file = createWorkspaceTransferFileFromLogs({
+      path: 'src/small.bin',
+      sizeBytes: bytes.length,
+      sha256: sha256(bytes),
+      limits: smallLimits,
+      startCommand: async () => fake.fake,
+    })
+    const output: Buffer[] = []
+    for await (const chunk of file.chunks) {
+      expect(chunk.bytes.byteLength).toBeLessThanOrEqual(2)
+      output.push(Buffer.from(chunk.bytes))
+    }
+    expect(Buffer.concat(output)).toEqual(bytes)
+  })
+
+  it('terminates an already-started writer when upload metadata validation fails', async () => {
+    let killed = 0
+    let closed = 0
+    let waited = 0
+    const fake = {
+      async writeStdin() {},
+      async closeStdin() { closed += 1 },
+      async wait() { waited += 1; return { exitCode: 0 } },
+      async kill() { killed += 1 },
+    }
+    const invalidFile = {
+      path: '.env',
+      sizeBytes: 0,
+      sha256: sha256(new Uint8Array()),
+      chunks: { async *[Symbol.asyncIterator]() {} },
+    }
+    await expect(writeWorkspaceTransferFileToStdin(invalidFile, fake, limits)).rejects.toThrow()
+    expect(killed).toBe(1)
+    expect(closed).toBe(1)
+    expect(waited).toBe(1)
   })
 
   it('kills the remote reader when the consumer stops before EOF', async () => {
