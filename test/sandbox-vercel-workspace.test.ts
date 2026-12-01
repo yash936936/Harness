@@ -551,6 +551,61 @@ describe('Vercel workspace tree enumeration security', () => {
     await runtime.close(session.workspaceId, 'apply conflict cleanup')
   })
 
+  it('rejects empty-directory additions, removals, and directory-mode changes from incremental diffs', async () => {
+    const digest = createHash('sha256').update('abc').digest('hex')
+    const options = {
+      findOutput: findRecord('d', '0', '755', '2', 'src') +
+        findRecord('d', '0', '755', '2', 'src/empty') +
+        findRecord('f', '3', '644', '1', 'src/a.txt'),
+      hashOutput: digest + '\n',
+    }
+    const { provider, runtime } = await setup(options)
+    const session = await runtime.open({
+      taskId: 'task-directory-diff',
+      sessionId: 'session-directory-diff',
+      idempotencyKey: 'open-directory-diff',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const manifest = await provider.createSnapshot({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      limits: TREE_LIMITS,
+    })
+    const input = {
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability,
+      fencingToken: session.fencingToken!,
+      snapshotId: manifest.snapshotId,
+      limits: TREE_LIMITS,
+    }
+    options.findOutput = findRecord('d', '0', '755', '2', 'src') +
+      findRecord('d', '0', '755', '2', 'src/empty') +
+      findRecord('d', '0', '755', '2', 'src/new-empty') +
+      findRecord('f', '3', '644', '1', 'src/a.txt')
+    await expect(provider.collectChanges(input)).rejects.toThrow(/empty directory creation/)
+    options.findOutput = findRecord('d', '0', '755', '2', 'src') +
+      findRecord('f', '3', '644', '1', 'src/a.txt')
+    await expect(provider.collectChanges(input)).rejects.toThrow(/directory removals/)
+    options.findOutput = findRecord('d', '0', '700', '2', 'src') +
+      findRecord('d', '0', '755', '2', 'src/empty') +
+      findRecord('f', '3', '644', '1', 'src/a.txt')
+    await expect(provider.collectChanges(input)).rejects.toThrow(/directory removals and mode changes/)
+    await runtime.close(session.workspaceId, 'directory diff test cleanup')
+  })
+
   it('collects sorted create and delete changes against a persisted snapshot manifest', async () => {
     const baseDigest = 'a'.repeat(64)
     const currentDigest = 'c'.repeat(64)
