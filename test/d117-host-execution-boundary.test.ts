@@ -44,7 +44,7 @@ describe('D-117 evaluation script boundary', () => {
     const retiredAdapter = readFileSync(join(scripts, 'router-command-backend.ts'), 'utf8')
 
     expect(evaluation).not.toMatch(/child_process|HARNESS_ROUTER_CMD|HARNESS_ROUTER_FILES|CommandBackend/)
-    expect(retiredAdapter).not.toMatch(/child_process|spawn\\s*\\(|exec(?:File)?\\s*\\(/)
+    expect(retiredAdapter).not.toMatch(/child_process|spawn|exec(?:File)?/)
     expect(retiredAdapter).toMatch(/host command execution is disabled under D-117/)
   })
 })
