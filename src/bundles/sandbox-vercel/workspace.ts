@@ -643,13 +643,11 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         const legacyCompositeReaderScope = readerName && typeof scopeTag === 'string' &&
           scopeTag.startsWith(stableDigest + ':') &&
           /^[a-f0-9]{64}$/.test(scopeTag.slice(stableDigest.length + 1))
-        const legacyStandaloneReaderScope = readerName && tags['harness_workspace_scope'] === undefined &&
-          typeof scopeTag === 'string' && /^[a-f0-9]{64}$/.test(scopeTag)
         const readerScope = readerName && tags['harness_workspace_scope'] === stableDigest &&
           typeof scopeTag === 'string' && /^[a-f0-9]{64}$/.test(scopeTag)
         const stableScope = (tags['harness_workspace_scope'] === stableDigest &&
           (scopeTag === stableDigest || readerScope)) || scopeTag === stableDigest ||
-          legacyCompositeReaderScope || legacyStandaloneReaderScope
+          legacyCompositeReaderScope
         const legacyScope = sandbox.name === previous.workspaceId && scopeTag === legacyDigest
         if (!stableScope && !legacyScope) continue
         const exactPreviousFence = stableScope &&
