@@ -1,9 +1,3 @@
-param(
-  [Parameter(Mandatory=$true)][string]$PsSuspendPath
-)
-$ErrorActionPreference = 'Stop'
-if (-not (Test-Path $PsSuspendPath)) { throw "PsSuspend.exe not found: $PsSuspendPath" }
-if (-not (Test-Path 'node_modules/.bin/vitest.cmd')) { throw 'Install dependencies first with npm ci' }
-$env:HARNESS_PSSUSPEND = (Resolve-Path $PsSuspendPath).Path
-npm run test -- --run test/session-log-multiprocess.test.ts
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# D-117: this historical Windows process-suspension test is intentionally disabled.
+# Its npm test invocation would execute repository development commands on the host.
+throw 'BLOCKED by D-117: run repository tests only through GitHub Actions or an explicitly selected remote cloud sandbox.'
