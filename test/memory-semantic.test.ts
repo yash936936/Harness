@@ -628,32 +628,36 @@ describe('semantic tier (3.3): the index is derived and recoverable', () => {
   it('compacts the live semantic sidecar after repeated updates without trimming durable history', async () => {
     const dir = await tmp()
     const store = new SemanticFactStore(join(dir, 'mem'))
+    const compactSidecar = vi.spyOn(store as any, 'compactSidecar')
     await store.withLock(async () => {
-      for (let revision = 0; revision < 1_200; revision++) {
+      for (let revision = 0; revision < 900; revision++) {
         await store.put({
           tier: 'semantic',
           id: 'stable-id',
-          text: `revision ${revision}`,
+          // Keep the write count low enough for Windows CI while making the
+          // sidecar cross its byte threshold deterministically.
+          text: `revision ${revision} ${'x'.repeat(24)}`,
           why: WHY,
           ts: '2026-11-21T00:00:00.000Z',
         }, { maxFacts: 10, maxFactBytes: 8_192 })
       }
     })
+    expect(compactSidecar).toHaveBeenCalled()
 
     const eventPath = join(dir, 'mem', 'semantic.events.jsonl')
     const indexPath = join(dir, 'mem', 'semantic.index.jsonl')
-    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(1_200)
+    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(900)
     const sidecar = (await readFile(indexPath, 'utf8')).trimEnd().split('\n').map((line) => JSON.parse(line))
-    expect(sidecar.length).toBeLessThan(1_200)
+    expect(sidecar.length).toBeLessThan(900)
     expect(sidecar.every((entry) => entry.id === 'stable-id')).toBe(true)
     expect(Buffer.byteLength(await readFile(indexPath, 'utf8'), 'utf8')).toBeLessThanOrEqual(64 * 1024)
 
     const restarted = new SemanticFactStore(join(dir, 'mem'))
     await restarted.withLock(async () => {
       expect(await restarted.count()).toBe(1)
-      expect((await restarted.get('stable-id'))?.text).toBe('revision 1199')
+      expect((await restarted.get('stable-id'))?.text).toBe(`revision 899 ${'x'.repeat(24)}`)
     })
-    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(1_200)
+    expect((await readFile(eventPath, 'utf8')).trimEnd().split('\n')).toHaveLength(900)
   })
 
   it('compacts a rebuilt semantic sidecar to live facts while retaining append-only history', async () => {

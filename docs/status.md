@@ -1,3 +1,11 @@
+## 2026-12-01 main CI failure and PR #211 correction
+
+- Main `f10b42d431d1def70272ffd543945ea078340f48` failed GitHub Actions run #46523165506 only on Windows Node 22.12.0: one 60-second timeout in the repeated semantic sidecar-compaction test. Ubuntu Node 20/22 and Windows Node 20 passed; all other mandatory jobs passed.
+- PR #211 (`fix/windows-semantic-compaction-test-timeout`) reduces the test workload from 1,200 to 900 writes while retaining append-only event count, 64 KiB sidecar bound, and restart/latest-revision assertions. The initial 900-write timing correction passed all 10 jobs in CI run #46552049115. Review then found the short fixture could fail to cross the compaction threshold; the current branch now increases indexed text size and asserts the compaction method ran. Fresh CI is required for this stricter test.
+- A follow-up audit found the ledger reducer matched the substring `hold` inside `threshold`, incorrectly classifying the resolution as on-hold. PR #211 now uses a whole-word match and adds `test/events.test.ts` for both normal resolution and explicit on-hold behavior. The latest reducer/test changes require fresh CI.
+
+---
+
 # Historical status log
 
 > This file is a dated implementation history, not the active project status. Use [STATE.md](STATE.md) for verified current state and [ROADMAP.md](ROADMAP.md) for the active completion order.

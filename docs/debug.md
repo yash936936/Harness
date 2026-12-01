@@ -2178,3 +2178,46 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/skills-directory-symlink-boundary-2026-11-v2`:** Resolve each child directory and reject it if outside the configured root; require `SKILL.md` to be a regular non-symlink file; use `readTextFileNoFollow()` for instruction loading; and open resource files with `O_NOFOLLOW` where supported, validating the opened file identity and parent path before bounded reading. Add tests for an external child-directory symlink and an external `SKILL.md` symlink.
 
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
+
+
+## DBG-148 — Windows Node 22 semantic sidecar compaction test timeout — 2026-12-01
+
+**Finding:** Main CI run #46523165506 failed only on Windows Node 22.12.0. The test `test/memory-semantic.test.ts > compacts the live semantic sidecar after repeated updates without trimming durable history` exceeded Vitest's 60-second timeout while performing 1,200 serialized updates. Ubuntu Node 20/22 and Windows Node 20 passed; typecheck, lint, docs, dependency/security, license, and architecture jobs passed.
+
+**Correction on PR #211:** Reduce the fixture to 900 repeated updates. The fixture now uses a 24-character text suffix per revision and spies on `compactSidecar()`, so 900 writes deterministically cross the 64 KiB threshold and the test fails if compaction is skipped. Assertions continue to require 900 append-only durable events, a compacted sidecar under 64 KiB, and restart recovery of revision 899 with the test-specific suffix. This changes test workload only, not runtime compaction behavior.
+
+**Validation:** PR #211 head `7b19dee74743b789415748c82869c3cc7e066589` passed all 10 jobs in CI run [#46552049115](https://github.com/yash936936/Harness/actions/runs/46552049115), including Ubuntu/Windows Node 20.19.0/22.12.0 and `ci-pass`. The failure event is now explicitly resolved. Subsequent failure-ledger reducer changes are covered by a new test and require fresh CI.
+
+
+## DBG-149 — failure ledger mistook “threshold” for an on-hold decision — 2026-12-01
+
+**Finding:** `scripts/events/lib.mjs` classified a resolved failure as `on-hold` whenever its resolution summary contained the substring `hold`. The ordinary word “threshold” contains that substring, so a valid resolution summary about the 64 KiB compaction threshold was incorrectly rendered as an on-hold item.
+
+**Correction:** Require a whole-word `hold` match when deriving the `on-hold` status. Added `test/events.test.ts` to prove that “threshold” resolves normally while an explicit “Put on hold” summary remains `on-hold`. Updated the resolution wording and regenerated the failure ledger from the full event stream.
+
+**Validation boundary:** The timeout correction passed full CI run #46552049115 before this reducer fix. The reducer correction and new tests are committed to PR #211 and require a fresh full CI run. No live Vercel test was performed.
+
+
+## DBG-156 — compaction regression test did not guarantee threshold crossing — 2026-12-01
+
+**Severity:** P2  
+**Status:** Corrected on the PR branch; CI run #1593 is pending.
+
+The original 900-update fixture used short text. Its un-compacted index could remain below the 64 KiB trigger, and the loose sidecar-entry assertion could pass without compaction. The fixture now adds a 24-character suffix to each revision, spies on `compactSidecar()`, requires the compacted sidecar to contain fewer than 900 rows, and checks restart recovery of the exact suffixed revision. This preserves the 900-write runtime reduction while making the trigger observable.
+
+The first run of this stricter fixture failed only because the restart assertion still expected the old short text. That expected value was corrected. The current CI run must pass before the finding is verified.
+
+---
+
+
+## DBG-161 — unrelated profile/workspace tests exceeded the 5-second default timeout — 2026-12-01
+
+**Severity:** P2 CI reliability  
+**Status:** Corrected on PR #211 branch; fresh CI pending.
+
+CI run #1601 passed the semantic compaction test and most of the suite, but Ubuntu Node 22 timed out six tests in `test/profile-coding.test.ts` and `test/sandbox-vercel-workspace.test.ts` at the default 5-second limit. The same tests passed on Windows Node 20/22 and Ubuntu Node 20 in that run. No assertion failure or product exception was reported for these tests.
+
+Both files now use a 30-second test timeout and 60-second hook timeout. This changes only the allowed completion time, not assertions or test coverage. Fresh CI is required to verify the fix.
+
+---
+

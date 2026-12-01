@@ -69,6 +69,6 @@ export function summarise(events, threshold = DEFAULT_HOLD_THRESHOLD) {
     else if (e.outcome === 'failure') { row.count += 1; row.total += 1; row.last = e.ts; row.lastCmd = e.cmd || row.lastCmd; row.resolved = false; if (row.total === 1) row.first = e.ts }
     map.set(key, row)
   }
-  return [...map.values()].map((r) => ({ ...r, status: r.count >= threshold ? 'HOLD' : r.count >= 2 ? 'watch' : r.count === 1 ? 'seen' : /hold/i.test(r.resolution || '') ? 'on-hold' : 'resolved' }))
+  return [...map.values()].map((r) => ({ ...r, status: r.count >= threshold ? 'HOLD' : r.count >= 2 ? 'watch' : r.count === 1 ? 'seen' : /\bhold\b/i.test(r.resolution || '') ? 'on-hold' : 'resolved' }))
     .sort((a, b) => b.count - a.count || b.total - a.total || a.signature.localeCompare(b.signature))
 }

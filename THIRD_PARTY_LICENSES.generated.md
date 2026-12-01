@@ -143,7 +143,7 @@ Generated from package-lock.json (272 package entries). Lockfile metadata only; 
 | `convert-source-map` | 2.0.0 | MIT |
 | `cordis` | 4.0.0-rc.10 | MIT |
 | `cosmokit` | 1.8.1 | MIT |
-| `cross-spawn` | 7.0.6 | MIT |
+| `cross-spawn` | 7.1.0 | MIT |
 | `debug` | 4.4.3 | MIT |
 | `decompress-response` | 6.0.0 | MIT |
 | `deep-extend` | 0.6.0 | MIT |
