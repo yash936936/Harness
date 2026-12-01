@@ -2387,3 +2387,13 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Validation:** The fix is included in source commit `936c623d938592acf741eed169643f39954f27ff`. Full CI run [#46553859083](https://github.com/yash936936/Harness/actions/runs/46553859083) passed all 10 jobs, including Windows and Ubuntu Node 20/22.
 
 **Residuals:** A hostile same-user process can still race a path check and the following filesystem syscall; portable Node path APIs do not provide a fully race-free directory-relative `mkdir`/rename sequence. See DBG-148.
+
+## DBG-153 — extend semantic page benchmark to 100k live facts — 2026-12-01
+
+**Finding:** The previous 100k-event semantic page benchmark deleted 25,000 of 100,000 facts and reinserted only one, leaving 75,001 active facts. It did not measure the identity projection at the configured 100,000 active-fact target after deletion-heavy churn.
+
+**Change:** The benchmark now reinserts all 25,000 deleted IDs, returning the live projection to 100,000 facts across 150,000 events. It records the event-log and compact-sidecar sizes and retains early/middle/late warm keyset page measurements.
+
+**Evidence:** CI #1392 (`46555165713`), Ubuntu Linux x64, Node v22.12.0, 4 CPUs. Cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms; sampled RSS delta 28,139,520/31,985,664 bytes; warm 50-row pages p50/p95 22.042/22.956 ms (cursor 49,999), 20.475/24.950 ms (89,999), and 18.413/25.360 ms (99,899). Source log 26,350,000 bytes; sidecar 9,973,979 bytes.
+
+**Limitations:** Three index/RSS samples make p95 the maximum, not a stable tail estimate. RSS is process-wide and sampled every 5 ms. The benchmark does not measure concurrent readers, long retained-history growth, or reindex metadata scans, and it does not prove constant-memory identity indexing. The ID/text projection remains in memory.

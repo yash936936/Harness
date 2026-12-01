@@ -448,3 +448,8 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Replaced `existsSync()` ancestor discovery with `lstatSync()`. Dangling symlink parents are now detected before recursive `mkdir()` can follow them.
 - Added a regression test verifying that a dangling symlink to a missing outside directory does not create that directory.
 - Full CI run [#46553859083](https://github.com/yash936936/Harness/actions/runs/46553859083) passed all 10 jobs. Same-user check-to-syscall races and cross-process write serialization remain documented limitations.
+
+## 2026-12-01 Phase 3 semantic page benchmark
+
+- Increased the architecture benchmark to 100,000 live semantic facts after 25,000 deletions and 25,000 reinserts (150,000 events). CI #1392 recorded cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms, sampled RSS delta 28,139,520/31,985,664 bytes, and warm 50-row pages p50/p95 22.042/22.956 ms, 20.475/24.950 ms, and 18.413/25.360 ms at early/middle/late cursors.
+- The event log was 26,350,000 bytes and compact sidecar 9,973,979 bytes. Three-sample p95 is the maximum; RSS sampling may miss peaks. This does not close constant-memory indexing, retained-history scaling, or reindex metadata scans. See DBG-153.

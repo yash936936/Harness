@@ -60,3 +60,9 @@ Keep policy and audit paths fail-closed. Treat all model-visible project content
 
 --- 
 **Next:** Follow [AGENTS.md](AGENTS.md).
+
+
+## 2026-12-01 Phase 3 scaling evidence refresh
+
+- CI #1392 passed the 100k-live-fact semantic page benchmark (25k deletions + 25k reinserts, 150k events). Cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms; sampled RSS delta 28,139,520/31,985,664 bytes; warm 50-row pages p50/p95 22.042/22.956 ms, 20.475/24.950 ms, and 18.413/25.360 ms at cursors 49,999, 89,999, and 99,899. Source 26.35 MB; sidecar 9.97 MB.
+- This reaches the 100k active-fact target but does not prove constant-memory identity indexing. The ID/text projection remains in memory; retained-history scaling and reindex metadata scans remain open. See DBG-153 and docs/architecture-contracts.md.

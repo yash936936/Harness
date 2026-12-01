@@ -254,3 +254,8 @@ This remains separate from architecture CI and must follow D-117/D-118:
 ## Definition of done
 
 The audit is closed only when all P1 findings are fixed and verified, the remaining file inventory is actually reviewed, supported CI is green, and every P2 item is fixed or explicitly deferred with a reason and acceptance test. Architecture phases advance only on their exit evidence. Never describe CI, fake-provider tests, or a design document as live sandbox acceptance or production readiness.
+
+
+### 2026-12-01 Phase 3 benchmark refresh
+
+The semantic keyset benchmark now exercises 100,000 live facts after 25,000 deletions and 25,000 reinserts (150,000 events total). CI #1392 recorded 3,610.508/3,678.053 ms cold sidecar rebuild p50/p95, 28,139,520/31,985,664 bytes sampled RSS delta, and 22.042/22.956 ms, 20.475/24.950 ms, 18.413/25.360 ms warm 50-row pages at cursors 49,999, 89,999, and 99,899. Full methodology and limitations are in `docs/architecture-contracts.md`. This does not close in-memory identity projection, retained-history scaling, or reindex metadata memory.

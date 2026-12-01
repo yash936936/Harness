@@ -239,3 +239,10 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 - No `run_command` exposure in the coding profile.
 - Keep model-provider and sandbox-provider consent separate. Sandbox network access remains deny-all by default.
 - Fake-client tests and CI do not count as live S4 acceptance.
+
+
+## 2026-12-01 Phase 3 near-quota semantic page evidence
+
+- Expanded `scripts/architecture-semantic-page-baseline.ts` from 75,001 to 100,000 live facts after 25,000 deletes and 25,000 reinserts (150,000 events total).
+- CI #1392 (`46555165713`) architecture baseline on Ubuntu Linux x64 / Node 22.12.0: cold sidecar rebuild p50/p95 3,610.508/3,678.053 ms; sampled RSS delta 28,139,520/31,985,664 bytes; warm 50-row pages p50/p95 22.042/22.956 ms at cursor 49,999, 20.475/24.950 ms at 89,999, and 18.413/25.360 ms at 99,899. Source log 26,350,000 bytes; compact sidecar 9,973,979 bytes.
+- The three-sample index/RSS p95 values are maxima, RSS sampling can miss peaks, and the benchmark does not prove constant-memory identity indexing. The in-memory ID/text projection, long retained-history growth, concurrent readers, and reindex metadata scans remain open. See `docs/architecture-contracts.md`.

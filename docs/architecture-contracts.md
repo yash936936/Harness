@@ -309,6 +309,22 @@ Warm-page percentiles use 15 timings per cursor. Index-build and RSS percentiles
 
 These results show that warm cursor page latency is similar at early, middle, and late positions for this workload. They do not establish constant-memory identity indexing: the semantic ID/text projection is still loaded in memory. Crash-during-append recovery, process-restart recovery, cross-process session-log recovery, and large-file memory bounds remain separate requirements.
 
+### Semantic keyset page benchmark at 100k live facts: CI run #46555165713
+
+Ubuntu Linux x64, Node v22.12.0, 4 CPUs. The fixture writes 100,000 facts, deletes 25,000, then reinserts all 25,000 deleted IDs, returning the active projection to 100,000 facts. The event log contains 150,000 operations and is 26,350,000 bytes; the rebuilt compact sidecar is 9,973,979 bytes. Three index-build/RSS samples and fifteen warm-page timings per cursor were collected.
+
+| Measurement | p50 | p95 |
+|---|---:|---:|
+| Cold sidecar index rebuild | 3,610.508 ms | 3,678.053 ms (max of 3) |
+| Sampled process RSS delta during rebuild and warm reads | 28,139,520 bytes | 31,985,664 bytes (max of 3) |
+| Warm 50-record page after cursor 49,999 | 22.042 ms | 22.956 ms |
+| Warm 50-record page after cursor 89,999 | 20.475 ms | 24.950 ms |
+| Warm 50-record page after cursor 99,899 | 18.413 ms | 25.360 ms |
+
+Warm-page percentiles use 15 timings per cursor. Index-build and RSS percentiles use three samples, so p95 is the maximum observed sample, not a stable tail estimate. RSS is process-wide, sampled every 5 ms, and can miss short-lived peaks. Fixture creation is outside the timed interval. The benchmark verifies that reinserting deleted facts moves them to the end of insertion order.
+
+This workload reaches the 100,000 active-fact target after deletion/reinsertion churn. It strengthens the prior 75,001-live-fact benchmark but is not directly comparable across CI runs. It still does not establish constant-memory identity indexing: the semantic ID/text projection remains in memory. Concurrent page readers, long retained-history growth, and reindex metadata-scan memory remain separate work.
+
 ### Cross-process semantic-store acceptance: PR #158
 
 PR #158 adds an independent-process test using four Node workers. Each worker writes 50 unique facts and acquires the store lock per operation. A separate worker deletes 50 facts. The test verifies 200 initial facts, invalidation of a cursor created before the external-process deletion, 150 remaining facts, rebuild of the missing sidecar index and manifest, and reinsertion of a deleted ID at the end of the ordered projection. The test passed in PR-head CI run #44831362470 on Ubuntu and Windows with Node 20.19 and 22.12; post-merge main CI run #44831864535 also passed.
