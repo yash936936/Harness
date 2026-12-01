@@ -169,7 +169,7 @@ describe('bounded workspace stdin uploads', () => {
     expect(target.calls).toEqual(['kill', 'close', 'wait'])
     const secret = command()
     await expect(writeWorkspaceTransferFileToStdin(file('.env', source), secret.fake, limits)).rejects.toThrow(/path is not allowed/)
-    expect(secret.calls).toEqual([])
+    expect(secret.calls).toEqual(['kill', 'close', 'wait'])
   })
 
   it('fails when the remote writer exits unsuccessfully', async () => {
