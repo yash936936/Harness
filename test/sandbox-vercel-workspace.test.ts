@@ -795,6 +795,7 @@ describe('Vercel task-scoped workspace provider', () => {
       networkPolicy: 'deny-all',
       keepLastSnapshots: { count: 1, deleteEvicted: true },
     })
+    expect((create[1] as { tags: Record<string, string> }).tags.harness_workspace_scope).toMatch(/^[a-f0-9]{64}$/)
     expect(create[1]).not.toHaveProperty('env')
     expect(fake.calls).toContainEqual(['createUser', 'harness'])
     const run = fake.calls.find((call) => Array.isArray(call) && call[0] === 'run') as [string, { cmd: string; args: string[]; cwd: string }]
