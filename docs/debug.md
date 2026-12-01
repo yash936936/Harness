@@ -2,6 +2,18 @@
 
 ---
 
+## DBG-176 — Windows Node 20 SQLite worker timeout in PR #216 verification — 2026-12-01
+
+**Severity:** P2 CI reliability  
+**Status:** Test-only timeout correction committed on PR #216; full matrix rerun pending.
+
+CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs/security/license checks, and the architecture benchmark. Windows Node 20 timed out the independent SQLite budget-reservation worker test at its 5-second default timeout; the test's still-running worker then caused a temporary-directory cleanup `ENOTEMPTY` error. The test file now sets a 30-second test timeout and 60-second hook timeout. No production SQLite or workspace code changed.
+
+A rerun of the cancelled workflow verified Ubuntu Node 20 only; the other matrix jobs remained cancelled. A fresh full CI run is still required. No local commands or live Vercel calls were run.
+
+
+---
+
 ## DBG-173 — secure PR #216 streaming enumeration launch and metadata parsing — 2026-12-01
 
 **Severity:** P2 security/correctness hardening  
