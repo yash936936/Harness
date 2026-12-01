@@ -1,3 +1,7 @@
+## 2026-12-02 PR #218 CI failure reconciliation
+
+The historical PR #218 run #1709 (46602561188) failed on its merge commit: Windows Node 20/22 and Ubuntu Node 20/22 typecheck reported TS2304 for the missing limits fixture in test/sandbox-vercel-transfer-streams.test.ts; the docs job reported stale generated export order in docs/components/sandbox-vercel.md. The current PR branch contains the top-level WorkspaceTransferLimits fixture and full hash arguments. The component inventory was regenerated from the current source export order, and docs/FAILURE-LEDGER.md was regenerated from the append-only event log. These corrections are not verified because no workflow run exists for the latest PR head. No local commands were run.
+
 ## 2026-12-02 PR #218 initial checkpoint publication
 
 VercelWorkspaceSessionProvider.create() now requires both snapshot and checkpoint stores. After initializing the workspace and confirming the provider snapshot, it persists an empty validated manifest and advances checkpoint generation 1 under the current creating fence before returning a ready session. SQLiteWorkspaceSnapshotStore.save() now permits the creating state for this first manifest. Creation cleanup does not request orphan-snapshot deletion, avoiding accidental removal of a checkpoint if publication partially succeeds.
