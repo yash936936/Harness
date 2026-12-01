@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -204,10 +205,11 @@ describe('Vercel workspace tree enumeration security', () => {
   })
 
   it('creates a fenced snapshot manifest with a guest-computed file digest', async () => {
-    const digest = 'b'.repeat(64)
+    const digest = createHash('sha256').update('abc').digest('hex')
     const { fake, provider, runtime, snapshots } = await setup({
       stdout: findRecord('f', '3', '644', '1', 'src/a.txt'),
       hashOutput: digest + '\n',
+      readOutput: 'YWJj',
     })
     const session = await runtime.open({
       taskId: 'task-create-snapshot',
@@ -237,6 +239,37 @@ describe('Vercel workspace tree enumeration security', () => {
     ])
     expect(manifest.totalBytes).toBe(3)
     expect(manifest.manifestSha256).toMatch(/^[a-f0-9]{64}$/)
+    const transfer = await provider.readSnapshotFile({
+      workspaceId: session.workspaceId,
+      projectId: session.projectId,
+      taskId: session.taskId,
+      sessionId: session.sessionId,
+      capability: await runtime.issueCapability({
+        workspaceId: session.workspaceId,
+        operations: ['read'],
+        pathPrefixes: ['src'],
+        ttlMs: 30_000,
+      }),
+      fencingToken: session.fencingToken!,
+      snapshotId: manifest.snapshotId,
+      path: 'src/a.txt',
+      maxBytes: 3,
+      chunkBytes: 2,
+    })
+    const transferred: Uint8Array[] = []
+    const offsets: number[] = []
+    for await (const chunk of transfer.chunks) {
+      offsets.push(chunk.offset)
+      transferred.push(chunk.bytes)
+    }
+    expect(offsets).toEqual([0, 2])
+    expect(Buffer.concat(transferred.map((bytes) => Buffer.from(bytes))).toString('utf8')).toBe('abc')
+    const snapshotReaderCreate = fake.calls.find((call) =>
+      Array.isArray(call) && call[0] === 'create' &&
+      (call[1] as { source?: { snapshotId?: string } }).source?.snapshotId === manifest.snapshotId)
+    expect(snapshotReaderCreate).toBeDefined()
+    expect((snapshotReaderCreate?.[1] as { persistent: boolean }).persistent).toBe(false)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete')).toBe(true)
     const hashCommand = fake.calls.find((call) =>
       Array.isArray(call) && call[0] === 'run' &&
       (call[1] as { args?: string[] }).args?.[1]?.includes('workspace-hash-failed'))
