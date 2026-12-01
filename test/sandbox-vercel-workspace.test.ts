@@ -512,6 +512,69 @@ describe('Vercel workspace tree enumeration security', () => {
     await runtime.close(session.workspaceId, 'atomic apply cleanup')
   })
 
+  it('verifies required parent directories before publishing a nested file create', async () => {
+    const bytes = Buffer.from('nested')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    const { provider, runtime, snapshots } = await setup({
+      stdoutOutputs: [
+        '',
+        findRecord('d', '0', '755', '2', 'new-dir') +
+          findRecord('f', String(bytes.length), '644', '1', 'new-dir/file.txt'),
+      ],
+      hashOutput: digest + '\n',
+    })
+    const session = await runtime.open({
+      taskId: 'task-atomic-nested-create',
+      sessionId: 'session-atomic-nested-create',
+      idempotencyKey: 'open-atomic-nested-create',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['write', 'list', 'collect'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const result = await provider.applyChanges({
+      scope: {
+        workspaceId: session.workspaceId,
+        projectId: session.projectId,
+        taskId: session.taskId,
+        sessionId: session.sessionId,
+        capability,
+        fencingToken: session.fencingToken!,
+      },
+      snapshotId: 'snap_workspace_test_1',
+      changes: [{
+        path: 'new-dir/file.txt',
+        operation: 'create',
+        resultSha256: digest,
+        sizeBytes: bytes.length,
+      }],
+      files: {
+        async *[Symbol.asyncIterator]() {
+          yield {
+            path: 'new-dir/file.txt',
+            sizeBytes: bytes.length,
+            sha256: digest,
+            chunks: {
+              async *[Symbol.asyncIterator]() { yield { offset: 0, bytes } },
+            },
+          }
+        },
+      },
+      limits: TREE_LIMITS,
+    })
+    expect(result).toEqual({ applied: true, appliedPaths: ['new-dir/file.txt'] })
+    await expect(snapshots.get(session.workspaceId, 'snap_workspace_test_2')).resolves.toMatchObject({
+      entries: [
+        { path: 'new-dir', kind: 'directory', mode: 0o755 },
+        { path: 'new-dir/file.txt', kind: 'file', sizeBytes: bytes.length, sha256: digest },
+      ],
+    })
+    await runtime.close(session.workspaceId, 'nested directory apply cleanup')
+  })
+
   it('returns a conflict without remote mutation when a change base does not exist', async () => {
     const { fake, provider, runtime } = await setup()
     const session = await runtime.open({
