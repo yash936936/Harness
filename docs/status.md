@@ -1,3 +1,12 @@
+## 2026-12-01 PR #218 no-follow hashing and snapshot manifest primitives
+
+- Draft PR #218: [hash workspace files for snapshot manifests](https://github.com/yash936936/Harness/pull/218), stacked on PR #217.
+- Added a digest-only guest hash mode using the existing no-follow reader and fixed-size buffer. It returns only SHA-256, validates exact file size, and rechecks root/parent/leaf identity.
+- Added a bounded host hash-command adapter with stdout/stderr caps, strict digest parsing, exit-code checks, abort handling, and remote process cleanup.
+- Added deterministic manifest construction from sorted workspace metadata. Files are hashed sequentially; canonical paths, secret exclusion, modes, per-file/file-count/entry-count/aggregate-byte quotas, metadata totals, and canonical manifest SHA-256 are validated.
+- Static review found and fixed a newline-escaping defect in the generated guest hash script. The first PR #218 CI run #1706 found stale generated component documentation; the generated inventory has been corrected. Full CI on the corrected head is still pending.
+- Provider lifecycle/capability/fencing integration, persistence through `WorkspaceSnapshotStore`, diff collection, staging cleanup/restart reconciliation, conflict-safe apply/recovery, and live Vercel acceptance remain open. `COMMAND_TOOL` remains disabled.
+
 ## 2026-12-01 PR #217 bounded byte-transfer primitives verified
 
 - PR #217 head `77db489143f375164c66078127a5190431f9a0ca`; full CI #1689 (`46600698393`) passed all mandatory jobs and `ci-pass`.
