@@ -2198,3 +2198,12 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Correction in `fix/bound-vercel-workspace-enumeration`:** Extend the provider stat contract with the Node `Stats.nlink` field and reject regular files unless their link count is exactly one. Add an integration regression with an allowed filename and `nlink: 2`; enumeration must reject it and still run the provider snapshot/stop cleanup.
 
 **Compatibility boundary:** Providers must expose a safe integer `nlink` in their stat result. Missing or malformed link counts fail closed. This is metadata protection only; bounded no-follow byte reads and writes, actual hashes, and conflict-safe apply remain unimplemented. Full Ubuntu/Windows Node 20/22 CI is required; no live Vercel call was made.
+
+
+## DBG-137 — Vercel component guide contradicted provider enumeration code — 2026-12-01
+
+**Finding:** `docs/components/sandbox-vercel.md` said `enumerateWorkspaceTree` was not wired into the provider, while `VercelWorkspaceSessionProvider.enumerateWorkspace()` already authorized and called it. The guide therefore understated implemented metadata enumeration and omitted the distinction between metadata traversal and byte transfer.
+
+**Correction:** Update the hand-written guide to describe the capability-checked metadata enumeration path, its secret/symlink/special-file/case-collision/root-containment/hard-link checks, quota enforcement, and the remaining Vercel SDK `readdir()` allocation limit. State explicitly that byte reads, hashes, and governed apply remain unimplemented. Generated content between markers was not edited.
+
+**Validation boundary:** Documentation check is part of the PR CI matrix; no local commands or live Vercel calls were run.
