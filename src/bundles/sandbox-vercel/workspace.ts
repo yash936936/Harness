@@ -321,6 +321,42 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     return this.client
   }
 
+  private async withTransferLock<T>(workspaceId: string, operation: () => Promise<T>): Promise<T> {
+    const session = await this.assertSession(workspaceId, ['ready'])
+    const transfer = await this.sessions.transitionSession({
+      workspaceId,
+      ownerId: this.ownerId,
+      leaseId: session.leaseId!,
+      fencingToken: session.fencingToken!,
+      expectedState: 'ready',
+      nextState: 'transferring',
+    })
+    try {
+      const result = await operation()
+      await this.sessions.transitionSession({
+        workspaceId,
+        ownerId: this.ownerId,
+        leaseId: transfer.leaseId!,
+        fencingToken: transfer.fencingToken!,
+        expectedState: 'transferring',
+        nextState: 'ready',
+      })
+      return result
+    } catch (error) {
+      try {
+        await this.sessions.transitionSession({
+          workspaceId,
+          ownerId: this.ownerId,
+          leaseId: transfer.leaseId!,
+          fencingToken: transfer.fencingToken!,
+          expectedState: 'transferring',
+          nextState: 'unknown',
+        })
+      } catch { /* retain a newer fence or an independently closing session */ }
+      throw error
+    }
+  }
+
   private async assertSession(
     workspaceId: string,
     states: readonly WorkspaceSession['state'][],
@@ -577,7 +613,18 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     signal?: AbortSignal,
   ): Promise<WorkspaceTreeEnumeration> {
     validateWorkspaceTransferLimits(limits)
-    const session = await this.assertSession(workspaceId, ['ready'])
+    return this.withTransferLock(workspaceId, () =>
+      this.enumerateWorkspaceLocked(workspaceId, capability, limits, signal))
+  }
+
+  private async enumerateWorkspaceLocked(
+    workspaceId: string,
+    capability: WorkspaceCapability,
+    limits: WorkspaceTransferLimits,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceTreeEnumeration> {
+    validateWorkspaceTransferLimits(limits)
+    const session = await this.assertSession(workspaceId, ['transferring'])
     if (!capability || capability.workspaceId !== workspaceId || capability.projectId !== session.projectId ||
         capability.taskId !== session.taskId || capability.sessionId !== session.sessionId ||
         capability.fencingToken !== session.fencingToken || !capability.operations.includes('list') ||
@@ -657,7 +704,17 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
   }): Promise<WorkspaceChangeSet> {
     if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
     validateWorkspaceTransferLimits(input.limits)
-    const session = await this.assertSession(input.workspaceId, ['ready'])
+    return this.withTransferLock(input.workspaceId, () => this.collectChangesLocked(input))
+  }
+
+  private async collectChangesLocked(input: WorkspaceTransferScope & {
+    readonly snapshotId: string
+    readonly limits: WorkspaceTransferLimits
+    readonly signal?: AbortSignal
+  }): Promise<WorkspaceChangeSet> {
+    if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
+    validateWorkspaceTransferLimits(input.limits)
+    const session = await this.assertSession(input.workspaceId, ['transferring'])
     const capability = input.capability
     if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
         input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
@@ -677,7 +734,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     const authorize = async (path: string): Promise<void> => {
       input.signal?.throwIfAborted()
       await this.assertEgress(session.projectId)
-      const current = await this.assertSession(input.workspaceId, ['ready'])
+      const current = await this.assertSession(input.workspaceId, ['transferring'])
       if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
           current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken) {
         throw new Error('vercel-workspace: workspace fence changed during change collection')
@@ -695,9 +752,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
     }
     await authorize('')
-    const tree = await this.enumerateWorkspace(input.workspaceId, capability, input.limits, input.signal)
+    const tree = await this.enumerateWorkspaceLocked(input.workspaceId, capability, input.limits, input.signal)
     await authorize('')
-    const active = await this.assertSession(input.workspaceId, ['ready'])
+    const active = await this.assertSession(input.workspaceId, ['transferring'])
     const sandbox = await this.getSandbox(active, true, input.signal)
     const currentFiles = new Map<string, { readonly sizeBytes: number; readonly sha256: string }>()
     try {
@@ -861,7 +918,16 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
   }): Promise<WorkspaceSnapshotManifest> {
     if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
     validateWorkspaceTransferLimits(input.limits)
-    const session = await this.assertSession(input.workspaceId, ['ready'])
+    return this.withTransferLock(input.workspaceId, () => this.createSnapshotLocked(input))
+  }
+
+  private async createSnapshotLocked(input: WorkspaceTransferScope & {
+    readonly limits: WorkspaceTransferLimits
+    readonly signal?: AbortSignal
+  }): Promise<WorkspaceSnapshotManifest> {
+    if (!this.snapshots) throw new Error('vercel-workspace: snapshot store is not configured')
+    validateWorkspaceTransferLimits(input.limits)
+    const session = await this.assertSession(input.workspaceId, ['transferring'])
     const capability = input.capability
     if (!capability || input.projectId !== session.projectId || input.taskId !== session.taskId ||
         input.sessionId !== session.sessionId || input.fencingToken !== session.fencingToken ||
@@ -875,7 +941,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
     const authorize = async (path: string): Promise<void> => {
       input.signal?.throwIfAborted()
       await this.assertEgress(session.projectId)
-      const current = await this.assertSession(input.workspaceId, ['ready'])
+      const current = await this.assertSession(input.workspaceId, ['transferring'])
       if (current.projectId !== session.projectId || current.taskId !== session.taskId ||
           current.sessionId !== session.sessionId || current.fencingToken !== session.fencingToken) {
         throw new Error('vercel-workspace: workspace fence changed during snapshot collection')
@@ -893,9 +959,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider 
       if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
     }
     await authorize('')
-    const tree = await this.enumerateWorkspace(input.workspaceId, capability, input.limits, input.signal)
+    const tree = await this.enumerateWorkspaceLocked(input.workspaceId, capability, input.limits, input.signal)
     input.signal?.throwIfAborted()
-    const active = await this.assertSession(input.workspaceId, ['ready'])
+    const active = await this.assertSession(input.workspaceId, ['transferring'])
     const sandbox = await this.getSandbox(active, true, input.signal)
     let stopped = false
     try {
