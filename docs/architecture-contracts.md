@@ -18,6 +18,20 @@ The local transfer validators enforce hard ceilings independent of caller config
 
 
 
+### Fresh-process semantic reindex memory benchmark
+
+CI run #1528 (workflow run ID `46573022719`), PR #209 merge ref `10175a08fa71cefaa90687f29a5dd9e7a1a64d62`, Ubuntu 26.04 x64, Node v22.12.0, 4 CPUs. Three 100,000-fact reindex samples each ran in a separate child process. Fixture generation and LanceDB module loading were outside the timed interval; RSS sampling ran every 5 ms during setup and reindex.
+
+| Sample | Elapsed | Throughput | RSS before | Peak RSS | RSS delta |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 125,849.593 ms | 794.6 facts/s | 256,540,672 B | 1,152,012,288 B | 895,471,616 B |
+| 1 | 126,587.027 ms | 790.0 facts/s | 251,355,136 B | 1,156,845,568 B | 905,490,432 B |
+| 2 | 126,685.025 ms | 789.4 facts/s | 258,228,224 B | 1,162,371,072 B | 904,142,848 B |
+
+Across three samples, elapsed p50/p95 was 126,587.027/126,685.025 ms, throughput p50/p95 was 790.0/794.6 facts/s, and sampled RSS-delta p50/p95 was 904,142,848/905,490,432 bytes. Each sample indexed 100,000 facts and vectors through 1,563 embedding requests and 1,563 vector upserts, each with a maximum batch size of 64.
+
+Fresh processes remove the prior cross-sample retained-RSS baseline effect: all three began near 240-246 MiB and independently peaked near 1.07-1.08 GiB. This is repeatable high peak memory, not evidence of a leak. The 5 ms RSS sampler can miss short-lived peaks, and three samples do not establish a stable tail percentile. Loop 3 remains open for allocation attribution and reduction, semantic metadata-scan analysis, concurrent-reader stress, and crash/restart evidence.
+
 ### Large-file retrieval memory benchmark
 
 `scripts/architecture-retrieval-memory-baseline.ts` exercises the real lexical `RetrievalRank.search` path against one 12 MiB text file containing 196,608 fixed-width lines and a single matching line. It uses the configured 16 MiB per-file, 200,000-line, 5,000-chunk, and 5,000-candidate limits, then reports five-sample p50/p95 latency and sampled deltas for process RSS, V8 heap, external memory, and array buffers. The architecture CI job runs it through `npm run bench:architecture` and publishes the raw JSON to the job summary. Sampling every 1 ms is observational, process-wide, and can miss short-lived allocation peaks; the workload is lexical-only and does not establish semantic-vector or concurrent-search memory bounds.
