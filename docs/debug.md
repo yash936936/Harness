@@ -2849,3 +2849,13 @@ Recovery now fully consumes provider-tagged sandbox discovery after confirming t
 
 **Validation boundary:** Source optimization is committed on PR #218. No local test or performance benchmark was run. Fresh CI and a large-manifest list benchmark remain required.
 
+## DBG-214 — checkpointed Vercel provider integration type failures — 2026-12-02
+
+**Severity:** P1 build/verification blocker  
+**Status:** Source and fixture corrections committed; fresh CI pending.
+
+**Evidence:** PR #218 Actions run #1713 failed typecheck across Ubuntu Node 20/22. The provider referenced a removed `stopSandbox()` helper, two snapshot-reader `create()` calls omitted required retention options, `readChangeFile()` used the boolean command-cwd validator where a canonical path string was required, and a nested generator referenced the wrong `this`. The fake client also had an undeclared snapshot counter, an obsolete `get()` method, and unchecked optional tags. A follow-up lint pass identified obsolete `notFound()` and `assertSandboxScope()` helpers plus one unused fixture binding.
+
+**Correction:** Added a provider snapshot helper that requires an explicit `created` result and valid snapshot ID; supplied the SDK snapshot-retention options to reader sandboxes; separated path validation from the command cwd boolean helper; captured the provider instance for capability-time checks; added non-null assertions only after existing required-store/session guards; corrected fake-client snapshot IDs and removed the obsolete `get()` method; removed unused helpers and bindings. Restored the base branch's ASCII control-character rejection in both streamed and filesystem metadata paths with regression tests.
+
+**Validation:** The next CI run #1715 has passed Ubuntu Node 20 typecheck; lint and the remaining platform tests are still running. Generated component documentation remains stale and the docs job still fails. No local commands or live Vercel calls were run.
