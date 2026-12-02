@@ -56,3 +56,5 @@ Keep policy and audit paths fail-closed. Treat all model-visible project content
 
 --- 
 **Next:** Follow [AGENTS.md](AGENTS.md).
+- PR #179 centralizes likely-secret path detection across local tools and workspace-transfer validators, including Harness/Git/dependency internals. This is a local validation guard only; provider-side file enumeration must still reject symlinks and special files. PR #195 requires the Vercel `harness` user home to equal `/home/harness` at creation and reattachment.
+- The one-shot Vercel adapter and persistent VercelWorkspaceSessionProvider have fake-client tests, but neither is integrated with the coding profile or CLI. The workspace provider covers task-scoped session creation, fenced capability-checked command execution, and sandbox cleanup only. Byte transfer, conflict-safe result synchronization, provider-validated recovery, and live Vercel acceptance remain open. COMMAND_TOOL must remain disabled.
