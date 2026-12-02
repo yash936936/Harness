@@ -10,7 +10,7 @@ Checkpoint retention was corrected after a recovery-path audit: checkpoint metad
 
 Snapshot reads now use explicit `read` capability, bind the temporary reader scope to the exact snapshot ID and reader role, recheck fence/egress/capability during streaming, and quarantine the matching session as `unknown` if reader deletion cannot be confirmed. This correction is committed but not yet CI-verified.
 
-**Verification boundary:** PR #217's latest recorded CI run #1705 passed (earlier full CI #1689 also passed). PR #218 code head `813ae0b36ef11231ad619a9a97b02169b14915a5` passed full GitHub Actions run #1731 across Ubuntu/Windows Node 20/22, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`. The documentation synchronization commit following this verification requires a fresh CI run. Vercel preview/rate-limit status is not CI or provider acceptance. No local tests/typecheck or live Vercel calls were run. The Vercel deployment rate-limit status is not CI. Live Vercel acceptance remains deferred and `COMMAND_TOOL` remains disabled.
+**Verification boundary:** PR #217's latest recorded CI run #1705 passed (earlier full CI #1689 also passed). PR #218 head `e56ba44538f20a64e56817363e9135c6b66b6489` passed full GitHub Actions run #1732 across Ubuntu/Windows Node 20/22, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`. This status-only documentation reconciliation is being checked by run #1733. Vercel preview/rate-limit status is not CI or provider acceptance. No local tests/typecheck or live Vercel calls were run. The Vercel deployment rate-limit status is not CI. Live Vercel acceptance remains deferred and `COMMAND_TOOL` remains disabled.
 
 ## Remaining Phase 4 execution queue
 

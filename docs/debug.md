@@ -9,7 +9,7 @@
 
 **Regression:** A fake-client test forces deletion failure only for snapshot-restored reader sandboxes, consumes the stream, asserts the cleanup error, and verifies the matching workspace state becomes `unknown`.
 
-**Verification:** Full GitHub Actions run #1731 passed on PR #218 head `813ae0b36ef11231ad619a9a97b02169b14915a5`, including all four Ubuntu/Windows Node 20/22 test jobs. Live Vercel acceptance remains deferred.
+**Verification:** Full GitHub Actions run #1732 passed on PR #218 head `e56ba44538f20a64e56817363e9135c6b66b6489`, including all four Ubuntu/Windows Node 20/22 test jobs. Live Vercel acceptance remains deferred.
 
 ---
 
