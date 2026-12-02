@@ -285,6 +285,15 @@ function detail(error: unknown): string {
   return String((error as { message?: unknown })?.message ?? error).slice(0, 300)
 }
 
+function checkpointExpiry(createdAt: string, retentionMs: number): string {
+  const timestamp = Date.parse(createdAt)
+  const expiresAt = timestamp + retentionMs
+  if (!Number.isSafeInteger(timestamp) || !Number.isSafeInteger(expiresAt) || timestamp < 0) {
+    throw new RangeError('vercel-workspace: invalid snapshot checkpoint retention')
+  }
+  return new Date(expiresAt).toISOString()
+}
+
 function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise
   if (signal.aborted) return Promise.reject(signal.reason ?? new Error('workspace command aborted'))
@@ -739,7 +748,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     const checkpoint = await this.checkpoints.getCheckpoint(previous.workspaceId)
     if (!checkpoint || checkpoint.workspaceId !== previous.workspaceId ||
         checkpoint.projectId !== previous.projectId || checkpoint.taskId !== previous.taskId ||
-        checkpoint.sessionId !== previous.sessionId || checkpoint.expiresAt !== previous.expiresAt ||
+        checkpoint.sessionId !== previous.sessionId ||
         !Number.isSafeInteger(checkpoint.generation) || checkpoint.generation < 1 ||
         typeof checkpoint.snapshotId !== 'string' || !/^snap_[A-Za-z0-9_-]{1,200}$/.test(checkpoint.snapshotId) ||
         Date.parse(checkpoint.expiresAt) <= this.now()) {
@@ -747,7 +756,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     }
     const manifest = await this.snapshots.get(previous.workspaceId, checkpoint.snapshotId)
     if (!manifest || manifest.snapshotId !== checkpoint.snapshotId ||
-        manifest.projectId !== previous.projectId || manifest.taskId !== previous.taskId) {
+        manifest.projectId !== previous.projectId || manifest.taskId !== previous.taskId ||
+        manifest.createdAt !== checkpoint.createdAt ||
+        checkpoint.expiresAt !== checkpointExpiry(manifest.createdAt, this.snapshotExpirationMs)) {
       throw new Error('vercel-workspace: recovery snapshot manifest is missing or outside the prior task scope')
     }
     validateWorkspaceSnapshotManifest(manifest, WORKSPACE_TRANSFER_HARD_LIMITS)
@@ -882,7 +893,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         snapshotId,
         generation: 1,
         createdAt,
-        expiresAt: session.expiresAt,
+        expiresAt: checkpointExpiry(createdAt, this.snapshotExpirationMs),
       }
       const advanced = await this.checkpoints.advance({
         checkpoint,
@@ -1247,7 +1258,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       const checkpoint: WorkspaceCheckpoint = {
         workspaceId: session.workspaceId, projectId: session.projectId, taskId: session.taskId,
         sessionId: session.sessionId, snapshotId, generation: previous.generation + 1,
-        createdAt: manifest.createdAt, expiresAt: session.expiresAt,
+        createdAt: manifest.createdAt, expiresAt: checkpointExpiry(manifest.createdAt, this.snapshotExpirationMs),
       }
       if (!await this.checkpoints.advance({
         checkpoint, expectedGeneration: previous.generation, ownerId: this.ownerId,
@@ -1598,7 +1609,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         const nextCheckpoint: WorkspaceCheckpoint = {
           workspaceId: active.workspaceId, projectId: active.projectId, taskId: active.taskId,
           sessionId: active.sessionId, snapshotId, generation: checkpoint.generation + 1,
-          createdAt: manifest.createdAt, expiresAt: active.expiresAt,
+          createdAt: manifest.createdAt, expiresAt: checkpointExpiry(manifest.createdAt, this.snapshotExpirationMs),
         }
         if (!await this.checkpoints!.advance({
           checkpoint: nextCheckpoint, expectedGeneration: checkpoint.generation,
