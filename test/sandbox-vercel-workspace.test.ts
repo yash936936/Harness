@@ -1672,7 +1672,7 @@ describe('Vercel task-scoped workspace provider', () => {
     })).rejects.toThrow(/restored operation sandbox identity/)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(false)
     await runtime.close(session.workspaceId, 'test cleanup')
-    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete')).toBe(false)
+    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
   })
 
   it('rejects a real path that escapes the isolated workspace root', async () => {
