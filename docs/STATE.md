@@ -1,3 +1,11 @@
+## 2026-12-02 D-117 audit follow-up
+
+PR #213 now retires the remaining historical desktop benchmark entrypoints and Windows host environment diagnostic. The desktop benchmark helper and launch scripts fail closed, package scripts are removed from the benchmark and nested Electron/Tauri scaffolds, and the README no longer instructs host builds. The architecture reservation benchmark remains a CI-only worker-process benchmark and rejects execution unless `CI=true`.
+
+The D-110/D-117 audit still has an explicit remote-only path to classify: `scripts/eval-label-provenance.ts` invokes Git for the D-109 label workflow. Its host PowerShell wrapper is fail-closed on PR #209; the provenance script must only be invoked inside an explicitly selected remote cloud sandbox. Full indirect reachability review and approved event-log synchronization remain open. No local command or provider probe was run. Fresh CI is required for the new PR #213 changes.
+
+---
+
 ## 2026-12-01 current state
 
 - Default branch baseline remains f10b42d431d1def70272ffd543945ea078340f48; no PR has been merged in this continuation.

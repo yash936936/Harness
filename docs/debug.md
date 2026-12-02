@@ -4,6 +4,23 @@
 
 ---
 
+## DBG-215 — Retire remaining host-only desktop and diagnostic entrypoints — 2026-12-02
+
+**Severity:** P1 execution-boundary enforcement  
+**Status:** Corrected on PR #213 branch; fresh full CI pending.
+
+**Finding:** The D-110/D-117 audit found historical desktop benchmark modules that still launched host applications and inspected host processes, a Windows environment diagnostic that spawned host processes, and a process-isolated reservation benchmark that could be invoked outside CI. The desktop toolkit README still instructed developers to install/build/launch Electron and Tauri.
+
+**Correction:** Replaced desktop benchmark entrypoints and helper with fail-closed stubs, removed package scripts from the benchmark and nested Electron/Tauri scaffolds, and rewrote the README as retired historical documentation. The Windows diagnostic now fails closed. The reservation benchmark remains available to the GitHub Actions architecture job but rejects non-CI execution.
+
+**Regression:** Extended `d117-host-execution-boundary.test.ts` to assert that desktop/diagnostic entrypoints contain no process-launch APIs, desktop package scripts are removed, and the reservation benchmark requires `CI=true`.
+
+**Remaining classification:** `scripts/eval-label-provenance.ts` still invokes Git for the D-109 label workflow and must remain restricted to the explicitly selected remote sandbox; the host PowerShell wrapper is fail-closed on PR #209. The reservation benchmark's child processes are CI-only. Full indirect D-110/D-117 reachability review and approved event-log synchronization remain open.
+
+**Verification:** No local commands or tests were run. PR #213's earlier CI run #1712 passed before this audit extension; fresh full CI is required. No Crabbox, Docker, WSL, desktop build, or live provider command was run.
+
+---
+
 ## DBG-127 — first PR CI exposed a shebang and committed-doc gaps — 2026-11-13
 
 **Observed:** PR #86 CI run #546 exposed two real issues. Ubuntu typecheck failed because the new CLI responsibility comment had been inserted before the `#!/usr/bin/env node` shebang. The docs job failed because the committed tree has 20 missing component docs, 20 component docs with unfilled hand-written sections, and missing generated blocks in several existing component docs. It also found a stale CLI generated block and component index.

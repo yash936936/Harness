@@ -1,3 +1,12 @@
+## 2026-12-02 D-117 audit follow-up
+
+- PR #213 passed CI run #1712 before this audit extension. The new head retires the historical desktop benchmark scripts/helper and Windows host diagnostic, removes package scripts from the benchmark and nested Electron/Tauri scaffolds, and restricts the process-isolated reservation benchmark to GitHub CI. Fresh full CI is required.
+- Remaining D-117 classification: `scripts/eval-label-provenance.ts` still uses Git for the D-109 label workflow and must only run in an explicitly selected remote cloud sandbox. The host PowerShell wrapper is fail-closed on PR #209.
+- The desktop benchmark README now marks the toolkit as retired. No local host process, desktop build, Docker/WSL/Crabbox probe, or Vercel command was run.
+- The broader whole-repository reachability audit and approved event-log script execution remain pending.
+
+---
+
 ## 2026-12-01 continuation checkpoint
 
 - PR #209 CI #1581: all 10 jobs passed.
