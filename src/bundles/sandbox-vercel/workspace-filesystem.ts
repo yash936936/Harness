@@ -195,7 +195,7 @@ export async function enumerateWorkspaceTree(
       throw new RangeError('vercel-workspace: workspace entry count exceeds its limit')
     }
     const names = children.map((entry) => entry.name)
-    if (names.some((name) => typeof name !== 'string' || !name || name === '.' || name === '..' || name.includes('/') || name.includes('\\') || name.includes('\0'))) {
+    if (names.some((name) => typeof name !== 'string' || !name || name === '.' || name === '..' || name.includes('/') || name.includes('\\') || /[\u0000-\u001f\u007f]/.test(name))) {
       throw new Error('vercel-workspace: provider returned an invalid directory entry')
     }
     names.sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
