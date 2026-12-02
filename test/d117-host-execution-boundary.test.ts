@@ -85,6 +85,8 @@ describe('D-117 retired host-only scripts', () => {
     }
     expect(readFileSync(join(desktop, 'README.md'), 'utf8')).toContain('Disabled under D-117 and D-115')
     expect(JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')).scripts).toEqual({})
+    expect(JSON.parse(readFileSync(join(desktop, 'hello-electron', 'package.json'), 'utf8')).scripts).toEqual({})
+    expect(JSON.parse(readFileSync(join(desktop, 'hello-tauri', 'package.json'), 'utf8')).scripts).toEqual({})
   })
 
   it('restricts the process-isolated reservation benchmark to GitHub CI', () => {
