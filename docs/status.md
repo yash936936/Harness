@@ -622,3 +622,8 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 
 - Found that streaming metadata enumeration accepted ASCII control characters that the guest byte reader rejects. Both the streaming parser and filesystem-tree helper now reject U+0000-U+001F and U+007F. Regression cases cover newline, tab, and DEL in the streaming path and newline in the helper.
 - Commits: `dbf9df7` (parser), `5b3036f` and `2d190db` (tests). Full CI for this follow-up is pending. No local commands or live Vercel calls were run.
+
+## 2026-12-02 PR #218 provider CI correction
+- Historical run #1713 exposed provider snapshot helper, reader option, path-validator, nested callback, and fake-client typing errors. The provider and test fixture corrections are committed; follow-up lint also removed obsolete helpers and an unused test binding.
+- The current follow-up run #1715 has passed Ubuntu Node 20 typecheck. Remaining platform tests and lint are pending. The generated component inventory remains stale, so the docs job is still failing.
+- No local commands or live Vercel calls were run. Keep live acceptance deferred and COMMAND_TOOL disabled.
