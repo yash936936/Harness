@@ -53,7 +53,7 @@ export class WorkspaceFindRecordParser {
           if (kind === 'f' && Number(linkCountText) !== 1) {
             throw new TypeError('workspace transfer: hard-linked files are not transferable')
           }
-          if (!path || path.length > 1_024 || path.includes('\uFFFD') || canonicalWorkspacePath(path) !== path ||
+          if (!path || path.length > 1_024 || path.includes('\uFFFD') || /[\u0000-\u001f\u007f]/.test(path) || canonicalWorkspacePath(path) !== path ||
               !isWorkspaceTransferPathAllowed(path)) {
             throw new TypeError('workspace transfer: remote path is not allowed')
           }
