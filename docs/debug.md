@@ -1,3 +1,18 @@
+## DBG-190 — Snapshot-reader cleanup failure must quarantine the workspace — 2026-12-02
+
+**Severity:** P1 lifecycle and fail-closed safety  
+**Status:** Implemented in PR #218; verified by full CI run #1731.
+
+**Finding:** `readSnapshotFile()` previously suppressed a temporary snapshot-reader deletion error whenever the file transfer had already failed. The caller received only the transfer error while remote cleanup remained unconfirmed and the durable workspace session stayed `ready` or `running`.
+
+**Correction:** Cleanup failure is surfaced even when the transfer also fails. The provider preserves the transfer error detail, reloads the durable session, verifies the same lease and fencing token, and compare-and-set transitions only the matching `ready` or `running` session to `unknown`. A newer fence is never modified.
+
+**Regression:** A fake-client test forces deletion failure only for snapshot-restored reader sandboxes, consumes the stream, asserts the cleanup error, and verifies the matching workspace state becomes `unknown`.
+
+**Verification:** Full GitHub Actions run #1731 passed on PR #218 head `813ae0b36ef11231ad619a9a97b02169b14915a5`, including all four Ubuntu/Windows Node 20/22 test jobs. Live Vercel acceptance remains deferred.
+
+---
+
 ## DBG-214 — Checkpoint retention must outlive the expired owner lease — 2026-12-02
 
 **Severity:** P1 recovery correctness  
