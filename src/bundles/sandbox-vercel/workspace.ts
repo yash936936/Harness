@@ -561,7 +561,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     const checkpoint = await this.checkpoints.getCheckpoint(session.workspaceId)
     if (!checkpoint || checkpoint.workspaceId !== session.workspaceId ||
         checkpoint.projectId !== session.projectId || checkpoint.taskId !== session.taskId ||
-        checkpoint.sessionId !== session.sessionId || checkpoint.expiresAt !== session.expiresAt ||
+        checkpoint.sessionId !== session.sessionId ||
         Date.parse(checkpoint.expiresAt) <= this.now() ||
         !Number.isSafeInteger(checkpoint.generation) || checkpoint.generation < 1 ||
         typeof checkpoint.snapshotId !== 'string' || !/^snap_[A-Za-z0-9_-]{1,200}$/.test(checkpoint.snapshotId)) {
@@ -569,7 +569,9 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     }
     const manifest = await this.snapshots.get(session.workspaceId, checkpoint.snapshotId)
     if (!manifest || manifest.snapshotId !== checkpoint.snapshotId ||
-        manifest.projectId !== session.projectId || manifest.taskId !== session.taskId) {
+        manifest.projectId !== session.projectId || manifest.taskId !== session.taskId ||
+        manifest.createdAt !== checkpoint.createdAt ||
+        checkpoint.expiresAt !== checkpointExpiry(manifest.createdAt, this.snapshotExpirationMs)) {
       throw new WorkspaceTransferUnsafeError('vercel-workspace: active checkpoint manifest is missing or outside the workspace scope')
     }
     validateWorkspaceSnapshotManifest(manifest, WORKSPACE_TRANSFER_HARD_LIMITS)
