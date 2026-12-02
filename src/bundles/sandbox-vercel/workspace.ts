@@ -274,11 +274,6 @@ function assertWorkspaceUserHome(user: VercelWorkspaceUser): VercelWorkspaceUser
   return user
 }
 
-function notFound(error: unknown): boolean {
-  const value = error as { status?: number; statusCode?: number; code?: string; name?: string }
-  return value?.status === 404 || value?.statusCode === 404 || value?.code === 'NOT_FOUND' || value?.name === 'NotFoundError'
-}
-
 class WorkspaceTransferUnsafeError extends Error {
   constructor(message: string) {
     super(message)
@@ -507,22 +502,6 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       throw new Error('vercel-workspace: project-scoped remote egress consent is required')
     }
     this.egress.assertAllowedHost('vercel.com')
-  }
-
-  private assertSandboxScope(sandbox: VercelWorkspaceSandbox, session: WorkspaceSession): void {
-    const tags = sandbox.tags
-    const stableScope = tags?.['harness_scope'] === scopeDigest(session) &&
-      (tags?.['harness_workspace_scope'] === undefined || tags['harness_workspace_scope'] === scopeDigest(session))
-    const currentOwnerLease = tags?.['harness_owner_lease'] === ownerLeaseDigest(session) ||
-      (tags?.['harness_owner'] === session.ownerId && tags?.['harness_lease'] === session.leaseId)
-    const current = stableScope && currentOwnerLease &&
-      tags?.['harness_fence'] === String(session.fencingToken)
-    const legacy = tags?.['harness_scope'] === legacyScopeDigest(session) &&
-      tags['harness_owner_lease'] === undefined && tags['harness_owner'] === undefined &&
-      tags['harness_lease'] === undefined && tags['harness_fence'] === undefined
-    if (sandbox.name !== session.workspaceId || tags?.['harness_provider'] !== PROVIDER_TAG || (!current && !legacy)) {
-      throw new Error('vercel-workspace: remote sandbox identity does not match the durable workspace scope')
-    }
   }
 
   private assertSnapshotReaderScope(
