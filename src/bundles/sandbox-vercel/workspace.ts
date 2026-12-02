@@ -2253,7 +2253,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
         snapshotId,
         generation: previous.generation + 1,
         createdAt,
-        expiresAt: session.expiresAt,
+        expiresAt: checkpointExpiry(createdAt, this.snapshotExpirationMs),
       }
       const advanced = await this.checkpoints.advance({
         checkpoint,
