@@ -56,3 +56,17 @@ describe('D-117 evaluation script boundary', () => {
     expect(retiredAdapter).toMatch(/host command execution is disabled under D-117/)
   })
 })
+
+
+describe('D-117 retired host-only scripts', () => {
+  it('keeps desktop benchmark and paused-lock scripts fail-closed', () => {
+    const scripts = join(__dirname, '..', 'scripts')
+    const tauriBenchmark = readFileSync(join(scripts, 'tauri-benchmark.ps1'), 'utf8')
+    const pausedLock = readFileSync(join(scripts, 'test-windows-paused-lock.ps1'), 'utf8')
+
+    expect(tauriBenchmark).toContain('disabled under D-117')
+    expect(tauriBenchmark).not.toMatch(/npm exec|Start-Process|Stop-Process|Start-Sleep/)
+    expect(pausedLock).toContain('disabled under D-117')
+    expect(pausedLock).not.toMatch(/PsSuspend|npm run test|vitest\.cmd/)
+  })
+})
