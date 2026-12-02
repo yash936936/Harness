@@ -376,7 +376,7 @@ describe('SQLite workspace snapshot metadata', () => {
     })).resolves.toBe(true)
   })
 
-  it('rejects checkpoint expiry beyond the workspace session or lease lifetime', async () => {
+  it('retains committed checkpoints beyond the active session and lease lifetime', async () => {
     const state = await setup()
     const value = manifest('snapshot-checkpoint-expiry')
     await state.snapshots.save({
@@ -396,7 +396,9 @@ describe('SQLite workspace snapshot metadata', () => {
     await expect(state.snapshots.advance({
       checkpoint, expectedGeneration: 0, ownerId: 'owner-1',
       leaseId: state.lease.leaseId, fencingToken: state.lease.fencingToken,
-    })).rejects.toThrow(/current active workspace fence/)
+    })).resolves.toBe(true)
+    state.clock.value += 60_001
+    await expect(state.snapshots.getCheckpoint('workspace-1')).resolves.toEqual(checkpoint)
   })
 
   it('rejects a checkpoint after its recorded expiry', async () => {
