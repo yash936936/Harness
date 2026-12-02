@@ -14,6 +14,8 @@ export interface SQLiteWorkspaceSnapshotStoreOptions extends SQLiteDatabaseOptio
   readonly now?: () => number
 }
 
+const MAX_CHECKPOINT_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000
+
 function query(db: SQLiteConnection, sql: string, values: readonly SQLiteValue[] = []): Record<string, unknown>[] {
   const statement = db.prepare(sql)
   try {
@@ -233,7 +235,8 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
       const createdAt = canonicalTime(checkpoint.createdAt)
       const expiresAt = canonicalTime(checkpoint.expiresAt)
       const now = this.now()
-      if (!Number.isSafeInteger(now) || now < 0 || createdAt > now || expiresAt <= now || expiresAt <= createdAt) {
+      if (!Number.isSafeInteger(now) || now < 0 || createdAt > now || expiresAt <= now ||
+          expiresAt <= createdAt || expiresAt - createdAt > MAX_CHECKPOINT_RETENTION_MS) {
         throw new Error('workspace checkpoint store: persisted checkpoint is expired or has invalid timestamps')
       }
       return checkpoint
@@ -262,14 +265,15 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
     const createdAt = canonicalTime(checkpoint.createdAt)
     const expiresAt = canonicalTime(checkpoint.expiresAt)
     const now = this.now()
-    if (!Number.isSafeInteger(now) || now < 0 || createdAt > now || expiresAt <= now) {
+    if (!Number.isSafeInteger(now) || now < 0 || createdAt > now || expiresAt <= now ||
+        expiresAt - createdAt > MAX_CHECKPOINT_RETENTION_MS) {
       throw new RangeError('workspace checkpoint store: invalid checkpoint timestamps')
     }
     const json = JSON.stringify(checkpoint)
     const digest = createHash('sha256').update(json, 'utf8').digest('hex')
     await this.ready()
     return this.database.transaction((db) => {
-      const session = query(db, `SELECT s.project_id, s.task_id, s.session_id, s.owner_id, s.lease_id, s.fencing_token, s.expires_at, s.state, l.expires_at AS lease_expires_at
+      const session = query(db, `SELECT s.project_id, s.task_id, s.session_id, s.owner_id, s.lease_id, s.fencing_token, s.expires_at, s.state
         FROM workspace_sessions s JOIN resource_leases l ON l.lease_id = s.lease_id
         WHERE s.workspace_id = ? AND l.owner_id = s.owner_id AND l.fencing_token = s.fencing_token
           AND l.state = 'active' AND l.expires_at > ?`, [workspaceId, now])[0]
@@ -277,7 +281,6 @@ export class SQLiteWorkspaceSnapshotStore implements WorkspaceSnapshotStore, Wor
           String(session['task_id']) !== checkpoint.taskId || String(session['session_id']) !== checkpoint.sessionId ||
           String(session['owner_id']) !== ownerId || String(session['lease_id']) !== leaseId ||
           Number(session['fencing_token']) !== input.fencingToken || Number(session['expires_at']) <= now ||
-          expiresAt > Number(session['expires_at']) || expiresAt > Number(session['lease_expires_at']) ||
           !['creating', 'transferring', 'running'].includes(String(session['state']))) {
         throw new Error('workspace checkpoint store: current active workspace fence is required')
       }
