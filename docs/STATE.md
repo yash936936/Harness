@@ -262,3 +262,11 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 ## Phase 4 workspace transfer update — 2026-12-02
 
 PR #218 now implements the ephemeral checkpoint restore lifecycle and loops 13-15: exact-fence orphan operation-sandbox reconciliation (DBG-202), validated full snapshot upload into empty checkpoints (DBG-203), and conflict-safe incremental create/modify/delete apply with final-tree verification and checkpoint CAS (DBG-204). Regression tests are committed. The latest branch head has no GitHub Actions workflow runs; do not count the implementation as CI-verified. Loop 16 staging cleanup/restart reconciliation, cross-process concurrency/stale-fence acceptance, full audit, and live Vercel acceptance remain pending. Vercel preview build-rate-limit status is not test evidence. Keep `COMMAND_TOOL` disabled and run live Vercel acceptance only after all other work.
+
+## 2026-12-01 snapshot retention design blocker
+
+The current Vercel workspace creation policy retains only the newest snapshot (`keepLastSnapshots.count = 1`) and deletes evicted snapshots. Since the provider snapshots after operations, older snapshot IDs cannot safely remain referenced by durable Harness manifests. The client adapter also lacks a snapshot-source creation surface. Upstream SDK documentation confirms support for creating from a specific snapshot, selecting `currentSnapshotId`, and configurable retention. Before transfer methods are wired, define bounded retention and cleanup together with the snapshot metadata quota, then add snapshot-source restore and expiry/eviction tests. See DBG-181. No live Vercel call was made.
+
+## 2026-12-01 transfer path-policy consistency follow-up
+
+PR #217 now rejects ASCII control characters in both metadata enumeration paths, matching the guest reader's path validation. Newline, tab, and DEL regression cases were added. This closes an enumerate-then-fail inconsistency; full CI for the follow-up is pending. Snapshot/hash generation, aggregate quotas, provider wiring, diff collection, atomic apply/recovery, and live Vercel acceptance remain open.
