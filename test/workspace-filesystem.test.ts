@@ -181,6 +181,17 @@ describe('Vercel workspace filesystem enumeration', () => {
     })).rejects.toThrow(/entry count/)
   })
 
+  it('rejects ASCII control characters before per-entry metadata calls', async () => {
+    let lstatCalls = 0
+    const fs = {
+      async readdir() { return [{ name: 'line\\nfeed' }] },
+      async lstat() { lstatCalls++; return stat('file') },
+      async realpath(path: string) { return path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', limits)).rejects.toThrow(/invalid directory entry/)
+    expect(lstatCalls).toBe(0)
+  })
+
   it('rejects duplicate and case-colliding names returned by the provider', async () => {
     const duplicate = {
       async realpath(path: string) { return path },
