@@ -33,21 +33,17 @@ export function isWorkspaceTransferPathAllowed(value: string): boolean {
   return true
 }
 
-const MAX_TRANSFER_FILES = 50_000
-const MAX_TRANSFER_ENTRIES = 100_000
-const MAX_TRANSFER_FILE_BYTES = 64 * 1024 * 1024
-const MAX_TRANSFER_TOTAL_BYTES = 512 * 1024 * 1024
-const MAX_TRANSFER_CHUNK_BYTES = 1024 * 1024
+export const WORKSPACE_TRANSFER_HARD_LIMITS: WorkspaceTransferLimits = Object.freeze({
+  maxFiles: 50_000,
+  maxEntries: 100_000,
+  maxFileBytes: 64 * 1024 * 1024,
+  maxTotalBytes: 512 * 1024 * 1024,
+  chunkBytes: 1024 * 1024,
+})
 
 export function validateWorkspaceTransferLimits(limits: WorkspaceTransferLimits): void {
   if (!limits || typeof limits !== 'object') throw new TypeError('workspace transfer: limits are required')
-  const hardCaps = {
-    maxFiles: MAX_TRANSFER_FILES,
-    maxEntries: MAX_TRANSFER_ENTRIES,
-    maxFileBytes: MAX_TRANSFER_FILE_BYTES,
-    maxTotalBytes: MAX_TRANSFER_TOTAL_BYTES,
-    chunkBytes: MAX_TRANSFER_CHUNK_BYTES,
-  } as const
+  const hardCaps = WORKSPACE_TRANSFER_HARD_LIMITS
   for (const name of Object.keys(hardCaps) as (keyof typeof hardCaps)[]) {
     const value = limits[name]
     if (!Number.isSafeInteger(value) || value <= 0 || value > hardCaps[name]) {
@@ -55,6 +51,7 @@ export function validateWorkspaceTransferLimits(limits: WorkspaceTransferLimits)
     }
   }
   if (limits.maxEntries < limits.maxFiles) throw new RangeError('workspace transfer: maxEntries must be at least maxFiles')
+  if (limits.chunkBytes < 3) throw new RangeError('workspace transfer: chunkBytes must be at least 3 for Base64 alignment')
   if (limits.chunkBytes > limits.maxFileBytes || limits.chunkBytes > limits.maxTotalBytes) {
     throw new RangeError('workspace transfer: chunkBytes exceeds the configured byte limits')
   }
@@ -103,7 +100,7 @@ export function validateWorkspaceSnapshotManifest(manifest: WorkspaceSnapshotMan
   let totalBytes = 0
   let fileCount = 0
   let previousPath: string | undefined
-  const seen = new Map<string, WorkspaceSnapshotEntry['kind']>()
+  const seen = new Map<string, { readonly kind: WorkspaceSnapshotEntry['kind']; readonly path: string }>()
   for (const entry of manifest.entries) {
     if (!entry || typeof entry !== 'object') throw new TypeError('workspace transfer: manifest entry must be an object')
     const path = canonicalWorkspacePath(entry.path)
@@ -113,13 +110,16 @@ export function validateWorkspaceSnapshotManifest(manifest: WorkspaceSnapshotMan
     previousPath = path
     const folded = path.toLocaleLowerCase('en-US')
     if (seen.has(folded)) throw new TypeError('workspace transfer: case-insensitive path collision')
-    const segments = folded.split('/')
-    let ancestor = ''
-    for (let index = 0; index < segments.length - 1; index += 1) {
-      ancestor = ancestor ? `${ancestor}/${segments[index]}` : segments[index]!
-      if (seen.get(ancestor) === 'file') throw new TypeError('workspace transfer: file path is also used as a directory')
+    const separator = folded.lastIndexOf('/')
+    if (separator >= 0) {
+      const parentFolded = folded.slice(0, separator)
+      const parent = seen.get(parentFolded)
+      if (!parent) throw new TypeError('workspace transfer: manifest path is missing its parent directory')
+      if (parent.kind !== 'directory') throw new TypeError('workspace transfer: file path is also used as a directory')
+      const originalParent = path.slice(0, path.lastIndexOf('/'))
+      if (parent.path !== originalParent) throw new TypeError('workspace transfer: case-insensitive path collision')
     }
-    seen.set(folded, entry.kind)
+    seen.set(folded, { kind: entry.kind, path })
     if (entry.mode !== undefined && (!Number.isSafeInteger(entry.mode) || entry.mode < 0 || entry.mode > 0o777)) {
       throw new TypeError('workspace transfer: invalid file mode')
     }

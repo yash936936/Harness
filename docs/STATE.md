@@ -1,10 +1,62 @@
-## 2026-12-01 snapshot retention design blocker
+## 2026-12-02 current Phase 4 workspace transfer state
 
-The current Vercel workspace creation policy retains only the newest snapshot (`keepLastSnapshots.count = 1`) and deletes evicted snapshots. Since the provider snapshots after operations, older snapshot IDs cannot safely remain referenced by durable Harness manifests. The client adapter also lacks a snapshot-source creation surface. Upstream SDK documentation confirms support for creating from a specific snapshot, selecting `currentSnapshotId`, and configurable retention. Before transfer methods are wired, define bounded retention and cleanup together with the snapshot metadata quota, then add snapshot-source restore and expiry/eviction tests. See DBG-181. No live Vercel call was made.
+PR #218 now contains the D-118 ephemeral lifecycle migration: creation publishes a generation-1 checkpoint from a fresh non-persistent sandbox; command execution, enumeration, snapshot collection, change collection, changed-file reads, snapshot reads, and recovery restore exact committed snapshots into uniquely named non-persistent deny-all sandboxes. Close-time provider-tag discovery reconciles only exact owner/lease/fence resources and preserves snapshots referenced by checkpoints.
 
-## 2026-12-01 transfer path-policy consistency follow-up
+The provider persists canonical content-hashed manifests and advances command checkpoints through generation CAS. It implements metadata-only diff collection, bounded no-follow snapshot/change reads, and validated full-snapshot upload for empty checkpoints. Upload validates scope and capabilities, streams exactly the manifest's files into private staging, verifies hashes and metadata, re-enumerates the installed tree, then publishes a new snapshot/manifest/checkpoint. Conflict-safe incremental create/modify/delete apply is implemented in a disposable checkpoint restore with base-hash preflight, no-follow staging/install, final-tree verification, and generation CAS. Loops 16 and 17 are implemented with regression coverage: staging cleanup and previous-fence orphan reconciliation, plus independent-process transfer-lock and stale-owner rejection. A follow-up audit fixed a no-op SQLite session-CAS acceptance bug (DBG-208), removed an unbound orphan-reader scope fallback (DBG-209), bounded streamed path-validation metadata to one full-path record per entry (DBG-210), protected the active checkpoint manifest from fenced deletion (DBG-211), prevented incremental file-only diffs from silently dropping directory changes (DBG-212), and removed the snapshot-list N+1 full-database read pattern (DBG-213). All remain CI-unverified.
 
-PR #217 now rejects ASCII control characters in both metadata enumeration paths, matching the guest reader's path validation. Newline, tab, and DEL regression cases were added. This closes an enumerate-then-fail inconsistency; full CI for the follow-up is pending. Snapshot/hash generation, aggregate quotas, provider wiring, diff collection, atomic apply/recovery, and live Vercel acceptance remain open.
+Snapshot-reader cleanup quarantine (DBG-190) is included in PR #218 and passed the full CI matrix: deletion failure is surfaced, and only the matching active fence is transitioned to `unknown`; newer fences remain untouched.
+
+Checkpoint retention was corrected after a recovery-path audit: checkpoint metadata now expires with the immutable provider snapshot retention window (configured maximum seven days), not the prior session lease. Checkpoint publication remains fenced by the active session and lease. Recovery validates that the checkpoint expiry equals manifest creation time plus the configured snapshot retention, allowing a valid committed snapshot to be restored after the previous lease expires without extending the provider snapshot itself. A regression now proves checkpoint metadata remains readable after lease expiry.
+
+Snapshot reads now use explicit `read` capability, bind the temporary reader scope to the exact snapshot ID and reader role, recheck fence/egress/capability during streaming, and quarantine the matching session as `unknown` if reader deletion cannot be confirmed. This correction is committed but not yet CI-verified.
+
+**Verification boundary:** PR #217's latest recorded CI run #1705 passed (earlier full CI #1689 also passed). PR #218 head `e56ba44538f20a64e56817363e9135c6b66b6489` passed full GitHub Actions run #1732 across Ubuntu/Windows Node 20/22, docs, security/dependencies, license inventory, architecture baseline, and `ci-pass`. This status-only documentation reconciliation is being checked by run #1733. Vercel preview/rate-limit status is not CI or provider acceptance. No local tests/typecheck or live Vercel calls were run. The Vercel deployment rate-limit status is not CI. Live Vercel acceptance remains deferred and `COMMAND_TOOL` remains disabled.
+
+## Remaining Phase 4 execution queue
+
+1. Run the whole-repository D-110/D-117 reachability, security, edge-case, and performance audit.
+2. Use an approved remote runner to regenerate component docs and append implementation/review events with the repository scripts. D-117 forbids substituting local host commands; no event is fabricated.
+3. Obtain fresh full Ubuntu/Windows Node 20/22 CI for the complete PR #218 head and resolve every failure.
+4. Reconcile stacked PR base/mergeability and merge only complete, CI-passing PRs that are mergeable.
+5. Run live Vercel acceptance last, under the previously granted authorization. Keep `COMMAND_TOOL` disabled until policy integration and all acceptance gates pass.
+
+## 2026-12-02 PR #218 command checkpoint advancement
+
+Successful provider commands now snapshot the resulting workspace, restore that exact immutable snapshot into a temporary deny-all reader, enumerate the tree with bounded metadata parsing, hash regular files one at a time, persist the validated manifest, and compare-and-set the checkpoint from generation N to N+1 while the same workspace fence remains in running state. Command execution now requires execute plus root-scoped list and collect capability authority. The reader is deleted after collection; cleanup failure attempts a fenced transition to unknown and never mutates a newer fence.
+
+A success regression verifies generation 1 advances to generation 2 with the new snapshot manifest before the command result returns. A collection-failure regression verifies the generation-1 checkpoint remains current and the session becomes unknown. This closes the command-success checkpoint gap but not recovery: recover() still resumes and re-tags the named persistent sandbox, create() still requests persistent:true, and getSandbox() still uses named get/resume. D-118 remains open. CI for the latest branch head is still absent; no local tests/typecheck or live Vercel acceptance were run.
+
+## 2026-12-02 PR #218 CI failure reconciliation
+
+The historical PR #218 run #1709 (46602561188) failed on its merge commit: Windows Node 20/22 and Ubuntu Node 20/22 typecheck reported TS2304 for the missing limits fixture in test/sandbox-vercel-transfer-streams.test.ts; the docs job reported stale generated export order in docs/components/sandbox-vercel.md. The current PR branch contains the top-level WorkspaceTransferLimits fixture and full hash arguments. The component inventory was regenerated from the current source export order, and docs/FAILURE-LEDGER.md was regenerated from the append-only event log. These corrections are not verified because no workflow run exists for the latest PR head. No local commands were run.
+
+## 2026-12-02 PR #218 initial checkpoint publication
+
+VercelWorkspaceSessionProvider.create() now requires both snapshot and checkpoint stores. After initializing the workspace and confirming the provider snapshot, it persists an empty validated manifest and advances checkpoint generation 1 under the current creating fence before returning a ready session. SQLiteWorkspaceSnapshotStore.save() now permits the creating state for this first manifest. Creation cleanup does not request orphan-snapshot deletion, avoiding accidental removal of a checkpoint if publication partially succeeds.
+
+A regression asserts that a session cannot become ready without a persisted generation-1 checkpoint and matching empty manifest. The fake provider now returns unique snapshot IDs so repeated snapshots cannot collide in tests. This is only the initial checkpoint step: successful commands still do not advance the pointer, recovery still retrieves the named persistent sandbox, and D-118 remains non-compliant until every task sandbox is restored as fresh persistent:false. CI remains unverified; no local commands or live Vercel calls were run. Keep COMMAND_TOOL disabled.
+
+## 2026-12-02 PR #218 checkpoint-store hardening
+
+DBG-187 adds indexed-column integrity checks, expired-pointer rejection, session/lease expiry bounds, and support for post-command manifest/checkpoint metadata persistence while the session remains `running`. This is metadata-only after the provider confirms command completion and snapshot creation; it does not permit concurrent enumeration during an active command. Provider integration remains pending.
+
+## 2026-12-02 PR #218 checkpoint-store implementation
+
+DBG-186 adds a fenced, generation-based durable checkpoint pointer to SQLite. The store only advances when the current active workspace fence is in `creating`, `transferring`, or `running` and the referenced snapshot manifest was saved by that same fence. Manifest metadata may be persisted in `running` only after provider-confirmed command completion and snapshot creation; active enumeration remains restricted to `transferring`. The checkpoint JSON has a SHA-256 integrity check. Regression tests cover initial publication, stale generation replay, monotonic advancement, stale owner rejection, and uncommitted snapshot rejection. Provider lifecycle integration is still pending; this does not yet make the Vercel provider D-118 compliant.
+
+## 2026-12-01 PR #218 remaining transfer work and decision blocker
+
+DBG-185 supersedes DBG-184's owner-action wording. D-118 already explicitly requires non-persistent Vercel sandboxes; the current provider's `persistent: true` creation and named-sandbox reattachment/recovery are implementation non-compliance, not an ambiguous decision. No owner clarification is needed to follow D-118. Redesign the provider around fenced durable snapshot checkpoints restored into fresh `persistent: false` sandboxes. Snapshot upload, staging recovery, and atomic apply remain blocked until this lifecycle is implemented and tested. Keep `COMMAND_TOOL` disabled.
+
+## 2026-12-01 PR #218 fenced snapshot creation
+
+PR #218 adds a digest-only guest hash mode using the existing no-follow reader. It uses a fixed-size buffer, emits only SHA-256, checks exact size and metadata stability, and revalidates root, parent and leaf identities. The host adapter bounds output, validates the digest and exit code, and terminates/waits for failed or cancelled remote commands. A deterministic manifest builder hashes one file at a time from sorted metadata, enforces secret-path and canonical-path policy, checks modes and file/entry/per-file/aggregate quotas, reconciles metadata totals, and computes canonical manifest SHA-256.
+
+`VercelWorkspaceSessionProvider.createSnapshot()` now requires a matching workspace/task/session/fence and both list and collect capability operations. It authorizes collect at the workspace root and each file path, enumerates bounded metadata, hashes files sequentially, seals the sandbox, and binds the manifest to the confirmed Vercel snapshot ID. File contents never enter host memory through the hash path.
+
+The first PR #218 CI run found a stale generated component inventory and test-fixture issues; generated docs and fixtures were updated. Static review also corrected the guest script's newline escaping. A further state-guard regression was found: provider snapshot creation allows running sessions, so the SQLite store must allow them too. Fresh full CI on the latest branch head remains pending. The Vercel status check reports the account's daily deployment cap; this is separate from GitHub Actions CI and live Vercel acceptance remains deferred.
+
+`SQLiteWorkspaceSnapshotStore` persists validated manifests with a checksum and enforces the current owner, lease, and fencing token. Its save/delete paths accept only ready and transferring sessions. `running` is reserved for active commands and is rejected. `VercelWorkspaceSessionProvider.readSnapshotFile()` now validates the persisted manifest and collect capability, restores the immutable snapshot into a unique deny-all reader sandbox, and exposes bounded no-follow chunks whose size and SHA-256 are checked by the existing stream adapter. Authorization and fence state are rechecked for every yielded chunk, and the reader sandbox is deleted when iteration ends or is cancelled. Live workspace enumeration, snapshot hashing, and `collectChanges()` acquire the `transferring` state using a compare-and-set transition from `ready`; this prevents command execution from racing a snapshot. Safe failures return to `ready`, while uncertain remote cleanup moves the session to `unknown`. `collectChanges()` now compares guest-computed current hashes against the persisted base manifest and returns sorted create/modify/delete metadata. `readChangeFile()` recomputes the base diff while holding the transfer lock, confirms the same create/modify digest and size, then streams through the no-follow reader with per-chunk capability/fence checks. Snapshot upload, staging cleanup/restart reconciliation, conflict-safe atomic apply/recovery, and live Vercel acceptance remain open. No local commands or live Vercel calls were run. Keep `COMMAND_TOOL` disabled.
 
 ## 2026-12-01 bounded workspace byte-transfer primitives
 
@@ -209,3 +261,16 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 - No `run_command` exposure in the coding profile.
 - Keep model-provider and sandbox-provider consent separate. Sandbox network access remains deny-all by default.
 - Fake-client tests and CI do not count as live S4 acceptance.
+
+
+## Phase 4 workspace transfer update — 2026-12-02
+
+PR #218 now implements the ephemeral checkpoint restore lifecycle and loops 13-15: exact-fence orphan operation-sandbox reconciliation (DBG-202), validated full snapshot upload into empty checkpoints (DBG-203), and conflict-safe incremental create/modify/delete apply with final-tree verification and checkpoint CAS (DBG-204). Regression tests are committed. The latest branch head has no GitHub Actions workflow runs; do not count the implementation as CI-verified. Loop 16 staging cleanup/restart reconciliation, cross-process concurrency/stale-fence acceptance, full audit, and live Vercel acceptance remain pending. Vercel preview build-rate-limit status is not test evidence. Keep `COMMAND_TOOL` disabled and run live Vercel acceptance only after all other work.
+
+## 2026-12-01 snapshot retention design blocker
+
+The current Vercel workspace creation policy retains only the newest snapshot (`keepLastSnapshots.count = 1`) and deletes evicted snapshots. Since the provider snapshots after operations, older snapshot IDs cannot safely remain referenced by durable Harness manifests. The client adapter also lacks a snapshot-source creation surface. Upstream SDK documentation confirms support for creating from a specific snapshot, selecting `currentSnapshotId`, and configurable retention. Before transfer methods are wired, define bounded retention and cleanup together with the snapshot metadata quota, then add snapshot-source restore and expiry/eviction tests. See DBG-181. No live Vercel call was made.
+
+## 2026-12-01 transfer path-policy consistency follow-up
+
+PR #217 now rejects ASCII control characters in both metadata enumeration paths, matching the guest reader's path validation. Newline, tab, and DEL regression cases were added. This closes an enumerate-then-fail inconsistency; full CI for the follow-up is pending. Snapshot/hash generation, aggregate quotas, provider wiring, diff collection, atomic apply/recovery, and live Vercel acceptance remain open.

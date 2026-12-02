@@ -552,6 +552,25 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
     CREATE INDEX workspace_snapshots_recent
       ON workspace_snapshots (workspace_id, created_at DESC, snapshot_id);
   `,
+}, {
+  version: 8,
+  id: 'fenced-workspace-checkpoint-pointers',
+  sql: `
+    CREATE TABLE workspace_checkpoints (
+      workspace_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      snapshot_id TEXT NOT NULL,
+      generation INTEGER NOT NULL CHECK (generation > 0),
+      checkpoint_json TEXT NOT NULL,
+      checkpoint_sha256 TEXT NOT NULL CHECK (length(checkpoint_sha256) = 64),
+      owner_id TEXT NOT NULL,
+      lease_id TEXT NOT NULL,
+      fencing_token INTEGER NOT NULL CHECK (fencing_token > 0),
+      updated_at INTEGER NOT NULL
+    );
+  `,
 }]
 
 /**
