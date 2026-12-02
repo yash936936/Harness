@@ -677,7 +677,7 @@ describe('Vercel workspace tree enumeration security', () => {
   it('collects sorted create and delete changes against a persisted snapshot manifest', async () => {
     const baseDigest = 'a'.repeat(64)
     const currentDigest = 'c'.repeat(64)
-    const { provider, runtime, sessions } = await setup({
+    const { provider, runtime } = await setup({
       stdoutOutputs: [
         findRecord('d', '0', '755', '2', 'src') + findRecord('f', '3', '644', '1', 'src/a.txt'),
         findRecord('d', '0', '755', '2', 'src') + findRecord('f', '4', '644', '1', 'src/b.txt'),
