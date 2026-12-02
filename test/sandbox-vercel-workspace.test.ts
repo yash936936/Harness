@@ -1204,7 +1204,8 @@ describe('Vercel task-scoped workspace provider', () => {
     })).resolves.toMatchObject({ exitCode: 0, stdout: 'ok' })
     const operationRestore = fake.calls.find((call) =>
       Array.isArray(call) && call[0] === 'create' &&
-      (call[1] as { name?: string }).name?.startsWith('harness-workspace-operation-'),
+      (call[1] as { name?: string; source?: { snapshotId?: string } }).name?.startsWith('harness-workspace-operation-') &&
+      Boolean((call[1] as { source?: { snapshotId?: string } }).source?.snapshotId),
     ) as [string, { source?: { snapshotId?: string }; persistent?: boolean; networkPolicy?: string }]
     expect(operationRestore).toBeDefined()
     expect(operationRestore[1]).toMatchObject({
@@ -1668,7 +1669,7 @@ describe('Vercel task-scoped workspace provider', () => {
     })
     await expect(provider.execute(session.workspaceId, capability, {
       command: 'node', args: [], cwd: '.', timeoutMs: 1_000, maxOutputBytes: 100,
-    })).rejects.toThrow(/remote sandbox identity/)
+    })).rejects.toThrow(/restored operation sandbox identity/)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(false)
     await runtime.close(session.workspaceId, 'test cleanup')
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'delete')).toBe(false)
