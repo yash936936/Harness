@@ -69,4 +69,27 @@ describe('D-117 retired host-only scripts', () => {
     expect(pausedLock).toContain('disabled under D-117')
     expect(pausedLock).not.toMatch(/PsSuspend|npm run test|vitest\.cmd/)
   })
+
+  it('retires historical desktop benchmarks and Windows host diagnostics', () => {
+    const root = join(__dirname, '..')
+    const scripts = join(root, 'scripts')
+    const diagnostic = readFileSync(join(scripts, 'diagnose-windows-env.cjs'), 'utf8')
+    expect(diagnostic).toContain('Disabled under D-117')
+    expect(diagnostic).not.toMatch(/child_process|spawnSync|spawn\s*\(|execFile|execSync/)
+
+    const desktop = join(root, 'app', 'desktop', 'bench')
+    for (const file of ['measure-electron.mjs', 'measure-tauri.mjs', 'measure-lib.mjs']) {
+      const source = readFileSync(join(desktop, file), 'utf8')
+      expect(source).toContain('Disabled under D-117/D-115')
+      expect(source).not.toMatch(/child_process|spawnSync|spawn\s*\(|execFile|execSync/)
+    }
+    expect(readFileSync(join(desktop, 'README.md'), 'utf8')).toContain('Disabled under D-117 and D-115')
+    expect(JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')).scripts).toEqual({})
+  })
+
+  it('restricts the process-isolated reservation benchmark to GitHub CI', () => {
+    const benchmark = readFileSync(join(__dirname, '..', 'scripts', 'architecture-reservation-baseline.ts'), 'utf8')
+    expect(benchmark).toContain("process.env.CI !== 'true'")
+    expect(benchmark).toContain('CI-only under D-117')
+  })
 })
