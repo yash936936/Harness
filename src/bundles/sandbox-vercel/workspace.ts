@@ -378,6 +378,16 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     return this.client
   }
 
+  private async stopSandbox(sandbox: VercelWorkspaceSandbox, projectId: string): Promise<string> {
+    await this.assertEgress(projectId)
+    const snapshot = await sandbox.snapshot({ expiration: this.snapshotExpirationMs })
+    if (!snapshot || snapshot.status !== 'created' || typeof snapshot.snapshotId !== 'string' ||
+        !/^snap_[A-Za-z0-9_-]{1,200}$/.test(snapshot.snapshotId)) {
+      throw new WorkspaceTransferUnsafeError('vercel-workspace: provider did not confirm a valid snapshot')
+    }
+    return snapshot.snapshotId
+  }
+
   private async withTransferLock<T>(workspaceId: string, operation: () => Promise<T>): Promise<T> {
     const session = await this.assertSession(workspaceId, ['ready'])
     const transfer = await this.sessions.transitionSession({
@@ -1602,7 +1612,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
           signal: input.signal,
         })
         await authorize('collect', '')
-        await this.snapshots.save({
+        await this.snapshots!.save({
           workspaceId: active.workspaceId, ownerId: this.ownerId, leaseId: active.leaseId!,
           fencingToken: active.fencingToken!, manifest, limits: input.limits,
         })
@@ -1611,7 +1621,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
           sessionId: active.sessionId, snapshotId, generation: checkpoint.generation + 1,
           createdAt: manifest.createdAt, expiresAt: active.expiresAt,
         }
-        if (!await this.checkpoints.advance({
+        if (!await this.checkpoints!.advance({
           checkpoint: nextCheckpoint, expectedGeneration: checkpoint.generation,
           ownerId: this.ownerId, leaseId: active.leaseId!, fencingToken: active.fencingToken!,
         })) throw new Error('vercel-workspace: apply checkpoint compare-and-set lost its generation')
@@ -1777,8 +1787,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
     readonly chunkBytes: number
     readonly signal?: AbortSignal
   }): Promise<WorkspaceTransferFile> {
-    const path = canonicalWorkspacePath(input.path)
-    if (!path || path !== input.path || !isWorkspaceTransferPathAllowed(path)) {
+    const path = input.path
+    if (!canonicalRelativePath(path) || !isWorkspaceTransferPathAllowed(path)) {
       throw new TypeError('vercel-workspace: changed file path is not allowed')
     }
     if (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 1 || input.maxBytes > 64 * 1024 * 1024 ||
@@ -1850,7 +1860,7 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
             workspaceId: input.workspaceId,
             operation: 'collect',
             path,
-            now: this.now(),
+            now: provider.now(),
           })
           if (!allowed) throw new Error('vercel-workspace: workspace collect capability denied')
         }
@@ -1960,6 +1970,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
           source: { type: 'snapshot', snapshotId: input.snapshotId },
           networkPolicy: 'deny-all',
           timeout: Math.min(provider.sandboxTimeoutMs, DEFAULT_SANDBOX_TIMEOUT_MS),
+          snapshotExpiration: provider.snapshotExpirationMs,
+          keepLastSnapshots: { count: 1, deleteEvicted: true },
           tags,
           signal: input.signal,
         })
@@ -2098,8 +2110,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       await this.snapshots.save({
         workspaceId: input.workspaceId,
         ownerId: this.ownerId,
-        leaseId: session.leaseId,
-        fencingToken: session.fencingToken,
+        leaseId: session.leaseId!,
+        fencingToken: session.fencingToken!,
         manifest,
         limits: input.limits,
       })
@@ -2165,6 +2177,8 @@ export class VercelWorkspaceSessionProvider implements WorkspaceSessionProvider,
       source: { type: 'snapshot', snapshotId },
       networkPolicy: 'deny-all',
       timeout: Math.min(this.sandboxTimeoutMs, DEFAULT_SANDBOX_TIMEOUT_MS),
+      snapshotExpiration: this.snapshotExpirationMs,
+      keepLastSnapshots: { count: 1, deleteEvicted: true },
       tags,
       signal,
     })
