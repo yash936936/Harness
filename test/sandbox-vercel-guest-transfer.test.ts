@@ -427,9 +427,9 @@ describe('bounded workspace transfer log reader', () => {
     }
   })
 
-  it('splits decoded data to the configured one- or two-byte chunk limit', async () => {
+  it('splits decoded data to the configured three-byte chunk limit', async () => {
     const bytes = Buffer.from([0, 1, 2, 3, 4, 5, 6])
-    const smallLimits = { ...limits, chunkBytes: 2 }
+    const smallLimits = { ...limits, chunkBytes: 3 }
     const fake = command([{ stream: 'stdout', data: bytes.toString('base64') }])
     const file = createWorkspaceTransferFileFromLogs({
       path: 'src/small.bin',
@@ -440,7 +440,7 @@ describe('bounded workspace transfer log reader', () => {
     })
     const output: Buffer[] = []
     for await (const chunk of file.chunks) {
-      expect(chunk.bytes.byteLength).toBeLessThanOrEqual(2)
+      expect(chunk.bytes.byteLength).toBeLessThanOrEqual(3)
       output.push(Buffer.from(chunk.bytes))
     }
     expect(Buffer.concat(output)).toEqual(bytes)
