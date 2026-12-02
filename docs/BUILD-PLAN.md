@@ -2,7 +2,7 @@
 
 | Loop | Goal | Status | Evidence / next check |
 |---|---|---|---|
-| WS-CHECKPOINT | Add durable, fenced checkpoint pointer with generation CAS | Implemented, CI pending | DBG-186/187/188/200/203/204/205/206. Provider creation publishes generation 1; command, upload, and apply publish immutable manifests and advance the pointer with generation CAS under the active fence. |
+| WS-CHECKPOINT | Add durable, fenced checkpoint pointer with generation CAS | Implemented, CI pending | DBG-186/187/188/200/203/204/205/206/214. Provider creation publishes generation 1; command, upload, and apply publish immutable manifests and advance the pointer with generation CAS under the active fence. Checkpoint metadata expires with the provider snapshot retention window (maximum seven days), allowing recovery after the previous lease expires without extending the snapshot. |
 | WS-EPHEMERAL | Replace persistent named sandboxes with fresh non-persistent restores | Implemented, CI pending | DBG-195 through DBG-202. Create, command execution, enumeration, snapshot/diff reads and recovery use exact checkpoint restores; close reconciles exact-fence ephemeral resources while preserving snapshots. |
 
 ## 2026-12-01 Vercel workspace transfer loop
@@ -17,7 +17,7 @@
 | WS-CONCURRENCY | Prove cross-process transfer locking and stale-fence rejection | Implemented, CI pending | DBG-207. Independent Node worker holds the durable SQLite transfer-state CAS while a second process is rejected; a stale previous owner/fence is rejected after recovery adoption. Fresh full CI is required. |
 | WS-AUDIT | Complete whole-repository security, edge-case, reachability, and performance review | In progress | DBG-208 fixed no-op session CAS acceptance; DBG-209 tightened orphan-reader scope; DBG-210 removes per-ancestor prefix-map retention from streamed-tree and manifest validation; DBG-211 prevents deletion of the active checkpoint manifest; DBG-212 fails closed on unsupported directory deltas and verifies final directory metadata; DBG-213 removes the snapshot-list N+1 database read pattern. Bounded deep-tree/large-manifest memory benchmarks and fresh CI remain. Runtime source trace identifies Crabbox as the only Subprocess consumer, but script/desktop paths and remaining repository folders still need classification. |
 | WS-DOCS | Regenerate component docs and append implementation events | Blocked on approved remote runner | Use `npm run docs:components` and `scripts/events/log-event.mjs`; do not run local host commands under D-117. |
-| WS-CI | Verify the complete PR stack on Ubuntu/Windows Node 20/22 | Pending | Latest head has no GitHub Actions run; Vercel rate-limit status is not test evidence. |
+| WS-CI | Verify the complete PR stack on Ubuntu/Windows Node 20/22 | Pending | Run #1725 is pending for the latest PR #218 source head; require every mandatory job to pass. Vercel rate-limit status is not test evidence. |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | File operations implemented, CI pending | DBG-204/212. Preflights base hashes and paths, applies create/modify/delete file changes in a disposable restore, verifies final files and directory metadata, and publishes only through checkpoint generation CAS. Empty-directory add/remove and directory-mode changes fail closed; an explicit directory-change API remains open. |
 
 # Build plan

@@ -1,3 +1,18 @@
+## DBG-214 — Checkpoint retention must outlive the expired owner lease — 2026-12-02
+
+**Severity:** P1 recovery correctness  
+**Status:** Corrected on PR #218 branch; fresh full CI pending.
+
+**Finding:** Checkpoint expiry was set to the workspace session expiry, and the checkpoint store additionally required expiry not to exceed the session or lease expiry. Recovery requires the prior lease to be stale, so a session that expired normally could no longer recover its still-retained provider snapshot: getCheckpoint rejected it before orphan reconciliation or restore validation.
+
+**Correction:** Checkpoint metadata now expires with the immutable provider snapshot retention window, capped at seven days. Checkpoint publication still requires the current active session, lease, owner, and fencing token. Recovery checks that the checkpoint timestamp matches its manifest and that its expiry exactly matches the configured snapshot-retention window. The underlying provider snapshot lifetime is not extended.
+
+**Regression coverage:** The snapshot-store test advances beyond the original lease expiry and confirms the committed checkpoint remains readable. Existing recovery tests exercise adoption after the prior lease expires. The transfer-limit validator now also rejects Base64 chunks smaller than three bytes.
+
+**Verification boundary:** The historical PR #218 run #1719 failed. A later run's documentation/security/license jobs passed, but that run was cancelled after another commit. Fresh full CI is pending on the current head. No local commands or live Vercel acceptance were run.
+
+---
+
 ## DBG-194 — Advance durable workspace checkpoint before reporting command success — 2026-12-02
 
 **Severity:** P1 durability correctness  

@@ -1,9 +1,11 @@
 ## 2026-12-02 PR stack and CI checkpoint
 
-- PR #218's latest branch head checked for this update had no GitHub Actions runs; this documentation-only status commit also requires fresh CI. Its only commit status is a Vercel build-rate-limit failure, not CI evidence.
-- PR #217 remains a draft stacked on the PR #216 feature branch. Its latest recorded CI run #1705 passed, but it is not a safe direct-to-main merge. PR #212's current head has no fresh Actions run and is not mergeable.
-- PR #216 is merged into the PR #212 branch, not main. PR #219's snapshot-reader cleanup/running-read work is included in PR #218 and should not be merged as a separate stack.
-- No local tests/typecheck, generated-doc command, event-log command, or live Vercel call was run. Generated component inventory and append-only event log remain to be refreshed through an approved remote runner. COMMAND_TOOL remains disabled.
+- PR #218 remains a draft stacked on PR #217. The previous CI failure was traced to stale test fixtures, an outdated guest-reader argument, incorrect parser-order expectations, expired checkpoint metadata blocking recovery, and stale generated component documentation.
+- Corrected the fixtures and generated component inventory. The documentation job passed on run #1723, but that run was cancelled after a subsequent source commit. Run #1725 was triggered for the latest code and is pending; only a full successful matrix counts as verification.
+- Checkpoint metadata now remains valid for the provider snapshot's configured retention window (maximum seven days), while publishing a checkpoint still requires the active owner/lease/fence. This allows recovery after the old lease expires without extending the provider snapshot.
+- PR #217 remains a draft stacked on the PR #216 feature branch. Its latest recorded CI run #1705 passed, but it is not a safe direct-to-main merge. PR #213, #209 and #211 require base-branch reconciliation before merging.
+- PR #216 is merged into the PR #212 branch, and PR #212 is merged into main. PR #219's snapshot-reader cleanup/running-read implementation is present in PR #218; its documentation and event-log changes still need reconciliation before closing it as superseded.
+- The Vercel component inventory was regenerated from current source exports. No local tests/typecheck or live Vercel call was run. The append-only event log still requires the approved remote script runner. COMMAND_TOOL remains disabled.
 
 ## 2026-12-02 snapshot list read-amplification optimization (DBG-213)
 
