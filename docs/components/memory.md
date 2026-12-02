@@ -42,3 +42,5 @@ Composes the episodic and hot memory tiers behind `ctx.memory`. It records one l
 
 ---
 **Next:** Return to [`context.md`](../../context.md).
+
+- The in-memory semantic store maintains a text-to-ID map alongside its ID map, so duplicate detection and `findByText()` use indexed lookups rather than scanning and copying every active fact on each operation. Replacements remove the prior text key and deletes remove the matching key.
