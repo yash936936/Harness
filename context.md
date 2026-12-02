@@ -56,3 +56,5 @@ Keep policy and audit paths fail-closed. Treat all model-visible project content
 
 --- 
 **Next:** Follow [AGENTS.md](AGENTS.md).
+- D-117 authorizes cloud-only command execution. No host execution, local subprocess fallback, or automatic local provider selection.
+- PR #177 adds hard bounds for retrieval-rank file lists, source bytes, line counts, per-file chunk generation, total prepared chunks, and prepared text bytes. PR #182 hard-caps semantic pending operations at 4096 and reindex batches at 1000. PR #184 compacts the disposable semantic sidecar to live facts while preserving the append-only event log. Semantic reindex metadata scans and large-store/large-file memory evidence remain open.
