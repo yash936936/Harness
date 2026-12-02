@@ -2229,3 +2229,12 @@ No local command or test was run. The new code requires fresh GitHub Actions ver
 
 ---
 
+## DBG-141 — in-memory semantic duplicate lookup copied and scanned all facts — 2026-12-01
+
+**Finding:** The non-persistent `SemanticFactStore.put()` duplicate check constructed `[...memoryFacts.values()]` and linearly scanned all active facts for matching text. `findByText()` repeated a linear scan. At the configured in-memory quota (up to 100,000 facts), each duplicate check allocated a full values array and performed O(n) text normalization/comparison, unlike the persistent store's `byText` index.
+
+**Correction on branch `perf/semantic-memory-inmemory-text-index`:** Add a `memoryByText` map from normalized text to fact ID. Use it for duplicate detection and `findByText()`. Update the map when a fact is replaced with different text and remove the key on delete, checking the mapped ID before removal. Add a regression test for case-insensitive duplicate detection, same-ID text replacement, deletion, and preservation of other facts. Document the index.
+
+**Expected effect:** Duplicate lookup and `findByText()` become average O(1) map lookups and no longer allocate a copy of all facts. This is an algorithmic/allocation improvement; no benchmark result is claimed yet.
+
+**Validation boundary:** Source and test were edited through GitHub. No local development command was run. PR CI must verify the regression and full matrix before this finding can be marked fixed. Persistent-store indexing is unchanged.
