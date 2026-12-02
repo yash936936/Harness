@@ -1390,7 +1390,7 @@ describe('Vercel task-scoped workspace provider', () => {
       sessionId: session.sessionId,
       snapshotId: 'snap_workspace_test_1',
       generation: 1,
-      expiresAt: session.expiresAt,
+      expiresAt: new Date(Date.parse(session.createdAt) + 7 * 24 * 60 * 60 * 1_000).toISOString(),
     })
     expect(await snapshots.get(session.workspaceId, 'snap_workspace_test_1')).toMatchObject({
       snapshotId: 'snap_workspace_test_1',
