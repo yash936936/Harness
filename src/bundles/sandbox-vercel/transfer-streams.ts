@@ -339,7 +339,7 @@ export async function startWorkspaceTransferHashCommand(
 /** Hash a file remotely using a fixed-size guest buffer; stdout is digest-only. */
 export async function hashWorkspaceTransferFile(
   user: WorkspaceTransferRemoteUser,
-  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes'>,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes'> & { readonly mode: number },
   limits: WorkspaceTransferLimits,
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): Promise<string> {
