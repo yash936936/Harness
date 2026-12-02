@@ -612,3 +612,13 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Re-enumerates and hashes the current base before mutation. Create, modify, and delete operations each use guest-side no-follow checks; creates use atomic no-overwrite link publication, modifications recheck the base digest, and deletes recheck digest and file identity.
 - Changes run in a disposable restore. The final file set and hashes are verified, snapshotted, persisted, and published only with checkpoint generation CAS. Conflicts do not mutate the durable checkpoint; failures discard the operation VM.
 - Added provider success/conflict tests and guest delete/install tests. No local tests/typecheck or live Vercel calls were run; fresh Actions CI is pending. Live acceptance deferred; `COMMAND_TOOL` disabled.
+
+## 2026-12-01 snapshot restore/retention investigation
+
+- Confirmed a design blocker before provider transfer integration: the current provider retains one snapshot and deletes evicted snapshots, while durable snapshot manifests may need older snapshots. The SDK client interface also does not expose creation from a specific snapshot.
+- Upstream SDK docs describe snapshot-source creation, `currentSnapshotId` rollback, `Snapshot.get`, and configurable retention. A safe implementation must pair bounded retention with metadata quotas and cleanup, then test expired/evicted snapshots. See DBG-181. No live Vercel calls were made.
+
+## 2026-12-01 PR #217 path-policy consistency follow-up
+
+- Found that streaming metadata enumeration accepted ASCII control characters that the guest byte reader rejects. Both the streaming parser and filesystem-tree helper now reject U+0000-U+001F and U+007F. Regression cases cover newline, tab, and DEL in the streaming path and newline in the helper.
+- Commits: `dbf9df7` (parser), `5b3036f` and `2d190db` (tests). Full CI for this follow-up is pending. No local commands or live Vercel calls were run.
