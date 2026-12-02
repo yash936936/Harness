@@ -23,6 +23,12 @@ function mutableManifest(): MutableManifest {
 }
 
 describe('workspace transfer validation', () => {
+  it('requires Base64-aligned chunks of at least three bytes', () => {
+    expect(() => validateWorkspaceTransferLimits({ ...limits, chunkBytes: 1 })).toThrow(/at least 3/)
+    expect(() => validateWorkspaceTransferLimits({ ...limits, chunkBytes: 2 })).toThrow(/at least 3/)
+    expect(() => validateWorkspaceTransferLimits({ ...limits, chunkBytes: 3 })).not.toThrow()
+  })
+
   it('enforces hard ceilings even when callers request larger transfer budgets', () => {
     expect(() => validateWorkspaceTransferLimits({ ...limits, maxFiles: 50_001 })).toThrow(/maxFiles/)
     expect(() => validateWorkspaceTransferLimits({ ...limits, maxEntries: 100_001 })).toThrow(/maxEntries/)
