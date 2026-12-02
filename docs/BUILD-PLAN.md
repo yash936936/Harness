@@ -8,7 +8,7 @@
 | WIN-211 | Reduce Windows semantic compaction test runtime without weakening coverage | In progress | CI #1611 running; test proves compaction threshold crossing and slow profile/workspace setup files have explicit 30 s timeouts |
 | WS-212 | Bound Vercel workspace enumeration | Verified in PR #212 | CI #1612 passed all 10 jobs; oversized-directory early rejection tested. SDK readdir still materializes one directory array |
 | MEM-REINDEX-256 | Reduce 100k semantic reindex RSS and runtime | In progress in stacked PR #215 | CI #1603 experiment passed all 10 jobs: p50 RSS delta 902 MB to 193 MB and p50 time 128.245 s to 34.056 s. Production default now 256; fresh CI #1623 running |
-| SEC-AUDIT | Complete whole-repository D-110/D-117 reachability audit | In progress | PR #213 disables desktop benchmark/diagnostic entrypoints and gates reservation benchmark to CI; remaining remote-only Git provenance path and full indirect reachability review still require classification and fresh CI |
+| SEC-AUDIT | Complete whole-repository D-110/D-117 reachability audit | In progress | Source trace confirms built-in profile guards; Crabbox and RetrievalGrep are the only direct source Subprocess consumers and remain outside built-in profiles. PR #213 retires desktop/diagnostic entrypoints, gates reservation benchmark to CI, and gates D-109 Git provenance to an explicit remote invocation. Generic downstream construction and full indirect reachability remain open; PR #213 branch reconciliation and fresh CI are pending. |
 | VERCEL | Live provider acceptance | Blocked/deferred | Requires bounded byte transfer, digest/manifest validation, conflict-safe apply, recovery and owner-authorized egress credentials |
 
 # Build plan
