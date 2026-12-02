@@ -95,7 +95,7 @@ describe('bounded Vercel workspace transfer streams', () => {
     expect(options?.cwd).toBe('/home/harness')
     expect((options?.args as string[])[1]).toContain('O_NOFOLLOW')
     expect((options?.args as string[])[5]).toBe('-')
-    expect((options?.args as string[])[7]).toBe(String(0o644))
+    expect((options?.args as string[])[8]).toBe(String(0o644))
   })
 
   it('rejects secret paths before starting a remote hash command', async () => {
