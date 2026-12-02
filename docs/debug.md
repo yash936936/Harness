@@ -21,6 +21,21 @@
 
 ---
 
+## DBG-216 — Restrict D-109 Git provenance commands to the remote sandbox — 2026-12-02
+
+**Severity:** P1 host-execution boundary  
+**Status:** Guard added on PR #213 branch; fresh CI pending.
+
+**Finding:** The host PowerShell label-commit wrapper is disabled under D-117, but scripts/eval-calibrate.ts and the standalone --hash-index mode in scripts/eval-label-provenance.ts still exposed Git subprocess calls when invoked directly from the host.
+
+**Correction:** Both CLI entrypoints now require HARNESS_REMOTE_SANDBOX=1 and fail closed otherwise. This is an explicit invocation gate for the approved remote workflow; it does not authorize host execution or create an isolation boundary by itself.
+
+**Regression:** Static D-117 coverage asserts that both entrypoints require the explicit remote-sandbox marker. The provenance helper's unit tests continue to exercise Git index and commit verification in the isolated CI test harness.
+
+**Verification:** No local command or live provider call was run. Fresh full CI is required for the updated PR #213 head.
+
+---
+
 ## DBG-127 — first PR CI exposed a shebang and committed-doc gaps — 2026-11-13
 
 **Observed:** PR #86 CI run #546 exposed two real issues. Ubuntu typecheck failed because the new CLI responsibility comment had been inserted before the `#!/usr/bin/env node` shebang. The docs job failed because the committed tree has 20 missing component docs, 20 component docs with unfilled hand-written sections, and missing generated blocks in several existing component docs. It also found a stale CLI generated block and component index.

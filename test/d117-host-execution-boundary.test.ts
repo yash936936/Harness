@@ -89,6 +89,16 @@ describe('D-117 retired host-only scripts', () => {
     expect(JSON.parse(readFileSync(join(desktop, 'hello-tauri', 'package.json'), 'utf8')).scripts).toEqual({})
   })
 
+  it('restricts D-109 Git provenance entrypoints to an explicit remote sandbox', () => {
+    const scripts = join(__dirname, '..', 'scripts')
+    const calibration = readFileSync(join(scripts, 'eval-calibrate.ts'), 'utf8')
+    const provenance = readFileSync(join(scripts, 'eval-label-provenance.ts'), 'utf8')
+    expect(calibration).toContain("process.env.HARNESS_REMOTE_SANDBOX !== '1'")
+    expect(calibration).toContain('only inside an explicitly selected remote cloud sandbox')
+    expect(provenance).toContain("process.env.HARNESS_REMOTE_SANDBOX !== '1'")
+    expect(provenance).toContain('restricted to an explicitly selected remote cloud sandbox')
+  })
+
   it('restricts the process-isolated reservation benchmark to GitHub CI', () => {
     const benchmark = readFileSync(join(__dirname, '..', 'scripts', 'architecture-reservation-baseline.ts'), 'utf8')
     expect(benchmark).toContain("process.env.CI !== 'true'")

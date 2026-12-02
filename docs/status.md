@@ -3,7 +3,7 @@
 - PR #213 passed CI run #1712 before this audit extension. The new head retires the historical desktop benchmark scripts/helper and Windows host diagnostic, removes package scripts from the benchmark and nested Electron/Tauri scaffolds, and restricts the process-isolated reservation benchmark to GitHub CI. Fresh full CI is required.
 - Remaining D-117 classification: `scripts/eval-label-provenance.ts` still uses Git for the D-109 label workflow and must only run in an explicitly selected remote cloud sandbox. The host PowerShell wrapper is fail-closed on PR #209.
 - The desktop benchmark README now marks the toolkit as retired. No local host process, desktop build, Docker/WSL/Crabbox probe, or Vercel command was run.
-- The broader whole-repository reachability audit and approved event-log script execution remain pending.
+- The D-109 Git provenance entrypoints now require HARNESS_REMOTE_SANDBOX=1; this is an invocation gate, not an isolation boundary. The broader whole-repository reachability audit and approved event-log script execution remain pending.
 - Latest PR #213 head is `9d9d58c55db1a8d212c26ee7b9da735dd581b655`. No GitHub Actions run is yet associated with this head, so earlier run #1712 does not verify the desktop/diagnostic retirement changes.
 
 ---
