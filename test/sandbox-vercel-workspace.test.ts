@@ -10,14 +10,20 @@ import {
   type VercelWorkspaceCommand,
   type VercelWorkspaceSandbox,
   type VercelWorkspaceUser,
+  enumerateWorkspaceTree,
+  type VercelWorkspaceFileSystem,
 } from '../src/bundles/sandbox-vercel/index.js'
+
+const nul = String.fromCharCode(0)
+const findRecord = (kind: string, size: string, mode: string, nlink: string, path: string) =>
+  [kind, size, mode, nlink, path, ''].join(nul)
 
 const dirs: string[] = []
 afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; waitMs?: number; killFails?: boolean } = {}) {
   const calls: unknown[] = []
   let sandbox: VercelWorkspaceSandbox | undefined
   let deleted = false
@@ -64,8 +70,19 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
         async delete(value) { calls.push(['delete', value]); deleted = true },
         fs: {
           async realpath(path) { return options.realpath ? options.realpath(path) : path },
-          async readdir(path, request) { calls.push(['readdir', path, request]); return [] },
-          async lstat(path) { calls.push(['lstat', path]); throw new Error('unexpected lstat for empty workspace') },
+          async readdir(path, request) { calls.push(['readdir', path, request]); return options.directoryEntries ?? [] },
+          async lstat(path) {
+            calls.push(['lstat', path])
+            if (options.directoryEntries?.length) return {
+              size: 1,
+              mode: 0o100644,
+              nlink: options.entryNlink ?? 1,
+              isFile: () => true,
+              isDirectory: () => false,
+              isSymbolicLink: () => false,
+            }
+            throw new Error('unexpected lstat for empty workspace')
+          },
         },
       }
       sandbox = created
@@ -120,6 +137,104 @@ async function setup(
   })
   return { fake, provider, runtime, sessions, leases, clock, egress }
 }
+
+
+function treeStat(kind: 'file' | 'directory' | 'symlink' | 'special', nlink = 1) {
+  return {
+    size: 1,
+    mode: kind === 'directory' ? 0o040755 : kind === 'symlink' ? 0o120777 : kind === 'special' ? 0o020600 : 0o100644,
+    nlink,
+    isFile: () => kind === 'file',
+    isDirectory: () => kind === 'directory',
+    isSymbolicLink: () => kind === 'symlink',
+  }
+}
+
+function treeFs(
+  names: readonly { readonly name: string }[],
+  kind: 'file' | 'directory' | 'symlink' | 'special' = 'file',
+  nlink = 1,
+  resolvePath: (path: string) => string = (path) => path,
+): VercelWorkspaceFileSystem {
+  return {
+    async readdir() { return names },
+    async lstat() { return treeStat(kind, nlink) },
+    async realpath(path) { return resolvePath(path) },
+  }
+}
+
+const TREE_LIMITS: WorkspaceTransferLimits = {
+  maxFiles: 10,
+  maxEntries: 20,
+  maxFileBytes: 1_024,
+  maxTotalBytes: 4_096,
+  chunkBytes: 256,
+}
+
+describe('Vercel workspace tree enumeration security', () => {
+  it('rejects a workspace root that resolves through a symlink before reading children', async () => {
+    let readdirCalls = 0
+    const fs: VercelWorkspaceFileSystem = {
+      async readdir() { readdirCalls++; return [] },
+      async lstat() { return treeStat('file') },
+      async realpath(path) { return path === '/workspace' ? '/etc' : path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/workspace root resolves outside its dedicated path/)
+    expect(readdirCalls).toBe(0)
+  })
+
+  it('rejects symbolic links before resolving or traversing their targets', async () => {
+    await expect(enumerateWorkspaceTree(treeFs([{ name: 'src.ts' }], 'symlink'), '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/symbolic links are not transferable/)
+  })
+
+  it('rejects an entry swapped to an in-root symlink after lstat', async () => {
+    const fs = treeFs(
+      [{ name: 'alias.txt' }],
+      'file',
+      1,
+      (path) => path === '/workspace/alias.txt' ? '/workspace/target.txt' : path,
+    )
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/symbolic links are not transferable/)
+  })
+
+  it('rejects special files instead of treating them as ordinary files', async () => {
+    await expect(enumerateWorkspaceTree(treeFs([{ name: 'device' }], 'special'), '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/special filesystem entries are not transferable/)
+  })
+
+  it('rejects blocked secret paths before calling lstat', async () => {
+    let lstatCalls = 0
+    const fs: VercelWorkspaceFileSystem = {
+      async readdir() { return [{ name: '.env' }] },
+      async lstat() { lstatCalls++; return treeStat('file') },
+      async realpath(path) { return path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/blocked secret-bearing path/)
+    expect(lstatCalls).toBe(0)
+  })
+
+  it('rejects case-colliding names before per-entry metadata calls', async () => {
+    let lstatCalls = 0
+    const fs: VercelWorkspaceFileSystem = {
+      async readdir() { return [{ name: 'Source.ts' }, { name: 'source.ts' }] },
+      async lstat() { lstatCalls++; return treeStat('file') },
+      async realpath(path) { return path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/duplicate or case-colliding names/)
+    expect(lstatCalls).toBe(0)
+  })
+
+  it('rejects entries whose resolved path escapes the workspace root', async () => {
+    const fs = treeFs([{ name: 'src.ts' }], 'file', 1, (path) => path.endsWith('/src.ts') ? '/etc/passwd' : path)
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/resolves outside the workspace/)
+  })
+})
 
 describe('Vercel task-scoped workspace provider', () => {
   it('caps snapshot expiry and requires it to cover the workspace TTL', async () => {
@@ -544,8 +659,10 @@ describe('Vercel task-scoped workspace provider', () => {
     await runtime.close(session.workspaceId, 'test cleanup')
   })
  
-  it('enumerates provider-backed workspace metadata only with a scoped list capability', async () => {
-    const { fake, provider, runtime } = await setup()
+  it('streams provider-backed workspace metadata only with a scoped list capability', async () => {
+    const stdout = findRecord('f', '5', '644', '1', 'src/file with spaces.ts') +
+      findRecord('d', '0', '755', '2', 'src')
+    const { fake, provider, runtime } = await setup({ stdout })
     const session = await runtime.open({
       taskId: 'task-list-files',
       sessionId: 'session-list-files',
@@ -566,8 +683,21 @@ describe('Vercel task-scoped workspace provider', () => {
       chunkBytes: 256,
     }
     const result = await provider.enumerateWorkspace(session.workspaceId, capability, limits)
-    expect(result).toEqual({ entries: [], fileCount: 0, totalBytes: 0 })
-    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'readdir' && call[1] === '/home/harness/workspace')).toBe(true)
+    expect(result).toEqual({
+      entries: [
+        { path: 'src', kind: 'directory', sizeBytes: 0, mode: 0o755 },
+        { path: 'src/file with spaces.ts', kind: 'file', sizeBytes: 5, mode: 0o644 },
+      ],
+      fileCount: 1,
+      totalBytes: 5,
+    })
+    const findCall = fake.calls.find((call) => Array.isArray(call) && call[0] === 'run') as [string, { cmd: string; args: string[]; cwd: string }] | undefined
+    expect(findCall?.[1].cmd).toBe('find')
+    expect(findCall?.[1].args).toContain('-printf')
+    expect(findCall?.[1].args).toContain('workspace')
+    expect(findCall?.[1].args).toContain('%y\\0%s\\0%#m\\0%n\\0%P\\0')
+    expect(findCall?.[1].cwd).toBe('/home/harness')
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'readdir')).toBe(false)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'snapshot')).toBe(true)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
@@ -595,9 +725,101 @@ describe('Vercel task-scoped workspace provider', () => {
     }
     await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits)).rejects.toThrow(/list capability/)
     expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'readdir')).toBe(false)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(false)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
+
+  it('rejects an oversized directory before sorting names or issuing per-entry metadata calls', async () => {
+    const { fake, provider, runtime } = await setup({
+      stdout: findRecord('f', '1', '644', '1', 'a.ts') +
+        findRecord('f', '1', '644', '1', 'b.ts') +
+        findRecord('f', '1', '644', '1', 'c.ts'),
+    })
+    const session = await runtime.open({
+      taskId: 'task-list-entry-overflow',
+      sessionId: 'session-list-entry-overflow',
+      idempotencyKey: 'open-list-entry-overflow',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const limits: WorkspaceTransferLimits = {
+      maxFiles: 2,
+      maxEntries: 2,
+      maxFileBytes: 1_024,
+      maxTotalBytes: 4_096,
+      chunkBytes: 256,
+    }
+
+    await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits))
+      .rejects.toThrow(/entry count exceeds its limit/)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(true)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'lstat')).toBe(false)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'snapshot')).toBe(true)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
+  it('bounds stderr from the remote workspace enumeration command', async () => {
+    const { fake, provider, runtime } = await setup({ stdout: '', stderr: 'x'.repeat(64 * 1024 + 1) })
+    const session = await runtime.open({
+      taskId: 'task-list-stderr-limit',
+      sessionId: 'session-list-stderr-limit',
+      idempotencyKey: 'open-list-stderr-limit',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const limits: WorkspaceTransferLimits = {
+      maxFiles: 10,
+      maxEntries: 20,
+      maxFileBytes: 1_024,
+      maxTotalBytes: 4_096,
+      chunkBytes: 256,
+    }
+    await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits))
+      .rejects.toThrow(/stderr exceeds its limit/)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'kill')).toBe(true)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
+
+  it('rejects hard-linked files that could alias secret paths outside the workspace', async () => {
+    const { fake, provider, runtime } = await setup({
+      stdout: findRecord('f', '1', '644', '2', 'src.ts'),
+    })
+    const session = await runtime.open({
+      taskId: 'task-list-hardlink',
+      sessionId: 'session-list-hardlink',
+      idempotencyKey: 'open-list-hardlink',
+      ttlMs: 120_000,
+    })
+    const capability = await runtime.issueCapability({
+      workspaceId: session.workspaceId,
+      operations: ['list'],
+      pathPrefixes: [''],
+      ttlMs: 30_000,
+    })
+    const limits: WorkspaceTransferLimits = {
+      maxFiles: 2,
+      maxEntries: 2,
+      maxFileBytes: 1_024,
+      maxTotalBytes: 4_096,
+      chunkBytes: 256,
+    }
+
+    await expect(provider.enumerateWorkspace(session.workspaceId, capability, limits))
+      .rejects.toThrow(/hard-linked files are not transferable/)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'snapshot')).toBe(true)
+    await runtime.close(session.workspaceId, 'test cleanup')
+  })
 
   it('rejects invalid transfer limits before contacting the remote sandbox', async () => {
     const { fake, provider, runtime } = await setup()

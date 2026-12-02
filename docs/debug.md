@@ -1,5 +1,46 @@
 # Technical debug history
 
+---
+
+## DBG-178 — PR #216 bounded streaming enumeration passed full CI — 2026-12-01
+
+**Status:** Verified by CI #1673; live Vercel acceptance remains deferred.
+
+CI #1673 (`46596679938`) passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`. The provider's enumeration command is anchored at the dedicated user's home and uses `find -P workspace`; mode formatting uses `%#m`, and the parser accepts valid one-to-four digit octal modes while rejecting privileged modes. Directory size normalization and all three automated review dispositions were verified against the current branch.
+
+The CI result covers mock-client tests and repository checks only. It does not prove the deployed Vercel image supports GNU `find -printf` or that the SDK logs stream preserves embedded NUL bytes. Those remain final owner-authorized live acceptance checks. No local commands or live Vercel calls were run.
+
+
+---
+
+## DBG-176 — Windows Node 20 SQLite worker timeout in PR #216 verification — 2026-12-01
+
+**Severity:** P2 CI reliability  
+**Status:** Test-only timeout correction committed on PR #216; full matrix rerun pending.
+
+CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs/security/license checks, and the architecture benchmark. Windows Node 20 timed out the independent SQLite budget-reservation worker test at its 5-second default timeout; the test's still-running worker then caused a temporary-directory cleanup `ENOTEMPTY` error. The test file now sets a 30-second test timeout and 60-second hook timeout. No production SQLite or workspace code changed.
+
+A rerun of the cancelled workflow verified Ubuntu Node 20 only; the other matrix jobs remained cancelled. A fresh full CI run is still required. No local commands or live Vercel calls were run.
+
+
+---
+
+## DBG-173 — secure PR #216 streaming enumeration launch and metadata parsing — 2026-12-01
+
+**Severity:** P2 security/correctness hardening  
+**Status:** Implemented on PR #216; full CI pending; live Vercel acceptance deferred.
+
+**Review findings:** Automated review identified a race in which a concurrent workspace command could replace the `workspace` root with a symlink after `realpath()` validation but before the enumeration command used `cwd: root`. It also flagged GNU `find` mode formatting for zero-padded permission values. The separate directory-size finding was already corrected in the current branch: the parser validates the reported numeric size and normalizes directory entries to `sizeBytes: 0`.
+
+**Correction:** Launch `find -P workspace` with `cwd` set to the validated dedicated user's home directory, rather than using the mutable workspace path as the process working directory. This makes a replaced workspace-root symlink a non-followed starting-point entry instead of the command's cwd. Use GNU `find`'s `%#m` mode format and accept one-to-four octal digits in the parser while continuing to reject modes above `0o777`.
+
+**Regression coverage:** Provider tests assert the anchored home-directory cwd and `find -P workspace` arguments. Parser tests cover unpadded and zero-padded zero modes; existing coverage rejects privileged modes and normalizes nonzero directory sizes.
+
+**Review disposition:** The three automated review threads were resolved after checking the current branch implementation. The directory-size thread was outdated because normalization was already present; the root-path and mode-format findings were corrected in this follow-up.
+
+**Validation boundary:** Changes were committed through GitHub's file API. No local commands or tests were run. Fresh GitHub Actions CI is required. No live Vercel command was run; GNU `find -printf` availability and NUL preservation through SDK logs remain final owner-authorized acceptance checks.
+
+
 > Append-only findings, newest first. Entries below describe the state at the time they were written; their old decisions, branch names, CI results, and next steps are historical. For current scope and blockers, use [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md), and the newest entry in [status.md](status.md). D-110/D-117/D-118 govern current sandbox and command-execution scope.
 
 ---
@@ -2179,6 +2220,118 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
 
+
+## DBG-133 — provider workspace enumeration processed oversized directory listings — 2026-12-01
+
+**Finding:** `enumerateWorkspaceTree()` called provider `readdir()`, immediately mapped the complete result into a second names array, sorted it, and only then enforced `maxEntries` one entry at a time. A single oversized directory could therefore trigger avoidable allocation and sorting before the configured workspace-entry quota rejected it.
+
+**Correction in `fix/bound-vercel-workspace-enumeration`:** Validate that the provider returned an array and compare its length with the remaining entry budget immediately after `readdir()`. Reject an oversized directory before allocating/sorting the names array or issuing any per-entry `lstat`/realpath calls. Add an integration regression with three directory entries and a two-entry limit; assert rejection occurs before `lstat`, while the normal stop/snapshot cleanup still runs.
+
+**Limit:** The provider SDK has already materialized the `readdir()` result when this check runs. This bounds additional local processing and traversal, but cannot bound the SDK's internal allocation. A paged/streaming provider listing API would be needed to bound that allocation itself. No byte transfer, file-content read, hash, or apply behavior is implemented by this change.
+
+**Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466, including Ubuntu/Windows Node 20.19.0/22.12.0. No live Vercel sandbox or host command was used.
+
+
+## DBG-135 — hard links could alias secret files during workspace enumeration — 2026-12-01
+
+**Finding:** Provider enumeration rejected symlinks and paths resolving outside the workspace, but a hard link to a secret file outside the workspace has an in-workspace pathname and `realpath()` does not reveal the original link path. A hard-linked `.ssh/id_rsa` or other protected file could therefore appear under an otherwise allowed filename when byte transfer is implemented.
+
+**Correction in `fix/bound-vercel-workspace-enumeration`:** Extend the provider stat contract with the Node `Stats.nlink` field and reject regular files unless their link count is exactly one. Add an integration regression with an allowed filename and `nlink: 2`; enumeration must reject it and still run the provider snapshot/stop cleanup.
+
+**Compatibility boundary:** Providers must expose a safe integer `nlink` in their stat result. Missing or malformed link counts fail closed. This is metadata protection only; bounded no-follow byte reads and writes, actual hashes, and conflict-safe apply remain unimplemented. PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466. No live Vercel call was made.
+
+
+## DBG-137 — Vercel component guide contradicted provider enumeration code — 2026-12-01
+
+**Finding:** `docs/components/sandbox-vercel.md` said `enumerateWorkspaceTree` was not wired into the provider, while `VercelWorkspaceSessionProvider.enumerateWorkspace()` already authorized and called it. The guide therefore understated implemented metadata enumeration and omitted the distinction between metadata traversal and byte transfer.
+
+**Correction:** Update the hand-written guide to describe the capability-checked metadata enumeration path, its secret/symlink/special-file/case-collision/root-containment/hard-link checks, quota enforcement, and the remaining Vercel SDK `readdir()` allocation limit. State explicitly that byte reads, hashes, and governed apply remain unimplemented. Generated content between markers was not edited.
+
+**Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs, including docs/component drift. No live Vercel calls were run.
+
+
+## DBG-139 — standalone workspace enumerator trusted a symlinked root — 2026-12-01
+
+**Finding:** `VercelWorkspaceSessionProvider.enumerateWorkspace()` already checked that the provider root resolved to its expected dedicated-home path, but the exported `enumerateWorkspaceTree()` helper then called `realpath(rootPath)` and accepted any absolute result as its trust root. Direct callers of the helper could therefore pass a symlinked root and cause traversal outside the intended workspace. Keeping the invariant only in the provider wrapper also left a check/use gap between its first `realpath` and the helper's second lookup.
+
+**Correction:** Require the helper's resolved root to equal the supplied canonical absolute root path, not merely be absolute. Add a regression proving a root that resolves to `/etc` is rejected before `readdir()` is called. The provider wrapper retains its own root identity check as defense in depth.
+
+**Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466. No live Vercel call or host command was used.
+
+
+## DBG-140 — in-root symlink swaps could bypass secret-path names — 2026-12-01
+
+**Finding:** Enumeration rejected symlinks reported by `lstat()` and paths resolving outside the workspace, but a regular file could be replaced with a symlink to another path inside the workspace after `lstat()`. The subsequent `realpath()` remained inside the root, so containment alone accepted it. An allowed filename could therefore alias a blocked secret path such as `.env` within the workspace.
+
+**Correction:** After `realpath()`, require the resolved entry path to equal the exact canonical path passed to `lstat()`/lookup. Reject any path redirection, including links that remain inside the workspace. Add a regression where `lstat()` reports a regular file but `realpath()` resolves it to another in-root file.
+
+**Validation:** PR #212 head `0a319bcccd034f3b49e343adb1196490e79a394e` passed all 10 mandatory CI jobs in run #46556923466. No live Vercel call was made.
+
+
+## DBG-141 — transient 5-second policy integration test timeout on Ubuntu Node 22 — 2026-12-01
+
+**Finding:** PR #212's full CI run #46557532378 attempt 1 had one unrelated timeout in `test/profile-coding.test.ts > all five action classes in one session (5.6)` on Ubuntu Node 22.12.0. The test exceeded Vitest's default 5,000 ms limit; the workspace enumeration tests and all other test files passed. Windows Node 20/22 and Ubuntu Node 20 passed.
+
+**Resolution:** Reran only the failed Ubuntu Node 22.12.0 job. Attempt 2 passed the same test suite without code changes, and the subsequent full PR #212 matrix passed all 10 mandatory jobs in run #46558661468. The event stream records the failure and resolution; the generated failure ledger shows it as resolved. No product or test timeout was changed because the retry passed.
+
+
+## DBG-157 — Vercel SDK readdir still materializes one directory result — 2026-12-01
+
+**Severity:** P2  
+**Status:** Residual limitation documented; early quota check and regression test added on PR #212 branch. Fresh CI is pending.
+
+The provider receives a complete array from the SDK `readdir()` call. It now checks that array's length against the remaining `maxEntries` budget before mapping names, sorting, or issuing per-entry metadata calls. A regression test uses throwing name getters to prove that over-limit children are rejected before individual names are inspected.
+
+This bounds additional provider work and avoids a second names array for oversized directories. It cannot bound the SDK's initial array allocation. Full peak-memory bounds require a streaming directory-enumeration API from the provider SDK or a separately approved implementation. Do not describe the current implementation as fully memory-bounded for one huge directory.
+
+---
+
+
+## DBG-160 — oversized-directory test initially violated the transfer-limit contract — 2026-12-01
+
+**Severity:** P2 test setup  
+**Status:** Corrected on PR #212 branch; fresh CI pending.
+
+The new regression test set `maxEntries: 2` while retaining the default `maxFiles` value. `validateWorkspaceTransferLimits()` correctly rejects that inconsistent configuration before enumeration, so the test never reached the early child-count guard. The fixture now sets `maxFiles: 1` with `maxEntries: 2`, preserving the invariant and exercising the intended oversized-directory path.
+
+No production code change was needed for this failure. Fresh cross-platform CI must pass before the test is considered verified.
+
+---
+
+
+## DBG-164 — provider enumeration moved from SDK readdir to bounded remote find stream — 2026-12-01
+
+**Severity:** P2 memory/security improvement  
+**Status:** Implemented on PR #216 branch; mock CI pending, live Vercel acceptance deferred.
+
+The provider's list path previously called SDK readdir, which materialized the complete child array for one directory before the provider could enforce maxEntries. The updated path runs a fixed-argument remote find command as the unprivileged workspace user and streams NUL-delimited type, size, mode, link-count and relative-path fields through WorkspaceFindRecordParser. It enforces output-byte, entry, file-count, per-file and total-byte limits; rejects symlinks, special files, hard-linked files, blocked paths and collisions; and sorts the bounded result before returning it.
+
+The parser now accepts the filesystem's unsorted traversal order and the provider sorts the final bounded entry array. This avoids relying on unspecified readdir/find ordering. The remote command uses argv without a shell and does not interpolate user-controlled paths. The SDK readdir helper remains tested separately but is no longer on the provider list path.
+
+Mock tests cover unsorted records, names with spaces, hard-link rejection, entry overflow and capability gating. No live Vercel command has been run; availability of GNU find with -printf and preservation of NUL bytes in SDK logs must be verified only during the final authorized Vercel acceptance stage.
+
+---
+
+## DBG-166 — streaming find parser hardened for unsorted order and native metadata — 2026-12-01
+
+**Severity:** P2 correctness/security  
+**Status:** Corrected on PR #216 branch; fresh CI pending.
+
+Static review of the new streaming parser found three edge cases. First, find traversal order is unspecified, so a child record can arrive before its parent; the parser now tracks prefixes and rejects a file used as a parent regardless of record order. Second, GNU find %s reports a directory's actual metadata size, not zero; the parser now validates the numeric field but normalizes directory size to zero. Third, the SDK exposes log data as text; paths containing the Unicode replacement character are rejected to avoid silently addressing a different path after invalid UTF-8 decoding.
+
+Regression tests cover child-before-file parent conflicts, native directory sizes and replacement-character paths. No live Vercel command has been run; NUL preservation and GNU find -printf compatibility remain final acceptance checks.
+
+---
+
+
+## DBG-168 — Windows SQLite budget worker exceeded the 5-second test timeout — 2026-12-01
+
+**Severity:** P2 CI reliability  
+**Status:** Corrected on PR #216 branch; fresh CI pending.
+
+CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and architecture checks. Windows Node 20 timed out test/sqlite-budget-store.test.ts while spawning its SQLite worker; cleanup then saw the still-active worker's temp directory. The file now uses a 30-second test timeout and 60-second hook timeout. Test logic and cross-process assertions are unchanged. Fresh CI is required.
+
+---
 
 ## DBG-141 — in-memory semantic duplicate lookup copied and scanned all facts — 2026-12-01
 

@@ -1,4 +1,18 @@
+## 2026-12-01 provider enumeration continuation
+
+PR #212 passed full CI #1612 with bounded SDK readdir enumeration, but the SDK still materializes one complete directory array. Follow-up PR #216 replaces the provider's list path with a remote argv-only find command and incremental NUL-delimited metadata parser. The parser rejects symlinks, special files, hard links, secret paths, collisions and over-limit records; the collector enforces output-byte, entry, file-count, per-file and total-byte limits and sorts the bounded metadata before returning it.
+
+PR #216 review follow-up anchors the command at the dedicated user's home directory and uses `find -P workspace`, avoiding the mutable workspace root as the process cwd. It also uses `%#m` and accepts valid one-to-four digit octal modes while retaining the privileged-mode rejection. Directory metadata size is normalized to zero. The three automated review threads are resolved. CI #1673 (`46596679938`) passed all 10 mandatory jobs, including Ubuntu/Windows Node 20.19.0 and 22.12.0, docs, security, license, architecture, and `ci-pass`. No local command or live Vercel test was run; GNU `find -printf` and SDK NUL preservation remain live acceptance checks.
+
+The local SDK readdir helper remains for isolated unit tests; the provider no longer uses it. GNU find -printf support and preservation of NUL bytes through SDK logs must be verified only during the final authorized Vercel acceptance stage.
+
 # Current project state
+
+## 2026-12-01 provider workspace enumeration audit
+
+- Main baseline remains `f10b42d431d1def70272ffd543945ea078340f48`; PR #212 is open and unmerged. It adds an early `maxEntries` check immediately after provider `readdir()`, before local name-array allocation/sort and per-entry metadata calls. Its regressions cover root/entry symlink identity, hard-link exclusion, secret/special-file/path-collision checks, oversized listings, and snapshot/stop cleanup. All 10 mandatory CI jobs passed in run #46556923466; latest docs/event-log head `93810ee9152cf76b33ad960e1f5f6864c13d25e8` passed all 10 mandatory jobs in run #46558661468. An earlier docs-sync run had one transient 5-second policy integration test timeout on Ubuntu Node 22; the isolated retry passed without code changes, and the subsequent full matrix passed cleanly.
+- Main already wires provider-backed metadata-only enumeration with secret-path, symlink, special-file, case-collision, root-containment, and quota checks. PR #212 hardens it by requiring exact root and entry realpath identity (including in-root symlink-swap rejection), requiring regular-file `lstat().nlink === 1` to block hard-link aliases, and rejecting oversized `readdir()` results before local sorting/traversal. These checks bound Harness's additional work but cannot bound the Vercel SDK's initial array allocation; a paged/streaming listing API is still needed. Missing or malformed link counts fail closed.
+- Phase 4 transfer remains incomplete: no provider no-follow byte reader/writer, actual-byte manifest/hash generation, conflict-safe governed apply, or live Vercel acceptance. Provider-validated recovery/adoption exists through PRs #203-204; uncertain remote tag/snapshot reconciliation and safe cleanup when egress consent is revoked remain open. Do not enable `COMMAND_TOOL`.
 
 ## 2026-11-21 current verified state
 

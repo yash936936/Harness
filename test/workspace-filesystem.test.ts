@@ -10,10 +10,11 @@ const limits: WorkspaceTransferLimits = {
   chunkBytes: 256,
 }
 
-function stat(kind: 'file' | 'directory' | 'symlink' | 'special', size = 0): VercelWorkspaceFileStat {
+function stat(kind: 'file' | 'directory' | 'symlink' | 'special', size = 0, nlink = 1): VercelWorkspaceFileStat {
   return {
     size,
     mode: kind === 'directory' ? 0o40755 : 0o100644,
+    nlink,
     isFile: () => kind === 'file',
     isDirectory: () => kind === 'directory',
     isSymbolicLink: () => kind === 'symlink',
@@ -62,6 +63,15 @@ describe('Vercel workspace filesystem enumeration', () => {
     await expect(enumerateWorkspaceTree(fs, '/home/harness/workspace', limits)).rejects.toThrow(/symbolic links/)
   })
 
+  it('rejects hard links that can alias protected files outside the workspace', async () => {
+    const hardlink = filesystem(
+      { '/home/harness/workspace': ['src.ts'] },
+      { '/home/harness/workspace/src.ts': stat('file', 1, 2) },
+    )
+    await expect(enumerateWorkspaceTree(hardlink, '/home/harness/workspace', limits))
+      .rejects.toThrow(/hard-linked files/)
+  })
+
   it('rejects special files and paths covered by secret policy', async () => {
     const special = filesystem(
       { '/home/harness/workspace': ['pipe'] },
@@ -95,6 +105,20 @@ describe('Vercel workspace filesystem enumeration', () => {
       { '/home/harness/workspace/a': stat('file', 1), '/home/harness/workspace/b': stat('file', 1) },
     )
     await expect(enumerateWorkspaceTree(tooMany, '/home/harness/workspace', { ...limits, maxFiles: 1 })).rejects.toThrow(/quota/)
+  })
+
+  it('rejects an oversized directory before inspecting individual entry names', async () => {
+    const children = Array.from({ length: 3 }, () => ({
+      get name(): string { throw new Error('entry name should not be inspected after quota failure') },
+    }))
+    const oversized = {
+      async realpath(path: string) { return path },
+      async readdir() { return children },
+      async lstat() { return stat('file', 1) },
+    }
+    await expect(enumerateWorkspaceTree(oversized, '/home/harness/workspace', {
+      ...limits, maxEntries: 2, maxFiles: 1,
+    })).rejects.toThrow(/entry count/)
   })
 
   it('rejects duplicate and case-colliding names returned by the provider', async () => {

@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { BoundedBase64Decoder, WorkspaceFindRecordParser, writeWorkspaceTransferFileToStdin, type WorkspaceStdinCommand } from '../src/bundles/sandbox-vercel/transfer-streams.js'
+import { BoundedBase64Decoder, WorkspaceFindRecordParser, writeWorkspaceTransferFileToStdin, type WorkspaceRemoteEntry, type WorkspaceStdinCommand } from '../src/bundles/sandbox-vercel/transfer-streams.js'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 
 const nul = String.fromCharCode(0)
-const record = (kind: string, size: string, mode: string, path: string) =>
-  [kind, size, mode, path, ''].join(nul)
+const record = (kind: string, size: string, mode: string, path: string, nlink = kind === 'f' ? '1' : '2') =>
+  [kind, size, mode, nlink, path, ''].join(nul)
 
 describe('bounded Vercel workspace transfer streams', () => {
   it('enforces hard ceilings when constructing stream parsers', () => {
@@ -30,19 +30,33 @@ describe('bounded Vercel workspace transfer streams', () => {
   })
 
   it('rejects links, special files, secret paths, privileged modes, and oversized enumeration', () => {
-    const parse = (value: string, maxEntries = 10) => {
+    const parse = (value: string, maxEntries = 10): WorkspaceRemoteEntry[] => {
       const parser = new WorkspaceFindRecordParser(maxEntries)
-      parser.push(value, () => {})
+      const entries: WorkspaceRemoteEntry[] = []
+      parser.push(value, (entry) => entries.push(entry))
       parser.finish()
+      return entries
     }
     expect(() => parse(record('l', '1', '777', 'link'))).toThrow(/symlinks and special files/)
     expect(() => parse(record('f', '1', '4755', 'setuid'))).toThrow(/privileged remote file mode/)
-    expect(() => parse(record('d', '1', '755', 'directory'))).toThrow(/invalid remote file size/)
+    expect(parse(record('f', '1', '0', 'zero-mode'))[0]?.mode).toBe(0)
+    expect(parse(record('f', '1', '0000', 'padded-zero-mode'))[0]?.mode).toBe(0)
+    expect(() => parse(record('d', 'not-size', '755', 'directory'))).toThrow(/invalid remote file size/)
+    expect(parse(record('d', '4096', '755', 'directory'))[0]?.sizeBytes).toBe(0)
     expect(() => parse(record('f', '1', '600', '.env.local'))).toThrow(/remote path is not allowed/)
+    expect(() => parse(record('f', '1', '600', 'bad\uFFFDname'))).toThrow(/remote path is not allowed/)
     expect(() => parse(record('f', '1', '600', 'a') + record('f', '1', '600', 'b'), 1)).toThrow(/entry count/)
     expect(() => parse('f' + nul + '1')).toThrow(/truncated record/)
-    expect(() => parse(record('f', '1', '600', 'b') + record('f', '1', '600', 'a'))).toThrow(/not unique and lexicographically sorted/)
+    const unsorted = new WorkspaceFindRecordParser(10)
+    const entries: Array<{ path: string }> = []
+    unsorted.push(record('f', '1', '600', 'b') + record('f', '1', '600', 'a'), (entry) => entries.push(entry))
+    unsorted.finish()
+    entries.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+    expect(entries.map((entry) => entry.path)).toEqual(['a', 'b'])
+    expect(() => parse(record('f', '1', '600', 'hardlink', '2'))).toThrow(/hard-linked files/)
+
     expect(() => parse(record('f', '1', '600', 'a') + record('f', '1', '600', 'a/child'))).toThrow(/file path is also used as a directory/)
+    expect(() => parse(record('f', '1', '600', 'a/child') + record('f', '1', '600', 'a'))).toThrow(/file path is also used as a directory/)
     expect(() => parse(record('d', '0', '755', 'Src') + record('f', '1', '600', 'src/file'))).toThrow(/case-insensitive collision/)
   })
 
