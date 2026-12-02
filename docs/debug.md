@@ -2180,6 +2180,55 @@ The exact proposal was preserved as `docs/ROADMAP.md`. D-116 was appended to `do
 **Validation boundary:** Changes were written through the GitHub connector. No local test/typecheck/lint command was run. CI is pending. Symlink tests skip on Windows when creating symlinks is not permitted. No skill scripts, sandbox, host commands, or external provider were executed.
 
 
+## DBG-134 — architecture retrieval benchmark launched a host subprocess — 2026-12-01
+
+**Finding:** `scripts/architecture-retrieval-memory-baseline.ts` instantiated the production `Subprocess` and `RetrievalGrep` bundles. The architecture benchmark therefore launched host ripgrep through `ctx.subprocess.run()` during CI. D-117 explicitly prohibits host command execution and local subprocess fallback; the benchmark's generated temporary fixture did not create an exception to that policy.
+
+**Correction in `fix/remove-host-subprocess-from-architecture-benchmark`:** Replace the host-backed retrieval service with a deterministic `FixtureRetrievalGrep` service that returns the one known candidate file created by the benchmark. Keep RetrievalRank's actual file reading, chunk generation, BM25 scoring, ranking, and memory measurements. Remove the Subprocess and RetrievalGrep imports and plugin setup. Add a D-117 source-boundary regression test that rejects either import or `ctx.subprocess` use in this benchmark. The benchmark now measures ranker memory on a fixed candidate set rather than measuring the ripgrep process itself.
+
+**Validation:** PR #213 source head `efce198fd8bc087ee8fd4b078493a3d16cf9b5a5` passed all 10 mandatory jobs in CI run #46556419353, including the architecture performance baseline and the D-117 source-boundary regression test. No local test/typecheck/lint command or local host process was invoked by the agent. The prior CI architecture benchmark did run the host-backed path identified above; this branch replaces it.
+
+
+## DBG-136 — optional router evaluation still accepts a local executable — 2026-12-01
+
+**Finding:** `scripts/eval-router.ts` imports `CommandBackend` from `scripts/router-command-backend.ts` and instantiates it when `HARNESS_ROUTER_CMD` is set. The adapter uses `child_process.spawn()` to launch the configured executable on the machine running the evaluation. It is not imported by runtime profiles or the router bundle, but the explicit script path is still a host command-execution route and conflicts with the literal D-117 prohibition unless separately authorized.
+
+**Current containment:** The environment variable is opt-in; no command was executed during this audit. The adapter remains outside `src/` and is not registered by either built-in profile. The normal router evaluation without `HARNESS_ROUTER_CMD` uses the in-process rules backend and the configured model worker.
+
+**Disposition:** Keep `HARNESS_ROUTER_CMD` unset and do not run the local command backend under D-117. Before re-enabling it, the owner must either authorize a narrowly scoped exception in a new decision or replace the adapter with an explicitly selected remote evaluation service. Do not treat moving code under `scripts/` as equivalent to eliminating host execution.
+
+
+## DBG-142 — Windows Node 22 exposed two test-timeout assumptions in the host-free benchmark PR — 2026-12-01
+
+**Finding:** PR #213 CI run #46557844244 attempt 2 failed only on Windows Node 22.12.0. The semantic sidecar compaction test still used the 1,200-update fixture from main and exceeded 60 seconds; PR #211 had already shown that 900 updates retain the 64 KiB compaction regression while fitting the Windows budget. Two expensive `profile-coding.test.ts` policy audit cases also exceeded Vitest's default 5-second per-test timeout under the Windows runner.
+
+**Correction:** Backport the same 1,200-to-900 semantic compaction fixture reduction used by PR #211, retaining append-only history, sidecar-size, and restart assertions. Give the two slow policy audit cases explicit 15-second timeouts. No runtime behavior or policy decisions change.
+
+**Validation boundary:** Fresh full Ubuntu/Windows Node 20/22 CI is required. The prior Windows run passed typecheck/lint and the architecture baseline; it failed only in the test suite. No host command was executed by this change.
+
+
+## DBG-154 — retrieval benchmark timing metadata overstated removed subprocess work — 2026-12-01
+
+**Finding:** After DBG-134 removed the host-backed ripgrep candidate search, the benchmark's workload.timing description still said elapsed time included ripgrep. New CI evidence would therefore misdescribe the measured workload.
+
+**Correction:** Updated scripts/architecture-retrieval-memory-baseline.ts to identify deterministic fixture candidate selection instead of ripgrep. The benchmark continues to measure RetrievalRank's bounded file read, line/chunk preparation, tokenization, and BM25 scoring. No host command is invoked.
+
+**Review:** P2 review thread on PR #213 was resolved after the correction. Fresh CI for the corrected head is required; no local command was run.
+
+
+## DBG-155 — router evaluation host executable adapter disabled — 2026-12-01
+
+**Severity:** P1  
+**Status:** Fix implemented on PR #213 branch; fresh CI pending.
+
+The old `scripts/eval-router.ts` read `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES`, then used `CommandBackend` to launch a configured executable through `child_process.spawn()`. The adapter was not exported from the runtime router bundle, but it remained directly importable and the evaluation script exposed a host-command route, contrary to D-117.
+
+The updated branch removes both environment-variable paths, replaces the adapter with a fail-closed compatibility stub, removes the process-launch tests and fake executable fixture, and adds regression coverage that checks the stub and scans the evaluation entrypoint for host-process access. The in-process rules and worker evaluation paths are unchanged.
+
+No local command or test was run. The new code requires fresh GitHub Actions verification. This finding closes only the router evaluation adapter; generic subprocess bundles, direct downstream construction, other scripts, and held Crabbox source remain under repository-wide reachability audit.
+
+---
+
 ## DBG-141 — in-memory semantic duplicate lookup copied and scanned all facts — 2026-12-01
 
 **Finding:** The non-persistent `SemanticFactStore.put()` duplicate check constructed `[...memoryFacts.values()]` and linearly scanned all active facts for matching text. `findByText()` repeated a linear scan. At the configured in-memory quota (up to 100,000 facts), each duplicate check allocated a full values array and performed O(n) text normalization/comparison, unlike the persistent store's `byText` index.

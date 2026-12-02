@@ -24,6 +24,14 @@ describe('D-117 host process execution boundary', () => {
     expect(imports).toEqual(['bundles/subprocess/index.ts'])
   })
 
+  it('keeps the architecture retrieval-memory benchmark independent of host subprocess execution', () => {
+    const benchmark = readFileSync(join(__dirname, '..', 'scripts', 'architecture-retrieval-memory-baseline.ts'), 'utf8')
+    expect(benchmark).toContain('FixtureRetrievalGrep')
+    expect(benchmark).not.toMatch(/from\s+['"][^'"]*subprocess\/index\.js['"]/)
+    expect(benchmark).not.toMatch(/from\s+['"][^'"]*retrieval-grep\/index\.js['"]/)
+    expect(benchmark).not.toContain('ctx.subprocess')
+  })
+
   it('keeps the generic host subprocess service isolated to the held Crabbox adapter', () => {
     const consumers = sourceFiles(sourceRoot).flatMap((path) => {
       const source = readFileSync(path, 'utf8')
@@ -34,5 +42,31 @@ describe('D-117 host process execution boundary', () => {
     })
 
     expect(consumers).toEqual(['bundles/sandbox-crabbox/index.ts'])
+  })
+})
+
+describe('D-117 evaluation script boundary', () => {
+  it('does not expose a host executable through router evaluation', () => {
+    const scripts = join(__dirname, '..', 'scripts')
+    const evaluation = readFileSync(join(scripts, 'eval-router.ts'), 'utf8')
+    const retiredAdapter = readFileSync(join(scripts, 'router-command-backend.ts'), 'utf8')
+
+    expect(evaluation).not.toMatch(/child_process|HARNESS_ROUTER_CMD|HARNESS_ROUTER_FILES|CommandBackend/)
+    expect(retiredAdapter).not.toMatch(/child_process|\b(?:spawn|exec|execFile)\s*\(/)
+    expect(retiredAdapter).toMatch(/host command execution is disabled under D-117/)
+  })
+})
+
+
+describe('D-117 retired host-only scripts', () => {
+  it('keeps desktop benchmark and paused-lock scripts fail-closed', () => {
+    const scripts = join(__dirname, '..', 'scripts')
+    const tauriBenchmark = readFileSync(join(scripts, 'tauri-benchmark.ps1'), 'utf8')
+    const pausedLock = readFileSync(join(scripts, 'test-windows-paused-lock.ps1'), 'utf8')
+
+    expect(tauriBenchmark).toContain('disabled under D-117')
+    expect(tauriBenchmark).not.toMatch(/npm exec|Start-Process|Stop-Process|Start-Sleep/)
+    expect(pausedLock).toContain('disabled under D-117')
+    expect(pausedLock).not.toMatch(/PsSuspend|npm run test|vitest\.cmd/)
   })
 })

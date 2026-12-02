@@ -1,4 +1,26 @@
+## 2026-12-01 current state
+
+- Default branch baseline remains f10b42d431d1def70272ffd543945ea078340f48; no PR has been merged in this continuation.
+- PR #209 passed all 10 jobs in CI #1581. PR #210 passed all 10 jobs in CI #1595. PR #212 passed all 10 jobs in CI #1612. PR #213 passed all 10 jobs in CI #1609 and now contains the AUD-060 router host-execution fix.
+- PR #211 is still in CI #1611. Its stricter compaction test proves the compaction method is called and the sidecar is reduced; its slow profile/workspace setup tests now have explicit 30-second timeouts. Earlier run #1601 had unrelated default-timeout failures on Ubuntu Node 22.
+- PR #215 is stacked on PR #209. The controlled CI #1603 experiment showed that 256-row vector upserts reduce 100k-fact p50 RSS delta from 902 MB to 193 MB and p50 reindex time from 128.245 s to 34.056 s. The production default is now 256; CI #1623 is verifying the default change.
+- PR #214 was closed as superseded by PR #213 after its router fix and tests were integrated into #213.
+- PR #212's early count check bounds provider-side enumeration work, but the Vercel SDK readdir still allocates the full child array. Streaming enumeration remains a follow-up.
+- Phase 4 byte transfer, remote no-follow reads/writes, manifest hashes, quotas, secret exclusion, staged atomic apply and restart recovery remain incomplete.
+- The full D-110/D-117 source reachability audit remains open. COMMAND_TOOL stays disabled. Live Vercel acceptance remains deferred until implementation and tests are complete and owner-authorized egress is available.
+- No local host command, local test, Docker/WSL/Crabbox probe, or live Vercel acceptance was run.
+
 # Current project state
+
+## 2026-12-01 latest audit and CI state
+
+- PR #209 filesystem branch head `31602eaac1b195523c42937487161007f533d92c` includes the dangling-symlink parent guard and the 100k-live-fact semantic page benchmark refresh. Earlier filesystem code head `936c623d938592acf741eed169643f39954f27ff` passed all 10 jobs in run #46553015006; dangling-symlink/docs evidence head `dffc333d32ae92749ebeb284f48f8923e6697c33` passed all 10 jobs in run #46553859083. The latest 3160 head is under CI run #46555865923. Same-process edit serialization, Windows path-case queue keys, parent identity checks, and guarded fallback cleanup are implemented. Cross-process edit CAS and the narrow portable-Node TOCTOU boundary remain explicit limits.
+- PR #210 semantic text index passed full CI run #46540968450 and remains open/unmerged.
+- PR #211's 900-update Windows semantic compaction test correction passed all 10 jobs in run #46552915874. The failure-ledger whole-word resolution fix and regression tests are included in that passing head.
+- PR #212 adds early local `maxEntries` enforcement after provider `readdir()`, hard-link rejection (`nlink === 1` for regular files), and tests for symlink, special-file, secret-path, case-collision, outside-root, hard-link, and quota behavior. Current head `0226b89a0657b3a4c06b3c1a31794f16197c481f` is under full CI run #46555863585. SDK-internal `readdir()` allocation remains unbounded.
+- PR #213 removes host ripgrep execution from the architecture retrieval-memory benchmark and adds a D-117 regression guard. Head `efce198fd8bc087ee8fd4b078493a3d16cf9b5a5` passed all 10 mandatory CI jobs in run #46556419353, including Ubuntu/Windows Node 20.19.0/22.12.0, the architecture baseline, and `ci-pass`. The informational acceptance job did not run live Vercel acceptance.
+- AUD-060 is fixed on this branch: the router evaluation script no longer accepts `HARNESS_ROUTER_CMD`/`HARNESS_ROUTER_FILES`, and the old CommandBackend is a fail-closed stub. Regression tests guard the script and adapter. Full CI for the updated PR is pending. Unused Crabbox source and direct downstream subprocess construction remain under reachability audit.
+- Live Vercel acceptance remains deferred. No live provider execution is claimed, and `COMMAND_TOOL` remains disabled.
 
 ## 2026-11-21 current verified state
 

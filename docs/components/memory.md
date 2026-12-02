@@ -18,7 +18,6 @@ Composes the episodic and hot memory tiers behind `ctx.memory`. It records one l
 - `MemorySemantic` accepts `maxPendingOperations` to bound serialized semantic mutations and reads per service instance. It defaults to 256 outstanding operations and is hard-capped at 4096.
 - `MemorySemantic` accepts `reindexBatchSize` to bound facts embedded and vector-upserted per reindex batch. It defaults to 64 and is hard-capped at 1000.
 - Persistent and in-memory semantic stores enforce hard ceilings for the active searchable-fact quota (`maxFacts`, default 10000, maximum 100000), serialized per-fact bytes (`maxFactBytes`, default 8192, maximum 16384), text length (`maxTextChars`, default 1000, maximum 8192), and rationale length (`maxWhyChars`, default 500, maximum 4096). At the active-fact cap, new IDs are rejected; replacing an existing ID remains allowed. These quotas never auto-delete durable history.
-- The in-memory semantic store maintains a text-to-ID map alongside its ID map, so duplicate detection and `findByText()` use indexed lookups rather than scanning and copying every active fact on each operation. Replacements remove the prior text key and deletes remove the matching key.
 - Persistent semantic facts use append-only `semantic.events.jsonl` plus rebuildable `semantic.index.jsonl` and `semantic.index.meta.json`. A validated legacy `semantic.json` array is imported once and retained unchanged as a backup. ID lookup, text deduplication, and semantic query hit hydration use indexed byte ranges. The disposable sidecar is compacted to live facts after rebuild and when its size exceeds `max(64 KiB, activeFactCount × 256 bytes)`, so repeated replacements/deletions do not make warm-start metadata proportional to event history. The authoritative event log is never compacted or deleted.
 - `deriveLessons` defaults to false. When enabled, lessons are templated only from harness facts in the session log, never model or file text.
 - `injectHot` defaults to true. The hot tier is added as a system section at order 10.
@@ -43,3 +42,5 @@ Composes the episodic and hot memory tiers behind `ctx.memory`. It records one l
 
 ---
 **Next:** Return to [`context.md`](../../context.md).
+
+- The in-memory semantic store maintains a text-to-ID map alongside its ID map, so duplicate detection and `findByText()` use indexed lookups rather than scanning and copying every active fact on each operation. Replacements remove the prior text key and deletes remove the matching key.

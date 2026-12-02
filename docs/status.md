@@ -1,4 +1,30 @@
+## 2026-12-01 continuation checkpoint
+
+- PR #209 CI #1581: all 10 jobs passed.
+- PR #210 CI #1595: all 10 jobs passed.
+- PR #212 CI #1612: all 10 jobs passed; early provider directory quota rejection is covered by a regression test. Remaining limitation: SDK readdir allocates the full child array before the provider can inspect its length.
+- PR #213 CI #1609: all 10 jobs passed; AUD-060 host router executable route and retrieval benchmark host subprocess are disabled. PR #214 was closed as superseded.
+- PR #211 CI #1611: running. Compaction threshold test and slow-test timeout adjustments are included.
+- PR #215 CI #1623: running. Controlled experiment CI #1603 passed and supports changing the production reindex default to 256.
+- Phase 4 byte transfer/apply and live Vercel acceptance remain pending. No live provider test or host command was run.
+
+## 2026-12-01 AUD-060 router host execution removed (updated PR #213)
+
+- Removed `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES` from `scripts/eval-router.ts`; the evaluation uses only in-process rules and worker backends.
+- Replaced the former arbitrary host process adapter with a fail-closed `CommandBackend` compatibility stub. Removed its fake executable fixture and process-launch tests. Added a regression test that asserts the stub throws and static checks that guard the evaluation script.
+- No host executable or local test was run. Updated PR #213 requires a fresh full GitHub Actions matrix before this finding is verified.
+- The broader D-110/D-117 audit remains open for generic subprocess consumers, retrieval bundles, CI/test helpers, Git metadata helpers, and unused Crabbox source.
+
 # Historical status log
+
+## 2026-12-01 D-117 architecture benchmark audit
+
+- Found that `scripts/architecture-retrieval-memory-baseline.ts` launched host ripgrep through the generic `Subprocess` service during the CI architecture benchmark. This conflicts with D-117's no-host-command rule.
+- The audit branch replaces host-backed `RetrievalGrep` with a deterministic fixture candidate provider. RetrievalRank still performs real file reads, chunking, BM25 scoring, ranking, and memory measurement. The benchmark no longer measures ripgrep execution.
+- AUD-060 remains open: `HARNESS_ROUTER_CMD` in `scripts/eval-router.ts` can launch a configured local executable through the evaluation-only `CommandBackend`. It was not executed. Keep the variable unset until a new owner decision authorizes a narrow exception or the adapter is replaced by a remote evaluation service.
+- PR #213 head `efce198fd8bc087ee8fd4b078493a3d16cf9b5a5` passed all 10 mandatory CI jobs in run #46556419353, including Ubuntu/Windows Node 20.19.0/22.12.0 and the architecture benchmark. The informational acceptance job did not run live provider acceptance.
+- This does not close the full D-110/D-117 audit. The evaluation-only command backend, unused Crabbox provider source, generic direct construction, and all downstream call paths still require reachability review. No local host command was invoked by the agent; prior CI used the host-backed benchmark path identified above, and this branch removes that path.
+
 
 > This file is a dated implementation history, not the active project status. Use [STATE.md](STATE.md) for verified current state and [ROADMAP.md](ROADMAP.md) for the active completion order.
 

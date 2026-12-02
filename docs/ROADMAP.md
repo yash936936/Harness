@@ -1,3 +1,17 @@
+## 2026-12-01 active continuation status
+
+PR #209, #210, #212 and #213 have passing full CI runs (#1581, #1595, #1612 and #1609 respectively). PR #211 is awaiting its updated CI #1611. PR #215 is stacked on PR #209 and is verifying the measured 256-row production reindex default in CI #1623. PR #214 was closed after its router fix was integrated into #213.
+
+The 100,000-fact experiment reduced p50 reindex RSS delta from 902 MB to 193 MB and p50 time from 128.245 s to 34.056 s. The production default is now 256; fresh full CI is pending.
+
+Next work after current PR verification:
+1. Finish PR #211's Windows/Ubuntu CI and resolve any remaining timeout or compaction issue without weakening assertions.
+2. Finish PR #215's production-default CI and update the benchmark record from the default path.
+3. Continue provider-backed streaming enumeration and bounded remote byte reads/writes.
+4. Implement digest-checked manifests, quotas/secret exclusion, staged atomic apply and restart recovery.
+5. Complete the D-110/D-117 source reachability audit.
+6. Run live Vercel acceptance last, with explicit owner-approved egress and credentials.
+
 # Roadmap: Harness audit closeout and scalable architecture
 
 ## 2026-11-21 unified completion loop: current status
@@ -16,7 +30,7 @@ Main baseline: `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #165 merged). Post
 **Still open**
 1. Phase 3: interruption during the source append itself; semantic reindex metadata scans; large prepared chunk lists outside retrieval-rank; large-store/large-file memory evidence; full semantic reindex/recovery stress; remaining source audit. PR #174 closes cross-process session-log cursor invalidation; PR #177 adds bounded retrieval-rank preparation.
 2. Phase 4: SQLite-backed workspace session metadata and ownership/fencing integration; task-scoped lifecycle; provider-enforced operation/path/expiry capabilities and revocation; byte-level secret-safe snapshot transfer; bounded result collection; hash-based conflict detection and governed apply; crash recovery and cleanup.
-3. D-110/D-117: built-in profile paths are restricted and the host-executable CommandBackend has been moved out of the runtime router bundle into an evaluation-only script. Generic Subprocess, retrieval bundles, Crabbox source, other scripts, desktop paths, and downstream direct construction still need a repository-wide reachability audit.
+3. D-110/D-117: built-in profile paths are restricted; PR #213 removes host ripgrep from the architecture retrieval-memory benchmark and disables the router's host executable adapter. `HARNESS_ROUTER_CMD` and `HARNESS_ROUTER_FILES` are removed, and CommandBackend fails closed (AUD-060). Full CI for the updated PR is pending. Generic Subprocess, retrieval bundles, Crabbox source, other scripts, desktop paths, and downstream direct construction still need a repository-wide reachability audit.
 4. Final acceptance: migration safety, crash recovery, full compatibility and cross-platform matrix, documentation consistency, and live Vercel acceptance.
 5. Live Vercel acceptance is owner-run and requires explicit project egress authorization and credentials. The CI job named `acceptance gates NOT RUN` is informational only and is never counted as live acceptance.
 
