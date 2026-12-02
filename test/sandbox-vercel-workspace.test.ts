@@ -27,6 +27,7 @@ afterEach(async () => {
 
 function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean; stagingCleanupFails?: boolean; deleteWorkspaceOperationName?: string } = {}) {
   const calls: unknown[] = []
+  let snapshotCount = 0
   let stdoutIndex = 0
   let hashIndex = 0
   const sandboxes = new Map<string, VercelWorkspaceSandbox>()
@@ -109,12 +110,6 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
       }
       sandboxes.set(request.name, created)
       return created
-    },
-    async get(request) {
-      calls.push(['get', request])
-      const found = sandboxes.get(request.name)
-      if (!found || deleted.has(request.name)) throw Object.assign(new Error('not found'), { status: 404 })
-      return found
     },
     async list(request) {
       calls.push(['list', request])
@@ -1109,10 +1104,10 @@ describe('Vercel task-scoped workspace provider', () => {
       snapshotExpiration: 120_000,
       keepLastSnapshots: { count: 1, deleteEvicted: true },
       tags: {
-        harness_provider: initialCreate[1].tags.harness_provider,
+        harness_provider: initialCreate[1].tags.harness_provider!,
         harness_scope: readerDigest,
-        harness_owner_lease: initialCreate[1].tags.harness_owner_lease,
-        harness_fence: initialCreate[1].tags.harness_fence,
+        harness_owner_lease: initialCreate[1].tags.harness_owner_lease!,
+        harness_fence: initialCreate[1].tags.harness_fence!,
       },
     })
     const foreignName = 'harness-workspace-operation-00000000-0000-4000-8000-000000000002'
