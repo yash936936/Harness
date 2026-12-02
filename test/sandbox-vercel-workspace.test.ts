@@ -25,7 +25,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true })
 })
 
-function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean; stagingCleanupFails?: boolean; deleteWorkspaceOperationName?: string } = {}) {
+function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUserHomeDir?: string; realpath?: (path: string) => string; directoryEntries?: readonly { readonly name: string }[]; entryNlink?: number; stdout?: string; stderr?: string; readOutput?: string; findOutput?: string; stdoutOutputs?: string[]; hashOutputs?: string[]; waitMs?: number; killFails?: boolean; hashOutput?: string; deleteSnapshotReaderFails?: boolean; listFails?: boolean; stagingCleanupFails?: boolean; deleteWorkspaceOperationName?: string; wrongScopeOnRestore?: boolean } = {}) {
   const calls: unknown[] = []
   let snapshotCount = 0
   let stdoutIndex = 0
@@ -65,7 +65,9 @@ function fakeClient(options: { createUserFails?: boolean; homeDir?: string; asUs
   const client: VercelWorkspaceClient = {
     async create(request) {
       calls.push(['create', request])
-      let tags = request.tags
+      let tags = options.wrongScopeOnRestore && request.source
+        ? { ...request.tags, harness_scope: 'wrong-scope' }
+        : request.tags
       const created: VercelWorkspaceSandbox = {
         name: request.name,
         get tags() { return tags },
@@ -224,6 +226,7 @@ describe('Vercel workspace tree enumeration security', () => {
       expectedState: 'ready',
       nextState: 'running',
     })
+    const snapshotsBefore = fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot').length
     await expect(provider.createSnapshot({
       workspaceId: session.workspaceId,
       projectId: session.projectId,
@@ -233,7 +236,8 @@ describe('Vercel workspace tree enumeration security', () => {
       fencingToken: session.fencingToken!,
       limits: TREE_LIMITS,
     })).rejects.toThrow(/invalid state/)
-    expect(fake.calls.some((call) => Array.isArray(call) && ['run', 'snapshot'].includes(String(call[0])))).toBe(false)
+    expect(fake.calls.some((call) => Array.isArray(call) && call[0] === 'run')).toBe(false)
+    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(snapshotsBefore)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
@@ -304,7 +308,7 @@ describe('Vercel workspace tree enumeration security', () => {
       Array.isArray(call) && call[0] === 'run' &&
       (call[1] as { args?: string[] }).args?.[1]?.includes('workspace-hash-failed'))
     expect(hashCommand).toBeDefined()
-    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(3)
+    expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'snapshot')).toHaveLength(2)
     await runtime.close(session.workspaceId, 'test cleanup')
   })
 
@@ -1323,7 +1327,7 @@ describe('Vercel task-scoped workspace provider', () => {
     await expect(runtime.open({
       taskId: 'task-create-fail', sessionId: 'session-create-fail', idempotencyKey: 'open-create-fail', ttlMs: 120_000,
     })).rejects.toThrow(/user creation failed/)
-    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: true }])
+    expect(fake.calls).toContainEqual(['delete', { deleteOrphanSnapshots: false }])
     expect(fake.calls.filter((call) => Array.isArray(call) && call[0] === 'delete')).toHaveLength(1)
   })
 
@@ -1334,6 +1338,7 @@ describe('Vercel task-scoped workspace provider', () => {
     const now = () => Date.parse('2026-11-21T00:00:00.000Z')
     const leases = new SQLiteLeaseStore(databasePath, { now, maxLeaseTtlMs: 300_000 })
     const sessions = new SQLiteWorkspaceStore(databasePath, { now })
+    const snapshots = new SQLiteWorkspaceSnapshotStore(databasePath, { now })
     const fake = fakeClient()
     const provider = new VercelWorkspaceSessionProvider({
       client: fake.client,
@@ -1343,6 +1348,8 @@ describe('Vercel task-scoped workspace provider', () => {
         redact(text) { return text },
       },
       sessions,
+      snapshots,
+      checkpoints: snapshots,
       leases,
       ownerId: 'owner-1',
       now,
@@ -1643,7 +1650,7 @@ describe('Vercel task-scoped workspace provider', () => {
   })
 
   it('rejects a sandbox whose durable scope tags do not match the SQLite session', async () => {
-    const { fake, provider, runtime, sessions } = await setup()
+    const { fake, provider, runtime, sessions } = await setup({ wrongScopeOnRestore: true })
     const session = await runtime.open({ taskId: 'task-3', sessionId: 'session-3', idempotencyKey: 'open-3', ttlMs: 120_000 })
     const capability = await runtime.issueCapability({
       workspaceId: session.workspaceId,
@@ -1659,9 +1666,6 @@ describe('Vercel task-scoped workspace provider', () => {
       expectedState: 'ready',
       nextState: 'running',
     })
-    const create = fake.calls.find((call) => Array.isArray(call) && call[0] === 'create') as [string, { name: string; tags: Record<string, string> }]
-    create[1].tags.harness_scope = 'wrong-scope'
-
     await expect(provider.execute(session.workspaceId, capability, {
       command: 'node', args: [], cwd: '.', timeoutMs: 1_000, maxOutputBytes: 100,
     })).rejects.toThrow(/remote sandbox identity/)
@@ -1700,7 +1704,7 @@ describe('Vercel task-scoped workspace provider', () => {
   it('streams provider-backed workspace metadata only with a scoped list capability', async () => {
     const stdout = findRecord('f', '5', '644', '1', 'src/file with spaces.ts') +
       findRecord('d', '0', '755', '2', 'src')
-    const { fake, provider, runtime } = await setup({ stdout })
+    const { fake, provider, runtime } = await setup({ findOutput: stdout })
     const session = await runtime.open({
       taskId: 'task-list-files',
       sessionId: 'session-list-files',
