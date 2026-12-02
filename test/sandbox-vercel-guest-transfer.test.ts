@@ -61,7 +61,7 @@ describe('guest no-follow workspace transfer helpers', () => {
       mkdirSync(join(workspace, 'nested'), { recursive: true })
       const bytes = Buffer.from([0, 1, 2, 3, 254, 255, 10, 13, 0, 42, 99])
       writeFileSync(join(workspace, 'nested', 'file.bin'), bytes)
-      expect(await readGuestFile(workspace, 'nested/file.bin', bytes, 2)).toEqual(bytes)
+      expect(await readGuestFile(workspace, 'nested/file.bin', bytes, 3)).toEqual(bytes)
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
@@ -282,7 +282,6 @@ describe('guest no-follow workspace transfer helpers', () => {
     const outside = temporaryDirectory()
     try {
       mkdirSync(join(temp, 'workspace'))
-      mkdirSync(outside)
       symlinkSync(outside, join(temp, 'workspace', 'linked'), 'dir')
       const bytes = Buffer.from('must not escape')
       const stagingPath = 'upload-2'
