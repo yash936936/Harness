@@ -37,11 +37,11 @@ A host integration registers `VercelSandboxProvider` with `ctx.sandbox` for one-
 
 | File | Exports | Responsibility (first header-comment line) |
 |---|---|---|
-| `src/bundles/sandbox-vercel/guest-transfer.ts` | `WORKSPACE_READ_SCRIPT`, `WORKSPACE_HASH_SCRIPT`, `WORKSPACE_WRITE_SCRIPT` | Guest-side no-follow workspace byte transfer scripts. |
+| `src/bundles/sandbox-vercel/guest-transfer.ts` | `WORKSPACE_READ_SCRIPT`, `WORKSPACE_HASH_SCRIPT`, `WORKSPACE_WRITE_SCRIPT`, `WORKSPACE_INSTALL_SCRIPT`, `WORKSPACE_DELETE_SCRIPT`, `WORKSPACE_CLEANUP_STAGING_SCRIPT` | Guest-side no-follow workspace byte transfer scripts. |
 | `src/bundles/sandbox-vercel/index.ts` | `VercelSandboxCommand`, `VercelSandboxHandle`, `VercelSandboxClient`, `VercelSandboxConfig`, `VercelSandboxProvider` | Vercel Sandbox remote provider adapter. |
 | `src/bundles/sandbox-vercel/transfer-streams.ts` | `WorkspaceRemoteEntry`, `WorkspaceFindRecordParser`, `BoundedBase64Decoder`, `WorkspaceStdinCommand`, `WorkspaceReadCommand`, `WorkspaceTransferRemoteUser`, `createWorkspaceTransferFileFromLogs`, `createWorkspaceTransferReadFile` | Bounded remote workspace byte readers, decoders, and staging writers. |
 | `src/bundles/sandbox-vercel/workspace-filesystem.ts` | `VercelWorkspaceFileEntry`, `VercelWorkspaceFileStat`, `VercelWorkspaceFileSystem`, `WorkspaceTreeEntry`, `WorkspaceTreeEnumeration` | **(no header comment)** |
-| `src/bundles/sandbox-vercel/workspace.ts` | `VercelWorkspaceCommand`, `VercelWorkspaceUser`, `VercelWorkspaceSandbox`, `VercelWorkspaceClient`, `VercelWorkspaceEgressGate`, `VercelWorkspaceProviderOptions`, `VercelWorkspaceSessionProvider` | Task-scoped Vercel Sandbox workspace session provider; persistent lifecycle remains D-118 non-compliant. |
+| `src/bundles/sandbox-vercel/workspace.ts` | `VercelWorkspaceCommand`, `VercelWorkspaceUser`, `VercelWorkspaceSandbox`, `VercelWorkspaceClient`, `VercelWorkspaceEgressGate`, `VercelWorkspaceProviderOptions`, `VercelWorkspaceSessionProvider` | Checkpointed, task-scoped Vercel Sandbox workspace session provider. |
 
 **Imports other areas:** `app-core`, `architecture`, `sandbox`
 
