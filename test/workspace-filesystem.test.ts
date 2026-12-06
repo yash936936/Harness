@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { enumerateWorkspaceTree, type VercelWorkspaceFileStat } from '../src/bundles/sandbox-vercel/workspace-filesystem.js'
+import { createWorkspaceSnapshotManifestFromTree, enumerateWorkspaceTree, type VercelWorkspaceFileStat, type WorkspaceTreeEnumeration } from '../src/bundles/sandbox-vercel/workspace-filesystem.js'
 import type { WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 
 const limits: WorkspaceTransferLimits = {
@@ -34,6 +34,66 @@ function filesystem(tree: Record<string, readonly string[]>, stats: Record<strin
 }
 
 describe('Vercel workspace filesystem enumeration', () => {
+  it('builds a sorted content-hashed manifest from bounded metadata', async () => {
+    const tree: WorkspaceTreeEnumeration = {
+      entries: [
+        { path: 'src', kind: 'directory', sizeBytes: 0, mode: 0o755 },
+        { path: 'src/a.txt', kind: 'file', sizeBytes: 3, mode: 0o644 },
+        { path: 'src/b.bin', kind: 'file', sizeBytes: 2, mode: 0o600 },
+      ],
+      fileCount: 2,
+      totalBytes: 5,
+    }
+    const hashed: string[] = []
+    const manifest = await createWorkspaceSnapshotManifestFromTree({
+      snapshotId: 'snapshot-1',
+      projectId: 'project-1',
+      taskId: 'task-1',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      tree,
+      limits,
+      async hashFile(entry) {
+        hashed.push(entry.path)
+        return entry.path.endsWith('a.txt') ? 'a'.repeat(64) : 'b'.repeat(64)
+      },
+    })
+    expect(hashed).toEqual(['src/a.txt', 'src/b.bin'])
+    expect(manifest.entries.map((entry) => entry.path)).toEqual(['src', 'src/a.txt', 'src/b.bin'])
+    expect(manifest.totalBytes).toBe(5)
+    expect(manifest.manifestSha256).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it('rejects unsorted, secret-bearing, and inconsistent snapshot metadata before hashing', async () => {
+    const hashFile = async () => 'a'.repeat(64)
+    const base = {
+      snapshotId: 'snapshot-2',
+      projectId: 'project-1',
+      taskId: 'task-1',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      limits,
+      hashFile,
+    }
+    const unsorted: WorkspaceTreeEnumeration = {
+      entries: [
+        { path: 'z.txt', kind: 'file', sizeBytes: 1, mode: 0o644 },
+        { path: 'a.txt', kind: 'file', sizeBytes: 1, mode: 0o644 },
+      ],
+      fileCount: 2,
+      totalBytes: 2,
+    }
+    await expect(createWorkspaceSnapshotManifestFromTree({ ...base, tree: unsorted })).rejects.toThrow(/metadata is not canonical/)
+    const secret: WorkspaceTreeEnumeration = {
+      entries: [{ path: '.env', kind: 'file', sizeBytes: 1, mode: 0o600 }],
+      fileCount: 1,
+      totalBytes: 1,
+    }
+    await expect(createWorkspaceSnapshotManifestFromTree({ ...base, tree: secret })).rejects.toThrow(/metadata is not canonical/)
+    await expect(createWorkspaceSnapshotManifestFromTree({
+      ...base,
+      tree: { entries: [{ path: 'a.txt', kind: 'file', sizeBytes: 1, mode: 0o644 }], fileCount: 1, totalBytes: 2 },
+    })).rejects.toThrow(/totals do not match/)
+  })
+
   it('returns sorted metadata and enforces file and aggregate quotas', async () => {
     const fs = filesystem(
       { '/home/harness/workspace': ['z.txt', 'src'], '/home/harness/workspace/src': ['a.ts'] },
@@ -119,6 +179,17 @@ describe('Vercel workspace filesystem enumeration', () => {
     await expect(enumerateWorkspaceTree(oversized, '/home/harness/workspace', {
       ...limits, maxEntries: 2, maxFiles: 1,
     })).rejects.toThrow(/entry count/)
+  })
+
+  it('rejects ASCII control characters before per-entry metadata calls', async () => {
+    let lstatCalls = 0
+    const fs = {
+      async readdir() { return [{ name: 'line\\nfeed' }] },
+      async lstat() { lstatCalls++; return stat('file') },
+      async realpath(path: string) { return path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', limits)).rejects.toThrow(/invalid directory entry/)
+    expect(lstatCalls).toBe(0)
   })
 
   it('rejects duplicate and case-colliding names returned by the provider', async () => {

@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto'
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, linkSync, writeFileSync, renameSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, chmodSync, symlinkSync, linkSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PassThrough, Readable } from 'node:stream'
+import { PassThrough, Readable, Writable } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import {
   runGuestWorkspaceRead,
   runGuestWorkspaceWrite,
+  runGuestWorkspaceInstall,
+  runGuestWorkspaceDelete,
 } from '../src/bundles/sandbox-vercel/guest-transfer.js'
 import {
   createWorkspaceTransferFileFromLogs,
@@ -59,7 +61,41 @@ describe('guest no-follow workspace transfer helpers', () => {
       mkdirSync(join(workspace, 'nested'), { recursive: true })
       const bytes = Buffer.from([0, 1, 2, 3, 254, 255, 10, 13, 0, 42, 99])
       writeFileSync(join(workspace, 'nested', 'file.bin'), bytes)
-      expect(await readGuestFile(workspace, 'nested/file.bin', bytes, 2)).toEqual(bytes)
+      expect(await readGuestFile(workspace, 'nested/file.bin', bytes, 3)).toEqual(bytes)
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('computes a file digest without retaining its base64 output', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(workspace)
+      const bytes = Buffer.from([0, 1, 2, 255, 254, 253])
+      writeFileSync(join(workspace, 'binary.bin'), bytes)
+      const sink = new Writable({ write(_chunk, _encoding, callback) { callback() } })
+      const digest = await runGuestWorkspaceRead(fs, crypto, sink, [
+        workspace, 'binary.bin', String(bytes.length), '-', String(limits.maxFileBytes), '3',
+      ])
+      expect(digest).toBe(sha256(bytes))
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('rejects a file whose mode differs from enumerated metadata', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(workspace)
+      const filePath = join(workspace, 'mode.bin')
+      const bytes = Buffer.from('mode binding')
+      writeFileSync(filePath, bytes)
+      chmodSync(filePath, 0o644)
+      await expect(runGuestWorkspaceRead(fs, crypto, new PassThrough(), [
+        workspace, 'mode.bin', String(bytes.length), '-', String(limits.maxFileBytes), '7', String(0o600),
+      ])).rejects.toThrow(/metadata changed or is not transferable/)
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
@@ -150,6 +186,41 @@ describe('guest no-follow workspace transfer helpers', () => {
     }
   })
 
+  it.skipIf(process.platform !== 'linux')('rejects a workspace root replaced during a read', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      const outside = join(temp, 'outside')
+      mkdirSync(workspace)
+      mkdirSync(outside)
+      const bytes = Buffer.from('root replacement')
+      writeFileSync(join(workspace, 'file.bin'), bytes)
+      writeFileSync(join(outside, 'file.bin'), bytes)
+      let swapped = false
+      const guardedFs = new Proxy(fs, {
+        get(target, property) {
+          if (property === 'readSync') {
+            return (...args: Parameters<typeof fs.readSync>) => {
+              const result = target.readSync(...args)
+              if (!swapped) {
+                swapped = true
+                renameSync(workspace, join(temp, 'workspace-old'))
+                symlinkSync(outside, workspace, 'dir')
+              }
+              return result
+            }
+          }
+          return Reflect.get(target, property, target)
+        },
+      }) as typeof fs
+      await expect(runGuestWorkspaceRead(guardedFs, crypto, new PassThrough(), [
+        workspace, 'file.bin', String(bytes.length), '-', String(limits.maxFileBytes), '7',
+      ])).rejects.toThrow()
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
   it.skipIf(process.platform !== 'linux')('writes a verified file into private staging without replacing an existing target', async () => {
     const temp = temporaryDirectory()
     try {
@@ -172,6 +243,75 @@ describe('guest no-follow workspace transfer helpers', () => {
         String(limits.maxFileBytes), '5',
       ])).rejects.toThrow(/already exists/)
       expect(readFileSync(staged)).toEqual(bytes)
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+
+  it.skipIf(process.platform !== 'linux')('installs a verified staged file without following destination symlinks', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(workspace)
+      const bytes = Buffer.from('verified staged install')
+      const stagingPath = 'upload-1'
+      await runGuestWorkspaceWrite(fs, crypto, Readable.from([bytes]), [
+        temp, stagingPath, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
+      ])
+      await runGuestWorkspaceInstall(fs, crypto, [
+        temp, stagingPath, 'src/nested/file.txt', String(bytes.length), sha256(bytes), String(0o644), 'create',
+      ])
+      const installed = join(workspace, 'src', 'nested', 'file.txt')
+      expect(readFileSync(installed)).toEqual(bytes)
+      expect(statSync(installed).mode & 0o777).toBe(0o644)
+      expect(fs.existsSync(join(temp, '.harness-transfer', stagingPath))).toBe(false)
+      await runGuestWorkspaceWrite(fs, crypto, Readable.from([bytes]), [
+        temp, stagingPath, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
+      ])
+      await expect(runGuestWorkspaceInstall(fs, crypto, [
+        temp, stagingPath, 'src/nested/file.txt', String(bytes.length), sha256(bytes), String(0o644), 'create',
+      ])).rejects.toThrow()
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform !== 'linux')('rejects staged installs through a symlinked workspace parent', async () => {
+    const temp = temporaryDirectory()
+    const outside = temporaryDirectory()
+    try {
+      mkdirSync(join(temp, 'workspace'))
+      symlinkSync(outside, join(temp, 'workspace', 'linked'), 'dir')
+      const bytes = Buffer.from('must not escape')
+      const stagingPath = 'upload-2'
+      await runGuestWorkspaceWrite(fs, crypto, Readable.from([bytes]), [
+        temp, stagingPath, String(bytes.length), sha256(bytes), String(limits.maxFileBytes), '7',
+      ])
+      await expect(runGuestWorkspaceInstall(fs, crypto, [
+        temp, stagingPath, 'linked/escaped.txt', String(bytes.length), sha256(bytes), String(0o644),
+      ])).rejects.toThrow()
+      expect(fs.existsSync(join(outside, 'escaped.txt'))).toBe(false)
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
+
+  it.skipIf(process.platform !== 'linux')('deletes only a regular file whose base digest still matches', async () => {
+    const temp = temporaryDirectory()
+    try {
+      const workspace = join(temp, 'workspace')
+      mkdirSync(join(workspace, 'src'), { recursive: true })
+      const bytes = Buffer.from('base version')
+      const path = join(workspace, 'src', 'file.txt')
+      writeFileSync(path, bytes)
+      await expect(runGuestWorkspaceDelete(fs, crypto, [temp, 'src/file.txt', '0'.repeat(64)]))
+        .rejects.toThrow(/base digest conflict/)
+      expect(readFileSync(path)).toEqual(bytes)
+      await runGuestWorkspaceDelete(fs, crypto, [temp, 'src/file.txt', sha256(bytes)])
+      expect(fs.existsSync(path)).toBe(false)
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
@@ -287,9 +427,9 @@ describe('bounded workspace transfer log reader', () => {
     }
   })
 
-  it('splits decoded data to the configured one- or two-byte chunk limit', async () => {
+  it('splits decoded data to the configured three-byte chunk limit', async () => {
     const bytes = Buffer.from([0, 1, 2, 3, 4, 5, 6])
-    const smallLimits = { ...limits, chunkBytes: 2 }
+    const smallLimits = { ...limits, chunkBytes: 3 }
     const fake = command([{ stream: 'stdout', data: bytes.toString('base64') }])
     const file = createWorkspaceTransferFileFromLogs({
       path: 'src/small.bin',
@@ -300,7 +440,7 @@ describe('bounded workspace transfer log reader', () => {
     })
     const output: Buffer[] = []
     for await (const chunk of file.chunks) {
-      expect(chunk.bytes.byteLength).toBeLessThanOrEqual(2)
+      expect(chunk.bytes.byteLength).toBeLessThanOrEqual(3)
       output.push(Buffer.from(chunk.bytes))
     }
     expect(Buffer.concat(output)).toEqual(bytes)
