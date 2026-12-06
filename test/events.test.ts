@@ -72,7 +72,11 @@ describe('append-only event history replay', () => {
     const dir = mkdtempSync(join(tmpdir(), 'harness-event-replay-invalid-'))
     const file = join(dir, 'events.jsonl')
     try {
-      expect(() => replayEvents([{ kind: 'review', area: 'event-history' }], file)).toThrow(/invalid historical event/)
+      const valid = {
+        ts: '2026-12-01T07:32:47.000Z', kind: 'review', actor: 'assistant', area: 'event-history',
+        outcome: 'success', ref: 'PR #219', summary: 'must not be partially appended',
+      }
+      expect(() => replayEvents([valid, { kind: 'review', area: 'event-history' }], file)).toThrow(/invalid historical event/)
       expect(readEvents(file)).toEqual([])
     } finally {
       rmSync(dir, { recursive: true, force: true })
