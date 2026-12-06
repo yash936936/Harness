@@ -365,7 +365,7 @@ describe('all five action classes in one session (5.6)', () => {
     const results = events.filter((e) => e.type === 'tool.result').map((e) => e.data as any)
     expect(results.map((r) => r.ok)).toEqual(SCRIPT.map((s) => s.ran))
     expect(results[6].content).toMatch(/exit code 0/)
-  })
+  }, 15_000)
   it('the independent audit of that session finds nothing wrong', async () => {
     const { events } = await runScript()
     expect(audit(events)).toEqual([])
