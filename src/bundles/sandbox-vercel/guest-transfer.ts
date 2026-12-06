@@ -1,0 +1,231 @@
+/** Guest-side no-follow workspace byte transfer scripts. */
+import type { Writable } from 'node:stream'
+
+type GuestFs = typeof import('node:fs')
+type GuestCrypto = typeof import('node:crypto')
+
+/**
+ * Guest-side reader. Each path component is opened relative to a held directory
+ * descriptor through /proc/self/fd and O_NOFOLLOW, so a replaced parent or leaf
+ * symlink cannot redirect the read outside the workspace.
+ */
+export async function runGuestWorkspaceRead(
+  fs: GuestFs,
+  crypto: GuestCrypto,
+  output: Writable,
+  args: readonly string[],
+): Promise<void> {
+  const [rootPath, relativePath, sizeText, expectedSha256, maxFileText, chunkText] = args
+  const expectedSize = Number(sizeText)
+  const maxFileBytes = Number(maxFileText)
+  const chunkBytes = Number(chunkText)
+  if (!rootPath || !relativePath || relativePath.length > 1_024 || relativePath.startsWith('/') ||
+      relativePath.includes('\\') || !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
+      !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 || expectedSize > maxFileBytes ||
+      !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 1_048_576 ||
+      !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) {
+    throw new TypeError('invalid read request')
+  }
+  const segments = relativePath.split('/')
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..' || /[\u0000-\u001f\u007f]/.test(segment))) {
+    throw new TypeError('invalid relative path')
+  }
+  const noFollow = fs.constants.O_NOFOLLOW
+  const directory = fs.constants.O_DIRECTORY
+  if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
+  const directoryFlags = fs.constants.O_RDONLY | directory | noFollow
+  const fileFlags = fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK ?? 0)
+  let rootFd = -1
+  let parentFd = -1
+  let fileFd = -1
+  let verifyFd = -1
+  try {
+    rootFd = fs.openSync(rootPath, directoryFlags)
+    if (!fs.fstatSync(rootFd).isDirectory()) throw new TypeError('workspace root is not a directory')
+    parentFd = rootFd
+    for (const segment of segments.slice(0, -1)) {
+      const nextFd = fs.openSync(`/proc/self/fd/${parentFd}/${segment}`, directoryFlags)
+      if (!fs.fstatSync(nextFd).isDirectory()) {
+        fs.closeSync(nextFd)
+        throw new TypeError('workspace parent is not a directory')
+      }
+      if (parentFd !== rootFd) fs.closeSync(parentFd)
+      parentFd = nextFd
+    }
+    fileFd = fs.openSync(`/proc/self/fd/${parentFd}/${segments.at(-1)}`, fileFlags)
+    const before = fs.fstatSync(fileFd)
+    if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o7000) !== 0 || before.size !== expectedSize) {
+      throw new TypeError('workspace file metadata changed or is not transferable')
+    }
+    const digest = crypto.createHash('sha256')
+    const buffer = Buffer.alloc(chunkBytes)
+    let carry = Buffer.alloc(0)
+    let total = 0
+    const write = async (value: string): Promise<void> => {
+      if (!value || output.write(value)) return
+      await new Promise<void>((resolve, reject) => {
+        output.once('drain', resolve)
+        output.once('error', reject)
+      })
+    }
+    while (true) {
+      const count = fs.readSync(fileFd, buffer, 0, buffer.length, null)
+      if (count === 0) break
+      total += count
+      if (total > expectedSize || total > maxFileBytes) throw new RangeError('workspace file exceeded its declared size')
+      const chunk = buffer.subarray(0, count)
+      digest.update(chunk)
+      const combined = carry.length ? Buffer.concat([carry, chunk]) : chunk
+      const aligned = combined.length - (combined.length % 3)
+      if (aligned > 0) await write(combined.subarray(0, aligned).toString('base64'))
+      carry = Buffer.from(combined.subarray(aligned))
+    }
+    if (carry.length) await write(carry.toString('base64'))
+    const after = fs.fstatSync(fileFd)
+    const currentLeaf = fs.lstatSync(`/proc/self/fd/${parentFd}/${segments.at(-1)}`)
+    if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size ||
+        after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs ||
+        !currentLeaf.isFile() || currentLeaf.dev !== before.dev || currentLeaf.ino !== before.ino ||
+        currentLeaf.nlink !== 1 || total !== expectedSize || digest.digest('hex') !== expectedSha256) {
+      throw new TypeError('workspace file changed during transfer or failed integrity validation')
+    }
+    verifyFd = fs.openSync(rootPath, directoryFlags)
+    for (const segment of segments.slice(0, -1)) {
+      const nextFd = fs.openSync(`/proc/self/fd/${verifyFd}/${segment}`, directoryFlags)
+      fs.closeSync(verifyFd)
+      verifyFd = nextFd
+    }
+    const openedParent = fs.fstatSync(parentFd)
+    const currentParent = fs.fstatSync(verifyFd)
+    if (openedParent.dev !== currentParent.dev || openedParent.ino !== currentParent.ino) {
+      throw new TypeError('workspace parent path changed during transfer')
+    }
+    fs.closeSync(verifyFd)
+    verifyFd = -1
+  } finally {
+    if (fileFd >= 0) fs.closeSync(fileFd)
+    if (verifyFd >= 0) fs.closeSync(verifyFd)
+    if (parentFd >= 0 && parentFd !== rootFd) fs.closeSync(parentFd)
+    if (rootFd >= 0) fs.closeSync(rootFd)
+  }
+}
+
+/**
+ * Guest-side staging writer. It writes only below the user's private
+ * .harness-transfer directory, creates parents without following symlinks, and
+ * publishes the staged file with a no-overwrite hard-link operation.
+ */
+export async function runGuestWorkspaceWrite(
+  fs: GuestFs,
+  crypto: GuestCrypto,
+  input: AsyncIterable<Uint8Array>,
+  args: readonly string[],
+): Promise<void> {
+  const [homePath, relativeStagePath, sizeText, expectedSha256, maxFileText, chunkText] = args
+  const expectedSize = Number(sizeText)
+  const maxFileBytes = Number(maxFileText)
+  const chunkBytes = Number(chunkText)
+  if (!homePath || !relativeStagePath || relativeStagePath.length > 512 ||
+      relativeStagePath.startsWith('/') || relativeStagePath.includes('\\') ||
+      !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
+      !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 || expectedSize > maxFileBytes ||
+      !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 1_048_576 ||
+      !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) {
+    throw new TypeError('invalid staging request')
+  }
+  const segments = relativeStagePath.split('/')
+  if (segments.some((segment) => !/^[A-Za-z0-9_-]{1,128}$/.test(segment))) {
+    throw new TypeError('invalid staging path')
+  }
+  const noFollow = fs.constants.O_NOFOLLOW
+  const directory = fs.constants.O_DIRECTORY
+  if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
+  const directoryFlags = fs.constants.O_RDONLY | directory | noFollow
+  const fileFlags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | noFollow
+  let homeFd = -1
+  let parentFd = -1
+  let fileFd = -1
+  let temporaryPath = ''
+  let publishedPath = ''
+  try {
+    homeFd = fs.openSync(homePath, directoryFlags)
+    if (!fs.fstatSync(homeFd).isDirectory()) throw new TypeError('home root is not a directory')
+    parentFd = homeFd
+    const directories = ['.harness-transfer', ...segments.slice(0, -1)]
+    for (const segment of directories) {
+      const directoryPath = `/proc/self/fd/${parentFd}/${segment}`
+      let nextFd: number
+      try {
+        nextFd = fs.openSync(directoryPath, directoryFlags)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        fs.mkdirSync(directoryPath, { mode: 0o700 })
+        nextFd = fs.openSync(directoryPath, directoryFlags)
+      }
+      const stats = fs.fstatSync(nextFd)
+      if (!stats.isDirectory() || (stats.mode & 0o077) !== 0) {
+        fs.closeSync(nextFd)
+        throw new TypeError('staging directory permissions are not private')
+      }
+      if (parentFd !== homeFd) fs.closeSync(parentFd)
+      parentFd = nextFd
+    }
+    const targetPath = `/proc/self/fd/${parentFd}/${segments.at(-1)}`
+    try {
+      fs.lstatSync(targetPath)
+      throw new TypeError('staging target already exists')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    const temporaryName = `.tmp-${crypto.randomBytes(16).toString('hex')}`
+    temporaryPath = `/proc/self/fd/${parentFd}/${temporaryName}`
+    fileFd = fs.openSync(temporaryPath, fileFlags, 0o600)
+    const digest = crypto.createHash('sha256')
+    let total = 0
+    for await (const value of input) {
+      const chunk = Buffer.from(value)
+      if (chunk.length === 0) continue
+      total += chunk.length
+      if (total > expectedSize || total > maxFileBytes) throw new RangeError('staging input exceeded its declared size')
+      for (let start = 0; start < chunk.length; start += chunkBytes) {
+        const part = chunk.subarray(start, Math.min(chunk.length, start + chunkBytes))
+        digest.update(part)
+        let offset = 0
+        while (offset < part.length) {
+          const written = fs.writeSync(fileFd, part, offset, part.length - offset)
+          if (written <= 0) throw new Error('staging write made no progress')
+          offset += written
+        }
+      }
+    }
+    if (total !== expectedSize || digest.digest('hex') !== expectedSha256) {
+      throw new TypeError('staged bytes failed size or SHA-256 validation')
+    }
+    fs.fsyncSync(fileFd)
+    fs.closeSync(fileFd)
+    fileFd = -1
+    // link() fails rather than replacing an existing target or following a target symlink.
+    fs.linkSync(temporaryPath, targetPath)
+    publishedPath = targetPath
+    fs.unlinkSync(temporaryPath)
+    temporaryPath = ''
+    fs.fsyncSync(parentFd)
+    publishedPath = ''
+  } finally {
+    if (fileFd >= 0) fs.closeSync(fileFd)
+    if (temporaryPath) {
+      try { fs.unlinkSync(temporaryPath) } catch { /* best-effort cleanup of incomplete staging data */ }
+    }
+    if (publishedPath) {
+      try { fs.unlinkSync(publishedPath) } catch { /* best-effort cleanup of an unpublished staging target */ }
+    }
+    if (parentFd >= 0 && parentFd !== homeFd) fs.closeSync(parentFd)
+    if (homeFd >= 0) fs.closeSync(homeFd)
+  }
+}
+
+export const WORKSPACE_READ_SCRIPT =
+  `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), process.stdout, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-read-failed\\n'); process.exitCode = 1 })`
+
+export const WORKSPACE_WRITE_SCRIPT =
+  `(${runGuestWorkspaceWrite.toString()})(require('node:fs'), require('node:crypto'), process.stdin, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-write-failed\\n'); process.exitCode = 1 })`

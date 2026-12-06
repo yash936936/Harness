@@ -20,7 +20,7 @@ A host integration registers `VercelSandboxProvider` with `ctx.sandbox` for one-
 - The one-shot adapter starts an empty sandbox. `VercelWorkspaceSessionProvider.enumerateWorkspace()` performs capability-checked metadata-only traversal through a bounded remote `find -P workspace` stream, launched from the dedicated user's home directory so a replaced workspace-root symlink is not followed as the command working directory. It parses NUL-delimited type, size, mode, link-count, and relative-path fields incrementally; rejects secret paths, symlinks, special files, hard links, case collisions, malformed metadata, and quota overflow; then sorts the bounded entries into canonical manifest order. This avoids the SDK's unbounded `readdir()` result array. Enumeration does not read file bytes, calculate hashes, or implement governed result application. GNU `find -printf` support and NUL preservation through the SDK logs stream remain unverified until authorized live acceptance.
 ## Known limits
 
-- `VercelWorkspaceSessionProvider` implements task-scoped session lifecycle, fenced command execution, and capability-checked metadata enumeration. It does not yet implement `WorkspaceTransferProvider`, bounded file-byte upload/collection, deterministic snapshot application, conflict detection, or atomic result synchronization.
+- `VercelWorkspaceSessionProvider` implements task-scoped session lifecycle, fenced command execution, and capability-checked metadata enumeration. PR #217 adds independently tested no-follow byte-read and stdin-to-staging primitives, verified by full CI #1689, but they are not wired into the provider lifecycle. The current sandbox retains only one snapshot and deletes evicted snapshots; snapshot-backed transfer must first add bounded retention, metadata quotas/cleanup, and restore-from-snapshot support (DBG-181). Snapshot manifest/hash production, aggregate quotas, diff collection, staging cleanup/restart reconciliation, deterministic snapshot application, conflict detection, and atomic result synchronization remain pending. The staging tree is same-user data, so apply must re-open and re-hash it.
 - Restart adoption after lease expiry is implemented through provider-validated recovery, remote fence rotation, SQLite adoption, and old-capability revocation. Fake-client tests cover the recovery flow; live Vercel restart acceptance and reconciliation after uncertain remote tag/snapshot failures remain open.
 - The dedicated Linux user and private home provide task-level isolation inside the Vercel microVM; they are not a chroot or a per-path OS sandbox. Command capabilities constrain the working directory but do not constrain arbitrary file paths used by the command itself.
 - Fake-client tests verify adapter decisions only. No live Vercel sandbox acceptance has been run; live SDK buffering, remote lifecycle, network policy, and process termination still require authorized cloud acceptance.
@@ -34,14 +34,15 @@ A host integration registers `VercelSandboxProvider` with `ctx.sandbox` for one-
 
 | File | Exports | Responsibility (first header-comment line) |
 |---|---|---|
+| `src/bundles/sandbox-vercel/guest-transfer.ts` | `WORKSPACE_READ_SCRIPT`, `WORKSPACE_WRITE_SCRIPT` | Guest-side no-follow workspace byte transfer scripts. |
 | `src/bundles/sandbox-vercel/index.ts` | `VercelSandboxCommand`, `VercelSandboxHandle`, `VercelSandboxClient`, `VercelSandboxConfig`, `VercelSandboxProvider` | Vercel Sandbox remote provider adapter. |
-| `src/bundles/sandbox-vercel/transfer-streams.ts` | `WorkspaceRemoteEntry`, `WorkspaceFindRecordParser`, `BoundedBase64Decoder`, `WorkspaceStdinCommand` | **(no header comment)** |
+| `src/bundles/sandbox-vercel/transfer-streams.ts` | `WorkspaceRemoteEntry`, `WorkspaceFindRecordParser`, `BoundedBase64Decoder`, `WorkspaceStdinCommand`, `WorkspaceReadCommand`, `WorkspaceTransferRemoteUser`, `createWorkspaceTransferFileFromLogs`, `createWorkspaceTransferReadFile` | Bounded remote workspace byte readers, decoders, and staging writers. |
 | `src/bundles/sandbox-vercel/workspace-filesystem.ts` | `VercelWorkspaceFileEntry`, `VercelWorkspaceFileStat`, `VercelWorkspaceFileSystem`, `WorkspaceTreeEntry`, `WorkspaceTreeEnumeration` | **(no header comment)** |
 | `src/bundles/sandbox-vercel/workspace.ts` | `VercelWorkspaceCommand`, `VercelWorkspaceUser`, `VercelWorkspaceSandbox`, `VercelWorkspaceClient`, `VercelWorkspaceEgressGate`, `VercelWorkspaceProviderOptions`, `VercelWorkspaceSessionProvider` | Persistent, task-scoped Vercel Sandbox workspace session provider. |
 
 **Imports other areas:** `app-core`, `architecture`, `sandbox`
 
-**Tests:** `test/sandbox-vercel-transfer-streams.test.ts`, `test/sandbox-vercel-workspace.test.ts`, `test/sandbox-vercel.test.ts`
+**Tests:** `test/sandbox-vercel-guest-transfer.test.ts`, `test/sandbox-vercel-transfer-streams.test.ts`, `test/sandbox-vercel-workspace.test.ts`, `test/sandbox-vercel.test.ts`
 
 <!-- END GENERATED -->
 
@@ -51,7 +52,15 @@ A host integration registers `VercelSandboxProvider` with `ctx.sandbox` for one-
 
 ## Enumeration memory boundary
 
-The provider checks the returned child count before mapping names, sorting, or issuing per-entry metadata calls. The SDK `readdir()` call itself still materializes that directory's result array. Peak allocation for one extremely large directory is therefore not fully bounded until the provider exposes streaming enumeration.
-
+The provider now consumes a bounded remote `find -P workspace` stream from the dedicated user's home directory. NUL-delimited records are parsed incrementally, with output, entry, file-count, per-file and total-byte limits applied before canonical sorting. The provider no longer materializes a full SDK `readdir()` array; the local SDK helper remains for isolated unit tests.
 
 Streaming enumeration rejects paths containing the Unicode replacement character because the SDK log API delivers text rather than raw filename bytes; this avoids treating a lossy decode as the original path. Directory size reported by find is validated but normalized to zero in the manifest metadata. Hard-linked files are rejected using find's link-count field.
+
+
+## Byte-transfer primitives (draft PR #217)
+
+The guest reader runs a fixed Node script as the dedicated workspace user. It opens the workspace root and every parent segment through held directory descriptors with `O_NOFOLLOW` via `/proc/self/fd`; it rejects symlinks, special files, hard links and privileged mode bits. It checks the declared size and SHA-256, then revalidates the leaf inode and parent path after reading. The script streams Base64 to command logs; the host decodes incrementally into bounded `WorkspaceTransferFile` chunks and verifies encoded length, decoded length, digest, exit status and cancellation.
+
+The guest writer streams stdin into a mode-0700 `.harness-transfer` tree under `/home/harness`, outside the workspace root. It opens staging parents without following symlinks, writes an exclusive temporary file, checks exact size and SHA-256, fsyncs it, and publishes without replacing an existing target. The staging tree is owned by the same dedicated user, so it is not an isolation boundary against same-user processes. Any future apply path must re-open and re-hash staged files before use while the transfer lifecycle is locked.
+
+These are reusable primitives only. They are not yet wired into `WorkspaceTransferProvider`; snapshot manifests, aggregate quotas, diff collection, staging cleanup/restart recovery, conflict-safe atomic apply, and live Vercel acceptance remain pending. Linux `/proc/self/fd` and no-follow behavior still require final owner-authorized Vercel acceptance.

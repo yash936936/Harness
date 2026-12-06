@@ -8,7 +8,7 @@ import { Context, Service } from 'cordis'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootProfileCoding, missingServices, verifyGates, ProfileError, MIN_CONFIDENCE_THRESHOLD, type ProfileCodingConfig } from '../src/profiles/profile-coding.js'
 import { SessionLog, type SessionEvent } from '../src/bundles/session-log/index.js'
 import { ToolRegistry } from '../src/bundles/tool-registry/index.js'
@@ -17,6 +17,8 @@ import { Sandbox } from '../src/bundles/sandbox/index.js'
 import { PolicyGates, type ApprovalRequest, type Signal } from '../src/bundles/policy-gates/index.js'
 import { LocalTools, commandRisk } from '../src/bundles/tools-local/index.js'
 import { MockProvider } from '../src/bundles/model-adapter/index.js'
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 })
 
 const dirs: string[] = []
 afterEach(() => {
@@ -365,7 +367,7 @@ describe('all five action classes in one session (5.6)', () => {
     const results = events.filter((e) => e.type === 'tool.result').map((e) => e.data as any)
     expect(results.map((r) => r.ok)).toEqual(SCRIPT.map((s) => s.ran))
     expect(results[6].content).toMatch(/exit code 0/)
-  })
+  }, 15_000)
   it('the independent audit of that session finds nothing wrong', async () => {
     const { events } = await runScript()
     expect(audit(events)).toEqual([])

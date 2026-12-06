@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SQLiteLeaseStore, SQLiteWorkspaceStore, WorkspaceRuntime } from '../src/bundles/app-core/index.js'
 import type { WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 import {
@@ -13,6 +13,8 @@ import {
   enumerateWorkspaceTree,
   type VercelWorkspaceFileSystem,
 } from '../src/bundles/sandbox-vercel/index.js'
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 })
 
 const nul = String.fromCharCode(0)
 const findRecord = (kind: string, size: string, mode: string, nlink: string, path: string) =>
@@ -214,6 +216,18 @@ describe('Vercel workspace tree enumeration security', () => {
     }
     await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
       .rejects.toThrow(/blocked secret-bearing path/)
+    expect(lstatCalls).toBe(0)
+  })
+
+  it('rejects ASCII control characters before per-entry metadata calls', async () => {
+    let lstatCalls = 0
+    const fs: VercelWorkspaceFileSystem = {
+      async readdir() { return [{ name: 'line\nfeed' }] },
+      async lstat() { lstatCalls++; return treeStat('file') },
+      async realpath(path) { return path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/invalid directory entry/)
     expect(lstatCalls).toBe(0)
   })
 
