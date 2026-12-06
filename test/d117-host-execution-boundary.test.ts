@@ -104,4 +104,11 @@ describe('D-117 retired host-only scripts', () => {
     expect(benchmark).toContain("process.env.CI !== 'true'")
     expect(benchmark).toContain('CI-only under D-117')
   })
+  it('keeps semantic architecture benchmarks restricted to GitHub Actions', () => {
+    const page = readFileSync('scripts/architecture-semantic-page-baseline.ts', 'utf8')
+    const reindex = readFileSync('scripts/architecture-semantic-reindex-baseline.ts', 'utf8')
+    expect(page).toContain("process.env.CI !== 'true'")
+    expect(reindex).toContain("process.env.CI !== 'true'")
+  })
+
 })
