@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep, basename } from 'node:path'
 import { isSecretPath } from '../../architecture/secret-paths.js'
 
@@ -14,6 +14,24 @@ export class PathRefused extends Error {
   override name = 'PathRefused'
 }
 
+const WINDOWS_FORBIDDEN_SEGMENT = /[<>:"|?*\u0000-\u001f\u007f]/
+const WINDOWS_RESERVED_SEGMENT = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
+
+function assertSafeWindowsPath(p: string): void {
+  if (process.platform !== 'win32') return
+  const normalized = p.replace(/\\/g, '/')
+  const withoutDrivePrefix = /^[a-z]:\//i.test(normalized) ? normalized.slice(3) : normalized
+  const segments = withoutDrivePrefix.split('/').filter(Boolean)
+  if (segments.some((segment) =>
+    WINDOWS_FORBIDDEN_SEGMENT.test(segment)
+    || (segment !== '.' && segment !== '..' && segment.endsWith('.'))
+    || segment.endsWith(' ')
+    || WINDOWS_RESERVED_SEGMENT.test(segment)
+  )) {
+    throw new PathRefused('path contains a Windows-invalid, device, or alternate data stream segment')
+  }
+}
+
 /**
  * Resolve a model-supplied path to a REAL absolute path inside `realRoot`, following symlinks.
  * The policy gate judges paths textually; this is the check that a symlink inside the project
@@ -23,14 +41,23 @@ export class PathRefused extends Error {
 export function confine(realRoot: string, p: string): string {
   if (typeof p !== 'string' || p.length === 0) throw new PathRefused('path is empty')
   if (p.includes('\0')) throw new PathRefused('path contains a NUL byte')
+  assertSafeWindowsPath(p)
   const abs = resolve(realRoot, p)
   let existing = abs
   const tail: string[] = []
-  while (!existsSync(existing)) {
-    const up = dirname(existing)
-    if (up === existing) break
-    tail.unshift(basename(existing))
-    existing = up
+  while (true) {
+    try {
+      // lstat sees dangling symlinks; existsSync would treat them as absent and let
+      // recursive mkdir follow the link before the later confinement check.
+      lstatSync(existing)
+      break
+    } catch (e: any) {
+      if (e?.code !== 'ENOENT') throw new PathRefused(`cannot inspect path "${p}": ${e?.message ?? e}`)
+      const up = dirname(existing)
+      if (up === existing) break
+      tail.unshift(basename(existing))
+      existing = up
+    }
   }
   let real: string
   try {

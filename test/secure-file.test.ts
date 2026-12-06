@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   appendTextFileNoFollow,
   readTextFileNoFollow,
+  readTextLinesNoFollow,
   readTextFileSyncNoFollow,
   truncateFileNoFollow,
 } from '../src/util/secure-file.js'
@@ -35,6 +36,27 @@ describe('persistent state no-follow helpers', () => {
     try { symlinkSync(realDir, linkedDir, 'dir') } catch { return }
     await expect(readTextFileNoFollow(join(linkedDir, 'state.json'))).rejects.toThrow(/parent is not a real directory/)
     await expect(appendTextFileNoFollow(join(linkedDir, 'state.json'), 'unsafe')).rejects.toThrow(/parent is not a real directory/)
+  })
+
+  it('bounds individual streamed lines while preserving UTF-8 and newline boundaries', async () => {
+    const dir = temp()
+    const file = join(dir, 'records.jsonl')
+    writeFileSync(file, 'αβ\nshort\n終')
+    const records: Array<{ line: string; newline: boolean }> = []
+    for await (const record of readTextLinesNoFollow(file, { maxLineBytes: 5 })) records.push(record)
+    expect(records).toEqual([
+      { line: 'αβ', newline: true },
+      { line: 'short', newline: true },
+      { line: '終', newline: false },
+    ])
+  })
+
+  it('rejects an oversized record before buffering the rest of the file', async () => {
+    const dir = temp()
+    const file = join(dir, 'oversized.jsonl')
+    writeFileSync(file, 'x'.repeat(1024 * 1024 + 100) + '\nnext')
+    const iterator = readTextLinesNoFollow(file, { maxLineBytes: 1024 })
+    await expect(iterator.next()).rejects.toThrow(/exceeds the 1024-byte line limit/)
   })
 
   it('appends and truncates only a regular non-symlink file', async () => {
