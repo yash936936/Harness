@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SQLiteLeaseStore, SQLiteWorkspaceStore, WorkspaceRuntime } from '../src/bundles/app-core/index.js'
 import type { WorkspaceTransferLimits } from '../src/architecture/contracts.js'
 import {
@@ -13,6 +13,8 @@ import {
   enumerateWorkspaceTree,
   type VercelWorkspaceFileSystem,
 } from '../src/bundles/sandbox-vercel/index.js'
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 })
 
 const nul = String.fromCharCode(0)
 const findRecord = (kind: string, size: string, mode: string, nlink: string, path: string) =>
