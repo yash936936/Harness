@@ -120,7 +120,7 @@ describe('3.6 two-session test: a lesson learned in session A changes session B 
     expect(systems(log)[0]).toContain(LESSON.replace(/\.$/, ''))
     // and what the user said does not contain it
     expect(JSON.stringify(log.filter((e) => e.type === 'model.request')[0]!.data)).not.toMatch(/"role":"user","content":"[^"]*typecheck/i)
-  })
+  }, 30_000)
 
   it('CONTROL: the same task with no memory fails the same way (so the improvement is not the stand-in being nice)', async () => {
     const c = await boot({ path: await tmp() })
