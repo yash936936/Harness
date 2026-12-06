@@ -6,6 +6,9 @@ import { fork, type ChildProcess } from 'node:child_process'
 import { performance } from 'node:perf_hooks'
 import { Budgets } from '../src/bundles/app-core/budgets.js'
 
+if (process.env.CI !== 'true') {
+  throw new Error('architecture reservation baseline is CI-only under D-117; local host process benchmarking is disabled')
+}
 const WORKER = process.env.HARNESS_RESERVATION_BENCH_WORKER === '1'
 const HARD_LIMIT = 1
 const SAMPLES = 5

@@ -2,17 +2,36 @@ import { closeSync, mkdtempSync, openSync, rmSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { Context } from 'cordis'
-import { RetrievalGrep } from '../src/bundles/retrieval-grep/index.js'
+import { Context, Service } from 'cordis'
 import { RetrievalRank } from '../src/bundles/retrieval-rank/index.js'
 import { RetrievalTreesitter } from '../src/bundles/retrieval-treesitter/index.js'
-import { Subprocess } from '../src/bundles/subprocess/index.js'
 
 const SOURCE_BYTES = 12 * 1024 * 1024
 const LINE_BYTES = 64
 const LINES = SOURCE_BYTES / LINE_BYTES
 const SAMPLES = 5
 const QUERY = 'needle'
+
+/**
+ * Deterministic candidate provider for this ranker-memory benchmark. The fixture
+ * contains exactly one known matching file, so invoking host ripgrep would add an
+ * unrelated local subprocess to a CI benchmark under D-117. RetrievalRank still
+ * performs its real bounded file read, chunking, BM25 scoring, and result fusion.
+ */
+class FixtureRetrievalGrep extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'retrievalGrep')
+  }
+
+  async search(pattern: string) {
+    if (!pattern.split('|').includes(QUERY)) return { ok: true as const, results: [], truncated: false }
+    return {
+      ok: true as const,
+      results: [{ file: 'large-retrieval.txt', matches: [{ line: 1, text: QUERY }], matchCount: 1 }],
+      truncated: false,
+    }
+  }
+}
 
 function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b)
@@ -51,8 +70,7 @@ async function main(): Promise<void> {
   try {
     createFixture(root)
     const ctx = new Context()
-    await ctx.plugin(Subprocess)
-    await ctx.plugin(RetrievalGrep, { root, maxResults: 20, maxMatchesPerFile: 5 })
+    await ctx.plugin(FixtureRetrievalGrep)
     await ctx.plugin(RetrievalTreesitter)
     await ctx.plugin(RetrievalRank, {
       root,
@@ -139,7 +157,7 @@ async function main(): Promise<void> {
           maxCandidateChunks: 5_000,
         },
         memory: 'process RSS, V8 heapUsed, external and arrayBuffers sampled every 1 ms during rank.search; deltas are process-wide and sampling can miss short-lived peaks',
-        timing: 'end-to-end RetrievalRank.search including ripgrep, bounded file read, line/chunk preparation, tokenization and BM25 scoring; fixture creation excluded',
+        timing: 'end-to-end RetrievalRank.search including deterministic fixture candidate selection, bounded file read, line/chunk preparation, tokenization and BM25 scoring; fixture creation excluded',
       },
       results: {
         elapsedMs: stats(samples.map((sample) => sample.elapsedMs)),

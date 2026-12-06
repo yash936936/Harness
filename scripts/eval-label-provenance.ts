@@ -110,6 +110,7 @@ export function verifyCommittedLabels(labelsPath: string): { sha256: string; com
 
 if (process.argv[2] === '--hash-index') {
   try {
+    if (process.env.HARNESS_REMOTE_SANDBOX !== '1') throw new Error('D-117: label provenance Git commands are restricted to an explicitly selected remote cloud sandbox')
     const path = process.argv[3]
     if (!path) throw new Error('usage: eval-label-provenance.ts --hash-index <labels.json>')
     process.stdout.write(hashGitIndexLabels(path) + '\\n')
