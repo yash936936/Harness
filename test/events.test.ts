@@ -1,4 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'\nimport { tmpdir } from 'node:os'\nimport { join } from 'node:path'\nimport { describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 // @ts-expect-error -- the dependency-free event reducer is a Node script without a declaration file.
 import { readEvents, replayEvents, summarise } from '../scripts/events/lib.mjs'
 
