@@ -217,6 +217,18 @@ describe('Vercel workspace tree enumeration security', () => {
     expect(lstatCalls).toBe(0)
   })
 
+  it('rejects ASCII control characters before per-entry metadata calls', async () => {
+    let lstatCalls = 0
+    const fs: VercelWorkspaceFileSystem = {
+      async readdir() { return [{ name: 'line\nfeed' }] },
+      async lstat() { lstatCalls++; return treeStat('file') },
+      async realpath(path) { return path },
+    }
+    await expect(enumerateWorkspaceTree(fs, '/workspace', TREE_LIMITS))
+      .rejects.toThrow(/invalid directory entry/)
+    expect(lstatCalls).toBe(0)
+  })
+
   it('rejects case-colliding names before per-entry metadata calls', async () => {
     let lstatCalls = 0
     const fs: VercelWorkspaceFileSystem = {

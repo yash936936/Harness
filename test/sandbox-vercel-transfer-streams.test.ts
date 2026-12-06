@@ -45,6 +45,9 @@ describe('bounded Vercel workspace transfer streams', () => {
     expect(parse(record('d', '4096', '755', 'directory'))[0]?.sizeBytes).toBe(0)
     expect(() => parse(record('f', '1', '600', '.env.local'))).toThrow(/remote path is not allowed/)
     expect(() => parse(record('f', '1', '600', 'bad\uFFFDname'))).toThrow(/remote path is not allowed/)
+    expect(() => parse(record('f', '1', '600', 'line\nfeed'))).toThrow(/remote path is not allowed/)
+    expect(() => parse(record('f', '1', '600', 'tab\tname'))).toThrow(/remote path is not allowed/)
+    expect(() => parse(record('f', '1', '600', 'delete\u007f'))).toThrow(/remote path is not allowed/)
     expect(() => parse(record('f', '1', '600', 'a') + record('f', '1', '600', 'b'), 1)).toThrow(/entry count/)
     expect(() => parse('f' + nul + '1')).toThrow(/truncated record/)
     const unsorted = new WorkspaceFindRecordParser(10)
@@ -169,7 +172,7 @@ describe('bounded workspace stdin uploads', () => {
     expect(target.calls).toEqual(['kill', 'close', 'wait'])
     const secret = command()
     await expect(writeWorkspaceTransferFileToStdin(file('.env', source), secret.fake, limits)).rejects.toThrow(/path is not allowed/)
-    expect(secret.calls).toEqual([])
+    expect(secret.calls).toEqual(['kill', 'close', 'wait'])
   })
 
   it('fails when the remote writer exits unsuccessfully', async () => {
