@@ -77,13 +77,15 @@ export function summarise(events, threshold = DEFAULT_HOLD_THRESHOLD) {
 /** Append historical records through the same append-only writer, preserving their original timestamps. */
 export function replayEvents(events, file = LOG_PATH) {
   if (!Array.isArray(events)) throw new TypeError('event replay: expected an array')
+  for (const event of events) {
+    if (!event || typeof event !== 'object' || Array.isArray(event) || typeof event.ts !== 'string' || !Number.isFinite(Date.parse(event.ts)) || typeof event.kind !== 'string' || !event.kind.trim() || typeof event.area !== 'string' || !event.area.trim()) {
+      throw new TypeError('event replay: invalid historical event record')
+    }
+  }
   const canonical = (value) => JSON.stringify(Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))))
   const existing = new Set(readEvents(file).map(canonical))
   let appended = 0
   for (const event of events) {
-    if (!event || typeof event !== 'object' || Array.isArray(event) || typeof event.ts !== 'string' || !Number.isFinite(Date.parse(event.ts)) || typeof event.kind !== 'string' || typeof event.area !== 'string' || !event.area.trim()) {
-      throw new TypeError('event replay: invalid historical event record')
-    }
     const key = canonical(event)
     if (existing.has(key)) continue
     appendEvent(event, file)
