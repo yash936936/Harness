@@ -16,6 +16,11 @@ import { EvalRunner, commandPassed, defaultScorers } from '../src/bundles/eval-r
 import { meetsCalibrationMinimum, validateHumanRunLabels } from './eval-calibrate-validation.js'
 import { verifyCommittedLabels } from './eval-label-provenance.js'
 
+if (process.env.HARNESS_REMOTE_SANDBOX !== '1') {
+  console.error('BLOCKED under D-117: D-109 calibration must run only inside an explicitly selected remote cloud sandbox.')
+  process.exit(2)
+}
+
 const [dir, labelsFile, checkPattern] = process.argv.slice(2)
 if (!dir || !labelsFile) {
   console.error('usage: npx tsx scripts/eval-calibrate.ts <logDir> <committed-labels.json> [checkCommandRegex]')
