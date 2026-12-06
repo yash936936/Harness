@@ -71,8 +71,18 @@ export async function readTextFileNoFollow(path: string): Promise<string> {
   finally { await handle.close() }
 }
 
+/** Default maximum UTF-8 byte length of one persisted JSONL/text record. */
+export const DEFAULT_MAX_TEXT_LINE_BYTES = 1024 * 1024
+
 /** Stream UTF-8 lines from a verified regular file without following a symlink. */
-export async function* readTextLinesNoFollow(path: string): AsyncGenerator<{ line: string; newline: boolean }> {
+export async function* readTextLinesNoFollow(
+  path: string,
+  options: { maxLineBytes?: number } = {},
+): AsyncGenerator<{ line: string; newline: boolean }> {
+  const maxLineBytes = options.maxLineBytes ?? DEFAULT_MAX_TEXT_LINE_BYTES
+  if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes < 1) {
+    throw new RangeError('maxLineBytes must be a positive safe integer')
+  }
   const handle = await openExisting(path)
   const decoder = new StringDecoder('utf8')
   const buffer = Buffer.alloc(64 * 1024)
@@ -83,15 +93,28 @@ export async function* readTextLinesNoFollow(path: string): AsyncGenerator<{ lin
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, position)
       if (bytesRead === 0) break
       position += bytesRead
-      pending += decoder.write(buffer.subarray(0, bytesRead))
+      const decoded = decoder.write(buffer.subarray(0, bytesRead))
+      let start = 0
       for (;;) {
-        const newlineAt = pending.indexOf('\n')
+        const newlineAt = decoded.indexOf('\n', start)
         if (newlineAt < 0) break
-        yield { line: pending.slice(0, newlineAt), newline: true }
-        pending = pending.slice(newlineAt + 1)
+        const line = pending + decoded.slice(start, newlineAt)
+        if (Buffer.byteLength(line, 'utf8') > maxLineBytes) {
+          throw new RangeError(`text record in ${path} exceeds the ${maxLineBytes}-byte line limit`)
+        }
+        yield { line, newline: true }
+        pending = ''
+        start = newlineAt + 1
+      }
+      pending += decoded.slice(start)
+      if (Buffer.byteLength(pending, 'utf8') > maxLineBytes) {
+        throw new RangeError(`text record in ${path} exceeds the ${maxLineBytes}-byte line limit`)
       }
     }
     pending += decoder.end()
+    if (Buffer.byteLength(pending, 'utf8') > maxLineBytes) {
+      throw new RangeError(`text record in ${path} exceeds the ${maxLineBytes}-byte line limit`)
+    }
     if (pending.length > 0) yield { line: pending, newline: false }
   } finally {
     await handle.close()

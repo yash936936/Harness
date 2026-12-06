@@ -43,6 +43,9 @@ export const WRITE_TOOL = 'write_file'
 const MAX_EDIT_STRING = 20_000
 const MAX_WRITE_CHARS = 100_000
 
+// Serialize writes across every LocalTools instance in this process, not just one Cordis context.
+const WRITE_QUEUES = new Map<string, Promise<void>>()
+
 /** null, "", 0, undefined and the words "null"/"none" mean "not given"; a whole number of 1 or more (or a string of digits) is a line; anything else is refused. */
 function lineArg(v: unknown, name: string): number | undefined {
   if (v === undefined || v === null || v === '' || v === 0 || v === '0') return undefined
@@ -190,19 +193,58 @@ export class LocalTools extends Service {
    * `create: true` (write_file) moves it with `link()`, which fails with EEXIST instead of replacing, so two
    * concurrent creators cannot both succeed (BUG-03). `create: false` (edit_file) renames over the existing file.
    */
-  private async writeAtomic(abs: string, text: string, opts: { create?: boolean } = {}): Promise<void> {
+  private async writeAtomic(abs: string, text: string, opts: { create?: boolean; expectedOriginal?: string } = {}): Promise<void> {
+    // Windows paths are case-insensitive by default; normalize the queue key so casing aliases serialize.
+    const queueKey = process.platform === 'win32' ? abs.toLowerCase() : abs
+    const previous = WRITE_QUEUES.get(queueKey) ?? Promise.resolve()
+    let release!: () => void
+    const queued = new Promise<void>((resolve) => { release = resolve })
+    WRITE_QUEUES.set(queueKey, queued)
+    await previous.catch(() => {})
+    try {
+      await this.writeAtomicUnlocked(abs, text, opts)
+    } finally {
+      release()
+      if (WRITE_QUEUES.get(queueKey) === queued) WRITE_QUEUES.delete(queueKey)
+    }
+  }
+
+  /** Do not follow a redirected parent path while cleaning up a temporary file. */
+  private async cleanupTemporaryFile(dir: string, tmp: string, id: ReturnType<typeof dirIdentity>): Promise<void> {
+    try {
+      assertSameDir(this.realRoot, dir, id)
+      await unlink(tmp)
+    } catch {
+      // If the directory changed, leave the temp file in place rather than touching a path
+      // that may now resolve outside the project.
+    }
+  }
+
+  private async writeAtomicUnlocked(abs: string, text: string, opts: { create?: boolean; expectedOriginal?: string } = {}): Promise<void> {
     const dir = dirname(abs)
     const id = dirIdentity(dir)
     const tmp = join(dir, `.${randomBytes(6).toString('hex')}.harness-tmp`)
+    const assertUnchanged = async () => {
+      if (opts.expectedOriginal === undefined) return
+      const current = await this.readText(abs, abs)
+      if (current !== opts.expectedOriginal) throw new Error(`\"${abs}\" changed after it was read; refusing to overwrite a concurrent modification`)
+    }
     try {
+      // Validate before creating the temporary file as well as before publishing it.
+      assertSameDir(this.realRoot, dir, id)
+      await assertUnchanged()
       await writeFile(tmp, text, { encoding: 'utf8', flag: 'wx' })
-      assertSameDir(this.realRoot, dir, id) // BUG-05
+      assertSameDir(this.realRoot, dir, id)
+      await assertUnchanged()
       if (opts.create) {
         try {
           await link(tmp, abs)
         } catch (e: any) {
           if (e?.code === 'EEXIST') throw new ExistsError()
           if (e?.code === 'EPERM' || e?.code === 'ENOTSUP' || e?.code === 'EXDEV' || e?.code === 'ENOSYS') {
+            // Revalidate after the failed hard-link syscall and immediately before the path-based fallback.
+            // This narrows the directory-swap window for filesystems that cannot create hard links.
+            assertSameDir(this.realRoot, dir, id)
             // Filesystem without hard links: fall back to an exclusive create (not crash-atomic, still never replaces).
             try {
               const fh = await open(abs, 'wx')
@@ -213,12 +255,18 @@ export class LocalTools extends Service {
             }
           } else throw e
         }
-        await unlink(tmp).catch(() => {})
+        await this.cleanupTemporaryFile(dir, tmp, id)
       } else {
+        // Narrow the lost-update window: refuse to replace a file whose contents changed
+        // since editTool read it. This is optimistic conflict detection, not an OS-level CAS.
+        assertSameDir(this.realRoot, dir, id)
+        await assertUnchanged()
+        // The content comparison performs asynchronous I/O; revalidate the parent again before rename.
+        assertSameDir(this.realRoot, dir, id)
         await rename(tmp, abs)
       }
     } catch (e) {
-      await unlink(tmp).catch(() => {})
+      await this.cleanupTemporaryFile(dir, tmp, id)
       throw e
     }
   }
@@ -301,7 +349,7 @@ export class LocalTools extends Service {
         if (oldS === '') {
           // The one empty-old_string case that is unambiguous: filling a file that is empty (otherwise an empty file could never be edited, D-086).
           if (text !== '') throw new Error(`old_string is empty but "${input.path}" is not empty. To replace all of it, give its whole current text as old_string.`)
-          await this.writeAtomic(abs, newS)
+          await this.writeAtomic(abs, newS, { expectedOriginal: text })
           return `Edited ${input.path}: it was empty; wrote ${newS.length} characters.`
         }
         let at = text.indexOf(oldS)
@@ -326,7 +374,7 @@ export class LocalTools extends Service {
           const n = text.split(oldS).length - 1
           throw new Error(`old_string appears ${n} times in "${input.path}"; it must appear exactly once. Include more surrounding lines to make it unique.`)
         }
-        await this.writeAtomic(abs, text.slice(0, at) + replacement + text.slice(at + len))
+        await this.writeAtomic(abs, text.slice(0, at) + replacement + text.slice(at + len), { expectedOriginal: text })
         return `Edited ${input.path}: replaced ${len} characters with ${replacement.length}${note}.`
       },
     }
