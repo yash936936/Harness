@@ -1,31 +1,35 @@
 name: Reconcile append-only event history
 
 on:
-  push:
-    branches:
-      - docs/reconcile-event-history
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: event-history-replay-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   replay:
+    if: ${{ github.ref_name == 'docs/reconcile-event-history' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: docs/reconcile-event-history
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Replay historical events through append-only writer
         run: |
+          test -f docs/logs/events.pending.jsonl
           node scripts/events/log-event.mjs --replay docs/logs/events.pending.jsonl
           node scripts/events/log-event.mjs --kind review --area event-history --outcome success --ref "PR #219 historical records" --summary "Replayed the missing PR #217-219 historical records through the append-only event writer. Existing event records were preserved and the failure ledger was regenerated."
           rm docs/logs/events.pending.jsonl
-          rm .github/workflows/replay-event-history.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add docs/logs/events.jsonl docs/FAILURE-LEDGER.md docs/logs/events.pending.jsonl
           git commit -m "docs: reconcile append-only event history"
           git push
