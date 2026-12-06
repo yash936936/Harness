@@ -60,7 +60,7 @@ export class MemorySemantic extends Service {
     if (!Number.isSafeInteger(this.maxPendingOperations) || this.maxPendingOperations < 1 || this.maxPendingOperations > 4_096) {
       throw new MemoryError('memory: semantic maxPendingOperations must be a positive safe integer no greater than 4096')
     }
-    this.reindexBatchSize = config.reindexBatchSize ?? 64
+    this.reindexBatchSize = config.reindexBatchSize ?? 256
     if (!Number.isSafeInteger(this.reindexBatchSize) || this.reindexBatchSize < 1 || this.reindexBatchSize > 1_000) {
       throw new MemoryError('memory: semantic reindexBatchSize must be a positive safe integer no greater than 1000')
     }
