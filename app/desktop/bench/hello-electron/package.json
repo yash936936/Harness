@@ -5,13 +5,7 @@
   "description": "My Electron application description",
   "main": ".vite/build/main.js",
   "private": true,
-  "scripts": {
-    "start": "electron-forge start",
-    "package": "electron-forge package",
-    "make": "electron-forge make",
-    "publish": "electron-forge publish",
-    "lint": "echo \"No linting configured\""
-  },
+  "scripts": {},
   "keywords": [],
   "author": {
     "name": "Claude (Harness assistant)",
