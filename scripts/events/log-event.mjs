@@ -2,7 +2,8 @@
 // Append one event. Examples:
 // node scripts/events/log-event.mjs --kind review --area S3 --outcome success --summary "Inspected session JSONL"
 // node scripts/events/log-event.mjs --kind resolution --area S0 --signature "<sig>" --summary "Put on hold, D-110"
-import path from 'node:path'\nimport { appendEvent, readEvents, replayEvents } from './lib.mjs'
+import path from 'node:path'
+import { appendEvent, readEvents, replayEvents } from './lib.mjs'
 import { writeLedger } from './failure-report.mjs'
 
 const args = {}
