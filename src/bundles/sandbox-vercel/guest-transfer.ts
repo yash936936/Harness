@@ -14,16 +14,19 @@ export async function runGuestWorkspaceRead(
   crypto: GuestCrypto,
   output: Writable,
   args: readonly string[],
-): Promise<void> {
+): Promise<string> {
   const [rootPath, relativePath, sizeText, expectedSha256, maxFileText, chunkText] = args
   const expectedSize = Number(sizeText)
   const maxFileBytes = Number(maxFileText)
   const chunkBytes = Number(chunkText)
+  const expectedModeText = args[6]
+  const expectedMode = expectedModeText === undefined || expectedModeText === '-' ? undefined : Number(expectedModeText)
   if (!rootPath || !relativePath || relativePath.length > 1_024 || relativePath.startsWith('/') ||
       relativePath.includes('\\') || !Number.isSafeInteger(expectedSize) || expectedSize < 0 ||
       !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0 || expectedSize > maxFileBytes ||
-      !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 1_048_576 ||
-      !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) {
+      !Number.isSafeInteger(chunkBytes) || chunkBytes < 3 || chunkBytes > 1_048_576 ||
+      (expectedSha256 !== '-' && !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) ||
+      (expectedMode !== undefined && (!Number.isSafeInteger(expectedMode) || expectedMode < 0 || expectedMode > 0o777))) {
     throw new TypeError('invalid read request')
   }
   const segments = relativePath.split('/')
@@ -41,7 +44,8 @@ export async function runGuestWorkspaceRead(
   let verifyFd = -1
   try {
     rootFd = fs.openSync(rootPath, directoryFlags)
-    if (!fs.fstatSync(rootFd).isDirectory()) throw new TypeError('workspace root is not a directory')
+    const rootIdentity = fs.fstatSync(rootFd)
+    if (!rootIdentity.isDirectory()) throw new TypeError('workspace root is not a directory')
     parentFd = rootFd
     for (const segment of segments.slice(0, -1)) {
       const nextFd = fs.openSync(`/proc/self/fd/${parentFd}/${segment}`, directoryFlags)
@@ -54,7 +58,8 @@ export async function runGuestWorkspaceRead(
     }
     fileFd = fs.openSync(`/proc/self/fd/${parentFd}/${segments.at(-1)}`, fileFlags)
     const before = fs.fstatSync(fileFd)
-    if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o7000) !== 0 || before.size !== expectedSize) {
+    if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o7000) !== 0 || before.size !== expectedSize ||
+        (expectedMode !== undefined && (before.mode & 0o777) !== expectedMode)) {
       throw new TypeError('workspace file metadata changed or is not transferable')
     }
     const digest = crypto.createHash('sha256')
@@ -84,12 +89,16 @@ export async function runGuestWorkspaceRead(
     const after = fs.fstatSync(fileFd)
     const currentLeaf = fs.lstatSync(`/proc/self/fd/${parentFd}/${segments.at(-1)}`)
     if (after.dev !== before.dev || after.ino !== before.ino || after.size !== before.size ||
-        after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs ||
+        after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs || after.mode !== before.mode ||
         !currentLeaf.isFile() || currentLeaf.dev !== before.dev || currentLeaf.ino !== before.ino ||
-        currentLeaf.nlink !== 1 || total !== expectedSize || digest.digest('hex') !== expectedSha256) {
+        currentLeaf.nlink !== 1 || currentLeaf.mode !== before.mode || total !== expectedSize) {
       throw new TypeError('workspace file changed during transfer or failed integrity validation')
     }
     verifyFd = fs.openSync(rootPath, directoryFlags)
+    const verifiedRoot = fs.fstatSync(verifyFd)
+    if (verifiedRoot.dev !== rootIdentity.dev || verifiedRoot.ino !== rootIdentity.ino) {
+      throw new TypeError('workspace root path changed during transfer')
+    }
     for (const segment of segments.slice(0, -1)) {
       const nextFd = fs.openSync(`/proc/self/fd/${verifyFd}/${segment}`, directoryFlags)
       fs.closeSync(verifyFd)
@@ -102,6 +111,11 @@ export async function runGuestWorkspaceRead(
     }
     fs.closeSync(verifyFd)
     verifyFd = -1
+    const actualSha256 = digest.digest('hex')
+    if (expectedSha256 !== '-' && actualSha256 !== expectedSha256) {
+      throw new TypeError('workspace file SHA-256 mismatch')
+    }
+    return actualSha256
   } finally {
     if (fileFd >= 0) fs.closeSync(fileFd)
     if (verifyFd >= 0) fs.closeSync(verifyFd)
@@ -224,8 +238,251 @@ export async function runGuestWorkspaceWrite(
   }
 }
 
+
+/** Install one already-validated staged file into an isolated workspace without following parents. */
+export async function runGuestWorkspaceInstall(
+  fs: GuestFs,
+  crypto: GuestCrypto,
+  args: readonly string[],
+): Promise<void> {
+  const [homePath, stagePath, destination, sizeText, expectedSha256, modeText, operationText, baseSha256] = args
+  const size = Number(sizeText)
+  const mode = Number(modeText)
+  const operation = operationText ?? 'replace'
+  const validRelative = (value: string, max: number) => value.length > 0 && value.length <= max &&
+    !value.startsWith('/') && !value.includes('\\') &&
+    value.split('/').every((part) => part && part !== '.' && part !== '..' &&
+      part.length <= 255 && !/[\u0000-\u001f\u007f]/.test(part))
+  const validStage = (value: string) => validRelative(value, 512) &&
+    value.split('/').every((part) => /^[A-Za-z0-9_-]{1,128}$/.test(part))
+  if (!homePath || !validStage(stagePath ?? '') || !validRelative(destination ?? '', 1_024) ||
+      !Number.isSafeInteger(size) || size < 0 || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
+      !Number.isSafeInteger(mode) || mode < 0 || mode > 0o777 ||
+      !['create', 'modify', 'replace'].includes(operation) ||
+      (operation === 'modify' && !/^[a-f0-9]{64}$/.test(baseSha256 ?? ''))) throw new TypeError('invalid staged install request')
+  const noFollow = fs.constants.O_NOFOLLOW
+  const directory = fs.constants.O_DIRECTORY
+  if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
+  const dirFlags = fs.constants.O_RDONLY | directory | noFollow
+  let homeFd = -1, stageParentFd = -1, workspaceFd = -1, destinationParentFd = -1, fileFd = -1
+  try {
+    homeFd = fs.openSync(homePath, dirFlags)
+    stageParentFd = fs.openSync('/proc/self/fd/' + homeFd + '/.harness-transfer', dirFlags)
+    for (const part of stagePath!.split('/').slice(0, -1)) {
+      const next = fs.openSync('/proc/self/fd/' + stageParentFd + '/' + part, dirFlags)
+      if (stageParentFd !== -1) fs.closeSync(stageParentFd)
+      stageParentFd = next
+    }
+    const stagedName = stagePath!.split('/').at(-1)!
+    fileFd = fs.openSync('/proc/self/fd/' + stageParentFd + '/' + stagedName, fs.constants.O_RDONLY | noFollow)
+    const before = fs.fstatSync(fileFd)
+    if (!before.isFile() || before.nlink !== 1 || before.size !== size) throw new TypeError('staged file metadata mismatch')
+    const hash = crypto.createHash('sha256'), buffer = Buffer.alloc(64 * 1024)
+    let total = 0
+    while (true) {
+      const count = fs.readSync(fileFd, buffer, 0, buffer.length, null)
+      if (!count) break
+      total += count
+      if (total > size) throw new RangeError('staged file exceeds declared size')
+      hash.update(buffer.subarray(0, count))
+    }
+    if (total !== size || hash.digest('hex') !== expectedSha256) throw new TypeError('staged file digest mismatch')
+    fs.fchmodSync(fileFd, mode)
+    fs.fsyncSync(fileFd)
+    fs.closeSync(fileFd); fileFd = -1
+    workspaceFd = fs.openSync('/proc/self/fd/' + homeFd + '/workspace', dirFlags)
+    destinationParentFd = workspaceFd
+    for (const part of destination!.split('/').slice(0, -1)) {
+      const path = '/proc/self/fd/' + destinationParentFd + '/' + part
+      let next: number
+      try { next = fs.openSync(path, dirFlags) }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        fs.mkdirSync(path, { mode: 0o755 })
+        next = fs.openSync(path, dirFlags)
+      }
+      if (destinationParentFd !== workspaceFd) fs.closeSync(destinationParentFd)
+      destinationParentFd = next
+    }
+    const destinationName = destination!.split('/').at(-1)!
+    const destinationPath = '/proc/self/fd/' + destinationParentFd + '/' + destinationName
+    let existing: ReturnType<GuestFs['lstatSync']> | undefined
+    try {
+      existing = fs.lstatSync(destinationPath)
+      if (!existing.isFile() || existing.nlink !== 1 || (existing.mode & 0o7000) !== 0) {
+        throw new TypeError('destination is not a regular transferable file')
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    if (operation === 'create' && existing) throw new TypeError('create target already exists')
+    if (operation === 'modify' && !existing) throw new TypeError('modify target is missing')
+    if (operation === 'modify') {
+      const currentFd = fs.openSync(destinationPath, fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK ?? 0))
+      try {
+        const current = fs.fstatSync(currentFd)
+        if (current.dev !== existing!.dev || current.ino !== existing!.ino || current.nlink !== 1) {
+          throw new TypeError('modify target changed during validation')
+        }
+        const currentHash = crypto.createHash('sha256'), currentBuffer = Buffer.alloc(64 * 1024)
+        let currentSize = 0
+        while (true) {
+          const count = fs.readSync(currentFd, currentBuffer, 0, currentBuffer.length, null)
+          if (!count) break
+          currentSize += count
+          currentHash.update(currentBuffer.subarray(0, count))
+        }
+        if (currentSize !== existing!.size || currentHash.digest('hex') !== baseSha256) {
+          throw new TypeError('modify base digest conflict')
+        }
+      } finally { fs.closeSync(currentFd) }
+    }
+    const stagedPath = '/proc/self/fd/' + stageParentFd + '/' + stagedName
+    if (operation === 'create') {
+      // link() provides an atomic no-overwrite publish for newly-created paths.
+      fs.linkSync(stagedPath, destinationPath)
+      fs.unlinkSync(stagedPath)
+    } else {
+      fs.renameSync(stagedPath, destinationPath)
+    }
+    const installedFd = fs.openSync(destinationPath, fs.constants.O_RDONLY | noFollow)
+    try {
+      const installed = fs.fstatSync(installedFd)
+      if (!installed.isFile() || installed.nlink !== 1 || installed.size !== size || (installed.mode & 0o777) !== mode) {
+        throw new TypeError('installed file metadata mismatch')
+      }
+    } finally { fs.closeSync(installedFd) }
+    fs.fsyncSync(destinationParentFd)
+    fs.fsyncSync(stageParentFd)
+  } finally {
+    if (fileFd >= 0) fs.closeSync(fileFd)
+    if (destinationParentFd >= 0 && destinationParentFd !== workspaceFd) fs.closeSync(destinationParentFd)
+    if (workspaceFd >= 0) fs.closeSync(workspaceFd)
+    if (stageParentFd >= 0) fs.closeSync(stageParentFd)
+    if (homeFd >= 0) fs.closeSync(homeFd)
+  }
+}
+
+
+/** Delete a file only when its current no-follow identity and digest match the supplied base. */
+export async function runGuestWorkspaceDelete(
+  fs: GuestFs,
+  crypto: GuestCrypto,
+  args: readonly string[],
+): Promise<void> {
+  const [homePath, destination, expectedSha256] = args
+  if (!homePath || !destination || destination.length > 1_024 || destination.startsWith('/') ||
+      destination.includes('\\') || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '') ||
+      destination.split('/').some((part) => !part || part === '.' || part === '..' || /[\u0000-\u001f\u007f]/.test(part))) {
+    throw new TypeError('invalid delete request')
+  }
+  const noFollow = fs.constants.O_NOFOLLOW
+  const directory = fs.constants.O_DIRECTORY
+  if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
+  const dirFlags = fs.constants.O_RDONLY | directory | noFollow
+  let homeFd = -1, workspaceFd = -1, parentFd = -1, fileFd = -1
+  try {
+    homeFd = fs.openSync(homePath, dirFlags)
+    workspaceFd = fs.openSync('/proc/self/fd/' + homeFd + '/workspace', dirFlags)
+    parentFd = workspaceFd
+    for (const part of destination.split('/').slice(0, -1)) {
+      const next = fs.openSync('/proc/self/fd/' + parentFd + '/' + part, dirFlags)
+      if (parentFd !== workspaceFd) fs.closeSync(parentFd)
+      parentFd = next
+    }
+    const name = destination.split('/').at(-1)!
+    const path = '/proc/self/fd/' + parentFd + '/' + name
+    fileFd = fs.openSync(path, fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK ?? 0))
+    const before = fs.fstatSync(fileFd)
+    if (!before.isFile() || before.nlink !== 1 || (before.mode & 0o7000) !== 0) {
+      throw new TypeError('delete target is not a regular transferable file')
+    }
+    const digest = crypto.createHash('sha256'), buffer = Buffer.alloc(64 * 1024)
+    let total = 0
+    while (true) {
+      const count = fs.readSync(fileFd, buffer, 0, buffer.length, null)
+      if (!count) break
+      total += count
+      digest.update(buffer.subarray(0, count))
+    }
+    if (total !== before.size || digest.digest('hex') !== expectedSha256) {
+      throw new TypeError('delete base digest conflict')
+    }
+    const current = fs.lstatSync(path)
+    if (!current.isFile() || current.dev !== before.dev || current.ino !== before.ino || current.nlink !== 1) {
+      throw new TypeError('delete target changed during validation')
+    }
+    fs.closeSync(fileFd); fileFd = -1
+    fs.unlinkSync(path)
+    fs.fsyncSync(parentFd)
+  } finally {
+    if (fileFd >= 0) fs.closeSync(fileFd)
+    if (parentFd >= 0 && parentFd !== workspaceFd) fs.closeSync(parentFd)
+    if (workspaceFd >= 0) fs.closeSync(workspaceFd)
+    if (homeFd >= 0) fs.closeSync(homeFd)
+  }
+}
+
+/** Remove the private staging directory only when every staged file was consumed. */
+export async function runGuestWorkspaceCleanupStaging(
+  fs: GuestFs,
+  args: readonly string[],
+): Promise<void> {
+  const [homePath] = args
+  if (!homePath || homePath.length > 1_024) throw new TypeError('invalid staging cleanup home')
+  const noFollow = fs.constants.O_NOFOLLOW
+  const directory = fs.constants.O_DIRECTORY
+  if (noFollow === undefined || directory === undefined) throw new Error('no-follow directory opens are unavailable')
+  const flags = fs.constants.O_RDONLY | directory | noFollow
+  let homeFd = -1
+  let stagingFd = -1
+  try {
+    homeFd = fs.openSync(homePath, flags)
+    if (!fs.fstatSync(homeFd).isDirectory()) throw new TypeError('staging cleanup home is not a directory')
+    const stagingPath = '/proc/self/fd/' + homeFd + '/.harness-transfer'
+    try {
+      stagingFd = fs.openSync(stagingPath, flags)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw error
+    }
+    const opened = fs.fstatSync(stagingFd)
+    const current = fs.lstatSync(stagingPath)
+    if (!opened.isDirectory() || (opened.mode & 0o077) !== 0 ||
+        !current.isDirectory() || current.isSymbolicLink() ||
+        current.dev !== opened.dev || current.ino !== opened.ino) {
+      throw new TypeError('staging directory identity or permissions changed')
+    }
+    fs.closeSync(stagingFd)
+    stagingFd = -1
+    // rmdir is intentionally non-recursive: any leftover staged file fails the operation.
+    fs.rmdirSync(stagingPath)
+    try {
+      fs.lstatSync(stagingPath)
+      throw new TypeError('staging directory still exists after cleanup')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  } finally {
+    if (stagingFd >= 0) fs.closeSync(stagingFd)
+    if (homeFd >= 0) fs.closeSync(homeFd)
+  }
+}
+
 export const WORKSPACE_READ_SCRIPT =
   `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), process.stdout, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-read-failed\\n'); process.exitCode = 1 })`
 
+export const WORKSPACE_HASH_SCRIPT =
+  `(${runGuestWorkspaceRead.toString()})(require('node:fs'), require('node:crypto'), new (require('node:stream').Writable)({ write(_chunk, _encoding, callback) { callback() } }), process.argv.slice(1)).then((sha256) => process.stdout.write(sha256 + '\n')).catch(() => { process.stderr.write('workspace-hash-failed\\n'); process.exitCode = 1 })`
+
 export const WORKSPACE_WRITE_SCRIPT =
   `(${runGuestWorkspaceWrite.toString()})(require('node:fs'), require('node:crypto'), process.stdin, process.argv.slice(1)).catch(() => { process.stderr.write('workspace-write-failed\\n'); process.exitCode = 1 })`
+
+export const WORKSPACE_INSTALL_SCRIPT =
+  `(${runGuestWorkspaceInstall.toString()})(require('node:fs'), require('node:crypto'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-install-failed\\n'); process.exitCode = 1 })`
+
+export const WORKSPACE_DELETE_SCRIPT =
+  `(${runGuestWorkspaceDelete.toString()})(require('node:fs'), require('node:crypto'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-delete-failed\\n'); process.exitCode = 1 })`
+
+export const WORKSPACE_CLEANUP_STAGING_SCRIPT =
+  `(${runGuestWorkspaceCleanupStaging.toString()})(require('node:fs'), process.argv.slice(1)).catch(() => { process.stderr.write('workspace-staging-cleanup-failed\\n'); process.exitCode = 1 })`

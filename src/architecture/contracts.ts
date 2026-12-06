@@ -379,7 +379,7 @@ export interface WorkspaceSnapshotManifest {
   readonly snapshotId: ResourceId
   readonly projectId: ProjectId
   readonly taskId: TaskId
-  /** Unique, canonical, lexicographically sorted paths; no symlinks or special files. */
+  /** Unique, canonical, lexicographically sorted paths with explicit directory parents; no symlinks or special files. */
   readonly entries: readonly WorkspaceSnapshotEntry[]
   readonly totalBytes: number
   /** SHA-256 of the canonical manifest payload, excluding this field and createdAt. */
@@ -387,6 +387,7 @@ export interface WorkspaceSnapshotManifest {
   readonly createdAt: string
 }
 
+/** Incremental changes currently model files only; directory add/remove/mode changes are rejected. */
 export type WorkspaceChange =
   | { readonly path: string; readonly operation: 'create'; readonly resultSha256: string; readonly sizeBytes: number }
   | { readonly path: string; readonly operation: 'modify'; readonly baseSha256: string; readonly resultSha256: string; readonly sizeBytes: number }
@@ -448,6 +449,30 @@ export interface WorkspaceApplyRequest {
 export type WorkspaceApplyResult =
   | { readonly applied: true; readonly appliedPaths: readonly string[] }
   | { readonly applied: false; readonly reason: 'conflict' | 'invalid-manifest' | 'limit-exceeded' | 'unauthorized' | 'stale-fence'; readonly paths?: readonly string[] }
+
+/** Last durably committed workspace image. Generation is monotonic per workspace. */
+export interface WorkspaceCheckpoint {
+  readonly workspaceId: ResourceId
+  readonly projectId: ProjectId
+  readonly taskId: TaskId
+  readonly sessionId: SessionId
+  readonly snapshotId: ResourceId
+  readonly generation: number
+  readonly createdAt: string
+  readonly expiresAt: string
+}
+
+/** Fenced compare-and-set pointer to the last known-good immutable provider snapshot. */
+export interface WorkspaceCheckpointStore {
+  getCheckpoint(workspaceId: ResourceId): Promise<WorkspaceCheckpoint | undefined>
+  advance(input: {
+    readonly checkpoint: WorkspaceCheckpoint
+    readonly expectedGeneration: number
+    readonly ownerId: string
+    readonly leaseId: ResourceId
+    readonly fencingToken: number
+  }): Promise<boolean>
+}
 
 /** Durable association between a provider snapshot and its validated Harness manifest. */
 export interface WorkspaceSnapshotStore {

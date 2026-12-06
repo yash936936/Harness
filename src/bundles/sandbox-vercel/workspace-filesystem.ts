@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
-import type { WorkspaceTransferLimits } from '../../architecture/contracts.js'
-import { isWorkspaceTransferPathAllowed, validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
+import type { WorkspaceSnapshotEntry, WorkspaceSnapshotManifest, WorkspaceTransferLimits } from '../../architecture/contracts.js'
+import { isWorkspaceTransferPathAllowed, validateWorkspaceSnapshotManifest, validateWorkspaceTransferLimits, workspaceManifestSha256 } from '../app-core/workspace-transfer.js'
 import { WorkspaceFindRecordParser } from './transfer-streams.js'
 
 export interface VercelWorkspaceFileEntry {
@@ -32,6 +32,82 @@ export interface WorkspaceTreeEnumeration {
   readonly fileCount: number
   readonly totalBytes: number
 }
+
+/**
+ * Build a deterministic manifest from bounded metadata and one-file-at-a-time
+ * remote hash callbacks. File bytes never cross this boundary or accumulate in
+ * host memory.
+ */
+export async function createWorkspaceSnapshotManifestFromTree(input: {
+  readonly snapshotId: string
+  readonly projectId: string
+  readonly taskId: string
+  readonly createdAt: string
+  readonly tree: WorkspaceTreeEnumeration
+  readonly limits: WorkspaceTransferLimits
+  readonly hashFile: (entry: Extract<WorkspaceTreeEntry, { readonly kind: 'file' }>) => Promise<string>
+  readonly signal?: AbortSignal
+}): Promise<WorkspaceSnapshotManifest> {
+  validateWorkspaceTransferLimits(input.limits)
+  const { tree, limits } = input
+  if (!tree || !Array.isArray(tree.entries) || tree.entries.length > limits.maxEntries) {
+    throw new RangeError('vercel-workspace: snapshot entry count exceeds its limit')
+  }
+  if (!Number.isSafeInteger(tree.fileCount) || tree.fileCount < 0 || tree.fileCount > limits.maxFiles ||
+      !Number.isSafeInteger(tree.totalBytes) || tree.totalBytes < 0 || tree.totalBytes > limits.maxTotalBytes) {
+    throw new RangeError('vercel-workspace: snapshot metadata exceeds transfer quotas')
+  }
+  const entries: WorkspaceSnapshotEntry[] = []
+  let fileCount = 0
+  let totalBytes = 0
+  let previousPath: string | undefined
+  for (const entry of tree.entries) {
+    input.signal?.throwIfAborted()
+    if (!entry || typeof entry !== 'object' || !entry.path ||
+        !isWorkspaceTransferPathAllowed(entry.path) ||
+        (previousPath !== undefined && previousPath >= entry.path) ||
+        !Number.isSafeInteger(entry.mode) || entry.mode < 0 || entry.mode > 0o777) {
+      throw new TypeError('vercel-workspace: snapshot metadata is not canonical')
+    }
+    previousPath = entry.path
+    if (entry.kind === 'directory') {
+      if (entry.sizeBytes !== 0) throw new TypeError('vercel-workspace: directory snapshot entries must have zero size')
+      entries.push({ path: entry.path, kind: 'directory', sizeBytes: 0, mode: entry.mode })
+      continue
+    }
+    if (entry.kind !== 'file' || !Number.isSafeInteger(entry.sizeBytes) ||
+        entry.sizeBytes < 0 || entry.sizeBytes > limits.maxFileBytes) {
+      throw new RangeError('vercel-workspace: snapshot file size exceeds its limit')
+    }
+    fileCount += 1
+    totalBytes += entry.sizeBytes
+    if (fileCount > limits.maxFiles || !Number.isSafeInteger(totalBytes) || totalBytes > limits.maxTotalBytes) {
+      throw new RangeError('vercel-workspace: snapshot aggregate quota exceeded')
+    }
+    const sha256 = await input.hashFile(entry)
+    if (!/^[a-f0-9]{64}$/.test(sha256)) throw new TypeError('vercel-workspace: guest returned an invalid file digest')
+    entries.push({ path: entry.path, kind: 'file', sizeBytes: entry.sizeBytes, sha256, mode: entry.mode })
+  }
+  if (fileCount !== tree.fileCount || totalBytes !== tree.totalBytes) {
+    throw new TypeError('vercel-workspace: snapshot metadata totals do not match its entries')
+  }
+  const payload = {
+    formatVersion: 1 as const,
+    snapshotId: input.snapshotId,
+    projectId: input.projectId,
+    taskId: input.taskId,
+    entries,
+    totalBytes,
+  }
+  const manifest: WorkspaceSnapshotManifest = {
+    ...payload,
+    manifestSha256: workspaceManifestSha256(payload),
+    createdAt: input.createdAt,
+  }
+  validateWorkspaceSnapshotManifest(manifest, limits)
+  return manifest
+}
+
 
 /**
  * Build a bounded metadata result from streaming find -printf output.

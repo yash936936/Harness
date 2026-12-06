@@ -1,7 +1,7 @@
 /** Bounded remote workspace byte readers, decoders, and staging writers. */
 import { createHash } from 'node:crypto'
 import type { WorkspaceTransferFile, WorkspaceTransferLimits, WorkspaceTransferChunk } from '../../architecture/contracts.js'
-import { WORKSPACE_READ_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
+import { WORKSPACE_CLEANUP_STAGING_SCRIPT, WORKSPACE_HASH_SCRIPT, WORKSPACE_READ_SCRIPT, WORKSPACE_WRITE_SCRIPT } from './guest-transfer.js'
 import { canonicalWorkspacePath, isWorkspaceTransferPathAllowed, validateWorkspaceTransferLimits } from '../app-core/workspace-transfer.js'
 
 export interface WorkspaceRemoteEntry {
@@ -20,9 +20,7 @@ export interface WorkspaceRemoteEntry {
 export class WorkspaceFindRecordParser {
   private field = ''
   private fields: string[] = []
-  private readonly seenPaths = new Map<string, 'file' | 'directory'>()
-  private readonly pathSpellings = new Map<string, string>()
-  private readonly pathsWithChildren = new Set<string>()
+  private readonly seenPaths = new Map<string, { readonly kind: 'file' | 'directory'; readonly path: string }>()
 
   constructor(private readonly maxEntries: number) {
     if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || maxEntries > 100_000) {
@@ -59,30 +57,11 @@ export class WorkspaceFindRecordParser {
               !isWorkspaceTransferPathAllowed(path)) {
             throw new TypeError('workspace transfer: remote path is not allowed')
           }
-          const segments = path.split('/')
-          let foldedPrefix = ''
-          let originalPrefix = ''
-          for (let index = 0; index < segments.length; index += 1) {
-            foldedPrefix = foldedPrefix ? `${foldedPrefix}/${segments[index]!.toLocaleLowerCase('en-US')}` : segments[index]!.toLocaleLowerCase('en-US')
-            originalPrefix = originalPrefix ? `${originalPrefix}/${segments[index]}` : segments[index]!
-            const previousSpelling = this.pathSpellings.get(foldedPrefix)
-            if (previousSpelling !== undefined && previousSpelling !== originalPrefix) {
-              throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
-            }
-            this.pathSpellings.set(foldedPrefix, originalPrefix)
-            if (index < segments.length - 1) this.pathsWithChildren.add(foldedPrefix)
-            if (index < segments.length - 1 && this.seenPaths.get(foldedPrefix) === 'file') {
-              throw new TypeError('workspace transfer: a remote file path is also used as a directory')
-            }
-          }
           const folded = path.toLocaleLowerCase('en-US')
-          if (kind === 'f' && this.pathsWithChildren.has(folded)) {
-            throw new TypeError('workspace transfer: a remote file path is also used as a directory')
-          }
           if (this.seenPaths.has(folded)) {
             throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
           }
-          this.seenPaths.set(folded, kind === 'f' ? 'file' : 'directory')
+          this.seenPaths.set(folded, { kind: kind === 'f' ? 'file' : 'directory', path })
           this.entryCount += 1
           if (this.entryCount > this.maxEntries) {
             throw new RangeError('workspace transfer: remote entry count exceeds its limit')
@@ -108,6 +87,24 @@ export class WorkspaceFindRecordParser {
   finish(): void {
     if (this.field.length !== 0 || this.fields.length !== 0) {
       throw new TypeError('workspace transfer: remote enumeration ended with a truncated record')
+    }
+    // find emits every directory. Validate each immediate parent after the full
+    // stream so output order is irrelevant, while retaining only one map entry
+    // per path rather than every ancestor prefix of every path.
+    for (const [foldedPath, entry] of this.seenPaths) {
+      const separator = foldedPath.lastIndexOf('/')
+      if (separator < 0) continue
+      const parentFolded = foldedPath.slice(0, separator)
+      const parent = this.seenPaths.get(parentFolded)
+      if (!parent || parent.kind !== 'directory') {
+        throw new TypeError(parent?.kind === 'file'
+          ? 'workspace transfer: a remote file path is also used as a directory'
+          : 'workspace transfer: remote path is missing its parent directory')
+      }
+      const originalParent = entry.path.slice(0, entry.path.lastIndexOf('/'))
+      if (parent.path !== originalParent) {
+        throw new TypeError('workspace transfer: remote paths contain a case-insensitive collision')
+      }
     }
   }
 }
@@ -231,14 +228,47 @@ function validateTransferCommandTimeout(timeoutMs: number): void {
   }
 }
 
+/** Remove the private staging directory before a new immutable snapshot is published. */
+export async function cleanupWorkspaceTransferStaging(
+  user: WorkspaceTransferRemoteUser,
+  signal?: AbortSignal,
+): Promise<void> {
+  const command = await user.runCommand({
+    cmd: 'node',
+    args: ['-e', WORKSPACE_CLEANUP_STAGING_SCRIPT, user.homeDir],
+    cwd: user.homeDir,
+    timeoutMs: DEFAULT_TRANSFER_COMMAND_TIMEOUT_MS,
+    signal,
+    detached: true,
+  })
+  let stderrBytes = 0
+  try {
+    for await (const log of command.logs({ signal })) {
+      if (log.stream === 'stderr') {
+        stderrBytes += Buffer.byteLength(log.data, 'utf8')
+        if (stderrBytes > MAX_TRANSFER_STDERR_BYTES) {
+          throw new RangeError('workspace transfer: staging cleanup stderr exceeds its limit')
+        }
+      }
+    }
+    const result = await command.wait({ signal })
+    if (result.exitCode !== 0) throw new Error('workspace transfer: staging cleanup command failed')
+  } catch (error) {
+    try { await command.kill('SIGTERM') } catch { /* command may have exited */ }
+    try { await command.wait({ signal }) } catch { /* preserve cleanup failure */ }
+    throw error
+  }
+}
+
 /** Start a no-follow remote reader rooted at the dedicated user's workspace. */
 export async function startWorkspaceTransferReadCommand(
   user: WorkspaceTransferRemoteUser,
-  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'>,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'> & { readonly mode?: number },
   limits: WorkspaceTransferLimits,
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): Promise<WorkspaceReadCommand> {
   validateWorkspaceTransferLimits(limits)
+  if (limits.chunkBytes < 3) throw new RangeError('workspace transfer: remote Base64 reads require chunkBytes of at least 3')
   if (!file || canonicalWorkspacePath(file.path) !== file.path || !isWorkspaceTransferPathAllowed(file.path)) {
     throw new TypeError('workspace transfer: read path is not allowed')
   }
@@ -261,12 +291,101 @@ export async function startWorkspaceTransferReadCommand(
       file.sha256,
       String(limits.maxFileBytes),
       String(limits.chunkBytes),
+      file.mode === undefined ? '-' : String(file.mode),
     ],
     cwd: user.homeDir,
     timeoutMs,
     signal: options.signal,
     detached: true,
   })
+}
+
+/** Start a no-follow guest-side hasher without returning file contents. */
+export async function startWorkspaceTransferHashCommand(
+  user: WorkspaceTransferRemoteUser,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes'> & { readonly mode: number },
+  limits: WorkspaceTransferLimits,
+  options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+): Promise<WorkspaceReadCommand> {
+  validateWorkspaceTransferLimits(limits)
+  if (!file || canonicalWorkspacePath(file.path) !== file.path || !isWorkspaceTransferPathAllowed(file.path)) {
+    throw new TypeError('workspace transfer: hash path is not allowed')
+  }
+  if (!Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 0 || file.sizeBytes > limits.maxFileBytes) {
+    throw new RangeError('workspace transfer: hash size exceeds its limit')
+  }
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TRANSFER_COMMAND_TIMEOUT_MS
+  validateTransferCommandTimeout(timeoutMs)
+  return user.runCommand({
+    cmd: 'node',
+    args: [
+      '-e',
+      WORKSPACE_HASH_SCRIPT,
+      'workspace',
+      file.path,
+      String(file.sizeBytes),
+      '-',
+      String(limits.maxFileBytes),
+      String(limits.chunkBytes),
+      String(file.mode),
+    ],
+    cwd: user.homeDir,
+    timeoutMs,
+    signal: options.signal,
+    detached: true,
+  })
+}
+
+/** Hash a file remotely using a fixed-size guest buffer; stdout is digest-only. */
+export async function hashWorkspaceTransferFile(
+  user: WorkspaceTransferRemoteUser,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes'> & { readonly mode: number },
+  limits: WorkspaceTransferLimits,
+  options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+): Promise<string> {
+  const command = await startWorkspaceTransferHashCommand(user, file, limits, options)
+  let stdout = ''
+  let stdoutBytes = 0
+  let stderrBytes = 0
+  let settled = false
+  try {
+    for await (const log of command.logs({ signal: options.signal })) {
+      options.signal?.throwIfAborted()
+      if (log.stream === 'stdout') {
+        stdoutBytes += Buffer.byteLength(log.data, 'utf8')
+        if (stdoutBytes > 128) throw new RangeError('workspace transfer: remote hash output exceeds its limit')
+        stdout += log.data
+      } else if (log.stream === 'stderr') {
+        stderrBytes += Buffer.byteLength(log.data, 'utf8')
+        if (stderrBytes > MAX_TRANSFER_STDERR_BYTES) {
+          throw new RangeError('workspace transfer: remote hash stderr exceeds its limit')
+        }
+      } else {
+        throw new TypeError('workspace transfer: remote hash returned an unknown stream')
+      }
+    }
+    const result = await command.wait({ signal: options.signal })
+    settled = true
+    if (result.exitCode !== 0) {
+      throw new Error('workspace transfer: remote hasher exited with code ' + String(result.exitCode))
+    }
+    if (!/^[a-f0-9]{64}\n$/.test(stdout)) {
+      throw new TypeError('workspace transfer: remote hasher returned an invalid digest')
+    }
+    return stdout.slice(0, 64)
+  } catch (error) {
+    if (!settled) {
+      try { await command.kill('SIGTERM') } catch { /* best-effort termination before caller cleanup */ }
+      try { await command.wait() } catch { /* preserve the original hash failure */ }
+      settled = true
+    }
+    throw error
+  } finally {
+    if (!settled) {
+      try { await command.kill('SIGTERM') } catch { /* consumer may have stopped early */ }
+      try { await command.wait() } catch { /* preserve cancellation */ }
+    }
+  }
 }
 
 /**
@@ -508,10 +627,12 @@ export async function writeWorkspaceTransferFileToStdin(
 /** Create a lazy bounded read file backed by the no-follow guest reader. */
 export function createWorkspaceTransferReadFile(
   user: WorkspaceTransferRemoteUser,
-  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'>,
+  file: Pick<WorkspaceTransferFile, 'path' | 'sizeBytes' | 'sha256'> & { readonly mode?: number },
   limits: WorkspaceTransferLimits,
   options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
 ): WorkspaceTransferFile {
+  validateWorkspaceTransferLimits(limits)
+  if (limits.chunkBytes < 3) throw new RangeError('workspace transfer: remote Base64 reads require chunkBytes of at least 3')
   return createWorkspaceTransferFileFromLogs({
     ...file,
     limits,
