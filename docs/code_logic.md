@@ -1,4 +1,4 @@
-# Code logic — Coding Harness
+# Code logic — Harness
 
 > This file began as an implementation notebook. Some early sections describe an earlier build stage and are retained as historical explanation. Current policy behavior is implemented; see `docs/components/policy-gates.md`, `docs/components/tool-registry.md`, and `docs/STATE.md` for current behavior and execution scope.
 

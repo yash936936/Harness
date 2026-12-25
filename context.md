@@ -4,7 +4,7 @@ Read this file first, then follow [AGENTS.md](AGENTS.md). The current project st
 
 ## Project
 
-Harness is a TypeScript multi-agent coding harness built on Cordis. It composes model access, tools, retrieval, memory, policy gates, sandbox providers, orchestration, and evaluation into profiles.
+Harness is a TypeScript multi-agent coding platform built on Cordis. It composes model access, tools, retrieval, memory, policy gates, sandbox providers, orchestration, and evaluation into profiles.
 
 Repository: `yash936936/Harness`. Default branch: `main`.
 

@@ -3,7 +3,7 @@
 Paste this at the start of a coding session. The repository rules are in `AGENTS.md`.
 
 ```text
-You are working in yash936936/Harness, a TypeScript/Cordis multi-agent coding harness.
+You are working in yash936936/Harness, a TypeScript/Cordis multi-agent coding platform.
 
 Before making changes:
 1. Read context.md and AGENTS.md.

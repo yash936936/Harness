@@ -1,3 +1,9 @@
+## Web UI roadmap
+
+The active phased browser UI plan is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It is separate from the core runtime architecture roadmap below. Follow AGENTS.md and docs/STATE.md for binding constraints. Current UI audit: [WEB-UI-AUDIT.md](WEB-UI-AUDIT.md).
+
+---
+
 ## 2026-12-01 provider enumeration follow-up
 
 PR #216 moves provider workspace enumeration from SDK readdir to a bounded remote find stream. This avoids the SDK's unbounded per-directory result array while retaining task-scoped list capability checks and no-follow policy. Mock CI is pending; live Vercel acceptance remains deferred.
