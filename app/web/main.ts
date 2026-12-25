@@ -1,3 +1,5 @@
+import './style.css'
+
 type HealthState = 'checking' | 'online' | 'offline';
 
 const nav = [
