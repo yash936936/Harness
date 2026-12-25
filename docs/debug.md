@@ -612,7 +612,7 @@ Validation boundary: no local checkout or package execution was available during
 **Review findings addressed:** semantic facts are global project knowledge, so an ordinary live memory grant must not automatically disclose them to sub-agents. Semantic permission is now separate from hot-memory permission. Manual double fencing was avoided so the common post-execute input guard owns the untrusted-result boundary. The JSONL truncation offset is computed from the exact retained prefix.
 
 **Not verified here:** no local TypeScript/Vitest process was available through the GitHub repository interface. CI triggered for the branch; result pending at the time of this entry. No real model, sandbox, Windows lock stress, live provider, or Tauri run was available. Refer to the newest `docs/status.md` for all open external gates.
-# Debug log — Coding Harness
+# Debug log — Harness
 
 > Append-only. Every completed coding task gets an entry here, even "no
 > issues found." Newest entries at top.
