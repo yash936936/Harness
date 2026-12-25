@@ -68,3 +68,9 @@ Do not use `scripts/events/run-logged.mjs`; it is disabled under D-117. Record t
 
 - Target `main` through a pull request. Required check: `ci-pass`. Branch protection is an owner action until verified as enabled.
 - End each task with changed files, checks and evidence, unverified items, remaining blockers, and the next concrete action.
+
+
+## Design system
+- Follow `DESIGN.md` at the repository root for UI color, typography, spacing, shape, and component rules. Use the exported CSS variables in `app/web/design-tokens.css`; avoid hard-coded theme values.
+- Read an existing finished page before building another and reuse its navigation, logo, typography, and layout patterns. Keep Harness-specific content and capability claims accurate. Do not copy Anthropic's page copy, imagery, or product story.
+- If a font is unavailable, use the documented substitutes in `DESIGN.md` consistently across the UI.

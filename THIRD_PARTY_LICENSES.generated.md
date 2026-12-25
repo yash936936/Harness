@@ -1,6 +1,6 @@
 # Third-party dependency license inventory
 
-Generated from package-lock.json (272 package entries). Lockfile metadata only; not a legal conclusion or a shipped-artifact inventory.
+Generated from package-lock.json (274 package entries). Lockfile metadata only; not a legal conclusion or a shipped-artifact inventory.
 
 ## Counts
 
@@ -12,7 +12,7 @@ Generated from package-lock.json (272 package entries). Lockfile metadata only; 
 - BSD-3-Clause: 6
 - ISC: 14
 - LGPL-3.0: 1
-- MIT: 201
+- MIT: 203
 - MPL-2.0: 12
 - UNDECLARED: 1
 - Unlicense: 1
@@ -73,23 +73,24 @@ Generated from package-lock.json (272 package entries). Lockfile metadata only; 
 | `@napi-rs/keyring-win32-ia32-msvc` | 2.1.0 | MIT |
 | `@napi-rs/keyring-win32-x64-msvc` | 2.1.0 | MIT |
 | `@nodable/entities` | 3.1.0 | MIT |
-| `@oxc-project/types` | 0.156.0 | MIT |
-| `@rolldown/binding-android-arm-eabi` | 1.2.16 | MIT |
-| `@rolldown/binding-android-arm64` | 1.2.16 | MIT |
-| `@rolldown/binding-darwin-arm64` | 1.2.16 | MIT |
-| `@rolldown/binding-darwin-x64` | 1.2.16 | MIT |
-| `@rolldown/binding-freebsd-x64` | 1.2.16 | MIT |
-| `@rolldown/binding-linux-arm-gnueabihf` | 1.2.16 | MIT |
-| `@rolldown/binding-linux-arm64-gnu` | 1.2.16 | MIT |
-| `@rolldown/binding-linux-arm64-musl` | 1.2.16 | MIT |
-| `@rolldown/binding-linux-ppc64-gnu` | 1.2.16 | MIT |
-| `@rolldown/binding-linux-s390x-gnu` | 1.2.16 | MIT |
-| `@rolldown/binding-linux-x64-gnu` | 1.2.16 | MIT |
-| `@rolldown/binding-linux-x64-musl` | 1.2.16 | MIT |
-| `@rolldown/binding-openharmony-arm64` | 1.2.16 | MIT |
-| `@rolldown/binding-win32-arm64-msvc` | 1.2.16 | MIT |
-| `@rolldown/binding-win32-x64-msvc` | 1.2.16 | MIT |
-| `@rolldown/pluginutils` | 1.0.1 | MIT |
+| `@oxc-project/types` | 0.164.0 | MIT |
+| `@rolldown/binding-android-arm-eabi` | 1.6.0 | MIT |
+| `@rolldown/binding-android-arm64` | 1.6.0 | MIT |
+| `@rolldown/binding-darwin-arm64` | 1.6.0 | MIT |
+| `@rolldown/binding-darwin-x64` | 1.6.0 | MIT |
+| `@rolldown/binding-freebsd-x64` | 1.6.0 | MIT |
+| `@rolldown/binding-linux-arm-gnueabihf` | 1.6.0 | MIT |
+| `@rolldown/binding-linux-arm64-gnu` | 1.6.0 | MIT |
+| `@rolldown/binding-linux-arm64-musl` | 1.6.0 | MIT |
+| `@rolldown/binding-linux-ppc64-gnu` | 1.6.0 | MIT |
+| `@rolldown/binding-linux-s390x-gnu` | 1.6.0 | MIT |
+| `@rolldown/binding-linux-x64-gnu` | 1.6.0 | MIT |
+| `@rolldown/binding-linux-x64-musl` | 1.6.0 | MIT |
+| `@rolldown/binding-openharmony-arm64` | 1.6.0 | MIT |
+| `@rolldown/binding-wasm32-wasi` | 1.6.0 | MIT |
+| `@rolldown/binding-win32-arm64-msvc` | 1.6.0 | MIT |
+| `@rolldown/binding-win32-x64-msvc` | 1.6.0 | MIT |
+| `@rolldown/pluginutils` | 1.1.2 | MIT |
 | `@standard-schema/spec` | 1.1.0 | MIT |
 | `@swc/helpers` | 0.5.23 | Apache-2.0 |
 | `@tokenizer/inflate` | 0.4.1 | MIT |
@@ -210,6 +211,7 @@ Generated from package-lock.json (272 package entries). Lockfile metadata only; 
 | `ms` | 2.1.3 | MIT |
 | `nanoid` | 3.3.20 | MIT |
 | `napi-build-utils` | 2.0.0 | MIT |
+| `napi-windows-process-start-time` | 0.1.0 | MIT |
 | `node-abi` | 3.101.0 | MIT |
 | `node-addon-api` | 8.9.2 | MIT |
 | `node-gyp-build` | 4.8.4 | MIT |
@@ -225,7 +227,7 @@ Generated from package-lock.json (272 package entries). Lockfile metadata only; 
 | `pathe` | 2.0.3 | MIT |
 | `picocolors` | 1.1.1 | ISC |
 | `picomatch` | 4.0.7 | MIT |
-| `postcss` | 8.5.32 | MIT |
+| `postcss` | 8.5.35 | MIT |
 | `prebuild-install` | 7.1.3 | MIT |
 | `pump` | 3.0.4 | MIT |
 | `rc` | 1.2.8 | (BSD-2-Clause OR MIT OR Apache-2.0) |
@@ -235,7 +237,7 @@ Generated from package-lock.json (272 package entries). Lockfile metadata only; 
 | `reflect-metadata` | 0.2.2 | Apache-2.0 |
 | `require-from-string` | 2.0.2 | MIT |
 | `retry` | 0.13.1 | MIT |
-| `rolldown` | 1.2.16 | MIT |
+| `rolldown` | 1.6.0 | MIT |
 | `run` | 2.1.3 | Apache-2.0 |
 | `safe-buffer` | 5.2.1 | MIT |
 | `seek-bzip` | 2.0.0 | MIT |
@@ -247,7 +249,7 @@ Generated from package-lock.json (272 package entries). Lockfile metadata only; 
 | `simple-concat` | 1.0.1 | MIT |
 | `simple-get` | 4.0.1 | MIT |
 | `smol-toml` | 1.9.1 | BSD-3-Clause |
-| `source-map-js` | 1.2.2 | BSD-3-Clause |
+| `source-map-js` | 1.3.0 | BSD-3-Clause |
 | `sprintf-js` | 1.1.3 | BSD-3-Clause |
 | `sql.js` | 1.16.0 | MIT |
 | `stackback` | 0.0.2 | MIT |
@@ -281,7 +283,7 @@ Generated from package-lock.json (272 package entries). Lockfile metadata only; 
 | `undici` | 7.30.2 | MIT |
 | `undici-types` | 6.21.0 | MIT |
 | `util-deprecate` | 1.0.2 | MIT |
-| `vite` | 8.3.6 | MIT |
+| `vite` | 8.4.6 | MIT |
 | `vitest` | 4.1.12 | MIT |
 | `web-tree-sitter` | 0.25.10 | MIT |
 | `which` | 2.0.2 | ISC |
