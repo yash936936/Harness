@@ -77,8 +77,9 @@ function renderOverview(): string {
     ['Session history', 'Not available until bounded session routes are implemented.', 'sessions'],
   ];
   return `
-    <section class="welcome">
-      <div><p class="eyebrow">LOCAL CONTROL ROOM</p><h2>Harness runtime</h2><p class="muted">A local view of the active Harness process. Feature status appears only when the matching service is wired.</p></div>
+    <section class="welcome hero-statement">
+      <div><p class="eyebrow">HARNESS / LOCAL AGENT PLATFORM</p><h2><span class="statement-lead">A governed workspace</span> <span class="statement-copy">for building with agents.</span></h2><p class="hero-description">A local view of the active Harness process. Inspect runtime status and integration boundaries without simulated service data.</p></div>
+      <span class="hero-index">01 <i>/</i> 11</span>
     </section>
     <section class="metric-grid">
       <article class="metric"><span class="metric-label">Local API</span><strong>${health === 'reachable' ? 'Responding' : health === 'checking' ? 'Checking' : 'Unavailable'}</strong><small>${escapeHtml(healthDetail)}</small></article>
@@ -86,11 +87,11 @@ function renderOverview(): string {
       <article class="metric"><span class="metric-label">Approvals</span><strong>Not connected</strong><small>Approval API not implemented</small></article>
       <article class="metric"><span class="metric-label">Sessions</span><strong>Not connected</strong><small>Session API not implemented</small></article>
     </section>
-    <section class="section-heading"><div><p class="eyebrow">INTEGRATION STATUS</p><h3>Runtime surfaces</h3></div><span class="subtle">No simulated service data</span></section>
+    <section class="section-heading"><div><p class="eyebrow">01 / INTEGRATION STATUS</p><h3>Runtime surfaces</h3></div><span class="subtle">No simulated service data</span></section>
     <section class="service-grid">
       ${items.map(([name, detail, endpoint]) => `<article class="service-card"><div class="service-top"><span class="service-icon">◇</span><span class="service-state">${endpoint === 'health' && health === 'reachable' ? 'Endpoint responds' : 'Not wired'}</span></div><h4>${name}</h4><p>${detail}</p><code>GET /api/v1/${endpoint}</code></article>`).join('')}
     </section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>UI integration is in progress</strong><p>The health endpoint does not prove that providers, tasks, approvals, sessions, memory, tools, or workspaces are available. Those surfaces remain disabled until their API handlers are connected to the active Harness profile.</p></div></section>`;
+    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>The health endpoint does not prove that providers, tasks, approvals, sessions, memory, tools, or workspaces are available. Those surfaces remain disabled until their API handlers are connected to the active Harness profile.</p></div></section>`;
 }
 
 function renderUnavailable(id: string): string {
