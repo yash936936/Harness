@@ -1,8 +1,8 @@
 # Harness UI implementation roadmap
 
 Date: 2026-12-25
-Branch: `feat/web-ui-foundation`
-Status: implementation started; not release-ready.
+Branch: `feat/ui-phase1-accessibility-routes`
+Status: Phase 0 verified; Phase 1 automated route and accessibility contracts added. Browser-based accessibility acceptance remains open.
 
 ## Product boundary
 
@@ -20,8 +20,8 @@ Binding constraints: AGENTS.md, D-110, D-117, D-118, D-119. Do not run host deve
 - [x] Record the UI product audit in docs/WEB-UI-AUDIT.md.
 - [x] Identify the current CI failures from run #1762.
 - [x] Correct the Vite CLI root argument in dev/build/preview scripts.
-- [ ] Upgrade Vite to a patched release and regenerate the lockfile without unrelated dependency churn.
-- [ ] Obtain a fresh full CI pass, including npm audit and all supported OS/Node matrix jobs.
+- [x] Upgrade Vite to patched `8.4.6` and regenerate the lockfile.
+- [x] Obtain a fresh full CI pass, including npm audit and all supported OS/Node matrix jobs. PR #228 head CI #1777 and post-merge main CI #1778 passed.
 
 Exit gate: the current branch has a clean required CI result. No feature work is called complete while the build or dependency audit is red.
 
@@ -32,11 +32,12 @@ Exit gate: the current branch has a clean required CI result. No feature work is
 - [x] Render unknown paths as not-found rather than silently routing to Overview.
 - [x] Remove decorative notification/help/workspace/profile/overflow affordances that had no action.
 - [x] Remove the fake task-creation call-to-action and placeholder approval count.
-- [ ] Add route-level smoke tests for every known path, unknown paths, back/forward, and direct refresh.
-- [ ] Verify keyboard navigation, focus visibility, screen-reader labels, reduced motion, and responsive overflow.
-- [ ] Add shared typed API client/error contract after the server contract is established.
+- [x] Add route resolver/history-adapter tests for all 11 known paths, unknown paths, navigation, popstate synchronization, and direct-load path resolution.
+- [x] Add a skip link, main landmark, page heading, live health status, visible keyboard-focus styling, reduced-motion styling, and mobile horizontal-navigation overflow handling. Source-contract tests cover these requirements.
+- [ ] Complete real-browser keyboard, screen-reader, focus, reduced-motion, and responsive-overflow verification. Automated source checks do not replace browser or assistive-technology testing.
+- [ ] Add the shared typed API client/error contract after Phase 2 establishes the server contract.
 
-Exit gate: every visible control has a real action; routes and health states are tested; no UI label overstates backend capability.
+Exit gate: every visible control has a real action; route and health states are tested; browser accessibility acceptance is recorded; no UI label overstates backend capability.
 
 ### Phase 2. Secure local HTTP server and API contracts
 - [ ] Inspect server/runtime lifecycle integration points and component guides before implementation.
@@ -129,14 +130,14 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 | Area | Status |
 |---|---|
 | UI audit and scope | Complete |
-| Truthful health and route states | Implemented, CI pending |
+| Truthful health and route states | Implemented; route and health source tests added, CI pending |
 | Vite CLI root arguments | Corrected, CI pending |
 | Vite critical vulnerability | Open |
 | Secure local API | Not started |
 | Runtime capability discovery | Not started |
 | Setup/tasks/approvals | Not started |
 | Sessions/memory/projects/workspaces | Not started |
-| Browser and accessibility acceptance | Not started |
+| Browser and accessibility acceptance | Keyboard/focus/reduced-motion/mobile-navigation foundations implemented; real-browser and assistive-technology verification pending |
 | Live Vercel acceptance | Deferred to final phase |
 
 ## Next implementation slice
