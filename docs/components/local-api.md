@@ -1,0 +1,41 @@
+# Component: local-api
+
+> Area type: support. Location: `src/server/`. This guide describes the loopback transport and `harness ui` process lifecycle.
+
+## Purpose
+
+Provides a small HTTP transport for a local browser client. It binds only to IPv4 loopback, rejects unexpected Host and Origin values, disables CORS, and protects configured mutations with a process-local token. It does not create or replace Harness services.
+
+## Route
+
+The `harness ui` CLI command boots the coding profile once, serves the built `dist/web` assets from the same origin, and calls `start()` and later `stop()`. Health, capabilities, and session-token routes are built in. The CLI exposes health, capabilities, configured provider inventory, a read-only tool catalog, model-egress status, and asynchronously refreshed LLM budget status. Doctor, provider connection tests, rate limits, sandbox egress, and sessions remain unavailable. Custom read routes are exact-path handlers. Mutation routes require a route-specific body validator and handler.
+
+## Config surface and invariants
+
+- Default request body limit: 16 KiB. Maximum configurable body: 1 MiB.
+- Default response limit: 256 KiB. Maximum configurable response: 1 MiB.
+- Static assets are served only from an explicitly configured absolute build directory, with SPA fallback, no-follow bounded reads, path containment checks, hidden-file rejection, a restrictive CSP, and an 8 MiB per-asset default ceiling.
+- Default concurrency limit: 16 active requests.
+- Default rate limit: 600 requests per rolling minute.
+- The listener binds to `127.0.0.1`; it does not accept a configurable network interface.
+- Host must exactly match the bound loopback address and port.
+- A supplied Origin must exactly match the loopback origin. Mutation routes always require it.
+- Mutation routes require `x-harness-session`, compared with a per-process random token using constant-time comparison.
+- No CORS headers are emitted. Responses are no-store and use `nosniff`.
+- Response objects are depth-, node-, collection-, and string-bounded; sensitive-key names are removed. The active profile's redactor is injected.
+- Query strings and fragments are rejected for all routes. Session paging is not exposed because the current file-backed `readRange()` scans the session file from the beginning; a page-size limit alone would not bound I/O.
+- Route handlers remain responsible for service-level authorization, domain validation, policy gates, and bounded pagination.
+
+## Known limits
+
+- The CLI now starts the server and serves built assets, but the process still requires `npm run build:ui` first.
+- Sandbox-provider egress status/consent and session browsing are not exposed. Do not substitute model egress for sandbox consent or call the unbounded `SessionLog.list()` from a request handler.
+- Doctor diagnostics report the active `BudgetGate`, credential backend, model egress, configured providers, and local limiter state. Shared SQLite limiter usage across processes is not exposed.
+- Provider setup supports OpenAI and OpenRouter only. It stores credentials through the existing keychain-first/file-fallback credential-store implementation under a project-namespaced key. The default project identity combines a safe directory label with a SHA-256 suffix of the resolved project-root string. It requires a successful one-off test and separates provider-binding consent from project model-egress consent. Saving requires a restart before the new provider is registered and its host allowlist is active. Project consent can be renewed only when binding consent remains and the host is already on the active allowlist.
+- No profile currently registers AppCore. Do not construct parallel AppCore, BudgetGate, CredentialStore, or EgressPolicy instances.
+- Browser-origin and browser accessibility acceptance remain pending by owner instruction.
+- The mutation token protects against cross-site request forgery when combined with exact Origin validation; it is not user authentication or a multi-user identity system.
+- See `docs/WEB-UI-ROADMAP.md`, D-110, D-117, and D-119.
+
+---
+**Next:** Return to [`context.md`](../../context.md).

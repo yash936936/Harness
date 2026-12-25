@@ -42,5 +42,28 @@ Composes the episodic and hot memory tiers behind `ctx.memory`. It records one l
 - The semantic operation queue limit is per process and per service instance; it does not coordinate capacity across processes.
 - The semantic `list()` API still materializes every fact for compatibility. Persistent reindex reads bounded pages and stores a source-version/model-fingerprint checkpoint in `semantic.reindex.checkpoint.json`; vector upserts are idempotent, so a crash before checkpoint advancement safely repeats the last batch. A source change invalidates the checkpoint and returns a retryable error. Public semantic pagination is available through `ctx.memorySemantic.page({ limit, cursor })`. The active semantic index is held in a bounded ID/text map under the configurable fact quota; append-only event history is retained indefinitely by default. Page limits are 1-1000 items (default 50). The opaque cursor is tied to the source revision; writes or removals between pages invalidate it with a stale-cursor error. `list()` remains available when callers intentionally need every fact.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/memory/access.ts` | `SCOPED_ACTOR_PREFIX`, `isScopedActor`, `MemoryGrant`, `MemoryAccess` | Actors that are sub-agents (`subagent-scope`) are named `subagent:<id>`. Kept here so memory needs no import of that bundle. |
+| `src/bundles/memory/compaction.ts` | `normaliseLesson`, `lessonId`, `Compaction` | **(no header comment)** |
+| `src/bundles/memory/derive.ts` | `deriveLesson` | **(no header comment)** |
+| `src/bundles/memory/episodic.ts` | `summariseApproach`, `EpisodicMemory` | Records and queries per-turn episodic memory linked to session-log events. |
+| `src/bundles/memory/hot.ts` | `HOT_HEADER`, `defaultEstimateTokens`, `HotTier` | **(no header comment)** |
+| `src/bundles/memory/index.ts` | `Memory`, `name`, `apply`, `EpisodicMemory`, `summariseApproach`, `JsonlEpisodeStore`, `MemoryEpisodeStore`, `HotTier`, `HOT_HEADER`, `defaultEstimateTokens`, `MemorySemantic`, `type AddResult`, `normaliseLesson`, `lessonId`, `MemoryAccess`, `SCOPED_ACTOR_PREFIX`, `isScopedActor`, `type MemoryGrant` | Memory service: composes episodic, hot, and optional semantic memory tiers. |
+| `src/bundles/memory/semantic-store.ts` | `SemanticReindexCheckpoint`, `SemanticFactStore` | **(no header comment)** |
+| `src/bundles/memory/semantic.ts` | `AddResult`, `MemorySemantic` | **(no header comment)** |
+| `src/bundles/memory/store.ts` | `MemoryEpisodeStore`, `JsonlEpisodeStore` | **(no header comment)** |
+| `src/bundles/memory/types.ts` | `EpisodeOutcome`, `Episode`, `RecordTurnInput`, `EpisodeQuery`, `EpisodePage`, `EpisodePageCursor`, `EpisodeStore`, `HotEntry`, `HotView`, `ScopedMemory`, `HotRender`, `MemoryConfig`, `SemanticFact`, `SemanticPage`, `SemanticHit`, `SemanticFailure`, `SemanticConfig`, `CompactionConfig`, `PromotionCandidate`, `CompactionResult`, `MemoryError` | Outcome of one agent-loop turn, as recorded in episodic memory. |
+
+**Imports other areas:** `agent-loop`, `session-log`, `vectorstore-lancedb`
+
+**Tests:** `test/memory-compaction.test.ts`, `test/memory-derive.test.ts`, `test/memory-episodic.test.ts`, `test/memory-hot.test.ts`, `test/memory-integration.test.ts`, `test/memory-scope.test.ts`, `test/memory-semantic-concurrency-stress.test.ts`, `test/memory-semantic-multiprocess.test.ts`, `test/memory-semantic.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

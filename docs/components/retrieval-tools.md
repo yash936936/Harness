@@ -25,5 +25,20 @@ The coding profile installs retrieval-tools after the retrieval services and too
 - File tools remain the authoritative path for bounded reads and current content.
 - See D-083 and the retrieval component guides.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/retrieval-tools/index.ts` | `SEARCH_TOOL`, `LIST_TOOL`, `RetrievalTools`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/retrieval-tools/types.ts` | `RetrievalToolsConfig`, `RetrievalToolsConfigError` | **(no header comment)** |
+
+**Imports other areas:** `retrieval-rank`, `tool-registry`
+
+**Tests:** `test/retrieval-tools.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

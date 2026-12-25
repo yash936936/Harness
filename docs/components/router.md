@@ -25,5 +25,22 @@ The profile installs the router as `ctx.router`. Agent-loop may consult it for t
 - The runtime bundle exports only in-process routing backends. The host-executable CommandBackend is isolated under scripts/router-command-backend.ts and is used only by the explicit router evaluation script; profiles must never import it.
 - See D-006 and the router evaluation notes in `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/router/backends.ts` | `RulesBackend`, `WorkerLike`, `WorkerBackend` | **(no header comment)** |
+| `src/bundles/router/index.ts` | `RouterConfig`, `Router`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/router/suite.ts` | `SuiteCase`, `SuiteClass`, `SUITE`, `CASES_PER_CLASS`, `MIN_CASES`, `suiteSha256`, `SUITE_SHA256`, `ClassResult`, `Verdict`, `verdict` | **(no header comment)** |
+| `src/bundles/router/types.ts` | `DecisionClass`, `DECISION_CLASSES`, `Candidate`, `RouteRequest`, `Source`, `RouteDecision`, `RouterBackend`, `RouterStats` | The three decisions D-026 gives the router. Content-bearing calls and policy decisions are NOT here: they stay with the worker and the deterministic gates. |
+
+**Imports other areas:** `agent-loop`
+
+**Tests:** `test/router-wiring.test.ts`, `test/router.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

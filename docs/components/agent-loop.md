@@ -28,5 +28,21 @@ The coding and minimal profiles install `AgentLoop`. Callers use `ctx.agentLoop.
 - Scripted tests do not establish live-model compliance.
 - Cloud command execution is not exposed by the CLI yet. D-117/D-118 require an explicitly selected remote cloud sandbox; D-110 permanently holds the separate Docker/WSL/Crabbox S0 route. D-114's 3B-only testing rule is superseded only for cloud-hosted testing under D-117.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/agent-loop/index.ts` | `AgentLoop`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/agent-loop/response-guards.ts` | `looksLikePseudoToolCall`, `looksLikeToolResultBoilerplate`, `looksLikeRefusal` | Pure response classifiers used by the agent loop's required-tool finalization guard. |
+| `src/bundles/agent-loop/types.ts` | `RetryConfig`, `AgentLoopConfig`, `RunTaskOptions`, `StopReason`, `RunResult`, `AgentLoopError`, `textOf`, `SystemSectionContext`, `SystemSectionProvider`, `ToolRouter` | **(no header comment)** |
+
+**Imports other areas:** `model-adapter`, `tool-registry`
+
+**Tests:** `test/agent-loop.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

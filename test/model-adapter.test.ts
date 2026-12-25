@@ -253,6 +253,16 @@ describe('ctx.llm service', () => {
     await expect(ask('mock')).rejects.toMatchObject({ kind: 'config' })
   })
 
+  it('supports bounded provider inventory and direct provider lookup', async () => {
+    const ctx = await boot()
+    for (let index = 0; index < 150; index++) ctx.llm.register(`provider-${index}`, new MockProvider())
+    expect(ctx.llm.list(10)).toHaveLength(10)
+    expect(ctx.llm.list(10)).toEqual(Array.from({ length: 10 }, (_, index) => `provider-${index}`))
+    expect(ctx.llm.has('provider-149')).toBe(true)
+    expect(ctx.llm.has('missing')).toBe(false)
+    expect(() => ctx.llm.list(0)).toThrow(/provider list limit/)
+    expect(() => ctx.llm.list(1_001)).toThrow(/provider list limit/)
+  })
   it('rejects duplicate provider names and missing/unknown providers with clear errors', async () => {
     const ctx = await boot()
     ctx.llm.register('a', new MockProvider())

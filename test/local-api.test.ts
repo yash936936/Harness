@@ -1,0 +1,216 @@
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LocalApiRouteError, LocalApiServer } from '../src/server/local-api.js'
+
+const servers: LocalApiServer[] = []
+const directories: string[] = []
+async function start(options: ConstructorParameters<typeof LocalApiServer>[0] = {}) {
+  const server = new LocalApiServer(options)
+  servers.push(server)
+  const address = await server.start()
+  return { server, address, origin: address.url }
+}
+
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => server.stop()))
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
+})
+
+describe('LocalApiServer', () => {
+  it('rejects route registrations outside the versioned API namespace and reserved paths', () => {
+    expect(() => new LocalApiServer({ readRoutes: { '/health': () => ({ ok: true }) } })).toThrow(/invalid or reserved route/)
+    expect(() => new LocalApiServer({ mutationRoutes: { '/api/v1/session': { validate: () => true, handle: () => ({ ok: true }) } } })).toThrow(/invalid or reserved route/)
+    expect(() => new LocalApiServer({ readRoutes: { '/api/v1/../admin': () => ({ ok: true }) } })).toThrow(/invalid or reserved route/)
+  })
+
+  it('returns safe route-level conflict details without exposing an internal stack', async () => {
+    const { origin } = await start({ mutationRoutes: {
+      '/api/v1/provider-save': { validate: () => true, handle: () => { throw new LocalApiRouteError(409, 'conflict', 'a provider setup is already saved') } },
+    } })
+    const session = await fetch(origin + '/api/v1/session', { headers: { origin } })
+    const { token } = await session.json() as { token: string }
+    const response = await fetch(origin + '/api/v1/provider-save', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json', 'x-harness-session': token },
+      body: '{}',
+    })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: { code: 'conflict', message: 'a provider setup is already saved' } })
+  })
+  it('binds only to IPv4 loopback and reports health without CORS headers', async () => {
+    const { address, origin } = await start()
+    expect(address.host).toBe('127.0.0.1')
+    const response = await fetch(`${origin}/api/v1/health`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ status: 'ok', apiVersion: 1 })
+    expect(response.headers.get('access-control-allow-origin')).toBeNull()
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+  })
+
+  it('rejects an unexpected Host header', async () => {
+    const { origin } = await start()
+    const response = await fetch(`${origin}/api/v1/health`, { headers: { host: 'attacker.example' } })
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ error: { code: 'forbidden' } })
+  })
+
+  it('rejects cross-origin and cross-site requests', async () => {
+    const { origin } = await start()
+    const crossOrigin = await fetch(`${origin}/api/v1/health`, { headers: { origin: 'http://attacker.example' } })
+    expect(crossOrigin.status).toBe(403)
+    const crossSite = await fetch(`${origin}/api/v1/health`, { headers: { 'sec-fetch-site': 'cross-site' } })
+    expect(crossSite.status).toBe(403)
+  })
+
+  it('requires an exact same-origin browser request to reveal the process mutation token', async () => {
+    const { origin } = await start()
+    const denied = await fetch(`${origin}/api/v1/session`)
+    expect(denied.status).toBe(403)
+    const allowed = await fetch(`${origin}/api/v1/session`, { headers: { origin } })
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toMatchObject({ token: expect.any(String) })
+    const browserFetch = await fetch(`${origin}/api/v1/session`, { headers: { 'sec-fetch-site': 'same-origin' } })
+    expect(browserFetch.status).toBe(200)
+  })
+
+  it('requires the process token and same-origin header for every mutation', async () => {
+    const handler = vi.fn((context: { request: { body?: unknown } }) => ({ received: context.request.body }))
+    const { origin } = await start({ mutationRoutes: { '/api/v1/example': { validate: (body) => !!body && typeof body === 'object' && !Array.isArray(body) && 'ok' in body, handle: handler } } })
+    const missing = await fetch(`${origin}/api/v1/example`, {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{"ok":true}',
+    })
+    expect(missing.status).toBe(403)
+    expect(handler).not.toHaveBeenCalled()
+
+    const session = await fetch(`${origin}/api/v1/session`, { headers: { origin } })
+    const { token } = await session.json() as { token: string }
+    const accepted = await fetch(`${origin}/api/v1/example`, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json', 'x-harness-session': token },
+      body: '{"ok":true}',
+    })
+    expect(accepted.status).toBe(200)
+    expect(await accepted.json()).toEqual({ data: { received: { ok: true } } })
+    expect(handler).toHaveBeenCalledTimes(1)
+    const invalid = await fetch(`${origin}/api/v1/example`, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json', 'x-harness-session': token },
+      body: '[]',
+    })
+    expect(invalid.status).toBe(400)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects malformed JSON, non-JSON content, and oversized bodies', async () => {
+    const { origin } = await start({ mutationRoutes: { '/api/v1/example': { validate: (body) => !!body && typeof body === 'object' && !Array.isArray(body), handle: () => ({ ok: true }) } }, maxBodyBytes: 8 })
+    const { token } = await (await fetch(`${origin}/api/v1/session`, { headers: { origin } })).json() as { token: string }
+    const headers = { origin, 'x-harness-session': token }
+    const wrongType = await fetch(`${origin}/api/v1/example`, {
+      method: 'POST', headers: { ...headers, 'content-type': 'text/plain' }, body: 'x',
+    })
+    expect(wrongType.status).toBe(415)
+    const malformed = await fetch(`${origin}/api/v1/example`, {
+      method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{',
+    })
+    expect(malformed.status).toBe(400)
+    const tooLarge = await fetch(`${origin}/api/v1/example`, {
+      method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{"long":true}',
+    })
+    expect(tooLarge.status).toBe(413)
+  })
+
+  it('returns stable not-found and method errors without exposing exception details', async () => {
+    const { origin } = await start()
+    const missing = await fetch(`${origin}/api/v1/unknown`)
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toMatchObject({ error: { code: 'not_found' } })
+    const method = await fetch(`${origin}/api/v1/health`, { method: 'DELETE' })
+    expect(method.status).toBe(405)
+    expect(await method.json()).toMatchObject({ error: { code: 'invalid_request' } })
+  })
+
+  it('sanitizes response depth, collection size, secret-bearing keys, and string length', async () => {
+    const redact = vi.fn((value: unknown) => value)
+    const { origin } = await start({
+      redact,
+      capabilities: () => ({
+        profile: 'coding',
+        apiKey: 'must-not-leave-server',
+        nested: { password: 'must-not-leave-server' },
+        values: Array.from({ length: 150 }, (_, index) => index),
+        detail: 'x'.repeat(5_000),
+      }),
+    })
+    const response = await fetch(`${origin}/api/v1/capabilities`)
+    const body = await response.json() as { capabilities: Record<string, unknown> }
+    expect(body.capabilities).not.toHaveProperty('apiKey')
+    expect(body.capabilities.nested).toEqual({})
+    expect((body.capabilities.values as unknown[])).toHaveLength(100)
+    expect(body.capabilities.detail).toHaveLength(4_096)
+    expect(redact).toHaveBeenCalledTimes(1)
+  })
+
+  it('enforces a bounded request rate', async () => {
+    const { origin } = await start({ maxRequestsPerMinute: 1 })
+    expect((await fetch(`${origin}/api/v1/health`)).status).toBe(200)
+    const limited = await fetch(`${origin}/api/v1/health`)
+    expect(limited.status).toBe(429)
+    expect(await limited.json()).toMatchObject({ error: { code: 'too_many_requests' } })
+  })
+
+  it('serves only files below the configured static root and falls back to the SPA entry point', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'harness-ui-static-'))
+    directories.push(root)
+    await mkdir(join(root, 'assets'))
+    await writeFile(join(root, 'index.html'), '<main>Harness</main>')
+    await writeFile(join(root, 'assets', 'app.js'), 'export const ready = true')
+    const { origin } = await start({ staticRoot: root })
+    const page = await fetch(origin)
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-type')).toContain('text/html')
+    expect(await page.text()).toBe('<main>Harness</main>')
+    const route = await fetch(`${origin}/sessions`)
+    expect(await route.text()).toBe('<main>Harness</main>')
+    const asset = await fetch(`${origin}/assets/app.js`)
+    expect(asset.headers.get('content-type')).toContain('text/javascript')
+    expect(await asset.text()).toContain('ready')
+    const traversal = await fetch(`${origin}/..%2fsecret.txt`)
+    expect(traversal.status).toBe(400)
+    const apiMissing = await fetch(`${origin}/api/v1/missing`)
+    expect(apiMissing.status).toBe(404)
+    const hidden = await fetch(`${origin}/.env`)
+    expect(hidden.status).toBe(400)
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses symlinked static assets', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'harness-ui-static-link-'))
+    directories.push(parent)
+    const root = join(parent, 'public')
+    await mkdir(root)
+    const outside = join(parent, 'outside-ui-secret.txt')
+    await writeFile(outside, 'outside')
+    await symlink(outside, join(root, 'secret.txt'))
+    const { origin } = await start({ staticRoot: root })
+    const response = await fetch(`${origin}/secret.txt`)
+    expect(response.status).toBe(404)
+  })
+
+  it('rejects static assets that exceed the configured byte ceiling', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'harness-ui-static-size-'))
+    directories.push(root)
+    await writeFile(join(root, 'index.html'), 'x'.repeat(20))
+    const { origin } = await start({ staticRoot: root, maxStaticAssetBytes: 10 })
+    const response = await fetch(origin)
+    expect(response.status).toBe(413)
+  })
+
+  it('stops cleanly and rejects duplicate starts', async () => {
+    const { server } = await start()
+    await expect(server.start()).rejects.toThrow('already running')
+    await server.stop()
+    await server.stop()
+  })
+})

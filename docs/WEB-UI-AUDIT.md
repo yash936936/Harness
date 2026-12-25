@@ -182,3 +182,17 @@ Never display raw stack traces, credentials, unrestricted paths, raw environment
 ## Evidence boundary
 
 Inspected the UI source, its PR diff, CLI entrypoints, coding profile, AppCore, provider connection checks, doctor, budgets, tool registry, policy gates, session log, memory, evaluation and workspace state/manifest code. The GitHub Actions run for the latest PR head was queued at audit time. No browser session, live model provider, live Vercel workspace, or two-user runtime test was performed. Source presence and unit tests are not live acceptance.
+
+---
+
+## 2026-12-25 Phase 2–4 implementation follow-up
+
+Draft PR #230 now adds a loopback-only same-origin API server, the `harness ui` lifecycle, a typed browser API client, health/capability/provider/tool/egress/budget/doctor/provider-setup routes, and consent-gated OpenAI/OpenRouter setup. The browser receives provider summaries and status, never stored credential values. A user-entered API key is held transiently for the one-off test request, is not stored in browser storage, and is saved server-side only after the successful test and separate consents. Provider-binding consent and project model-egress consent remain separate. Project consent can be renewed only when binding consent and the saved host allowlist are valid. The provider requires a process restart before it is loaded and its host allowlist is active.
+
+The initial audit's statement that no HTTP server or API handlers exist is historical and superseded by this follow-up. The implementation still does not provide task creation/execution, approval handling, session history, memory browsing, workspace operations, arbitrary tool execution, or sandbox command execution. `COMMAND_TOOL` remains disabled.
+
+The current consent store records state and decision timestamps, but not an append-only provider-setup event history; that audit trail remains a Phase 4 exit item. A bounded-work review withheld session list/event routes: file-backed `SessionLog.readRange()` scans the full JSONL file to reach a later sequence, and `SessionLog.list()` materializes the full ID list. A page-size cap alone would not bound I/O. Session browsing requires indexed/offset reads and bounded enumeration before exposure.
+
+Phase 3 is partial: doctor diagnostics and local rate-limit/concurrency state are available; shared-store rate-window usage is not exposed. Sandbox-provider egress/consent remains blocked until a sandbox provider and separate consent owner are registered in the active profile. Model egress is not reused for sandbox consent.
+
+The latest PR #230 full CI run is pending. Browser route/keyboard/focus/reduced-motion/responsive checks, screen-reader verification, live provider tests, and Vercel acceptance remain pending. This is not a live end-to-end acceptance result.

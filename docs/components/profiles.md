@@ -27,5 +27,24 @@ Callers use `bootProfileMinimal(config)` or `bootProfileCoding(config)`. The gov
 - A profile self-test and fake provider test are not live cloud acceptance.
 - See [STATE.md](../STATE.md).
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/profiles/errors.ts` | `ProfileError`, `missingFrom` | Raised when a profile refuses to boot, or boots and then finds a required service or guardrail is missing. |
+| `src/profiles/profile-coding.ts` | `DEFAULT_CODING_BUDGETS`, `MIN_CONFIDENCE_THRESHOLD`, `ProfileCodingConfig`, `CODING_REQUIRED_SERVICES`, `missingServices`, `ProfileError`, `SELFTEST_SESSION`, `verifyGates` | **(no header comment)** |
+| `src/profiles/profile-coding.yml` | - | **(no header comment)** |
+| `src/profiles/profile-minimal.ts` | `ProfileMinimalConfig`, `MINIMAL_REQUIRED_SERVICES`, `missingMinimalServices` | **(no header comment)** |
+| `src/profiles/profile-minimal.yml` | - | **(no header comment)** |
+| `src/profiles/verify-gates.ts` | `SELFTEST_SESSION` | Boot-time policy enforcement self-test for profile-coding. |
+
+**Imports other areas:** `agent-loop`, `app-core`, `egress`, `embeddings`, `eval-runner`, `input-guard`, `memory`, `model-adapter`, `orchestrator`, `policy-gates`, `retrieval-treesitter`, `router`, `sandbox`, `session-log`, `skills`, `subagent-scope`, `tool-registry`, `tools-local`, `vectorstore-lancedb`
+
+**Tests:** (none matched by name)
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [context.md](../../context.md).

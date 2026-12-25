@@ -27,5 +27,28 @@ A caller installs `AppCore` as `ctx.appCore` or imports its helper exports direc
 - The SQLite reservation store requires one stable hard limit per project/subject/metric and bounded expiry. It aggregates settled usage and retains idempotency decisions only through the configured expiry/grace window. Legacy `budgets.statePath` cannot be combined with shared reservations.
 - See D-025 and the current prototype status in `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/app-core/budgets.ts` | `BudgetScope`, `BudgetMetric`, `BudgetLimit`, `BudgetsConfig`, `ScopeStatus`, `BudgetStatus`, `BudgetExceededError`, `Reservation`, `SpendResult`, `BudgetStateError`, `Budgets`, `BUDGET_RESERVATION_MIGRATIONS`, `SQLiteRateLimitStoreOptions`, `SQLiteRateLimitStore`, `SQLiteBudgetReservationStoreOptions`, `BudgetReservationStoreError`, `SQLiteBudgetReservationStore`, `SQLiteLeaseStoreOptions`, `SQLiteLeaseStore` | **(no header comment)** |
+| `src/bundles/app-core/consent-copy.ts` | `ProviderDataPolicyClaim`, `lookupProviderPolicy`, `ConsentScreenBindingSection`, `ConsentScreenData`, `buildConsentScreenData` | **(no header comment)** |
+| `src/bundles/app-core/credentials.ts` | `CredentialStore`, `KeychainUnavailableError`, `KeychainCredentialStore`, `FileCredentialStoreConfig`, `FileCredentialStore`, `AutoCredentialStore` | **(no header comment)** |
+| `src/bundles/app-core/doctor.ts` | `EgressStatusSource`, `ModelStoreSource`, `DoctorReport` | **(no header comment)** |
+| `src/bundles/app-core/index.ts` | `AppCoreConfig`, `AppCore`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/app-core/provider-connection.ts` | `ModelListingResult`, `ProviderConnectionResult`, `TestConnectionOptions`, `defaultConnectionTimeoutMs` | **(no header comment)** |
+| `src/bundles/app-core/workspace-runtime.ts` | `OpenWorkspaceInput`, `RecoverWorkspaceInput`, `WorkspaceRuntimeOptions`, `IssueWorkspaceCapabilityInput`, `SQLiteWorkspaceRuntimeOptions`, `createSQLiteWorkspaceRuntime`, `WorkspaceRuntime` | **(no header comment)** |
+| `src/bundles/app-core/workspace-snapshots.ts` | `SQLiteWorkspaceSnapshotStoreOptions`, `SQLiteWorkspaceSnapshotStore` | **(no header comment)** |
+| `src/bundles/app-core/workspace-transfer.ts` | `canonicalWorkspacePath`, `isWorkspaceTransferPathAllowed`, `WORKSPACE_TRANSFER_HARD_LIMITS`, `validateWorkspaceTransferLimits`, `workspaceManifestPayload`, `workspaceManifestSha256`, `validateWorkspaceSnapshotManifest` | **(no header comment)** |
+| `src/bundles/app-core/workspaces.ts` | `SQLiteWorkspaceStoreOptions`, `SQLiteWorkspaceStore` | **(no header comment)** |
+
+**Imports other areas:** `architecture`, `egress`, `model-adapter`, `model-store`, `sandbox`
+
+**Tests:** (none matched by name)
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

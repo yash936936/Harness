@@ -7,6 +7,12 @@
 | WS-MANIFEST | Add snapshot manifests, content hashes, secret exclusion and quotas | Pending | Must bind metadata to the active task/session/fencing scope |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | Pending | Must compare base hashes and apply no paths on any conflict |
 
+## 2026-12-25 web UI Phases 2–4
+
+The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It tracks Phase 2 transport/API, Phase 3 diagnostics/session/sandbox visibility, Phase 4 provider setup/consent, CI verification, and browser acceptance. Do not duplicate that ledger here.
+
+Current branch: `feat/ui-phases-2-4-secure-api`, draft PR #230, based on main `01ba55b7d0792e59adf3734d82b45720c1c9cb57`. Source and regression tests are present, but the latest full CI result is pending. Browser and screen-reader acceptance remains pending by owner instruction. Session browsing is withheld because the current storage APIs do not bound file I/O or session enumeration. Sandbox egress/consent remains blocked until a separate sandbox provider and consent owner are registered in the active profile.
+
 # Build plan
 
 Updated 2026-11-21 against main `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #165 merged). Post-merge main CI #44837164572 is in progress. This is the active execution queue; detailed exit criteria are in [ROADMAP.md](ROADMAP.md), with evidence and blockers in [STATE.md](STATE.md).

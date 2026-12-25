@@ -26,5 +26,20 @@ A host explicitly installs the service as `ctx.subprocess`. Callers use `run(com
 - Process-tree cleanup is best effort and platform-specific.
 - See D-110 and the command execution scope in `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/subprocess/index.ts` | `Subprocess`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/subprocess/types.ts` | `SubprocessConfig`, `RunOptions`, `RunResult`, `WINDOWS_REQUIRED_ENV_VARS`, `SubprocessErrorKind`, `SubprocessError` | **(no header comment)** |
+
+**Imports other areas:** (none)
+
+**Tests:** `test/subprocess.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

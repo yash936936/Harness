@@ -24,5 +24,19 @@ An explicit host integration installs the CubeSandbox adapter and exposes it thr
 - No real-provider acceptance is claimed by unit tests or source presence.
 - See D-110, D-112, and `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/sandbox-cubesandbox/index.ts` | `CubeSandboxHandle`, `CubeClient`, `CubeSandboxConfig`, `shellQuote`, `CubeSandboxProvider` | **(no header comment)** |
+
+**Imports other areas:** `sandbox`
+
+**Tests:** (none matched by name)
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

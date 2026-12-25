@@ -84,6 +84,24 @@ describe('rate limiter: daily ceiling', () => {
     await expect(rl.run(async () => 3)).resolves.toBe(3)
   })
 
+
+  it('exposes bounded local concurrency and quota diagnostics', async () => {
+    const rl = new RateLimiter({ perMinute: 7, perDay: 4, maxConcurrent: 1, maxPending: 2 })
+    let finish: (() => void) | undefined
+    let started: (() => void) | undefined
+    const entered = new Promise<void>((resolve) => { started = resolve })
+    const first = rl.run(() => new Promise<void>((resolve) => { finish = resolve; started?.() }))
+    await entered
+    const second = rl.run(async () => undefined)
+    expect(rl.status()).toMatchObject({
+      perMinute: 7, requestsInWindow: 1, remainingInWindow: 6, perDay: 4, remainingToday: 4,
+      maxConcurrent: 1, maxPending: 2, inFlight: 1, pending: 1, shared: false,
+    })
+    finish?.()
+    await Promise.all([first, second])
+    expect(rl.status()).toMatchObject({ inFlight: 0, pending: 0 })
+  })
+
   it('reports no remaining count when there is no local ceiling', () => {
     expect(new RateLimiter().remainingToday()).toBeUndefined()
   })
