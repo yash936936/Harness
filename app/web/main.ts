@@ -54,10 +54,6 @@ const router = createHistoryRouter(nav, history, location, (id) => {
   render();
 });
 
-function routeFromPath(path: string): string {
-  return nav.find((item) => item.path === path)?.id ?? 'not-found';
-}
-
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
