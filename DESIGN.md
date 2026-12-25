@@ -665,3 +665,8 @@ Collage art sits in portrait tiles on the home (308px wide) and square tiles in 
 - Don't box list items; `release-row`, `team-card` and `footer-accordion-row` are separated by top rules only.
 - Don't enlarge controls: buttons stay 36px and tabs, pills and `button-small` stay 28px.
 - Don't set mono text in lowercase; `{typography.label-mono}` is always uppercase.
+
+
+## Harness implementation note
+
+Anthropic Sans, Anthropic Serif and Anthropic Mono are proprietary and are not bundled with this project. The Harness UI maps the sans roles to Inter, serif roles to Source Serif 4 with Georgia and Times New Roman fallbacks, and mono roles to JetBrains Mono with platform monospace fallbacks. The layout and type scale are adapted to the existing Harness control interface; Anthropic's product copy, imagery and page structure are not reused.
