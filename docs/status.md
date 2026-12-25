@@ -1,3 +1,12 @@
+## 2026-12-25 Harness UI roadmap and first implementation slice
+
+- Added [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md) with phased scope, dependencies, exit gates, and a verified implementation snapshot. The roadmap explicitly keeps secure API, setup, task/approval, session/memory, workspace, and release acceptance as separate gated phases.
+- Updated `app/web/main.ts`: health endpoint reachability is no longer presented as service availability; health HTTP errors, invalid responses, timeouts, and unreachable API are distinguished; unknown routes render not-found; decorative Help/notification/workspace/profile/overflow controls and the fake task CTA were removed.
+- Updated Vite scripts to pass `app/web` as the positional root. CI run #1762 showed `--root` is not a recognized Vite CLI option. The latest CI run also failed `npm audit` because Vite 8.3.6 is affected by GHSA-p4f5-76q4-ffq7 (critical). The dependency/lockfile upgrade is still open and must precede a clean CI claim.
+- No local development commands or browser tests were run. Fresh CI is required for all source changes. No server/API, provider, task, approval, or workspace feature is claimed as implemented.
+
+---
+
 ## 2026-12-01 PR #216 full CI verification
 
 - CI #1673 (`46596679938`) passed all 10 mandatory jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture benchmark, and `ci-pass`.
