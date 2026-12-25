@@ -1,4 +1,5 @@
 import './style.css'
+import { createHistoryRouter, routeFromPath } from './routing'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -47,7 +48,11 @@ if (!app) throw new Error('Harness UI root element was not found');
 
 let health: HealthState = 'checking';
 let healthDetail = 'Checking the local API.';
-let current = routeFromPath(location.pathname);
+let current = routeFromPath(location.pathname, nav);
+const router = createHistoryRouter(nav, history, location, (id) => {
+  current = id;
+  render();
+});
 
 function routeFromPath(path: string): string {
   return nav.find((item) => item.path === path)?.id ?? 'not-found';
@@ -114,6 +119,7 @@ function render(): void {
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
   app!.innerHTML = `
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <div class="shell">
       <aside class="sidebar">
         <a class="brand" href="/" data-route="overview"><span class="brand-mark">H</span><span>Harness<small>LOCAL AGENT PLATFORM</small></span></a>
@@ -127,8 +133,9 @@ function render(): void {
         </nav>
         <div class="sidebar-bottom"><div class="runtime-card"><span class="runtime-indicator ${health}"></span><div><strong>Local runtime</strong><small>${statusLabel()}</small></div></div></div>
       </aside>
-      <main class="main">
-        <header class="topbar"><div class="breadcrumb"><span>Harness</span><span>/</span><strong>${escapeHtml(title)}</strong></div><div class="top-actions"><span class="connection"><i class="${health}"></i>${statusLabel()}</span></div></header>
+      <main id="main-content" class="main" tabindex="-1">
+        <h1 class="sr-only">${escapeHtml(title)}</h1>
+        <header class="topbar"><div class="breadcrumb"><span>Harness</span><span aria-hidden="true">/</span><strong>${escapeHtml(title)}</strong></div><div class="top-actions"><span class="connection" role="status" aria-live="polite" aria-atomic="true"><i class="${health}" aria-hidden="true"></i>${statusLabel()}</span></div></header>
         <div class="content">${content}</div>
         <footer><span>Harness · local-first agent runtime</span><span>Feature integration pending</span></footer>
       </main>
@@ -138,11 +145,7 @@ function render(): void {
       if (event instanceof MouseEvent && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) return;
       event.preventDefault();
       const target = element.dataset.route;
-      const destination = nav.find((item) => item.id === target);
-      if (!destination) return;
-      current = destination.id;
-      history.pushState({}, '', destination.path);
-      render();
+      if (target) router.navigate(target);
     });
   });
 }
@@ -185,10 +188,7 @@ async function checkHealth(): Promise<void> {
   }
 }
 
-window.addEventListener('popstate', () => {
-  current = routeFromPath(location.pathname);
-  render();
-});
+window.addEventListener('popstate', () => router.syncFromLocation());
 
 render();
 void checkHealth();
