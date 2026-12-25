@@ -101,7 +101,7 @@ function render(): void {
   app!.innerHTML = `
     <div class="shell">
       <aside class="sidebar">
-        <a class="brand" href="/" data-route="overview"><span class="brand-mark">H</span><span>harness<small>LOCAL AGENT PLATFORM</small></span></a>
+        <a class="brand" href="/" data-route="overview"><span class="brand-mark">H</span><span>Harness<small>LOCAL AGENT PLATFORM</small></span></a>
         <div class="workspace-label">WORKSPACE <span>⌄</span></div>
         <div class="workspace"><span class="workspace-dot"></span><span><strong>Local project</strong><small>Current directory</small></span><span class="more">···</span></div>
         <nav aria-label="Main navigation">
