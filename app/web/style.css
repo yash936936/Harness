@@ -32,6 +32,10 @@
   --harness-font-micro: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.skip-link { position: fixed; z-index: 20; top: 12px; left: 12px; padding: 10px 14px; transform: translateY(-160%); border-radius: 8px; background: var(--harness-color-primary); color: var(--harness-color-on-primary); font: 600 12px var(--font-sans); }
+.skip-link:focus { transform: translateY(0); }
+:focus-visible { outline: 3px solid var(--harness-color-primary); outline-offset: 3px; }
 html { min-width: 320px; background: var(--harness-color-canvas); }
 body { margin: 0; min-width: 320px; min-height: 100vh; }
 a { color: inherit; text-decoration: none; }
@@ -43,7 +47,7 @@ button { font: inherit; }
 .brand { display: flex; align-items: center; gap: 11px; padding: 0 9px 34px; font-family: var(--font-sans); font-size: 18px; font-weight: 700; letter-spacing: -.65px; }
 .brand-mark { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 9px; background: var(--harness-color-primary); color: var(--harness-color-on-primary); font: 600 18px var(--font-serif); }
 .brand small { display: block; font: 600 8px var(--font-sans); letter-spacing: 1.2px; color: var(--harness-color-ink-subtle); margin-top: 3px; }
-.sidebar nav { display: flex; flex-direction: column; gap: 2px; }
+.sidebar nav { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .nav-caption { margin: 0; padding: 15px 11px 8px; color: var(--harness-color-ink-subtle); font: 500 10px var(--font-mono); letter-spacing: .7px; }
 .nav-link { min-height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 11px; border-radius: 999px; color: var(--harness-color-ink-muted); font: 500 12px var(--font-sans); transition: background .16s ease, color .16s ease; }
 .nav-link:hover { background: var(--harness-color-surface-card); color: var(--harness-color-ink); }
@@ -119,7 +123,7 @@ footer span:last-child { color: var(--harness-color-ink-faint); }
   .shell { display: block; }
   .sidebar { position: static; height: auto; padding: 14px 14px 10px; border-right: 0; border-bottom: 1px solid var(--harness-color-hairline); }
   .brand { padding: 0 5px 13px; }
-  .sidebar nav { display: flex; flex-direction: row; overflow-x: auto; gap: 4px; padding-bottom: 2px; }
+  .sidebar nav { display: flex; flex-direction: row; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; gap: 4px; padding: 2px 3px 5px; }
   .nav-caption, .sidebar-bottom { display: none; }
   .nav-link { flex: 0 0 auto; min-height: 32px; padding: 0 12px; }
   .topbar { height: 52px; padding: 0 17px; }
