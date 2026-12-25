@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from 'vitest'
+import { ApiClientError, createApiClient } from '../app/web/api.js'
+
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
+  status,
+  headers: { 'content-type': 'application/json; charset=utf-8' },
+})
+
+describe('web API client', () => {
+  it('validates the health and capability contracts', async () => {
+    const fetcher = vi.fn(async (input: string | URL | Request) => {
+      if (String(input).endsWith('/health')) return json({ status: 'ok', apiVersion: 1 })
+      return json({ capabilities: { profile: 'coding', projectId: 'demo', services: { egress: true }, routes: { health: true } } })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
+    await expect(api.getCapabilities()).resolves.toEqual({
+      profile: 'coding', projectId: 'demo', services: { egress: true }, routes: { health: true },
+    })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects malformed capability and health payloads', async () => {
+    const api = createApiClient(async () => json({ status: 'healthy', apiVersion: 2 }))
+    await expect(api.getHealth()).rejects.toMatchObject({ kind: 'invalid-response' })
+    const badCapabilities = createApiClient(async () => json({ capabilities: { profile: 'coding', projectId: 'demo', services: { egress: 'yes' }, routes: {} } }))
+    await expect(badCapabilities.getCapabilities()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
+  it('returns typed HTTP errors without exposing response internals', async () => {
+    const api = createApiClient(async () => json({ error: { code: 'forbidden', message: 'same-origin required' } }, 403))
+    await expect(api.getHealth()).rejects.toMatchObject({
+      kind: 'http', status: 403, code: 'forbidden', message: 'same-origin required',
+    })
+  })
+
+  it('classifies network and timeout failures separately', async () => {
+    const network = createApiClient(async () => { throw new Error('socket details should not escape') })
+    await expect(network.getHealth()).rejects.toMatchObject({ kind: 'network', message: 'The local API could not be reached.' })
+
+    const timeout = createApiClient((_input, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    }), 5)
+    await expect(timeout.getHealth()).rejects.toMatchObject({ kind: 'timeout' })
+  })
+
+  it('fetches a same-origin mutation token once and keeps it in memory', async () => {
+    const fetcher = vi.fn(async (input: string | URL | Request) => {
+      if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
+      return json({ data: { accepted: true } })
+    })
+    const api = createApiClient(fetcher)
+    await api.postJson('/api/v1/provider/consent', { consent: true })
+    await api.postJson('/api/v1/provider/consent', { consent: false })
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(fetcher.mock.calls[0]?.[0]).toBe('/api/v1/session')
+    expect(fetcher.mock.calls[1]?.[1]).toMatchObject({
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Harness-Session': 'process-token', 'Content-Type': 'application/json' },
+    })
+    expect(fetcher.mock.calls[2]?.[1]).toMatchObject({
+      headers: { 'X-Harness-Session': 'process-token' },
+    })
+  })
+
+  it('validates provider, tool catalog, and model-egress DTOs', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path.endsWith('/providers')) return json({ data: { providers: ['ollama'] } })
+      if (path.endsWith('/tools')) return json({ data: { tools: [{ name: 'read_file', description: 'Read a project file', actionClass: 'read-only' }] } })
+      return json({ data: { projectId: 'demo', consented: false, allowedHosts: [] } })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.getProviders()).resolves.toEqual({ providers: ['ollama'] })
+    await expect(api.getTools()).resolves.toEqual({ tools: [{ name: 'read_file', description: 'Read a project file', actionClass: 'read-only' }] })
+    await expect(api.getEgress()).resolves.toEqual({ projectId: 'demo', consented: false, allowedHosts: [] })
+    const oversized = createApiClient(async () => json({ data: { tools: [{ name: 'n'.repeat(129), description: 'description', actionClass: 'read-only' }] } }))
+    await expect(oversized.getTools()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
+  it('validates configured and unconfigured budget snapshots', async () => {
+    const empty = createApiClient(async () => json({ data: { configured: false } }))
+    await expect(empty.getBudgets()).resolves.toEqual({ configured: false })
+    const status = Object.fromEntries(['task', 'session', 'day'].map((scope) => [scope, {
+      used: 3, soft: 10, hard: 20, softBreached: false, hardBreached: false,
+    }]))
+    const configured = createApiClient(async () => json({ data: { configured: true, status: { requests: status, tokens: status } } }))
+    const snapshot = await configured.getBudgets()
+    expect(snapshot.configured).toBe(true)
+    expect(snapshot.status?.requests.session.used).toBe(3)
+  })
+
+
+  it('validates the read-only doctor and local limiter snapshot', async () => {
+    const api = createApiClient(async () => json({ data: {
+      budgets: { configured: false },
+      credentials: { active: 'file' },
+      egress: { projectId: 'demo', consented: false, allowedHosts: [] },
+      providers: ['ollama'],
+      rateLimit: { perMinute: 8, maxConcurrent: 2, maxPending: 4, inFlight: 1, pending: 2, shared: true },
+    } }))
+    await expect(api.getDoctor()).resolves.toMatchObject({
+      budgets: { configured: false },
+      credentials: { active: 'file' },
+      egress: { projectId: 'demo', consented: false },
+      providers: ['ollama'],
+      rateLimit: { perMinute: 8, maxConcurrent: 2, maxPending: 4, inFlight: 1, pending: 2, shared: true },
+    })
+  })
+
+  it('uses the in-memory session token for provider setup mutations', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/v1/session') return json({ token: 'session-secret' })
+      if (String(input) === '/api/v1/providers/test') return json({ data: { ok: true, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', testId: 't'.repeat(32), latencyMs: 12 } })
+      if (String(input) === '/api/v1/providers/save') return json({ data: { saved: true, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', restartRequired: true } })
+      return json({ data: { stored: true, saved: true, active: false, registered: false, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', bindingConsent: true, projectConsent: true, allowedHosts: [], activeRemoteProviders: [], lastTestedAt: '2026-12-25T00:00:00.000Z', lastTestLatencyMs: 12, restartRequired: true } })
+    })
+    const api = createApiClient(fetcher)
+    const tested = await api.testProvider({ provider: 'openai', model: 'gpt-4.1', apiKey: 'secret-key-value', acknowledgeRemote: true })
+    expect(tested).toMatchObject({ ok: true, testId: 't'.repeat(32), host: 'api.openai.com' })
+    expect(fetcher.mock.calls[1]?.[1]).toMatchObject({
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Harness-Session': 'session-secret', 'Content-Type': 'application/json' },
+    })
+    await expect(api.saveProvider({ testId: 't'.repeat(32), bindingConsent: true, projectConsent: true })).resolves.toMatchObject({ saved: true, restartRequired: true })
+    await expect(api.getProviderSetup()).resolves.toMatchObject({ saved: true, provider: 'openai', bindingConsent: true, projectConsent: true })
+  })
+
+  it('rejects mutation paths outside the exact versioned API path shape', async () => {
+    const api = createApiClient(async () => json({ token: 'unused' }))
+    await expect(api.postJson('https://example.com/api/v1/consent', {})).rejects.toBeInstanceOf(ApiClientError)
+    await expect(api.postJson('/api/v1/consent?all=true', {})).rejects.toBeInstanceOf(ApiClientError)
+    await expect(api.postJson('/api/v1/../providers/test', {})).rejects.toBeInstanceOf(ApiClientError)
+    await expect(api.postJson('/api/v1//providers/test', {})).rejects.toBeInstanceOf(ApiClientError)
+    await expect(api.postJson('/api/v1/egress/grant', { confirm: true })).resolves.toBeDefined()
+  })
+})

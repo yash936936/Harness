@@ -28,5 +28,22 @@ The keyword and embedding matchers live in `matching.ts`. They select relevant s
 - Auto-load is best-effort. Matcher or embedding failures are recorded in `lastAutoLoad.error` and do not fail the agent run.
 - A listed skill or bundled script is not an authorization to execute it. Execution remains subject to sandbox and policy gates.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/skills/frontmatter.ts` | `ParsedSkillMd`, `ParseResult`, `parseSkillMd` | A deliberately small YAML reader for SKILL.md frontmatter (no YAML |
+| `src/bundles/skills/index.ts` | `LOAD_TOOL`, `RESOURCE_TOOL`, `INDEX_HEADER`, `Skills`, `name`, `apply`, `parseSkillMd`, `keywordMatcher`, `embeddingMatcher` | Skills service: discovers skill folders and serves their instructions and resources. |
+| `src/bundles/skills/matching.ts` | `keywordMatcher`, `embeddingMatcher` | Deterministic keyword and embedding matchers for selecting relevant skills. |
+| `src/bundles/skills/types.ts` | `Skill`, `SkillProblemKind`, `SkillProblem`, `SkillMatcher`, `SkillsConfig`, `SkillsConfigError` | **(no header comment)** |
+
+**Imports other areas:** `memory`, `tool-registry`
+
+**Tests:** `test/skills.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

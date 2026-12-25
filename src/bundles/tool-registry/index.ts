@@ -95,8 +95,16 @@ export class ToolRegistry extends Service {
     return this.entries.has(name)
   }
 
-  list(): ToolInfo[] {
-    return [...this.entries.values()].map((e) => info(e.def))
+  list(limit?: number): ToolInfo[] {
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000)) {
+      throw new RangeError('tool list limit must be an integer from 1 to 1000')
+    }
+    const result: ToolInfo[] = []
+    for (const entry of this.entries.values()) {
+      result.push(info(entry.def))
+      if (limit !== undefined && result.length >= limit) break
+    }
+    return result
   }
 
   /**

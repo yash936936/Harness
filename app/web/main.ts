@@ -1,5 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolSummary } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -31,23 +32,34 @@ const descriptions: Record<string, string> = {
 };
 
 const proposedEndpoints: Record<string, string> = {
-  setup: 'Provider setup API not implemented',
+  setup: 'Provider setup and consent controls are available below.',
   tasks: 'Task API not implemented',
   approvals: 'Approval decision API not implemented',
   projects: 'Project API not implemented',
   sessions: 'Session API not implemented',
   memory: 'Memory API not implemented',
   workspaces: 'Workspace API not implemented',
-  tools: 'Tool catalog API not implemented',
+  tools: 'The read-only tool catalog is available; tool execution is disabled.',
   evaluation: 'Evaluation API not implemented',
-  settings: 'Diagnostics API not implemented',
+  settings: 'Settings mutations are not implemented; read-only diagnostics are shown on Overview.',
 };
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Harness UI root element was not found');
 
 let health: HealthState = 'checking';
-let healthDetail = 'Checking the local API.';
+let healthDetail = 'Checking the local API.'
+let capabilities: CapabilitySnapshot | undefined
+let capabilityDetail = 'Checking active-profile capabilities.'
+let providers: string[] | undefined
+let tools: ToolSummary[] | undefined
+let egress: EgressSnapshot | undefined
+let budgets: BudgetSnapshot | undefined
+let doctor: DoctorSnapshot | undefined
+let providerSetup: ProviderSetupStatus | undefined
+let providerTest: ProviderTestResponse | undefined
+let providerSetupMessage = ''
+const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
 const router = createHistoryRouter(nav, history, location, (id) => {
   current = id;
@@ -71,11 +83,15 @@ function statusLabel(): string {
 }
 
 function renderOverview(): string {
-  const items = [
+  const items: Array<[string, string, string]> = [
     ['Runtime endpoint', 'Confirms only that the local health endpoint responds.', 'health'],
-    ['Capabilities', 'Not available until active-profile discovery is implemented.', 'capabilities'],
-    ['Provider state', 'Not available until provider status is exposed by the API.', 'providers'],
-    ['Session history', 'Not available until bounded session routes are implemented.', 'sessions'],
+    ['Capabilities', capabilities ? `Active profile: ${capabilities.profile}.` : capabilityDetail, 'capabilities'],
+    ['Configured providers', providers ? (providers.length ? `Configured: ${providers.join(', ')}.` : 'No provider binding is configured.') : 'Provider bindings are unavailable.', 'providers'],
+    ['Tool catalog', tools ? `${tools.length} registered tools. Catalog only, no execution endpoint.` : 'Tool catalog is unavailable.', 'tools'],
+    ['Model egress', egress ? (egress.consented ? `Consent granted. Allowed hosts: ${egress.allowedHosts.join(', ') || 'none'}.` : 'No project model egress consent is recorded.') : 'Model egress status is unavailable.', 'egress'],
+    ['Budget usage', budgets ? (budgets.configured ? `Requests today: ${budgets.status!.requests.day.used}${budgets.status!.requests.day.hard === undefined ? '' : ` / ${budgets.status!.requests.day.hard}`}.` : 'No model budget gate is configured.') : 'Budget status is unavailable.', 'budgets'],
+    ['Diagnostics', doctor ? `Credential store: ${doctor.credentials.active}. ${doctor.rateLimit ? `Local limiter: ${doctor.rateLimit.requestsInWindow === undefined ? 'shared-window usage unavailable' : `${doctor.rateLimit.requestsInWindow}/${doctor.rateLimit.perMinute} requests in 60 seconds`}, ${doctor.rateLimit.inFlight}/${doctor.rateLimit.maxConcurrent} in flight, ${doctor.rateLimit.pending}/${doctor.rateLimit.maxPending} waiting${doctor.rateLimit.shared ? '; shared-store counts are not included' : ''}.` : 'No model rate limiter is configured.'}` : 'Doctor diagnostics are unavailable.', 'doctor'],
+    ['Session history', capabilities?.routes.sessions ? 'Session history route is available.' : 'Session history route is not exposed.', 'sessions'],
   ];
   return `
     <section class="welcome hero-statement">
@@ -90,9 +106,12 @@ function renderOverview(): string {
     </section>
     <section class="section-heading"><div><p class="eyebrow">01 / INTEGRATION STATUS</p><h3>Runtime surfaces</h3></div><span class="subtle">No simulated service data</span></section>
     <section class="service-grid">
-      ${items.map(([name, detail, endpoint]) => `<article class="service-card"><div class="service-top"><span class="service-icon">◇</span><span class="service-state">${endpoint === 'health' && health === 'reachable' ? 'Endpoint responds' : 'Not wired'}</span></div><h4>${name}</h4><p>${detail}</p><code>GET /api/v1/${endpoint}</code></article>`).join('')}
+      ${items.map(([name, detail, endpoint]) => {
+        const available = endpoint === 'health' ? health === 'reachable' : endpoint === 'capabilities' ? !!capabilities : !!capabilities?.routes[endpoint];
+        return `<article class="service-card"><div class="service-top"><span class="service-icon">◇</span><span class="service-state">${available ? 'Available' : 'Not exposed'}</span></div><h4>${name}</h4><p>${escapeHtml(detail)}</p><code>GET /api/v1/${endpoint}</code></article>`;
+      }).join('')}
     </section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>The health endpoint does not prove that providers, tasks, approvals, sessions, memory, tools, or workspaces are available. Those surfaces remain disabled until their API handlers are connected to the active Harness profile.</p></div></section>`;
+    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, and budgets are read-only snapshots. Provider connection tests are available in Setup. Tool execution, tasks, approvals, sessions, memory, and workspaces remain unavailable.</p></div></section>`;
 }
 
 function renderUnavailable(id: string): string {
@@ -100,6 +119,128 @@ function renderUnavailable(id: string): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ${escapeHtml(id.toUpperCase())}</p><h2>${escapeHtml(selected?.label ?? 'Page')}</h2><p class="muted">${escapeHtml(descriptions[id] ?? '')}</p></section>
     <section class="empty-state"><div class="empty-icon">⌁</div><h3>This feature is not available yet</h3><p>${escapeHtml(proposedEndpoints[id] ?? 'This route is not part of the Harness UI.')}. The page will become interactive only after its server contract, authorization, service wiring, and tests are complete.</p><span class="pill">Not implemented</span></section>`;
+}
+
+function renderTools(): string {
+  if (!capabilities?.routes.tools) return renderUnavailable('tools')
+  if (!tools) {
+    const message = health === 'checking' ? 'Loading the active-profile tool catalog.' : 'The local API did not return a valid catalog. Reload the UI to retry.'
+    return `<section class="page-intro"><p class="eyebrow">HARNESS / TOOLS</p><h2>Tool catalog</h2><p class="muted">Read-only inventory of tools registered in the active profile.</p></section><section class="empty-state"><h3>${health === 'checking' ? 'Loading tool catalog' : 'Tool catalog unavailable'}</h3><p>${message} No tool execution is available from this page.</p></section>`
+  }
+  const entries = tools.map((tool) => `<article class="tool-card"><div class="tool-card-heading"><h3>${escapeHtml(tool.name)}</h3><span class="pill">${escapeHtml(tool.actionClass)}</span></div><p>${escapeHtml(tool.description)}</p></article>`).join('')
+  return `<section class="page-intro"><p class="eyebrow">HARNESS / TOOLS</p><h2>Tool catalog</h2><p class="muted">Read-only inventory of ${tools.length} registered tools in the active profile. Tool execution is not exposed by the browser API.</p></section><section class="tool-grid">${entries || '<div class="empty-state"><h3>No tools registered</h3><p>The active profile did not register any tools.</p></div>'}</section>`
+}
+
+function renderSetup(): string {
+  const status = providerSetup;
+  const runtimeState = !status ? 'Provider setup status is loading.'
+    : status.stored && !status.saved ? 'A stored provider record is invalid. Delete it before configuring a new provider.'
+    : status.registered && !status.saved ? 'Saved provider configuration is missing or invalid. Restart Harness UI to reconcile provider and consent state.'
+    : !status.stored && !status.registered && status.projectConsent ? 'No provider is stored, but project egress consent remains recorded. Revoke it to clear the stale consent record.'
+    : status.registered && !status.bindingConsent ? 'Provider binding consent is revoked. Project egress is also revoked; restart Harness UI to unload it.'
+    : status.registered && !status.projectConsent ? 'Provider is loaded, but project egress consent is revoked. Remote model calls are blocked.'
+    : status.saved && !status.bindingConsent ? 'Provider binding consent is revoked. This provider will not be loaded after restart.'
+    : status.registered && status.bindingConsent && status.projectConsent && !!status.host && !status.allowedHosts.includes(status.host) ? 'Provider is loaded, but its host is not on the project model-egress allowlist. Remote model calls are blocked.'
+    : status.active ? 'Provider is loaded and both consent gates are active. This is not a live provider health check.'
+    : status.restartRequired ? 'Provider settings are saved. Restart Harness UI to apply them.'
+    : status.saved ? 'Provider settings are saved but not active.' : 'No provider is configured.';
+  const statusHtml = status ? `<div class="setup-status"><div><span class="eyebrow">SAVED PROVIDER</span><strong>${status.saved ? escapeHtml(status.provider ?? 'Provider') : 'None'}</strong><p>${escapeHtml(runtimeState)}</p></div>${status.host ? `<code>${escapeHtml(status.host)}</code>` : ''}${status.lastTestedAt ? `<small>Last successful test: ${escapeHtml(status.lastTestedAt)}${status.lastTestLatencyMs === undefined ? '' : ` · ${status.lastTestLatencyMs} ms`}</small>` : ''}</div>` : `<div class="setup-status"><p>Loading saved provider state...</p></div>`;
+  const canSave = !!status && !status.registered && (!status.stored || (status.saved && !status.bindingConsent));
+  const testHtml = providerTest ? `<div class="setup-result ${providerTest.ok ? 'success' : 'failure'}" role="status" aria-live="polite"><strong>${providerTest.ok ? 'Connection test passed' : 'Connection test failed'}</strong><p>${escapeHtml(providerTest.provider)} at ${escapeHtml(providerTest.host)} · ${escapeHtml(providerTest.model)}${providerTest.latencyMs === undefined ? '' : ` · ${providerTest.latencyMs} ms`}</p>${providerTest.error ? `<p>${escapeHtml(providerTest.error.kind)}: ${escapeHtml(providerTest.error.message)}</p>` : ''}</div>` : '';
+  const saveHtml = providerTest?.ok && providerTest.testId && canSave ? `<form id="provider-save-form" class="setup-form"><p class="eyebrow">ONGOING CONSENT</p><label class="consent-row"><input type="checkbox" name="bindingConsent" required><span><strong>Provider binding consent</strong><small>Allow Harness to use this saved provider for model calls after restart.</small></span></label><label class="consent-row"><input type="checkbox" name="projectConsent" required><span><strong>Project model-egress consent</strong><small>Allow model requests to ${escapeHtml(providerTest.host)} for this project. Sandbox egress is separate and is not granted here.</small></span></label><button class="button button-primary" type="submit">Save provider and grant both consents</button></form>` : '';
+  const saveNotice = providerTest?.ok && providerTest.testId && !canSave ? `<p class="setup-message">${!status ? 'Provider status is unavailable. Refresh before saving.' : status.registered && !status.stored ? 'A remote provider is still loaded in the current process. Restart Harness UI to unload it before saving another.' : 'The connection test passed, but the existing provider binding must be revoked or deleted and the UI restarted before another binding can be saved.'}</p>` : '';
+  const controls = status && (status.stored || status.projectConsent) ? `<div class="setup-actions">${status.bindingConsent && !status.projectConsent && !!status.host && status.allowedHosts.includes(status.host) ? '<button class="button button-primary" type="button" data-setup-action="grant-project">Grant project egress consent</button>' : ''}${status.projectConsent ? '<button class="button button-secondary" type="button" data-setup-action="revoke-project">Revoke project egress consent</button>' : ''}${status.stored ? '<button class="button button-secondary" type="button" data-setup-action="revoke-binding">Revoke provider binding consent</button><button class="button button-danger" type="button" data-setup-action="delete-provider">Delete saved provider</button>' : ''}</div>` : '';
+  return `<section class="page-intro"><p class="eyebrow">HARNESS / CONFIGURE</p><h2>Provider setup</h2><p class="muted">Configure one supported cloud provider. Provider setup is separate from task execution and does not send project files.</p></section>
+    ${statusHtml}
+    <section class="setup-panel"><div class="section-heading"><div><p class="eyebrow">01 / CONNECTION TEST</p><h3>Test a provider</h3></div><span class="pill">One-off remote request</span></div>
+      <p class="setup-disclosure">The test sends one short prompt to the selected HTTPS provider and measures the response. It does not upload project files. Your API key is sent to the local loopback API in this request body, then used only in the provider's authorization header. It is never returned and is not stored in browser storage. The key is saved only after a successful test and your separate ongoing consents.</p>
+      <form id="provider-test-form" class="setup-form">
+        <label class="setup-field"><span>Provider</span><select name="provider"><option value="openai">OpenAI · api.openai.com</option><option value="openrouter">OpenRouter · openrouter.ai</option></select></label>
+        <label class="setup-field"><span>Model</span><input name="model" required maxlength="200" autocomplete="off" placeholder="Enter the exact model ID"></label>
+        <label class="setup-field"><span>API key</span><input name="apiKey" type="password" required minlength="8" maxlength="4096" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste provider API key"></label>
+        <label class="consent-row"><input type="checkbox" name="acknowledgeRemote" required><span><strong>One-off remote-test acknowledgement</strong><small>I authorize one short connection test to the selected provider. This is not ongoing project consent.</small></span></label>
+        <button class="button button-primary" type="submit">Test connection</button>
+      </form>
+      ${testHtml}
+      ${saveHtml}
+      ${saveNotice}
+      ${providerSetupMessage ? `<p class="setup-message" role="status" aria-live="polite">${escapeHtml(providerSetupMessage)}</p>` : ''}
+      ${controls}
+    </section>
+    <section class="notice"><span class="notice-mark">i</span><div><strong>Separate consent controls</strong><p>Provider binding consent and project model-egress consent are stored separately. Revoking project consent blocks remote model calls immediately. Revoking binding consent also revokes project egress and requires a restart to unload the provider.</p></div></section>`;
+}
+
+async function handleProviderTest(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault();
+  const data = new FormData(form);
+  const provider = data.get('provider');
+  const model = String(data.get('model') ?? '').trim();
+  const apiKey = String(data.get('apiKey') ?? '');
+  if ((provider !== 'openai' && provider !== 'openrouter') || !model || !apiKey || data.get('acknowledgeRemote') !== 'on') {
+    providerSetupMessage = 'Select a provider, enter a model and key, and acknowledge the one-off remote test.';
+    render();
+    return;
+  }
+  providerTest = undefined;
+  providerSetupMessage = 'Testing the selected provider. The request may take up to 30 seconds.';
+  render();
+  try {
+    providerTest = await api.testProvider({ provider, model, apiKey, acknowledgeRemote: true });
+    const canSave = !!providerSetup && !providerSetup.registered && (!providerSetup.stored || (providerSetup.saved && !providerSetup.bindingConsent));
+    providerSetupMessage = providerTest.ok ? (canSave ? 'Test passed. Review both ongoing consent choices before saving.' : !providerSetup ? 'Test passed, but provider status is unavailable. Refresh before saving.' : providerSetup.registered && !providerSetup.stored ? 'Test passed, but a remote provider is still loaded in the current process. Restart Harness UI before saving another.' : 'Test passed, but the existing provider binding must be revoked or deleted and the UI restarted before another binding can be saved.') : 'The test did not pass. The key was not saved.';
+  } catch (error) {
+    providerSetupMessage = error instanceof ApiClientError ? error.message : 'The provider test could not be completed.';
+  }
+  render();
+}
+
+async function handleProviderSave(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault();
+  const data = new FormData(form);
+  if (!providerTest?.ok || !providerTest.testId || data.get('bindingConsent') !== 'on' || data.get('projectConsent') !== 'on') {
+    providerSetupMessage = 'Both ongoing consent choices are required before saving.';
+    render();
+    return;
+  }
+  providerSetupMessage = 'Saving the provider credential and consent records...';
+  render();
+  try {
+    await api.saveProvider({ testId: providerTest.testId, bindingConsent: true, projectConsent: true });
+    providerTest = undefined;
+    providerSetupMessage = 'Provider saved. Restart Harness UI to load it into the active profile.';
+    await refreshProviderSetup();
+  } catch (error) {
+    providerSetupMessage = error instanceof ApiClientError ? error.message : 'The provider could not be saved.';
+  }
+  render();
+}
+
+async function handleSetupAction(event: Event, action: string): Promise<void> {
+  event.preventDefault();
+  if (action === 'grant-project') {
+    if (!window.confirm(`Grant project model-egress consent for ${providerSetup?.host ?? 'the saved provider'}? Model requests may leave this machine for that provider. Sandbox egress is not affected.`)) return;
+    try { await api.grantProjectConsent(); providerSetupMessage = 'Project model-egress consent granted for the saved provider host.'; }
+    catch (error) { providerSetupMessage = error instanceof ApiClientError ? error.message : 'Project consent could not be granted.'; }
+  } else if (action === 'revoke-project') {
+    if (!window.confirm('Revoke project model-egress consent? Remote model calls will be blocked.')) return;
+    try { await api.revokeProjectConsent(); providerSetupMessage = 'Project model-egress consent revoked.'; }
+    catch (error) { providerSetupMessage = error instanceof ApiClientError ? error.message : 'Consent could not be revoked.'; }
+  } else if (action === 'revoke-binding') {
+    if (!window.confirm('Revoke provider binding consent and project egress consent? Restart will be required to unload the provider.')) return;
+    try { await api.revokeBindingConsent(); providerSetupMessage = 'Binding and project consent revoked. Restart Harness UI to unload the provider.'; }
+    catch (error) { providerSetupMessage = error instanceof ApiClientError ? error.message : 'Binding consent could not be revoked.'; }
+  } else if (action === 'delete-provider') {
+    if (!window.confirm('Delete the saved provider credential and revoke project egress consent? Restart will be required to unload the provider.')) return;
+    try { await api.deleteProvider(); providerSetupMessage = 'Saved provider deleted and project egress revoked. Restart Harness UI to unload the provider.'; }
+    catch (error) { providerSetupMessage = error instanceof ApiClientError ? error.message : 'The provider could not be deleted.'; }
+  }
+  await refreshProviderSetup();
+  render();
+}
+
+async function refreshProviderSetup(): Promise<void> {
+  try { providerSetup = await api.getProviderSetup(); }
+  catch { providerSetup = undefined; }
 }
 
 function renderNotFound(): string {
@@ -112,6 +253,8 @@ function render(): void {
   const selected = nav.find((item) => item.id === current);
   const title = selected?.label ?? 'Not found';
   const content = current === 'overview' ? renderOverview()
+    : current === 'setup' ? renderSetup()
+    : current === 'tools' ? renderTools()
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
   app!.innerHTML = `
@@ -144,6 +287,16 @@ function render(): void {
       if (target) router.navigate(target);
     });
   });
+  app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
+    void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
+  });
+  app!.querySelector<HTMLFormElement>('#provider-save-form')?.addEventListener('submit', (event) => {
+    void handleProviderSave(event as SubmitEvent, event.currentTarget as HTMLFormElement);
+  });
+  app!.querySelectorAll<HTMLElement>('[data-setup-action]').forEach((element) => {
+    element.addEventListener('click', (event) => { void handleSetupAction(event, element.dataset.setupAction ?? ''); });
+  });
+
 }
 
 function navLink(item: typeof nav[number]): string {
@@ -152,36 +305,42 @@ function navLink(item: typeof nav[number]): string {
 }
 
 async function checkHealth(): Promise<void> {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 5000);
-  try {
-    const response = await fetch('/api/v1/health', {
-      headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
-      signal: controller.signal,
-    });
-    if (!response.ok) {
+  const healthCheck = api.getHealth().then(() => {
+    health = 'reachable';
+    healthDetail = 'The health endpoint responded. Feature availability is not implied.';
+  }).catch((error: unknown) => {
+    if (error instanceof ApiClientError && error.kind === 'http') {
       health = 'http-error';
-      healthDetail = `Health endpoint returned HTTP ${response.status}.`;
+      healthDetail = `Health endpoint returned HTTP ${error.status ?? 'error'}.`;
+    } else if (error instanceof ApiClientError && error.kind === 'invalid-response') {
+      health = 'invalid-response';
+      healthDetail = error.message;
     } else {
-      const data: unknown = await response.json();
-      if (!data || typeof data !== 'object' || !('status' in data) || typeof data.status !== 'string') {
-        health = 'invalid-response';
-        healthDetail = 'Health endpoint returned an unexpected response.';
-      } else {
-        health = 'reachable';
-        healthDetail = 'The health endpoint responded. Feature availability is not implied.';
-      }
+      health = 'offline';
+      healthDetail = error instanceof ApiClientError ? error.message : 'The local health endpoint could not be reached.';
     }
-  } catch (error) {
-    health = 'offline';
-    healthDetail = error instanceof DOMException && error.name === 'AbortError'
-      ? 'Health request timed out after 5 seconds.'
-      : 'The local health endpoint could not be reached.';
-  } finally {
-    window.clearTimeout(timeout);
-    render();
-  }
+  });
+
+  const providerSetupCheck = api.getProviderSetup().then((snapshot) => { providerSetup = snapshot; }).catch(() => { providerSetup = undefined; });
+
+  const capabilityCheck = api.getCapabilities().then((snapshot) => {
+    capabilities = snapshot;
+    capabilityDetail = `Active profile: ${snapshot.profile}.`;
+  }).catch((error: unknown) => {
+    capabilities = undefined;
+    capabilityDetail = error instanceof ApiClientError
+      ? error.kind === 'http' ? `Capabilities endpoint returned HTTP ${error.status ?? 'error'}.` : error.message
+      : 'Active-profile capabilities are unavailable.';
+  });
+
+  const providerCheck = api.getProviders().then((snapshot) => { providers = snapshot.providers; }).catch(() => { providers = undefined; });
+  const toolCheck = api.getTools().then((snapshot) => { tools = snapshot.tools; }).catch(() => { tools = undefined; });
+  const egressCheck = api.getEgress().then((snapshot) => { egress = snapshot; }).catch(() => { egress = undefined; });
+  const budgetCheck = api.getBudgets().then((snapshot) => { budgets = snapshot; }).catch(() => { budgets = undefined; });
+  const doctorCheck = api.getDoctor().then((snapshot) => { doctor = snapshot; }).catch(() => { doctor = undefined; });
+
+  await Promise.all([healthCheck, capabilityCheck, providerCheck, toolCheck, egressCheck, budgetCheck, providerSetupCheck, doctorCheck]);
+  render();
 }
 
 window.addEventListener('popstate', () => router.syncFromLocation());

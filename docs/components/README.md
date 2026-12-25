@@ -7,6 +7,7 @@ One file per area (bundle, cli, profiles, util). Generated parts stay in sync wi
 | `agent-loop` | bundle | `src/bundles/agent-loop/` |
 | `app-core` | bundle | `src/bundles/app-core/` |
 | `cli` | support | `src/cli/` |
+| `local-api` | support | `src/server/` |
 | `egress` | bundle | `src/bundles/egress/` |
 | `embeddings` | bundle | `src/bundles/embeddings/` |
 | `eval-runner` | bundle | `src/bundles/eval-runner/` |

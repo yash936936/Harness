@@ -28,5 +28,20 @@ A profile or host installs the LanceDB adapter as `ctx.vectorstore`. Retrieval-r
 - Storage success does not prove embedding quality or live retrieval acceptance.
 - See the S7 embedding status in `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/vectorstore-lancedb/index.ts` | `LanceVectorStore`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/vectorstore-lancedb/types.ts` | `VectorRecord`, `VectorHit`, `VectorStoreErrorKind`, `VectorStoreFailure`, `VectorStoreResult`, `OpenCollectionOptions`, `VectorCollection`, `VectorStoreConfig`, `VectorStoreConfigError` | **(no header comment)** |
+
+**Imports other areas:** (none)
+
+**Tests:** `test/vectorstore-lancedb.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

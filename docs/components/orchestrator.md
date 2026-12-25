@@ -31,5 +31,23 @@ The coding profile installs `Orchestrator`. Callers use `ctx.orchestrator.plan()
 - D-110 permanently holds the separate Docker/WSL/Crabbox S0 route; this does not prohibit the separately approved cloud route.
 - See [STATE.md](../STATE.md).
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/orchestrator/execute.ts` | `ExecutorDeps`, `boundedAgentId` | **(no header comment)** |
+| `src/bundles/orchestrator/index.ts` | `Orchestrator`, `name`, `apply`, `validatePlan`, `extractJson` | **(no header comment)** |
+| `src/bundles/orchestrator/plan.ts` | `DEFAULT_LIMITS`, `extractJson`, `validatePlan`, `normalizeExplicitToolPlan`, `normalizePlan`, `planSchema`, `plannerSystem` | **(no header comment)** |
+| `src/bundles/orchestrator/prompt.ts` | `subtaskPrompt` | Prompt formatting for orchestrator sub-agent execution. |
+| `src/bundles/orchestrator/types.ts` | `Subtask`, `Plan`, `PlannerLimits`, `PlanOptions`, `PlanResult`, `OrchestratorConfig`, `SubtaskStatus`, `ExecuteOptions`, `SubtaskResult`, `ExecutionResult`, `OrchestratorError`, `PlanError` | **(no header comment)** |
+
+**Imports other areas:** `agent-loop`, `memory`, `model-adapter`, `subagent-scope`
+
+**Tests:** `test/orchestrator-execute.test.ts`, `test/orchestrator-plan.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [context.md](../../context.md).

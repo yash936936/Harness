@@ -1,11 +1,11 @@
 # Harness Web UI Architecture
 
-Status: foundation proposal and implementation boundary, 2026-12-25.
-Target branch: `feat/web-ui-foundation`.
+Status: phased implementation in progress on draft PR #230, 2026-12-25.
+Target branch: `feat/ui-phases-2-4-secure-api`. Browser acceptance remains pending by owner instruction.
 
-## Findings
+## Original foundation findings
 
-There is no existing HTTP server, REST router, GraphQL server, or browser application in the current main tree. The primary entrypoints are the terminal wizard, `run`, and `code` commands. The Electron/Tauri directory is explicitly retired benchmark material under D-115/D-117 and is not a product template.
+At the initial UI foundation audit, there was no HTTP server or API route layer. The primary entrypoints were the terminal wizard, `run`, and `code` commands. The Electron/Tauri directory is explicitly retired benchmark material under D-115/D-117 and is not a product template. The current implementation status below supersedes the original absence-of-API finding.
 
 The existing profile YAML files (`src/profiles/profile-coding.yml` and `profile-minimal.yml`) describe Cordis service composition. They are configuration examples, not UI templates. The reusable application template is therefore the existing coding profile and its typed service APIs, not the desktop benchmark folders.
 
@@ -34,27 +34,47 @@ Use Vite + TypeScript with no new UI framework dependency for the first shell. K
 
 These are in-process service methods and CLI capabilities, not network endpoints. The current coding profile does not register Vercel workspace services or enable `COMMAND_TOOL`. The web UI must not imply remote command execution is available.
 
-## API boundary to implement
+## Current implementation status — 2026-12-25
 
-No HTTP endpoints currently exist. Add only endpoints backed by an existing service and explicit profile wiring. Initial read-only endpoints should be implemented first:
+Draft PR #230 adds a same-origin, loopback-only API server owned by `harness ui`. The process boots the coding profile once, serves the built `dist/web` assets, and stops the profile when the HTTP server shuts down. The browser has no direct filesystem, shell, or credential-store access and never reads stored provider credentials. A user-entered API key is held transiently in the password field/request memory and sent only to the loopback API for a one-off test; it is not persisted in browser storage or returned. The API does not expose command execution or arbitrary tool calls.
 
-- `GET /api/v1/health`
-- `GET /api/v1/capabilities`
-- `GET /api/v1/doctor`
-- `GET /api/v1/providers`
-- `GET /api/v1/tools`
-- `GET /api/v1/sessions`
-- `GET /api/v1/sessions/:sessionId/events?from=&to=`
-- `GET /api/v1/budgets`
-- `GET /api/v1/egress`
-- `GET /api/v1/memory/episodes` (bounded and actor-scoped)
-- `GET /api/v1/workspaces` only after a workspace provider is actually wired.
+Implemented read routes:
+- `GET /api/v1/health` and `GET /api/v1/capabilities` (transport built-ins).
+- `GET /api/v1/providers` with a 32-provider cap.
+- `GET /api/v1/tools` with a 100-tool cap and summary-only fields.
+- `GET /api/v1/egress`.
+- `GET /api/v1/budgets` with refreshed shared budget status.
+- `GET /api/v1/doctor` with active credential backend, egress, provider inventory, budgets, and rate-limit diagnostics.
+- `GET /api/v1/provider-setup` with saved/registered/active state and consent status.
+- `GET /api/v1/session` returns the per-process mutation token to the same-origin UI; it is not a session-history API.
+
+Implemented mutations:
+- `POST /api/v1/providers/test` requires an explicit one-off remote-test acknowledgement and accepts only OpenAI/OpenRouter with fixed HTTPS hosts.
+- `POST /api/v1/providers/save` requires a successful short-lived test ID plus separate provider-binding and project model-egress consent flags.
+- `POST /api/v1/providers/revoke-binding-consent` and `POST /api/v1/providers/delete`.
+- `POST /api/v1/egress/grant` and `POST /api/v1/egress/revoke`.
+
+Provider credentials use the existing keychain-first/file-fallback credential store under a key namespaced by the active project identity. The default identity combines a safe directory label with a SHA-256 suffix of the resolved project-root string; an explicit project ID intentionally shares identity. Pending successful one-off test credentials remain in memory for at most five minutes, are capped at five entries, and are cleared on consent revocation or deletion. Failed test keys are not retained. Project egress is revoked before binding-consent writes/deletion; in-flight tests and saves are cancelled when consent changes. Project consent can be renewed only when binding consent remains and the saved host is already on the active allowlist. A new provider binding and its host allowlist become active after restarting the UI process.
+
+The server enforces loopback binding, exact Host checks, same-origin mutation protection, a per-process token, no permissive CORS, bounded bodies/responses/assets, concurrency/rate limits, CSP, no-follow static reads, stable error envelopes, and response redaction. Read routes are exact-path handlers; query strings are rejected. Provider setup request DTOs reject unexpected fields. No duplicate AppCore, BudgetGate, CredentialStore, or EgressPolicy is created.
+
+Phase 3 remains partial. Doctor diagnostics and local rate-limit/concurrency state are exposed; shared SQLite rate-window usage across processes is not reported. Sandbox-provider egress/consent is not exposed because the active coding profile has no registered sandbox provider and separate consent owner. Model egress is not reused for sandbox consent.
+
+Session history is deliberately not exposed. File-backed `SessionLog.readRange()` scans from the beginning of the JSONL file to reach a later sequence, so limiting the returned page does not bound I/O. `SessionLog.list()` materializes the complete ID list. Both routes remain withheld until the storage layer provides genuinely bounded reads and enumeration.
+
+The draft branch has focused regression tests, but its latest full CI is pending. Integrated HTTP failure/recovery coverage and an append-only provider-setup audit trail remain open. No browser, screen-reader, live-provider, or Vercel acceptance is claimed. Keep `COMMAND_TOOL` disabled under D-117/D-118.
+
+## API boundary and remaining implementation
+
+The following subset is implemented on draft PR #230. Keep remaining endpoints feature-gated and add them only when backed by an existing active-profile service and explicit policy/authorization wiring. The original proposed endpoint list follows as a future target:
+
+- Remaining: bounded session list and event pages only after the storage layer provides bounded enumeration and I/O reads.
+- Remaining: actor-scoped memory endpoints only after an explicit authorization contract exists.
+- Remaining: workspace status only after the provider is registered in the active profile and accepted.
 
 Mutation endpoints, to be added only with matching policy and audit integration:
 
-- `POST /api/v1/setup/provider-test`
-- `POST /api/v1/setup/credentials` (secret input only; never return secret material)
-- `POST /api/v1/setup/consent`
+- Remaining: task, approval, session-fork, memory-search, and workspace mutations only after their service contracts, policy gates, and audit behavior are implemented.
 - `POST /api/v1/tasks`
 - `POST /api/v1/tasks/:taskId/cancel`
 - `POST /api/v1/approvals/:approvalId/decision`
@@ -72,12 +92,14 @@ Do not implement an endpoint by reaching around a profile and constructing a wea
 4. Validate every request and response with bounded schemas; enforce body, path, pagination, output and concurrency limits.
 5. Redact secrets from all responses and logs.
 6. Preserve D-110, D-117, D-118 and D-119. No host command execution, Docker/WSL/Crabbox, local fallback, or implicit Vercel enablement.
-7. Mutations must use the existing policy gates, consent checks, budgets, capability checks and append-only audit log.
+7. Task, approval, and workspace mutations must use the existing policy gates, budgets, capability checks, and append-only audit log. Provider setup is limited to fixed-host configuration and explicit consent; its current consent store records state/timestamps, but an append-only provider-setup audit trail remains a Phase 4 exit item.
 8. Expose capability flags from actual booted services. UI routes must render unavailable states when a capability is not configured.
 9. Add endpoint-level tests for validation, authorization, redaction, concurrency, cancellation and error mapping.
 10. Verify via GitHub Actions. Do not run development commands on the host under AGENTS.md.
 
 ## UI route map
+
+This is the planned navigation map, not a claim that every page is integrated. In this phase Overview and Setup have active API integration; task, approval, project, session, memory, workspace, tool-execution, evaluation, and settings workflows remain unavailable or informational until their service contracts are implemented.
 
 - `/` Overview: health, active project, capability availability, recent sessions.
 - `/setup` Setup wizard and provider connection.

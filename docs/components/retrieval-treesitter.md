@@ -24,5 +24,20 @@ The coding profile installs the parser service as `ctx.retrievalParse`. Retrieva
 - Syntax-aware chunks still require fresh file/hash validation before being returned.
 - See the retrieval-rank and retrieval-tools component guides.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/retrieval-treesitter/index.ts` | `languageForFilename`, `RetrievalTreesitter`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/retrieval-treesitter/types.ts` | `ParseLanguage`, `SymbolKind`, `CodeSymbol`, `ParsedFile`, `RetrievalParseErrorKind`, `RetrievalParseResult`, `RetrievalTreesitterConfig`, `ParseTarget`, `RetrievalTreesitterConfigError` | **(no header comment)** |
+
+**Imports other areas:** (none)
+
+**Tests:** `test/retrieval-treesitter.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

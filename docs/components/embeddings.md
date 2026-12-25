@@ -26,5 +26,22 @@ A profile or caller installs `Embeddings` as `ctx.embeddings`, then registers or
 - Provider failures are returned as structured results so callers can fall back to lexical retrieval.
 - See D-054 and the S7 evidence in `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/embeddings/index.ts` | `Embeddings`, `name`, `apply`, `OllamaEmbeddingProvider`, `HashingEmbeddingProvider` | **(no header comment)** |
+| `src/bundles/embeddings/providers/hashing.ts` | `HashingEmbeddingProvider` | **(no header comment)** |
+| `src/bundles/embeddings/providers/ollama.ts` | `OllamaEmbeddingProvider` | **(no header comment)** |
+| `src/bundles/embeddings/types.ts` | `EmbedKind`, `EmbeddingsErrorKind`, `EmbeddingProvider`, `EmbeddingProviderError`, `EmbeddingsConfigError`, `OllamaEmbedConfig`, `EmbeddingsConfig`, `EmbedOptions`, `EmbedResult`, `EmbeddingsInfo` | **(no header comment)** |
+
+**Imports other areas:** `egress`, `model-adapter`
+
+**Tests:** `test/embeddings.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

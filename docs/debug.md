@@ -2,6 +2,48 @@
 
 ---
 
+## DBG-181 — project consent isolation and session paging correction — 2026-12-25
+
+**Severity:** P1 security / P2 bounded-work correctness  
+**Status:** Corrections committed on PR #230; full CI pending.
+
+A second security pass found that the OS keychain service is shared across projects. Storing provider setup under one global key could cause a credential configured in one project to be loaded in another. Provider setup credentials and binding consent are now namespaced by the active project identity. The default identity uses a sanitized directory label plus a SHA-256 suffix of the resolved project-root string; an explicit project ID intentionally shares the identity. Tests cover same-basename project isolation and explicit shared identity.
+
+The pass also found that pending one-off test credentials could remain in memory indefinitely if the user abandoned setup and made no further request. Pending test entries now have unreferenced expiry timers, clear timers on save/eviction/revocation, and are cleared whenever project consent is revoked, binding consent is revoked, or the provider is deleted. Revocation now clears pending tests and revokes project egress before attempting the binding-credential write, so a credential-store failure cannot leave remote model egress enabled. An explicit project-consent renewal route is available only when binding consent is still present and the saved host is in the active allowlist.
+
+The earlier session event-page implementation was withdrawn after checking the underlying SessionLog.readRange() and JsonlStore.readRange(): the JSONL implementation scans from the beginning of the file to reach the requested sequence. A 100-event response cap therefore does not bound file I/O or parsing work. The route, query support, UI page, and related tests were removed. Session discovery and event paging remain blocked until the storage layer supports genuinely bounded reads and enumeration. The SessionLog.list() implementation also materializes the complete ID list and is not exposed.
+
+**Validation boundary:** Added tests for project-key isolation, project identity collisions, pending-test expiry/revocation, egress-first revoke ordering, consent renewal, and host allowlist checks. CI remains pending. No local commands, browser tests, screen-reader checks, live provider calls, or Vercel tests were run.
+---
+
+## DBG-180 — provider setup partial-failure and secret-lifetime review — 2026-12-25
+
+**Severity:** P1 security/correctness review  
+**Status:** Corrections committed on PR #230; full CI verification pending.
+
+Review of `src/server/provider-setup.ts`, `src/server/start-ui.ts`, the existing credential and egress services, and the provider connection contract found two setup-flow risks. First, a credential backend failure after project consent was granted could leave model egress consent enabled without a fully persisted binding. The save path now revokes project consent when either consent grant or the final credential write fails; the saved config remains binding-disabled. Second, failed one-off tests registered their submitted key in the long-lived egress redaction map even though no credential was saved. Failed test keys are no longer registered or retained after the test; provider error messages are scrubbed for the submitted key and bounded before returning. Saved keys are registered only after the credential and consent writes succeed, and on restart are supplied to the egress redactor before profile startup.
+
+The setup guard now permits existing local providers such as Ollama but refuses to replace an already registered supported remote provider. The UI distinguishes revoked binding consent, missing allowlist host, inactive saved configuration, and restart-required state.
+
+Regression coverage was added for partial credential-write failure and consent rollback, failed-key redaction, and local-provider coexistence. CI has not yet verified these changes.
+
+## DBG-179 — Phase 2 to 4 API integration and bounded session event review — 2026-12-25
+
+**Severity:** P2 integration/correctness  
+**Status:** Implemented on PR #230; full CI pending; browser acceptance deferred by owner instruction.
+
+Reviewed the changed transport, UI API client, provider setup, active coding-profile wiring, model-adapter limiter, session-log range API, and relevant credential/egress/provider-connection contracts. Added active-profile doctor diagnostics, a rate-limiter status snapshot, and metadata-only session event paging for a known session ID. The event route validates exact query keys, rejects duplicates, bounds query length and page size, and returns only sequence, timestamp, event type, and actor. It does not expose event payloads. The UI accepts a known session ID and pages 50 events at a time.
+
+The limiter snapshot reports this process's rolling-window usage, in-flight requests, pending requests, and configured limits. Shared SQLite limiter usage across processes is intentionally not claimed. Session discovery remains unexposed because the current `SessionLog.list()` materializes the full ID list; adding an unbounded list endpoint would violate the paging requirement. Sandbox-provider egress remains blocked because no sandbox provider/consent owner is registered in the active coding profile. Model-provider egress is not reused for sandbox consent.
+
+The UI now exposes OpenAI/OpenRouter setup with one-off remote-test acknowledgement, existing credential-store persistence, separate provider-binding and project model-egress consent, and revoke/delete controls. Saving requires a restart before the provider binding and host allowlist are active.
+
+**Review scope:** `src/server/local-api.ts`, `src/server/start-ui.ts`, `src/server/provider-setup.ts`, `app/web/api.ts`, `app/web/main.ts`, `app/web/style.css`, `src/bundles/model-adapter/index.ts`, `src/bundles/model-adapter/rate-limiter.ts`, related provider/credential/egress/session-log contracts, and the focused tests. This is not a complete file-by-file repository audit.
+
+The initial PR typecheck caught a missing provider config version, an incomplete LLM completion fixture, and unused test parameters. Corrections were committed. Subsequent CI runs were cancelled as newer commits arrived; the latest full CI remains pending. No local commands, browser tests, screen-reader checks, live provider calls, or Vercel tests were run.
+
+---
+
 ## DBG-178 — PR #216 bounded streaming enumeration passed full CI — 2026-12-01
 
 **Status:** Verified by CI #1673; live Vercel acceptance remains deferred.
@@ -2342,3 +2384,53 @@ CI #1648 passed Ubuntu Node 20/22, Windows Node 22, docs, security, license and 
 **Expected effect:** Duplicate lookup and `findByText()` become average O(1) map lookups and no longer allocate a copy of all facts. This is an algorithmic/allocation improvement; no benchmark result is claimed yet.
 
 **Validation boundary:** Source and test were edited through GitHub. No local development command was run. PR CI must verify the regression and full matrix before this finding can be marked fixed. Persistent-store indexing is unchanged.
+
+
+## 2026-12-25 UI Phase 2 API transport review
+
+- **UI-API-001 (P1, open):** The web UI has no process-owned HTTP server or API route handlers. Confirmed by the tracked source tree and the CLI entry point, which currently dispatches only `run`, `code`, or the interactive wizard. The proposed API paths in the UI are not live endpoints. A secure transport foundation now exists in `src/server/local-api.ts`, with regression tests in `test/local-api.test.ts`, but it is not started by the CLI and does not serve UI assets.
+- **UI-API-002 (P1, open):** `AppCore` is standalone and is not registered by either built-in profile. `docs/components/app-core.md` and `src/bundles/app-core/index.ts` confirm that its doctor, credential, and provider-connection methods are not profile-wide services. The API must reuse the active profile's services; adding a second independent policy/credential context would create inconsistent consent and state.
+- **UI-API-003 (P1, open):** No active-profile API contract currently exposes a bounded capability matrix, doctor report, provider state, budget/rate-limit state, tool catalog, egress state, or session event pages. These must be added only where an existing service can supply them, with DTO allowlists and redaction.
+
+No host commands or local tests were run. CI verification is pending. Browser and screen-reader acceptance remains pending by request. Live provider and Vercel acceptance were not run.
+
+## 2026-12-25 UI API transport and runtime follow-up
+
+- **UI-API-001 (partially resolved):** `harness ui` now starts a loopback-only server, serves the built UI assets on the same origin, and shuts down the active coding profile on SIGINT/SIGTERM. Remaining Phase 2 work is full route DTO validation, pagination, and CI verification.
+- **UI-API-002 (open):** AppCore remains standalone. The new routes reuse `ctx.llm`, `ctx.tools`, and `ctx.egress`; they do not create a second policy or credential store. Doctor and provider setup remain blocked on resolving AppCore's separate Budgets ownership.
+- **UI-API-003 (partially resolved):** The API now exposes a bounded provider-name inventory, read-only tool summaries, model-egress consent/allowlist status, and active LLM BudgetGate status. It does not expose secrets, tool execution, provider connection state, rate-limit status, sandbox egress, or sessions.
+- CI run #1815 is pending. Browser and screen-reader acceptance remains pending by explicit owner instruction.
+
+## 2026-12-25 UI runtime route follow-up
+
+- The active coding profile now supplies read-only provider-name inventory, tool summaries, model-egress status, and refreshed LLM budget status in addition to health and capabilities.
+- Provider names are inventory only, not a connection-health result. The tool route does not execute tools. Model egress does not represent sandbox-provider consent. No credential values are returned.
+- Phase 3 doctor, connection tests, rate-limit state, sandbox egress, and session paging remain open. Phase 4 setup and consent mutations remain blocked until their shared service ownership and persistence contracts are established.
+- Fresh PR CI is pending; no source or browser verification is claimed.
+
+## DBG-182 — provider setup consent race hardening — 2026-12-25
+
+**Severity:** P1 security  
+**Status:** Source and regression tests added on draft PR #230; full CI pending.
+
+Concurrency review found that a one-off provider test could finish after a user revoked consent and still create a pending save token. It also found that an in-flight save could complete after a revoke/delete operation, and that concurrent submissions could commit the same test twice. The provider setup service now uses a generation counter to invalidate tests, saves, and consent renewals across revocation; a save lock prevents duplicate commits; rollback re-revokes egress and persists binding consent as false; a deletion generation ensures a cancelled save cannot recreate a credential after provider deletion. Tests cover test/revoke, save/revoke, save/delete, and duplicate-save races.
+
+**Validation boundary:** Regression tests are committed but not executed locally under D-117. Latest PR-head CI is pending. Browser, screen-reader, live-provider, and Vercel acceptance remain pending.
+
+## DBG-183 — API DTO and tool-catalog bounds — 2026-12-25
+
+**Severity:** P2 correctness/security  
+**Status:** Source and regression tests added on draft PR #230; full CI pending.
+
+Final route-contract review found that provider setup validators accepted unexpected request fields and persisted provider records ignored unknown fields. The setup validators now require exact request keys, and stored records reject unknown keys. Provider and tool inventory names/descriptions now have explicit field caps; the Tools page renders a bounded read-only catalog and exposes no execution action. Failed provider error text is scrubbed for the full maximum-length key before response truncation.
+
+**Validation boundary:** Tests were added for extra DTO fields, persisted unknown fields, oversized catalog fields, and long-key redaction. They have not been run locally under D-117. Browser, screen-reader, live-provider, and Vercel acceptance remain pending.
+
+## DBG-184 — mutation path and concurrent save boundary — 2026-12-25
+
+**Severity:** P2 security  
+**Status:** Source and regression tests added on draft PR #230; full CI pending.
+
+Review found that the typed client mutation-path check accepted any string beginning with `/api/v1/`, including dot segments and duplicate separators. It now accepts only exact lowercase alphanumeric/hyphen path segments, including supported nested routes such as `/api/v1/egress/grant`. The provider save lock now serializes different test IDs as well as duplicate submissions, and a successful save invalidates and clears other pending test keys. Exact request and persisted-config key sets are also enforced.
+
+**Validation boundary:** Regression tests were added for traversal/double-slash rejection, valid nested mutation paths, cross-test concurrent saves, and exact DTO fields. They remain unverified pending CI. Browser and assistive-technology acceptance remain pending.

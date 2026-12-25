@@ -45,6 +45,19 @@ interface DayState {
 
 const MINUTE = 60_000
 
+export interface RateLimiterStatus {
+  perMinute: number
+  requestsInWindow?: number
+  remainingInWindow?: number
+  perDay?: number
+  remainingToday?: number
+  maxConcurrent: number
+  maxPending: number
+  inFlight: number
+  pending: number
+  shared: boolean
+}
+
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason)
@@ -109,6 +122,26 @@ export class RateLimiter {
     if (!Number.isSafeInteger(this.maxPending) || this.maxPending < 0) throw new LLMError('config', 'rate limiter: maxPending must be a non-negative safe integer', this.provider)
     if (this.perDay !== undefined && (!Number.isSafeInteger(this.perDay) || this.perDay < 1)) throw new LLMError('config', 'rate limiter: perDay must be a positive safe integer', this.provider)
     this.state = this.load()
+  }
+
+  /** Bounded read-only snapshot for diagnostics. Counts are local to this process. */
+  status(): RateLimiterStatus {
+    let requestsInWindow: number | undefined
+    if (!this.shared) {
+      const cutoff = this.now() - MINUTE
+      requestsInWindow = 0
+      for (const stamp of this.stamps) if (stamp > cutoff) requestsInWindow++
+    }
+    return {
+      perMinute: this.perMinute,
+      ...(requestsInWindow === undefined ? {} : { requestsInWindow, remainingInWindow: Math.max(0, this.perMinute - requestsInWindow) }),
+      ...(this.perDay === undefined ? {} : { perDay: this.perDay, remainingToday: this.remainingToday() }),
+      maxConcurrent: this.maxConcurrent,
+      maxPending: this.maxPending,
+      inFlight: this.inFlight,
+      pending: this.waiters.length,
+      shared: this.shared !== undefined,
+    }
   }
 
   /** Requests left today, or undefined when there is no local ceiling. */

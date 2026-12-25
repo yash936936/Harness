@@ -20,14 +20,36 @@ Profiles install the model-adapter service as `ctx.llm`. Providers such as Ollam
 - Shared reservations cover session and UTC-day scopes with hard limits. They settle actual provider usage, release unused capacity, and fail closed if the shared database cannot be reached.
 - Direct `LLMService` users can set `sharedBudget: { databasePath, projectId }`. `budgets.statePath` cannot be combined with shared reservations; legacy daily-state migration remains separate.
 - Use `ctx.llm.budget.statusAsync(sessionId)` for refreshed cross-process session/day usage. The synchronous `status()` view is process-local.
+- `ctx.llm.list(limit)` can cap provider inventory at 1 to 1,000 names, and `ctx.llm.has(name)` checks one binding without materializing the provider list.
+- `ctx.llm.rateLimitStatus()` returns a bounded diagnostic snapshot of configured limits and this process's in-flight/pending requests. Local rolling-window usage is included for an in-memory limiter; shared-store window counts across processes are intentionally not represented.
 
 ## Known limits
 
 - Provider compatibility does not guarantee identical model behavior or tool-call formats.
 - Retryability is a transport/provider signal, not proof that retrying a task is safe.
 - Live-provider acceptance is separate from unit tests and CI.
-- Rate-limit windows and concurrency permits remain process-local; shared SQLite currently covers budget reservations only.
+- Rate-limit windows and concurrency permits remain process-local unless a shared store is configured. The diagnostic snapshot never claims to include cross-process shared-store usage; shared SQLite budget reservations are separate.
 - See D-022 and the current S7 status in `docs/status.md`.
+
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/model-adapter/budget-gate.ts` | `DEFAULT_OUTPUT_TOKEN_RESERVE`, `SharedBudgetGateConfig`, `estimateRequestTokens`, `CallReservation`, `BudgetGate`, `BudgetExceededError` | **(no header comment)** |
+| `src/bundles/model-adapter/index.ts` | `ModelAdapterConfig`, `LLMService`, `name`, `apply`, `OllamaProvider`, `recoverTextToolCalls`, `resolveBaseUrl`, `type OllamaConfig`, `OpenAICompatibleProvider`, `type OpenAICompatibleConfig`, `MockProvider`, `RateLimiter`, `type RateLimiterConfig`, `type RateLimiterStatus`, `BudgetGate`, `CallReservation`, `estimateRequestTokens`, `DEFAULT_OUTPUT_TOKEN_RESERVE` | **(no header comment)** |
+| `src/bundles/model-adapter/providers/mock.ts` | `MockProvider` | **(no header comment)** |
+| `src/bundles/model-adapter/providers/ollama.ts` | `OllamaConfig`, `resolveBaseUrl`, `OllamaProvider`, `recoverTextToolCalls` | **(no header comment)** |
+| `src/bundles/model-adapter/providers/openai-compatible.ts` | `OpenAICompatibleConfig`, `OpenAICompatibleProvider` | **(no header comment)** |
+| `src/bundles/model-adapter/rate-limiter.ts` | `RateLimiterConfig`, `RateLimiterStatus`, `RateLimiter` | **(no header comment)** |
+| `src/bundles/model-adapter/types.ts` | `ContentBlock`, `Message`, `ToolSpec`, `CompletionRequest`, `ToolCall`, `StopReason`, `CompletionResponse`, `ProviderRequest`, `EgressInfo`, `LLMProvider`, `LLMErrorKind`, `LLMError` | Content blocks, shaped so native tool-use (Phase 1.5) needs no interface change. |
+
+**Imports other areas:** `app-core`, `architecture`, `egress`
+
+**Tests:** `test/model-adapter.test.ts`
+
+<!-- END GENERATED -->
 
 ---
 **Next:** Return to [`context.md`](../../context.md).

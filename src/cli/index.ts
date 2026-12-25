@@ -6,10 +6,32 @@ import { basename } from 'node:path'
 import { runTask } from './run.js'
 import { runWizard } from './wizard.js'
 import { parseTimeoutMs, runCodeTask, type CodeProvider } from './code.js'
+import { runUi } from '../server/start-ui.js'
 
 async function main(): Promise<number> {
   const io = new TerminalIO()
   try {
+    if (process.argv[2] === 'ui') {
+      const { values } = parseArgs({
+        args: process.argv.slice(3),
+        options: {
+          port: { type: 'string', default: '4173' },
+          project: { type: 'string' },
+          'project-root': { type: 'string' },
+        },
+      })
+      const port = Number(values.port)
+      if (!/^\d+$/.test(values.port!) || !Number.isSafeInteger(port) || port < 0 || port > 65535) {
+        io.print('--port must be an integer from 0 to 65535')
+        return 2
+      }
+      await runUi(io, {
+        port,
+        ...(values.project ? { projectId: values.project } : {}),
+        ...(values['project-root'] ? { projectRoot: values['project-root'] } : {}),
+      })
+      return 0
+    }
     if (process.argv[2] === 'run') {
       const { values, positionals } = parseArgs({
         args: process.argv.slice(3),
