@@ -1,4 +1,4 @@
-# Coding Harness: developer guide
+# Harness: developer guide
 
 Harness is a TypeScript/Cordis research prototype for governed multi-agent coding workflows. This guide describes the current repository state, not the full product vision.
 
