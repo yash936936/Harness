@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { createHistoryRouter, routeFromPath, type RouteDefinition } from '../app/web/routing';
+const routes: RouteDefinition[] = [
+  { id: 'overview', path: '/' }, { id: 'setup', path: '/setup' }, { id: 'tasks', path: '/tasks' },
+  { id: 'approvals', path: '/approvals' }, { id: 'projects', path: '/projects' }, { id: 'sessions', path: '/sessions' },
+  { id: 'memory', path: '/memory' }, { id: 'workspaces', path: '/workspaces' }, { id: 'tools', path: '/tools' },
+  { id: 'evaluation', path: '/evaluation' }, { id: 'settings', path: '/settings' },
+];
+describe('web UI route foundation', () => {
+  it.each(routes)('resolves direct route $path', (route) => { expect(routeFromPath(route.path, routes)).toBe(route.id); });
+  it('keeps unknown paths on the not-found route', () => {
+    expect(routeFromPath('/not-a-real-route', routes)).toBe('not-found');
+    expect(routeFromPath('/tasks/extra', routes)).toBe('not-found');
+  });
+  it('pushes known navigation and rejects unknown destinations', () => {
+    const pushState = vi.fn(), onRoute = vi.fn();
+    const router = createHistoryRouter(routes, { pushState }, { pathname: '/' }, onRoute);
+    expect(router.navigate('tasks')).toBe(true);
+    expect(pushState).toHaveBeenCalledWith({}, '', '/tasks');
+    expect(onRoute).toHaveBeenCalledWith('tasks');
+    expect(router.navigate('missing')).toBe(false);
+    expect(pushState).toHaveBeenCalledTimes(1);
+  });
+  it('synchronizes back/forward and direct-refresh locations', () => {
+    let pathname = '/tasks';
+    const onRoute = vi.fn();
+    const router = createHistoryRouter(routes, { pushState: vi.fn() }, { get pathname() { return pathname; } }, onRoute);
+    router.syncFromLocation(); expect(onRoute).toHaveBeenLastCalledWith('tasks');
+    pathname = '/sessions'; router.syncFromLocation(); expect(onRoute).toHaveBeenLastCalledWith('sessions');
+    pathname = '/unknown-after-refresh'; router.syncFromLocation(); expect(onRoute).toHaveBeenLastCalledWith('not-found');
+  });
+});
+describe('web UI accessibility and responsive contracts', () => {
+  const main = readFileSync(new URL('../app/web/main.ts', import.meta.url), 'utf8');
+  const styles = readFileSync(new URL('../app/web/style.css', import.meta.url), 'utf8');
+  it('provides a skip link, a main landmark, and a live health status', () => {
+    expect(main).toContain('class="skip-link" href="#main-content"');
+    expect(main).toContain('<main id="main-content" class="main" tabindex="-1">');
+    expect(main).toContain('role="status" aria-live="polite" aria-atomic="true"');
+    expect(main).toContain('<nav aria-label="Main navigation">');
+  });
+  it('keeps visible keyboard focus and reduced-motion support', () => {
+    expect(styles).toContain(':focus-visible');
+    expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
+  });
+  it('keeps the mobile navigation horizontally scrollable', () => {
+    expect(styles).toMatch(/\.sidebar nav\s*\{[^}]*overflow-x:\s*auto/s);
+    expect(styles).toContain('@media (max-width: 720px)');
+  });
+});
