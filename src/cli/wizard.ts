@@ -62,7 +62,7 @@ export type WizardResult = WizardCompleted | WizardAborted
  * verified project configuration, not a running session.
  */
 export async function runWizard(io: WizardIO, deps: WizardDeps = {}): Promise<WizardResult> {
-  io.print('Coding Harness - project setup')
+  io.print('Harness - project setup')
   io.print('')
 
   const projectId = await io.ask('Project ID (tracks consent for this project)', { default: basename(cwd()) })
