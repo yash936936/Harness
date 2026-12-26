@@ -206,9 +206,9 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
   } finally {
     try {
       await api?.stop()
+    } finally {
       for (const controller of taskControllers.values()) controller.abort(new Error('Harness UI is shutting down'))
       await Promise.allSettled([...activeTaskRuns])
-    } finally {
       disposeTaskTimeline?.()
       await (ctx as unknown as { stop?: () => Promise<void> } | undefined)?.stop?.()
     }
