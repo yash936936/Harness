@@ -53,3 +53,17 @@ Active follow-on branch: `feat/ui-phases-5-6-memory-current`, based on latest dr
 - Phase 6 blocked: session discovery/event paging/detail/resume/fork until a crash-consistent catalog and byte-offset index bound cold I/O and restart recovery.
 - Phase 5 blocked: durable task records/idempotency and policy-owned persistent approval inbox/CAS must be implemented on the existing per-project SQLite database before task/approval routes.
 - Browser/accessibility, live-provider, and Vercel acceptance remain deferred by owner instruction. `COMMAND_TOOL` remains disabled.
+
+## 2026-12-27 web UI implementation loop
+
+Active branch: feat/ui-phase5-task-approval-api, draft PR #234. Phase 5 task and approval persistence/UI, Phase 6 indexed session UI, project retrieval, read-only workspace metadata, evaluation readiness, and consolidated settings are implemented in source. The full CI matrix must pass on the final head before these loops are marked verified.
+
+Next implementation/verification order:
+1. Fix any full-CI findings on the current head and update the generated docs/state ledger.
+2. Complete remaining backend/UI gaps only where the active profile exposes an accepted service. Do not add workspace transfer or restore controls before provider lifecycle and cleanup acceptance.
+3. Keep evaluation scorer access disabled until the owner completes D-109 and verifies the provenance commit; do not run scorers from the UI.
+4. Finish browser keyboard/focus/screen-reader/reduced-motion/responsive checks after implementation and CI.
+5. Run Vercel acceptance last, only with the required owner authorization and separate sandbox/model egress controls.
+
+The task, approval, task-timeline, and session-index schemas are migrations 9–12 of the canonical project SQLite ledger shared with budgets, rate limits, workspaces, and snapshots. No second migration ledger is permitted.
+
