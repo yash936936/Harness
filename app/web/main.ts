@@ -35,8 +35,8 @@ const proposedEndpoints: Record<string, string> = {
   setup: 'Provider setup and consent controls are available below.',
   tasks: 'Task API is not exposed by the active profile',
   approvals: 'Approval inbox is not exposed by the active profile',
-  projects: 'Project API not implemented',
-  sessions: 'Session API not implemented',
+  projects: 'Project retrieval is unavailable in the active profile',
+  sessions: 'Session catalog is unavailable in the active profile',
   memory: 'Memory API not implemented',
   workspaces: 'Workspace API not implemented',
   tools: 'The read-only tool catalog is available; tool execution is disabled.',
@@ -155,7 +155,7 @@ function renderOverview(): string {
       <article class="metric"><span class="metric-label">Local API</span><strong>${health === 'reachable' ? 'Responding' : health === 'checking' ? 'Checking' : 'Unavailable'}</strong><small>${escapeHtml(healthDetail)}</small></article>
       <article class="metric"><span class="metric-label">Tasks</span><strong>${capabilities?.routes.tasks ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.tasks ? 'Durable task records and governed execution' : 'Task API is not exposed'}</small></article>
       <article class="metric"><span class="metric-label">Approvals</span><strong>${capabilities?.routes.approvals ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.approvals ? 'Durable policy snapshots and decisions' : 'Approval API is not exposed'}</small></article>
-      <article class="metric"><span class="metric-label">Sessions</span><strong>Not connected</strong><small>Session API not implemented</small></article>
+      <article class="metric"><span class="metric-label">Sessions</span><strong>${capabilities?.routes.sessions ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.sessions ? 'Indexed event history and bounded forks' : 'Session catalog is not exposed'}</small></article>
     </section>
     <section class="section-heading"><div><p class="eyebrow">01 / INTEGRATION STATUS</p><h3>Runtime surfaces</h3></div><span class="subtle">No simulated service data</span></section>
     <section class="service-grid">
