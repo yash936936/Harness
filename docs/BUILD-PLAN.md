@@ -7,11 +7,11 @@
 | WS-MANIFEST | Add snapshot manifests, content hashes, secret exclusion and quotas | Pending | Must bind metadata to the active task/session/fencing scope |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | Pending | Must compare base hashes and apply no paths on any conflict |
 
-## 2026-12-25 web UI Phases 2–4
+## 2026-12-27 web UI Phases 2–8
 
-The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It tracks Phase 2 transport/API, Phase 3 diagnostics/session/sandbox visibility, Phase 4 provider setup/consent, CI verification, and browser acceptance. Do not duplicate that ledger here.
+The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It records Phases 0–8, CI verification, capability blockers, and browser acceptance. Do not duplicate that ledger here.
 
-Current branch: `feat/ui-phases-2-4-secure-api`, draft PR #230, based on main `01ba55b7d0792e59adf3734d82b45720c1c9cb57`. Phase 2 transport/API, Phase 3 diagnostics and bounded process-local tool activity, and Phase 4 provider setup/audit tests passed CI run #51989216996, including the Ubuntu/Windows Node 20.19.0 and 22.12.0 matrix, docs/security/license checks, architecture baseline, and `ci-pass`. Browser and screen-reader acceptance remains pending by owner instruction. Session browsing is withheld because current storage APIs do not bound file I/O or session enumeration. Sandbox egress/consent remains blocked until a separate sandbox provider and consent owner are registered in the active profile.
+Current branch: `feat/ui-phase5-task-approval-api`, PR #234, stacked on draft PR #233 (memory) and draft PR #230 (secure API). Phases 5–8 are implemented in source: durable tasks/approvals and UI; indexed sessions with bounded byte-offset recovery; memory explorer; governed project retrieval; read-only workspace metadata; evaluation readiness; and read-only settings. Current-head full CI is required. Workspace transfer/restore/apply, semantic search without embeddings, evaluation scoring/run history, browser/accessibility acceptance, and live Vercel acceptance remain blocked or deferred as documented in the UI roadmap. Do not merge the follow-on ahead of its dependencies.
 
 # Build plan
 
