@@ -116,6 +116,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
+export async function reconcileSessionIndex(
+  ctx: Context,
+  store: SQLiteSessionIndexStore,
+  projectId: string,
+  sessionId: string,
+  maxEvents = 1_000,
+): Promise<void> {
+  if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 1_000) throw new RangeError('session index reconciliation batch must be from 1 to 1000')
+  const resumed = await ctx.log.resume(sessionId)
+  const sourceLastSeq = resumed.nextSeq - 1
+  const indexed = await store.get(projectId, sessionId)
+  const fromSeq = (indexed?.lastSeq ?? 0) + 1
+  if (fromSeq > sourceLastSeq) return
+  const toSeq = Math.min(sourceLastSeq, fromSeq + maxEvents - 1)
+  const missing = await ctx.log.readRange(sessionId, fromSeq, toSeq)
+  if (missing.length !== toSeq - fromSeq + 1) throw new Error('session index reconciliation found an incomplete source range')
+  for (const event of missing) await store.append(projectId, event, summarizeTaskSessionEvent(event) ?? {})
+}
+
 function dto(task: TaskRecord): TaskRecord {
   return task
 }
@@ -144,7 +163,7 @@ function taskIdQuery(query: Readonly<Record<string, string>> | undefined): strin
   return value.id
 }
 
-export function createTaskReadRoutes(store: SQLiteTaskStore, projectId: string): Readonly<Record<string, LocalApiHandler>> {
+export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, projectId: string, sessions: SQLiteSessionIndexStore): Readonly<Record<string, LocalApiHandler>> {
   return {
     '/api/v1/tasks': async ({ request }) => {
       try {
@@ -165,9 +184,18 @@ export function createTaskReadRoutes(store: SQLiteTaskStore, projectId: string):
       }
       const task = await store.get(projectId, query.taskId)
       if (!task) throw new LocalApiRouteError(404, 'not_found', 'task was not found')
-      try {
-        return await store.pageTimeline(projectId, task.id, { limit, afterSeq })
-      } catch (error) { return mapStoreError(error) }
+      await reconcileSessionIndex(ctx, sessions, projectId, task.sessionId)
+      const page = await sessions.pageEvents(projectId, task.sessionId, { limit, afterSeq })
+      return {
+        items: page.items.map((event) => ({
+          id: task.sessionId + ':' + event.seq,
+          seq: event.seq,
+          ts: event.ts,
+          type: event.type,
+          summary: event.summary,
+        })),
+        ...(page.nextAfterSeq !== undefined ? { nextAfterSeq: page.nextAfterSeq } : {}),
+      }
     },
     '/api/v1/tasks/detail': async ({ request }) => {
       const id = taskIdQuery(request.query)
