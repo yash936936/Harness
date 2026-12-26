@@ -14,6 +14,7 @@ import { createMemoryReadRoutes } from './memory-routes.js'
 import { createApprovalReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
 import { SQLiteTaskStore } from './task-store.js'
 import { SQLiteApprovalStore } from './approval-store.js'
+import { createTaskReadRoutes, createTaskMutationRoutes } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
 
@@ -56,6 +57,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   const taskStore = new SQLiteTaskStore(statePath)
   const approvalStore = new SQLiteApprovalStore(statePath)
   const approvalOwnerId = randomUUID()
+  const taskControllers = new Map<string, AbortController>()
   let ctx: Context | undefined
   let api: LocalApiServer | undefined
   try {
@@ -90,6 +92,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
         ...createApprovalReadRoutes(ctx),
+        ...createTaskReadRoutes(ctx, taskStore, projectId),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -107,6 +110,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       mutationRoutes: {
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
         ...createApprovalMutationRoutes(ctx),
+        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers),
       },
       capabilities: () => ({
         profile: 'coding',
@@ -131,7 +135,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           toolActivity: true,
           budgets: true,
           egress: true,
-          tasks: false,
+          tasks: true,
           approvals: true,
           sessions: false,
           sessionEvents: false,
