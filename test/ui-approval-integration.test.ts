@@ -93,6 +93,9 @@ describe('durable PolicyGates approval integration', () => {
     expect(resolve.validate({ id, expectedVersion: 1, approve: false, actor: 'spoofed' })).toBe(false)
     await resolve.handle({ request: { method: 'POST', path: '/api/v1/approvals/resolve', body: { id, expectedVersion: 1, approve: false, note: 'denied' } } })
     await expect(pending).resolves.toMatchObject({ ok: false, errorKind: 'denied' })
+    const history = createApprovalReadRoutes(ctx)['/api/v1/approvals/history']!
+    await expect(history({ request: { method: 'GET', path: '/api/v1/approvals/history', query: { limit: '10' } } }))
+      .resolves.toMatchObject({ items: [{ id, status: 'denied', decision: { by: 'local-user', approve: false } }] })
   })
 
   it('does not allow the legacy synchronous resolver to bypass durable persistence', async () => {
