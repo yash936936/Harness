@@ -596,6 +596,7 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       );
       CREATE INDEX ui_tasks_project_created ON ui_tasks (project_id, created_at DESC, task_id DESC);
       CREATE INDEX ui_tasks_active ON ui_tasks (project_id, status, updated_at);
+      CREATE UNIQUE INDEX ui_tasks_project_session ON ui_tasks (project_id, session_id);
     `,
   },
   {
