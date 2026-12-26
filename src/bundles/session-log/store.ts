@@ -1,7 +1,7 @@
 import { constants as fsConstants } from 'node:fs'
 import { lstat, mkdir, open, readdir } from 'node:fs/promises'
 import { withFileLock } from '../../util/filelock.js'
-import { assertNoSymlinkParents, readTextLinesNoFollow } from '../../util/secure-file.js'
+import { assertNoSymlinkParents, DEFAULT_MAX_TEXT_LINE_BYTES, readTextLinesNoFollow } from '../../util/secure-file.js'
 import { join } from 'node:path'
 import type { SessionEvent, SessionStore } from './types.js'
 
@@ -34,6 +34,11 @@ export class MemoryStore implements SessionStore {
   }
   async readRange(sessionId: string, fromSeq: number, toSeq: number) {
     return structuredClone((this.sessions.get(sessionId) ?? []).filter((event) => event.seq >= fromSeq && event.seq <= toSeq))
+  }
+
+  async peekLastSeq(sessionId: string) {
+    const events = this.sessions.get(sessionId) ?? []
+    return events.length ? events[events.length - 1]!.seq : 0
   }
 
   async list() {
@@ -137,6 +142,40 @@ export class JsonlStore implements SessionStore {
     if (this.tailCursors.size > this.maxTailCursors) {
       const oldest = this.tailCursors.keys().next().value as string | undefined
       if (oldest !== undefined) this.tailCursors.delete(oldest)
+    }
+  }
+
+  async peekLastSeq(sessionId: string): Promise<number> {
+    let fh
+    try {
+      fh = await this.openRegular(sessionId, fsConstants.O_RDONLY)
+    } catch (error: any) {
+      if (error?.code === 'ENOENT') return 0
+      throw error
+    }
+    try {
+      const size = (await fh.stat()).size
+      if (size === 0) return 0
+      const length = Math.min(size, DEFAULT_MAX_TEXT_LINE_BYTES + 1)
+      const buffer = Buffer.alloc(length)
+      const { bytesRead } = await fh.read(buffer, 0, length, size - length)
+      if (bytesRead !== length) throw new Error('session log changed while reading its bounded tail')
+      const text = buffer.toString('utf8')
+      const lines = text.split('\\n')
+      if (length < size) lines.shift()
+      for (let index = lines.length - 1; index >= 0; index--) {
+        const line = lines[index]!.trim()
+        if (!line) continue
+        try {
+          const event = JSON.parse(line) as { seq?: unknown }
+          if (typeof event.seq === 'number' && Number.isSafeInteger(event.seq) && event.seq >= 0) return event.seq
+        } catch {
+          if (index !== lines.length - 1) throw new Error('session log contains corruption in its bounded tail')
+        }
+      }
+      throw new Error('session log has no valid event in its bounded tail window')
+    } finally {
+      await fh.close()
     }
   }
 
