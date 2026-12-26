@@ -242,4 +242,11 @@ footer span:last-child { color: var(--harness-color-ink-faint); }
 .project-overview { margin-bottom: 18px; }
 .project-tool .section-heading { margin-top: 0; }
 .project-tool .setup-form { margin-bottom: 14px; }
+.evaluation-readiness { padding: 20px; border: 1px solid var(--harness-color-hairline); border-radius: 10px; background: var(--harness-color-surface-card); }
+.evaluation-readiness .metric-grid { margin: 18px 0; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font: 11px var(--font-sans); }
+.data-table th, .data-table td { padding: 10px 8px; border-top: 1px solid var(--harness-color-hairline); text-align: left; vertical-align: top; }
+.data-table th { color: var(--harness-color-ink-subtle); font-weight: 650; }
+.data-table td code { overflow-wrap: anywhere; }
 
