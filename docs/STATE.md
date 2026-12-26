@@ -214,7 +214,7 @@ Browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel a
 Working branch: feat/ui-phase5-task-approval-api. Follow-on to the current memory/UI branch and draft PR #234. No PR has been merged by this work.
 
 **Implemented in source; final CI pending:**
-- Phase 5: canonical per-project SQLite migrations for durable tasks and approvals; idempotent task creation; versioned lifecycle transitions; race-safe cancellation; interrupted-task recovery; bounded task timeline; approval snapshots; expiry; compare-and-set decisions; restart denial of orphaned approvals; pending inbox and decision history.
+- Phase 5: canonical per-project SQLite migrations for durable tasks and approvals; idempotent task creation; versioned lifecycle transitions; race-safe cancellation; interrupted-task recovery; bounded task timeline; approval snapshots; expiry; compare-and-set decisions; owner-scoped pending approvals; stale records expire by the configured TTL; pending inbox and decision history.
 - Phase 5 UI: task create/list/detail/timeline/cancel and approval inbox/approve/deny/history.
 - Phase 6: SQLite session catalog and event index; bounded event pages; session detail; resume/fork into a new session with a 5,000-source-event cap. Event summaries are allowlisted metadata only.
 - Phase 6 memory: existing episodic page and compaction status UI remain; semantic search is unavailable without embeddings.
