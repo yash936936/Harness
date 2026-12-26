@@ -1,3 +1,21 @@
+## 2026-12-27 Web UI Phases 5–8 follow-on, current
+
+PR #234 (`feat/ui-phase5-task-approval-api`) is the active UI implementation branch, stacked on PR #233 (memory) and PR #230 (secure local API). All three PRs remain open and unmerged; #230 and #233 remain drafts. Do not merge #234 directly to main before reconciling the dependency chain.
+
+Phase 5 source implementation now includes project-scoped SQLite task records, idempotent task creation, versioned lifecycle/cancellation, recovery, bounded timelines, durable policy-owned approval snapshots/decisions, expiry, inbox/history, and task/approval UI.
+
+Phase 6 source implementation includes indexed session discovery, event metadata paging, session detail, continuation/fork, and the filtered episodic-memory explorer. The JSONL log remains authoritative. Session projection catch-up uses persisted byte-offset checkpoints, validates newline boundaries, and caps each batch at 1,000 events and 4 MiB. Stores without bounded range reads and legacy rows without checkpoints fail closed rather than falling back to a full-history read. Existing historical JSONL sessions are not automatically cataloged. Semantic/vector search remains unavailable without configured embeddings.
+
+Phase 7 source implementation includes current-project metadata, governed bounded file listing/code search, and read-only workspace lifecycle/lease/fencing/snapshot metadata. Workspace transfer, restore, conflict resolution, and atomic apply remain blocked on accepted provider capabilities and owner-run evidence. `COMMAND_TOOL` remains disabled.
+
+Phase 8 source implementation includes human-label/session-provenance readiness and a read-only settings overview. Scoring and scorer output remain disabled under D-109/D-117. Durable evaluation run history/score details are unavailable because the active EvalRunner profile has no accepted durable run-history API.
+
+The current PR #234 head is `de9f40e15270a2136057fc453a248433f66b4475`. CI run #52006542379 was cancelled after subsequent commits; a fresh full CI run for the latest head is required. The Vercel check reports a build-rate-limit failure and is not acceptance evidence. Browser, keyboard, screen-reader, responsive/visual and live Vercel acceptance remain deferred until implementation and full CI are complete, per owner instruction. No host development commands or local tests were run.
+
+The implementation and remaining boundaries are tracked in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). See [docs/components/local-api.md](components/local-api.md) and [docs/components/session-log.md](components/session-log.md) for current API and range-read limits.
+
+---
+
 ## 2026-12-26 Web UI implementation status
 
 Phase 0 is verified and Phase 1 source-level route/accessibility foundations are merged. Browser testing, keyboard testing, screen-reader verification, responsive/visual checks, and browser acceptance remain pending by explicit owner instruction.
