@@ -195,8 +195,9 @@ describe('bundle-session-log', () => {
 
   it('bounds fork materialization and rejects sources above the event cap', async () => {
     const ctx = await boot({ memory: true })
-    vi.spyOn(ctx.log, 'lastSeq').mockResolvedValue(5_001)
-    await expect(ctx.log.fork('source-session')).rejects.toThrow(/5,000-event fork limit/)
+    const source = ctx.log.create()
+    for (let index = 0; index < 5_001; index++) await ctx.log.append(source, 'event', { index })
+    await expect(ctx.log.fork(source)).rejects.toThrow(/5,000-event fork limit/)
   })
 
   it('uses the bounded range reader rather than loading the full source transcript', async () => {
