@@ -82,6 +82,8 @@ let approvalNextCursor: string | undefined
 let approvalLoading = false
 let approvalError = ''
 let approvalMessage = ''
+let approvalSubmittingId: string | undefined
+let taskCancelling = false
 const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
 const router = createHistoryRouter(nav, history, location, (id) => {
@@ -342,7 +344,7 @@ function renderTasks(): string {
       ${taskSelected.provider ? `<p class="muted">Provider: ${escapeHtml(taskSelected.provider)} ${taskSelected.model ? `· ${escapeHtml(taskSelected.model)}` : ''}</p>` : ''}
       ${taskSelected.result ? `<pre class="task-output">${escapeHtml(taskSelected.result)}</pre>` : ''}
       ${taskSelected.error ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p></div></section>` : ''}
-      ${['queued', 'running'].includes(taskSelected.status) ? '<button class="button button-danger" type="button" data-task-cancel>Cancel task</button>' : ''}
+      ${['queued', 'running'].includes(taskSelected.status) ? `<button class="button button-danger" type="button" data-task-cancel ${taskCancelling ? 'disabled' : ''}>${taskCancelling ? 'Cancelling…' : 'Cancel task'}</button>` : ''}
       <div class="section-heading task-timeline-heading"><div><p class="eyebrow">EXECUTION TRACE</p><h3>Timeline</h3></div><span class="subtle">${taskEvents?.length ?? 0} events</span></div>
       ${timelineRows ? `<ol class="task-timeline">${timelineRows}</ol>` : '<p class="muted">Execution events will appear here as the task runs.</p>'}
       ${taskEventsNextAfterSeq !== undefined ? '<button class="button button-secondary" type="button" data-task-events-next>Load next events</button>' : ''}
@@ -461,13 +463,19 @@ async function handleTaskCreate(event: SubmitEvent, form: HTMLFormElement): Prom
 
 async function handleTaskCancel(task: TaskRecord): Promise<void> {
   taskError = ''
+  taskCancelling = true
   try {
     taskSelected = await api.cancelTask({ id: task.id, expectedVersion: task.version })
     taskMessage = taskSelected.status === 'cancelled' ? 'Queued task cancelled.' : 'Cancellation requested. The active run will stop at its next cancellation check.'
     await refreshTasks()
   } catch (error) {
-    taskError = error instanceof ApiClientError ? error.message : 'Task cancellation failed.'
+    const message = error instanceof ApiClientError ? error.message : 'Task cancellation failed.'
     await refreshTasks()
+    taskError = message
+    render()
+  } finally {
+    taskCancelling = false
+    render()
   }
 }
 
@@ -482,7 +490,7 @@ function renderApprovals(): string {
         <p>${escapeHtml(approval.reason)}</p>
         <div class="memory-provenance"><span>Approval <code>${escapeHtml(approval.id)}</code></span><span>Session <code>${escapeHtml(approval.sessionId)}</code></span><span>Version ${approval.version}</span></div>
         <details><summary>Review immutable request snapshot</summary><pre class="task-output">${escapeHtml(snapshot)}</pre></details>
-        <div class="setup-actions"><button class="button button-primary" type="button" data-approval-action="approve" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}">Approve</button><button class="button button-danger" type="button" data-approval-action="deny" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}">Deny</button></div>
+        <div class="setup-actions"><button class="button button-primary" type="button" data-approval-action="approve" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}" ${approvalSubmittingId === approval.id ? 'disabled' : ''}>Approve</button><button class="button button-danger" type="button" data-approval-action="deny" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}" ${approvalSubmittingId === approval.id ? 'disabled' : ''}>Deny</button></div>
       </article>`
   }).join('')
   return `
@@ -518,13 +526,19 @@ async function refreshApprovals(cursor?: string): Promise<void> {
 async function handleApprovalDecision(id: string, expectedVersion: number, approve: boolean): Promise<void> {
   approvalError = ''
   approvalMessage = ''
+  approvalSubmittingId = id
+  render()
   try {
     await api.resolveApproval({ id, expectedVersion, approve })
     approvalMessage = approve ? 'Approval recorded. The waiting task may continue.' : 'Denial recorded. The waiting tool call will be rejected.'
     await refreshApprovals()
   } catch (error) {
-    approvalError = error instanceof ApiClientError ? error.message : 'The approval decision could not be saved.'
+    const message = error instanceof ApiClientError ? error.message : 'The approval decision could not be saved.'
     await refreshApprovals()
+    approvalError = message
+  } finally {
+    approvalSubmittingId = undefined
+    render()
   }
 }
 
