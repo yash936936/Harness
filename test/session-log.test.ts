@@ -61,6 +61,19 @@ describe('bundle-session-log', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
+  it('peeks the source tail from a bounded read without repairing a torn final record', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slog-peek-tail-'))
+    const ctx = await boot({ path: dir })
+    const sessionId = ctx.log.create('tail')
+    await ctx.log.append(sessionId, 'first', { value: 1 })
+    await ctx.log.append(sessionId, 'second', { value: 2 })
+    await appendFile(join(dir, sessionId + '.jsonl'), '{"seq":3', 'utf8')
+    await expect(ctx.log.peekLastSeq(sessionId)).resolves.toBe(2)
+    const contents = await readFile(join(dir, sessionId + '.jsonl'), 'utf8')
+    expect(contents.endsWith('{"seq":3')).toBe(true)
+    await rm(dir, { recursive: true, force: true })
+  })
+
   it('fails the append when a required durable projection listener fails', async () => {
     const ctx = await boot({ memory: true })
     ctx.log.addListener(() => { throw new Error('projection unavailable') })
