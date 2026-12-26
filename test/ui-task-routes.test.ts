@@ -108,7 +108,7 @@ describe('task API routes', () => {
       signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
     }))
     const controllers = new Map<string, AbortController>()
-    const routes = createTaskMutationRoutes(ctx, store, 'project-a', controllers)
+    const routes = createTaskMutationRoutes(ctx, store, 'project-a', controllers, sessions)
     const create = await routes['/api/v1/tasks/create']!.handle({
       request: { method: 'POST', path: '/api/v1/tasks/create', body: { prompt: 'Wait until cancelled', idempotencyKey: 'request-cancel' } },
     }) as { task: { id: string } }
