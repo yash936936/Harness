@@ -404,3 +404,15 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 ## 2026-12-26 CI correction — PR #233
 
 The first PR #233 CI attempt failed in TypeScript before build/lint/tests. The compaction response parser lost `value.data` narrowing inside a callback, and the memory-route invalid-query fixtures inferred optional undefined fields. Both were corrected in commits `f46e7a4` and `ff5c5b8`. The API page ceiling was also reduced to 40 and text clipping changed to UTF-8 byte ceilings to respect the 256 KiB response budget. A fresh CI run is pending. The earlier run's successful dependency, license, and docs checks do not prove the corrected head.
+
+## 2026-12-27 UI implementation update
+
+Active follow-on branch: feat/ui-phase5-task-approval-api (draft PR #234; based on the current memory/UI branch). No merge or deployment has been performed.
+
+- Phase 5 implementation: durable SQLite task lifecycle, idempotency, cancellation/recovery, bounded execution timeline, persistent approvals, expiry, compare-and-set decisions, restart invalidation, approval inbox and history.
+- Phase 6 implementation: indexed session catalog/events, bounded pagination, safe summaries, bounded resume/fork. Existing episodic memory UI remains; semantic search still needs configured embeddings.
+- Phase 7 implementation: project metadata and fixed read-only retrieval tools; workspace lifecycle/lease/fence and snapshot metadata are read-only. Transfer/restore/conflict-safe apply remain blocked on provider acceptance.
+- Phase 8 implementation: evaluation readiness only, with scorer access disabled until D-109 owner-label/provenance requirements pass; consolidated settings surface for provider, consent, budgets and diagnostics.
+- Fresh full CI on the latest source head is pending. Do not use earlier CI runs to claim the new work passed.
+- Browser/accessibility/responsive and Vercel acceptance remain pending until all implementation and CI work is complete, as requested. COMMAND_TOOL remains disabled.
+
