@@ -124,6 +124,7 @@ const router = createHistoryRouter(nav, history, location, (id) => {
   if (id === 'projects') void refreshProject();
   if (id === 'workspaces') void refreshWorkspaces();
   if (id === 'evaluation') void refreshEvaluation();
+  if (id === 'settings') void checkHealth();
 });
 
 function escapeHtml(value: string): string {
@@ -854,6 +855,25 @@ async function refreshEvaluation(): Promise<void> {
   render()
 }
 
+function renderSettings(): string {
+  const requestDay = budgets?.status?.requests.day
+  const tokenDay = budgets?.status?.tokens.day
+  const rate = doctor?.rateLimit
+  return '<section class="page-intro"><p class="eyebrow">HARNESS / SETTINGS</p><h2>Security and runtime settings</h2><p class="muted">Read-only status for provider binding, project egress consent, budgets, credentials, and local diagnostics. Changes to provider credentials and consent are handled in Setup.</p></section>' +
+    '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">01 / PROVIDER</p><h3>Provider binding</h3></div><span class="pill">' + (providerSetup?.registered ? 'Registered' : 'Not registered') + '</span></div>' +
+    '<div class="memory-provenance"><span>Stored credential ' + (providerSetup?.stored ? 'Present' : 'Absent') + '</span><span>Binding consent ' + (providerSetup?.bindingConsent ? 'Granted' : 'Not granted') + '</span></div>' +
+    '<div class="memory-provenance"><span>Provider ' + escapeHtml(providerSetup?.provider ?? 'none') + '</span><span>Host ' + escapeHtml(providerSetup?.host ?? 'none') + '</span></div></section>' +
+    '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">02 / MODEL EGRESS</p><h3>Project consent</h3></div><span class="pill">' + (egress?.consented ? 'Consented' : 'Blocked') + '</span></div>' +
+    '<p class="muted">Allowed provider hosts: ' + escapeHtml(egress?.allowedHosts.join(', ') || 'none') + '</p><p class="muted">Sandbox egress is separate from model-provider egress.</p></section>' +
+    '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">03 / BUDGETS</p><h3>Daily usage</h3></div><span class="pill">' + (budgets?.configured ? 'Configured' : 'Not configured') + '</span></div>' +
+    '<div class="memory-provenance"><span>Requests used ' + (requestDay?.used ?? 0) + '</span><span>Soft limit ' + (requestDay?.soft ?? 'none') + '</span><span>Hard limit ' + (requestDay?.hard ?? 'none') + '</span></div>' +
+    '<div class="memory-provenance"><span>Tokens used ' + (tokenDay?.used ?? 0) + '</span><span>Soft limit ' + (tokenDay?.soft ?? 'none') + '</span><span>Hard limit ' + (tokenDay?.hard ?? 'none') + '</span></div></section>' +
+    '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">04 / DIAGNOSTICS</p><h3>Runtime health</h3></div><span class="pill">' + escapeHtml(health) + '</span></div>' +
+    '<div class="memory-provenance"><span>Credential source ' + escapeHtml(doctor?.credentials.active ?? 'unresolved') + '</span><span>Providers ' + (doctor?.providers.length ?? 0) + '</span></div>' +
+    '<div class="memory-provenance"><span>Rate limit ' + (rate ? rate.perMinute + '/minute' : 'unavailable') + '</span><span>Concurrent ' + (rate?.maxConcurrent ?? '—') + '</span><span>Pending ' + (rate?.pending ?? '—') + '</span></div>' +
+    '<p class="muted">' + escapeHtml(healthDetail) + '</p><button class="button button-primary" type="button" data-settings-setup>Open provider and consent setup</button></section>'
+}
+
 function renderNotFound(): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ROUTE</p><h2>Page not found</h2><p class="muted">This URL does not match a Harness UI route.</p></section>
@@ -872,6 +892,7 @@ function render(): void {
     : current === 'projects' ? renderProjects()
     : current === 'workspaces' ? renderWorkspaces()
     : current === 'evaluation' ? renderEvaluation()
+    : current === 'settings' ? renderSettings()
     : current === 'tools' ? renderTools()
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
@@ -927,6 +948,7 @@ function render(): void {
   app!.querySelector<HTMLFormElement>('#project-files-form')?.addEventListener('submit', (event) => { void handleProjectFiles(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
   app!.querySelector<HTMLFormElement>('#project-search-form')?.addEventListener('submit', (event) => { void handleProjectSearch(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
   app!.querySelectorAll<HTMLElement>('[data-workspace-select]').forEach((element) => element.addEventListener('click', () => { void selectWorkspace(element.dataset.workspaceSelect ?? ''); }));
+  app!.querySelector<HTMLButtonElement>('[data-settings-setup]')?.addEventListener('click', () => router.navigate('setup'));
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
     void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
