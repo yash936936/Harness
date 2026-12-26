@@ -8,7 +8,7 @@ Provides a small HTTP transport for a local browser client. It binds only to IPv
 
 ## Route
 
-The `harness ui` CLI command boots the coding profile once, serves the built `dist/web` assets from the same origin, and calls `start()` and later `stop()`. Health, capabilities, and session-token routes are built in. The CLI exposes health, capabilities, configured provider inventory, a read-only tool catalog, model-egress status, asynchronously refreshed LLM budget status, and active-profile doctor diagnostics including local limiter state. Provider setup routes support OpenAI/OpenRouter one-off tests, saves, consent grants/revocations, and deletion. Provider setup events are appended to the project-local `.harness/provider-setup-events.jsonl` audit log. Sandbox egress and sessions remain unavailable. Custom read routes are exact-path handlers. Mutation routes require a route-specific body validator and handler.
+The `harness ui` CLI command boots the coding profile once, serves the built `dist/web` assets from the same origin, and calls `start()` and later `stop()`. Health, capabilities, and session-token routes are built in. The CLI exposes health, capabilities, configured provider inventory, a read-only tool catalog, bounded process-local tool activity metadata, model-egress status, asynchronously refreshed LLM budget status, and active-profile doctor diagnostics including local limiter state. Provider setup routes support OpenAI/OpenRouter one-off tests, saves, consent grants/revocations, and deletion. Provider setup events are appended to the project-local `.harness/provider-setup-events.jsonl` audit log. Sandbox egress and sessions remain unavailable. Custom read routes are exact-path handlers. Mutation routes require a route-specific body validator and handler.
 
 ## Config surface and invariants
 
@@ -23,7 +23,7 @@ The `harness ui` CLI command boots the coding profile once, serves the built `di
 - Mutation routes require `x-harness-session`, compared with a per-process random token using constant-time comparison.
 - No CORS headers are emitted. Responses are no-store and use `nosniff`.
 - Response objects are depth-, node-, collection-, and string-bounded; sensitive-key names are removed. The active profile's redactor is injected.
-- Query strings and fragments are rejected for all routes. Session paging is not exposed because the current file-backed `readRange()` scans the session file from the beginning; a page-size limit alone would not bound I/O.
+- Query strings and fragments are rejected for all routes. Tool activity is a 100-entry in-memory snapshot with no inputs/outputs. Session paging is not exposed because the current file-backed `readRange()` scans the session file from the beginning; a page-size limit alone would not bound I/O.
 - Route handlers remain responsible for service-level authorization, domain validation, policy gates, and bounded pagination.
 
 ## Known limits
