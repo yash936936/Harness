@@ -282,6 +282,28 @@ export class SQLiteApprovalStore {
     return result.record
   }
 
+  async denyOrphaned(projectId: string, activeOwnerId: string): Promise<number> {
+    required('projectId', projectId, 256)
+    required('activeOwnerId', activeOwnerId, 256)
+    const now = this.currentTime()
+    await this.ready()
+    return this.database.transaction((db) => {
+      const orphaned = rows(db, "SELECT approval_id FROM policy_approvals WHERE project_id = ? AND owner_id <> ? AND status = 'pending'", [projectId, activeOwnerId])
+      if (!orphaned.length) return 0
+      const decision = JSON.stringify({
+        approve: false,
+        by: 'system:restart',
+        note: 'pending approval invalidated because its owning process restarted',
+        decidedAt: new Date(now).toISOString(),
+      })
+      db.run(
+        "UPDATE policy_approvals SET status = 'denied', decision_json = ?, updated_at = ?, version = version + 1 WHERE project_id = ? AND owner_id <> ? AND status = 'pending'",
+        [decision, now, projectId, activeOwnerId],
+      )
+      return orphaned.length
+    })
+  }
+
   async expirePending(projectId: string, ownerId: string): Promise<ApprovalRecord[]> {
     required('projectId', projectId, 256)
     required('ownerId', ownerId, 256)
