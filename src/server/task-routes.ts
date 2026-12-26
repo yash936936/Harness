@@ -22,6 +22,10 @@ export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<
     if (typeof value === 'boolean') summary[key] = value
   }
   switch (event.type) {
+    case 'session.fork':
+      copyString('fromSession', 128)
+      copyNumber('atSeq')
+      return summary
     case 'plan.created': {
       const plan = isRecord(data.plan) ? data.plan : {}
       summary.subtaskCount = Array.isArray(plan.subtasks) ? plan.subtasks.length : 0
