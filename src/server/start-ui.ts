@@ -87,9 +87,9 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       } } : {}),
     })
     disposeTaskTimeline = ctx.log.addListener(async (event) => {
-      const summary = summarizeTaskSessionEvent(event) ?? {}
-      await sessionIndexStore.append(projectId, event, summary)
-      if (Object.keys(summary).length) await taskStore.appendTimelineEvent(projectId, event, summary)
+      const summary = summarizeTaskSessionEvent(event)
+      await sessionIndexStore.append(projectId, event, summary ?? {})
+      if (summary) await taskStore.appendTimelineEvent(projectId, event, summary)
     })
     const providerSetupAudit = new FileProviderSetupAudit(join(projectRoot, '.harness', 'provider-setup-events.jsonl'))
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
