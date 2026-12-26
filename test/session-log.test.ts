@@ -38,6 +38,14 @@ describe('bundle-session-log', () => {
     expect(observed[0]).toMatchObject({ type: 'tool.call', data: { secret: '[REDACTED]' } })
   })
 
+  it('fails closed when a session store cannot provide bounded range reads', async () => {
+    const read = vi.fn(async () => [{ sessionId: 'legacy', seq: 1, ts: new Date().toISOString(), type: 'event', data: {} }])
+    const service = Object.create(SessionLog.prototype) as SessionLog
+    ;(service as any).store = { read }
+    await expect(service.readRange('legacy', 1, 1)).rejects.toThrow(/does not provide bounded range reads/)
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('provides byte checkpoints to listeners and reads only the requested tail range', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'slog-offsets-'))
     const ctx = await boot({ path: dir })
