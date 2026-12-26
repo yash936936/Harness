@@ -1,8 +1,8 @@
 # Harness UI implementation roadmap
 
-Date: 2026-12-26
-Branch: `feat/ui-phases-2-4-secure-api`
-Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts merged; browser acceptance remains pending. Phase 2 secure transport/API contracts are implemented and automated CI-verified. Phase 3 diagnostics and a bounded metadata-only tool activity feed are implemented and CI-verified; bounded session discovery/event paging and sandbox egress remain pending or blocked. Phase 4 OpenAI/OpenRouter setup, model consent, and provider audit are implemented and automated CI-verified; sandbox consent remains blocked on an active-profile sandbox service.
+Date: 2026-12-27
+Branch: `feat/ui-phase5-task-approval-api`
+Status: Phases 0–4 remain CI-verified. Phase 5 task lifecycle, durable approvals, task UI, and approval history are implemented. Phase 6 indexed session discovery, event paging, and bounded continuation/fork are implemented; the existing memory explorer remains available. Phase 7 project retrieval and read-only workspace metadata are implemented. Phase 8 evaluation readiness is human-provenance-gated and settings are integrated. The current head still requires a fresh full CI pass. Browser/accessibility and Vercel acceptance remain pending by owner instruction.
 
 ## Execution loop ledger — 2026-12-26
 
@@ -11,10 +11,10 @@ Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts mer
 | UI-P2-API | Secure loopback transport, typed API client, active-profile route ownership, strict DTOs, redaction, body/response bounds, stable errors, shutdown tests. | Phase 1 shell; coding-profile lifecycle. | P1 | passed | PR #230 implements the transport and typed contracts. Route-wide redaction and response-limit tests cover all six custom read routes. CI #51986872293 passed the full platform matrix and required checks. Browser acceptance remains a separate pending loop. |
 | UI-P3-DIAG | Expose truthful health/capabilities, bounded provider/tool inventory, doctor, budget, model egress, and local limiter state. | UI-P2-API; active profile services. | P2 | passed | Active-profile health/capabilities, provider/tool inventory, doctor, budgets, model egress, and local limiter snapshot are implemented and covered by CI #51986872293. Shared SQLite rate-window usage is intentionally not reported. |
 | UI-P3-ACTIVITY | Expose a bounded process-local view of completed tool-call metadata without inputs, outputs, session IDs, or approval payloads. | ToolRegistry; active-profile read route; typed browser client. | P2 | passed | Added a 100-record in-memory ring, exact read-only route, strict DTO parser, Tools-page activity feed, and payload-exclusion/bounds tests. CI #51989216996 passed the full matrix. |
-| UI-P3-SESSIONS | Add bounded session discovery and event paging without exposing payloads or scanning unbounded history. | Session-log storage/index changes. | P2 | Blocked | `SessionLog.list()` materializes all IDs and file-backed `readRange()` scans from the beginning. A page-size cap does not bound I/O. Requires indexed/offset reads and bounded enumeration before an API route can be added. |
+| UI-P3-SESSIONS | Add bounded session discovery and event paging without exposing payloads or scanning unbounded history. | Session-log storage/index changes. | P2 | implemented; CI pending | SQLite session catalog and event metadata index; page limits 1–50; safe summaries; bounded resume/fork materialization capped at 5,000 source events. Existing pre-index sessions are not automatically backfilled. |
 | UI-P3-SANDBOX | Expose sandbox provider status and separate project sandbox-egress consent/host allowlist. | Active-profile sandbox provider and separate consent owner. | P1 | Blocked | The coding profile has no registered sandbox provider/consent owner for this UI path. D-117/D-118 require separate model and sandbox destinations. Do not reuse model egress. |
 | UI-P4-PROVIDER | Add supported remote provider setup, one-off test, project-scoped credentials, separate binding/model consent, safe revoke/delete/regrant, and failure recovery. | UI-P2-API; existing credential store, provider adapter, EgressPolicy. | P1 | passed | OpenAI/OpenRouter setup, project key namespace, TTL, fail-closed rollback/revocation, consent renewal, provider audit, and unit/HTTP recovery tests are implemented. CI #51986872293 passed the full matrix. Sandbox consent remains a separate blocked dependency. |
-| UI-VERIFY | Verify types, lint, focused/full tests, docs drift, security, and supported OS/Node matrix. | All implementation loops. | P1 | passed | GitHub Actions run #51986872293 passed Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture baseline, and ci-pass. No local commands were run. |
+| UI-VERIFY | Verify types, lint, focused/full tests, docs drift, security, and supported OS/Node matrix. | All implementation loops. | P1 | pending | The new Phase 5–8 implementation needs a fresh full run on the final branch head. Previous Phase 0–4 CI remains valid only for those earlier commits. |
 | UI-BROWSER | Verify routes, refresh, keyboard/focus, reduced motion, responsive layout, screen reader, and visual behavior in a real browser. | UI-P2-API and a verified preview/browser environment. | P2 | Pending | Explicitly kept pending by owner instruction. No browser or assistive-technology verification was attempted. Deployment readiness, if available, is not browser acceptance. |
 
 ## Product boundary
@@ -229,4 +229,21 @@ Acceptance: every enabled UI control calls a bounded, typed, same-origin API bac
 | UI-COMP-10 | Browser, accessibility, responsive and Vercel acceptance. | Implementation and CI complete; owner-authorized environment. | P2 | deferred | Explicitly kept until last. Deployment readiness is not browser acceptance. |
 
 Non-goals and safety: no host command execution, Docker/WSL/Crabbox, no permissive CORS/LAN binding, no arbitrary tool-execution API, no model/sandbox egress consent reuse, no mock success states, no enabling `COMMAND_TOOL`, and no claim of live Vercel acceptance.
+
+
+## 2026-12-27 implementation update
+
+| Loop ID | Goal | Status | Evidence / boundary |
+|---|---|---|---|
+| UI-P5-TASKS | Durable task records, idempotent creation, lifecycle transitions, cancellation, interrupted recovery, indexed timeline, task UI. | Implemented; CI pending | Shared project SQLite migration ledger; one task per session; 500-event task timeline retention; cancellation uses versioned transitions and AbortController. |
+| UI-P5-APPROVALS | Persistent approval snapshots, expiry, compare-and-set decisions, restart denial, inbox, history. | Implemented; CI pending | PolicyGate remains the decision owner. Prior-process pending approvals are denied on UI startup. History exposes terminal metadata without request inputs. |
+| UI-P6-SESSIONS | Indexed session discovery, bounded event pages, detail, resume/fork. | Implemented; CI pending | Session event summaries exclude raw prompts/tool payloads. Resume creates a new forked session. Fork materialization is capped at 5,000 events. Existing historical JSONL sessions are not automatically backfilled into the catalog. |
+| UI-P6-MEMORY | Episodic explorer, provenance, bounded pagination, compaction state. | Existing partial implementation | Semantic search remains unavailable without configured embeddings/vector storage. |
+| UI-P7-PROJECTS | Current project metadata, governed file listing and code search. | Implemented; CI pending | Uses fixed read-only retrieval tools with project path confinement and bounded output; no arbitrary file/shell endpoint. |
+| UI-P7-WORKSPACES | Workspace lifecycle and snapshot metadata. | Read-only implementation; provider acceptance blocked | Shows durable session/lease/fence and validated snapshot metadata. Transfer, restore, conflict resolution, and atomic apply remain unavailable until provider/runtime acceptance. |
+| UI-P8-EVAL | Human evaluation readiness and provenance restrictions. | Readiness UI implemented; scoring blocked | Reads owner labels and checks genuine session references. Current labels do not meet D-109. No scorer API or score output is exposed. D-117 disables the host-side label commit helper. |
+| UI-P8-SETTINGS | Provider, consent, budgets, diagnostics. | Implemented | Consolidated read-only settings page; provider and consent mutations remain in the existing Setup flow. |
+| UI-BROWSER | Browser, accessibility, responsive, and Vercel acceptance. | Deferred | Must run after all implementation and CI loops, as requested. |
+
+The current branch adds migrations 9–12 to the canonical per-project SQLite migration ledger. Task, approval, session-index, budget, rate-limit, workspace, and snapshot stores now share the same migration sequence. This is required to avoid a database being advanced by one store and rejected by another.
 
