@@ -141,7 +141,7 @@ export class PolicyGates extends Service {
       tool: ev.tool.name,
       class: d.class,
       reason: d.reason,
-      input: immutableSnapshot(ev.input),
+      input: immutableSnapshot((this.ctx as unknown as { egress?: { redactValue(value: unknown): unknown } }).egress?.redactValue(ev.input) ?? ev.input),
       ...(d.score !== undefined ? { score: d.score } : {}),
       requestedAt: new Date().toISOString(),
     })
