@@ -14,6 +14,7 @@ import { createMemoryReadRoutes } from './memory-routes.js'
 import { createApprovalReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
 import { SQLiteTaskStore } from './task-store.js'
 import { SQLiteApprovalStore } from './approval-store.js'
+import { SQLiteSessionIndexStore } from './session-index-store.js'
 import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
@@ -56,6 +57,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   const statePath = join(projectRoot, '.harness', 'state.sqlite')
   const taskStore = new SQLiteTaskStore(statePath)
   const approvalStore = new SQLiteApprovalStore(statePath)
+  const sessionIndexStore = new SQLiteSessionIndexStore(statePath)
   const approvalOwnerId = randomUUID()
   const taskControllers = new Map<string, AbortController>()
   let ctx: Context | undefined
@@ -85,8 +87,9 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       } } : {}),
     })
     disposeTaskTimeline = ctx.log.addListener(async (event) => {
-      const summary = summarizeTaskSessionEvent(event)
-      if (summary) await taskStore.appendTimelineEvent(projectId, event, summary)
+      const summary = summarizeTaskSessionEvent(event) ?? {}
+      await sessionIndexStore.append(projectId, event, summary)
+      if (Object.keys(summary).length) await taskStore.appendTimelineEvent(projectId, event, summary)
     })
     const providerSetupAudit = new FileProviderSetupAudit(join(projectRoot, '.harness', 'provider-setup-events.jsonl'))
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
