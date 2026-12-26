@@ -26,6 +26,25 @@ describe('bundle-session-log', () => {
     expect(events.map((e: any) => e.data.i)).toEqual(Array.from({ length: 50 }, (_, i) => i))
   })
 
+  it('notifies listeners with the committed redacted event and supports disposal', async () => {
+    const ctx = await boot({ memory: true })
+    ctx.log.addRedactor((value: any) => value && typeof value === 'object' ? { ...value, secret: '[REDACTED]' } : value)
+    const observed: unknown[] = []
+    const dispose = ctx.log.addListener((event) => { observed.push(event) })
+    await ctx.log.append('listener-session', 'tool.call', { secret: 'raw' })
+    dispose()
+    await ctx.log.append('listener-session', 'tool.result', { secret: 'raw' })
+    expect(observed).toHaveLength(1)
+    expect(observed[0]).toMatchObject({ type: 'tool.call', data: { secret: '[REDACTED]' } })
+  })
+
+  it('fails the append when a required durable projection listener fails', async () => {
+    const ctx = await boot({ memory: true })
+    ctx.log.addListener(() => { throw new Error('projection unavailable') })
+    await expect(ctx.log.append('listener-failure', 'tool.call', {})).rejects.toThrow(/projection unavailable/)
+    await expect(ctx.log.read('listener-failure')).resolves.toMatchObject([{ type: 'tool.call', seq: 1 }])
+  })
+
   it('bounds outstanding appends per session and rejects overflow without reordering accepted events', async () => {
     const ctx = await boot({ memory: true, maxPendingAppends: 1 })
     const first = ctx.log.append('bounded', 'accepted')
