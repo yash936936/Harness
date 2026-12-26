@@ -681,21 +681,21 @@ function renderSessions(): string {
   if (capabilities && !capabilities.routes.sessions) return renderUnavailable('sessions')
   const rows = (sessions ?? []).map((session) =>
     '<button type="button" class="task-row ' + (sessionSelected?.sessionId === session.sessionId ? 'selected' : '') + '" data-session-select="' + escapeHtml(session.sessionId) + '">' +
-      '<span class="task-row-main"><strong>' + escapeHtml(session.sessionId) + '</strong><small>' + session.eventCount + ' events · ' + escapeHtml(new Date(session.updatedAt).toLocaleString()) + '</small></span>' +
+      '<span class="task-row-main"><strong>' + escapeHtml(session.sessionId) + '</strong><small>' + session.eventCount + ' indexed events · ' + escapeHtml(new Date(session.updatedAt).toLocaleString()) + '</small></span>' +
       '<span class="pill">' + escapeHtml(session.lastEventType) + '</span></button>'
   ).join('')
   const events = (sessionEvents ?? []).map((event) =>
     '<li><div class="task-event-head"><strong>' + escapeHtml(event.type.replaceAll('.', ' / ')) + '</strong><time datetime="' + escapeHtml(event.ts) + '">' + escapeHtml(new Date(event.ts).toLocaleTimeString()) + '</time></div>' +
       '<p>' + escapeHtml(JSON.stringify(event.summary)) + '</p><small>Sequence ' + event.seq + (event.actor ? ' · ' + escapeHtml(event.actor) : '') + '</small>' +
-      '<button class="button button-secondary button-small" type="button" data-session-fork-seq="' + event.seq + '"' + (event.seq >= 5000 ? ' disabled' : '') + '>Fork from here</button></li>'
+      '<button class="button button-secondary button-small" type="button" data-session-fork-seq="' + event.seq + '"' + (event.seq >= 5000 || sessionSelected?.sourceComplete === false ? ' disabled' : '') + '>Fork from here</button></li>'
   ).join('')
   const detail = sessionSelected
-    ? '<section class="panel task-detail"><div class="section-heading"><div><p class="eyebrow">SESSION DETAIL</p><h3>Session history</h3></div><span class="pill">' + sessionSelected.eventCount + ' events</span></div>' +
+    ? '<section class="panel task-detail"><div class="section-heading"><div><p class="eyebrow">SESSION DETAIL</p><h3>Session history</h3></div><span class="pill">' + sessionSelected.eventCount + ' indexed events</span></div>' +
       '<p><code>' + escapeHtml(sessionSelected.sessionId) + '</code></p>' +
       '<div class="memory-provenance"><span>Started ' + escapeHtml(new Date(sessionSelected.createdAt).toLocaleString()) + '</span><span>Last activity ' + escapeHtml(new Date(sessionSelected.updatedAt).toLocaleString()) + '</span></div>' +
       '<div class="memory-provenance"><span>Last sequence ' + sessionSelected.lastSeq + '</span><span>Last event ' + escapeHtml(sessionSelected.lastEventType) + '</span></div>' +
-      '<button class="button button-primary" type="button" data-session-resume' + (sessionSelected.lastSeq >= 5000 ? ' disabled' : '') + '>Continue in a new session</button>' +
-      (sessionSelected.lastSeq >= 5000 ? '<p class="muted">A fork includes one origin event and is capped at 5,000 total events. Choose an earlier event below.</p>' : '') +
+      '<button class="button button-primary" type="button" data-session-resume' + (sessionSelected.lastSeq >= 5000 || sessionSelected.sourceComplete === false ? ' disabled' : '') + '>Continue in a new session</button>' +
+      (sessionSelected.sourceComplete === false ? '<p class="muted">The source log is still being indexed in bounded batches. Continue and fork actions stay disabled until the index reaches the source end.</p>' : '') + (sessionSelected.lastSeq >= 5000 ? '<p class="muted">A fork includes one origin event and is capped at 5,000 total events. Choose an earlier indexed event below.</p>' : '') +
       '<div class="section-heading task-timeline-heading"><div><p class="eyebrow">EVENT TRACE</p><h3>Indexed events</h3></div><span class="subtle">' + (sessionEvents?.length ?? 0) + ' loaded</span></div>' +
       (sessionEventsTruncatedBeforeSeq ? '<p class="muted">Older event metadata before sequence ' + (sessionEventsTruncatedBeforeSeq + 1) + ' has been pruned from the bounded index. The original session log remains the source of truth.</p>' : '') +
       (events ? '<ol class="task-timeline">' + events + '</ol>' : '<p class="muted">Loading session events…</p>') +
