@@ -16,6 +16,7 @@ import { SQLiteTaskStore } from './task-store.js'
 import { SQLiteApprovalStore } from './approval-store.js'
 import { SQLiteSessionIndexStore } from './session-index-store.js'
 import { createSessionReadRoutes, createSessionMutationRoutes } from './session-routes.js'
+import { createProjectReadRoutes } from './project-routes.js'
 import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
@@ -104,6 +105,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
         ...createApprovalReadRoutes(ctx),
         ...createTaskReadRoutes(taskStore, projectId),
         ...createSessionReadRoutes(sessionIndexStore, projectId),
+        ...createProjectReadRoutes(ctx, projectRoot, projectId),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -151,6 +153,9 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           approvals: true,
           sessions: true,
           sessionEvents: true,
+          projects: true,
+          projectFiles: true,
+          projectSearch: true,
           memoryEpisodes: true,
           memoryCompaction: true,
         },
