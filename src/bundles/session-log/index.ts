@@ -111,8 +111,8 @@ export class SessionLog extends Service {
     if (!Number.isSafeInteger(fromSeq) || !Number.isSafeInteger(toSeq) || fromSeq < 1 || toSeq < fromSeq) {
       throw new Error(`session log ${sessionId}: invalid sequence range ${fromSeq}..${toSeq}`)
     }
-    if (this.store.readRange) return this.store.readRange(sessionId, fromSeq, toSeq, byteOffset, maxBytes)
-    return (await this.store.read(sessionId)).filter((event) => event.seq >= fromSeq && event.seq <= toSeq)
+    if (!this.store.readRange) throw new Error('session store does not provide bounded range reads')
+    return this.store.readRange(sessionId, fromSeq, toSeq, byteOffset, maxBytes)
   }
 
   /** Async-iterate events in order (replay). */
