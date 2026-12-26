@@ -34,6 +34,19 @@ export interface TaskPage {
   readonly nextCursor?: string
 }
 
+export interface TaskTimelineEvent {
+  readonly seq: number
+  readonly ts: string
+  readonly type: string
+  readonly actor?: string
+  readonly summary: Readonly<Record<string, string | number | boolean | null>>
+}
+
+export interface TaskTimelinePage {
+  readonly items: readonly TaskTimelineEvent[]
+  readonly nextAfterSeq?: number
+}
+
 export interface TaskStoreOptions extends SQLiteDatabaseOptions {
   readonly now?: () => number
 }
@@ -119,6 +132,7 @@ function decodeCursor(cursor: string): { createdAt: number; id: string } {
 export class SQLiteTaskStore {
   private readonly database: SQLiteDatabase
   private readonly now: () => number
+  private readonly sessionTasks = new Map<string, string>()
   private readyPromise?: Promise<void>
 
   constructor(path: string, options: TaskStoreOptions = {}) {
@@ -159,7 +173,7 @@ export class SQLiteTaskStore {
     const model = input.model === undefined ? undefined : required('model', input.model, 256)
     const requestHash = createHash('sha256').update(JSON.stringify({ prompt, provider, model }), 'utf8').digest('hex')
     await this.ready()
-    return this.database.transaction((db) => {
+    const result = await this.database.transaction((db) => {
       const prior = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND idempotency_key = ?', [projectId, idempotencyKey])[0]
       if (prior) {
         if (String(prior['request_hash']) !== requestHash) throw new TaskConflictError('task store: idempotency key reused with different input')
@@ -175,16 +189,20 @@ export class SQLiteTaskStore {
       if (!row) throw new TaskStoreError('task store: inserted task could not be read')
       return { task: toTask(row), created: true }
     })
+    this.sessionTasks.set(result.task.sessionId, result.task.id)
+    return result
   }
 
   async get(projectId: string, id: string): Promise<TaskRecord | undefined> {
     required('projectId', projectId, 256)
     required('taskId', id, 64)
     await this.ready()
-    return this.database.read((db) => {
+    const task = await this.database.read((db) => {
       const row = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND task_id = ?', [projectId, id])[0]
       return row ? toTask(row) : undefined
     })
+    if (task) this.sessionTasks.set(task.sessionId, task.id)
+    return task
   }
 
   async page(projectId: string, options: { limit?: number; cursor?: string } = {}): Promise<TaskPage> {
@@ -193,7 +211,7 @@ export class SQLiteTaskStore {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('task store: page limit must be from 1 to 50')
     const cursor = options.cursor === undefined ? undefined : decodeCursor(options.cursor)
     await this.ready()
-    return this.database.read((db) => {
+    const page = await this.database.read((db) => {
       const found = cursor
         ? rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND (created_at < ? OR (created_at = ? AND task_id < ?)) ORDER BY created_at DESC, task_id DESC LIMIT ?', [projectId, cursor.createdAt, cursor.createdAt, cursor.id, limit + 1])
         : rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? ORDER BY created_at DESC, task_id DESC LIMIT ?', [projectId, limit + 1])
@@ -204,6 +222,58 @@ export class SQLiteTaskStore {
       return {
         items,
         ...(more && last ? { nextCursor: encodeCursor(Number(last['created_at']), String(last['task_id'])) } : {}),
+      }
+    })
+    for (const task of page.items) this.sessionTasks.set(task.sessionId, task.id)
+    return page
+  }
+
+  async appendTimelineEvent(projectId: string, event: { sessionId: string; seq: number; ts: string; type: string; actor?: string }, summary: Readonly<Record<string, string | number | boolean | null>>): Promise<boolean> {
+    required('projectId', projectId, 256)
+    required('sessionId', event.sessionId, 256)
+    required('event type', event.type, 128)
+    if (!Number.isSafeInteger(event.seq) || event.seq < 1 || !Number.isFinite(Date.parse(event.ts))) throw new TypeError('task store: invalid timeline event sequence or timestamp')
+    if (event.actor !== undefined) required('event actor', event.actor, 256)
+    const taskId = this.sessionTasks.get(event.sessionId)
+    if (!taskId) return false
+    const summaryJson = JSON.stringify(summary)
+    if (Buffer.byteLength(summaryJson, 'utf8') > 2_048) throw new TypeError('task store: timeline summary exceeds 2048 bytes')
+    await this.ready()
+    return this.database.transaction((db) => {
+      const task = rows(db, 'SELECT task_id FROM ui_tasks WHERE project_id = ? AND task_id = ? AND session_id = ?', [projectId, taskId, event.sessionId])[0]
+      if (!task) return false
+      const prior = rows(db, 'SELECT seq FROM ui_task_events WHERE project_id = ? AND session_id = ? AND seq = ?', [projectId, event.sessionId, event.seq])[0]
+      if (prior) return false
+      db.run(
+        'INSERT INTO ui_task_events (project_id, task_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [projectId, taskId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
+      )
+      return true
+    })
+  }
+
+  async pageTimeline(projectId: string, taskId: string, options: { limit?: number; afterSeq?: number } = {}): Promise<TaskTimelinePage> {
+    required('projectId', projectId, 256)
+    required('taskId', taskId, 64)
+    const limit = options.limit ?? 25
+    const afterSeq = options.afterSeq ?? 0
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || !Number.isSafeInteger(afterSeq) || afterSeq < 0) {
+      throw new RangeError('task store: timeline limit must be 1..50 and afterSeq a non-negative integer')
+    }
+    await this.ready()
+    return this.database.read((db) => {
+      const found = rows(db, 'SELECT seq, event_type, actor, summary_json, occurred_at FROM ui_task_events WHERE project_id = ? AND task_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?', [projectId, taskId, afterSeq, limit + 1])
+      const more = found.length > limit
+      const selected = found.slice(0, limit)
+      return {
+        items: selected.map((row) => ({
+          seq: Number(row['seq']),
+          ts: String(row['occurred_at']),
+          type: String(row['event_type']),
+          ...(typeof row['actor'] === 'string' ? { actor: row['actor'] } : {}),
+          summary: JSON.parse(String(row['summary_json'])) as Record<string, string | number | boolean | null>,
+        })),
+        ...(more && selected.length ? { nextAfterSeq: Number(selected[selected.length - 1]!['seq']) } : {}),
       }
     })
   }
