@@ -22,6 +22,7 @@ Profiles install the service as `ctx.log`. Bundles append events through the ser
 - Torn trailing records are handled by the file store's recovery logic; malformed interior records remain errors.
 - Forking copies a bounded event prefix into a new session and leaves the source unchanged.
 - `readRange()` on the JSONL store accepts a persisted byte offset and a maximum byte budget. It validates that offsets land on newline record boundaries, parses only the requested sequence window, and caps each read batch at 4 MiB.
+- `peekLastSeq()` reads only a bounded tail window without repairing the log or scanning historical records; UI catch-up uses it to decide whether the indexed projection has reached the source tail.
 
 ## Known limits
 
