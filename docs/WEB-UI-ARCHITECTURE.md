@@ -47,7 +47,7 @@ Implemented read routes:
 - `GET /api/v1/doctor` with active credential backend, egress, provider inventory, budgets, and rate-limit diagnostics.
 - `GET /api/v1/provider-setup` with saved/registered/active state and consent status.
 - `GET /api/v1/tool-activity` with a 100-entry process-local metadata snapshot; it excludes tool inputs, outputs, session IDs, and approval payloads.
-- `GET /api/v1/memory/episodes` with bounded cursor pages (maximum 100 API records; 25 per UI request), strict filters, bounded fields, and source session/event-sequence references.
+- `GET /api/v1/memory/episodes` with bounded cursor pages (maximum 40 API records; 25 per UI request), strict filters, bounded fields, and source session/event-sequence references.
 - `GET /api/v1/memory/compaction` with current-process automatic-compaction counts/status and bounded error text only; it is not durable history.
 - `GET /api/v1/session` returns the per-process mutation token to the same-origin UI; it is not a session-history API.
 
