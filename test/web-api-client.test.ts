@@ -166,7 +166,7 @@ describe('web API client', () => {
   it('rejects malformed or oversized memory response records', async () => {
     const malformed = createApiClient(async () => json({ data: { items: [{ id: 'x', ts: 'now' }] } }))
     await expect(malformed.getMemoryEpisodes()).rejects.toMatchObject({ kind: 'invalid-response' })
-    const oversized = createApiClient(async () => json({ data: { items: Array.from({ length: 101 }, () => ({})) } }))
+    const oversized = createApiClient(async () => json({ data: { items: Array.from({ length: 41 }, () => ({})) } }))
     await expect(oversized.getMemoryEpisodes()).rejects.toMatchObject({ kind: 'invalid-response' })
     const badCompaction = createApiClient(async () => json({ data: { available: true, scope: 'x', lastRun: { ts: 'now', status: 'running' } } }))
     await expect(badCompaction.getMemoryCompaction()).rejects.toMatchObject({ kind: 'invalid-response' })
