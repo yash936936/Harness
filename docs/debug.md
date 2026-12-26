@@ -2524,7 +2524,7 @@ After the Content-Length, cross-site metadata, provider race, and quota expectat
 
 **Validation boundary:** The other new provider audit and route tests passed in this run. The Windows matrix was still running. A fresh full CI run must verify the raw Host test and all platforms. Browser acceptance remains pending.
 
-## DBG-191 — bounded memory read surface and Phase 5–6 service ownership — 2026-12-26
+## DBG-192 — bounded memory read surface and Phase 5–6 service ownership — 2026-12-26
 
 **Severity:** P1 phase-gating / P2 API correctness  
 **Status:** Memory read routes and focused tests added on `feat/ui-phases-5-6-memory-final`; full CI verification pending.
@@ -2538,7 +2538,7 @@ A safe independent Phase 6 slice was added: bounded read-route query parsing (2 
 **Validation boundary:** No host development commands or local tests were run. The new source and tests have not yet passed GitHub Actions. Browser/keyboard/screen-reader/responsive acceptance and Vercel acceptance remain pending by owner instruction. `COMMAND_TOOL` remains disabled.
 
 
-## DBG-192 — memory route client narrowing and query fixture typing — 2026-12-26
+## DBG-193 — memory route client narrowing and query fixture typing — 2026-12-26
 
 **Severity:** P2 CI type correctness  
 **Status:** Two typecheck errors fixed on PR #233; fresh GitHub Actions run pending.
