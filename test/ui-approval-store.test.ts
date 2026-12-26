@@ -33,12 +33,13 @@ function request(id = 'approval-1'): ApprovalSnapshot {
 describe('SQLite policy approval store', () => {
   it('extends the shared per-project SQLite migration ledger', async () => {
     const path = join(temp(), 'state.sqlite')
-    const shared = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await shared.apply(await shared.plan())
+    const legacy = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS.slice(0, 8))
+    await legacy.apply(await legacy.plan())
     const store = new SQLiteApprovalStore(path, { now: () => 1_500 })
     const created = await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
     expect(created).toMatchObject({ status: 'pending', version: 1, ownerId: 'owner-a' })
-    await expect(shared.plan()).resolves.toMatchObject({ currentVersion: 11, targetVersion: 11, pending: [] })
+    const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 11, targetVersion: 11, pending: [] })
   })
 
   it('stores an immutable bounded snapshot and isolates inbox pages by project and owner', async () => {
