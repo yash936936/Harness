@@ -27,6 +27,19 @@ describe('project retrieval routes', () => {
     expect(call).toHaveBeenNthCalledWith(2, SEARCH_TOOL, { query: 'export', path: 'src', k: 8 }, { sessionId: 'project-session', actor: 'ui-project-browser' })
   })
 
+  it('clips large project retrieval output at the transport ceiling and marks it explicitly', async () => {
+    const ctx = {
+      tools: { has: (name: string) => name === LIST_TOOL, call: async () => ({ ok: true, content: 'x'.repeat(5_000) }) },
+      log: { create: () => 'project-session' },
+    } as unknown as Context
+    const routes = createProjectReadRoutes(ctx, '/work/Harness', 'project-a')
+    const result = await routes['/api/v1/projects/files']!({ request: { method: 'GET', path: '/api/v1/projects/files' } }) as {
+      content: string; truncated: boolean; bounded: boolean;
+    }
+    expect(result).toMatchObject({ truncated: true, bounded: true })
+    expect(result.content).toHaveLength(4_096)
+  })
+
   it('rejects unsupported query fields and unavailable retrieval tools', async () => {
     const ctx = {
       tools: { has: () => false, call: vi.fn() },
