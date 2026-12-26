@@ -164,6 +164,47 @@ describe('LocalApiServer', () => {
     expect(redact).toHaveBeenCalledTimes(1)
   })
 
+  it('redacts every configured runtime read route before JSON serialization', async () => {
+    const paths = [
+      '/api/v1/providers',
+      '/api/v1/tools',
+      '/api/v1/egress',
+      '/api/v1/budgets',
+      '/api/v1/provider-setup',
+      '/api/v1/doctor',
+    ]
+    const readRoutes = Object.fromEntries(paths.map((path) => [path, () => ({
+      route: path,
+      visible: 'safe metadata',
+      nested: { apiKey: 'must-not-leave-server', credential: 'must-not-leave-server' },
+    })]))
+    const redact = vi.fn((value: unknown) => value)
+    const { origin } = await start({ readRoutes, redact })
+
+    for (const path of paths) {
+      const response = await fetch(origin + path)
+      expect(response.status).toBe(200)
+      const body = await response.json() as { data: Record<string, unknown> }
+      expect(body.data.route).toBe(path)
+      expect(body.data.visible).toBe('safe metadata')
+      expect(body.data.nested).toEqual({})
+      expect(JSON.stringify(body)).not.toContain('must-not-leave-server')
+    }
+    expect(redact).toHaveBeenCalledTimes(paths.length)
+  })
+
+  it('replaces oversized route responses with a bounded stable error', async () => {
+    const { origin } = await start({
+      readRoutes: { '/api/v1/large': () => ({ detail: 'x'.repeat(2_000) }) },
+      maxResponseBytes: 1_024,
+    })
+    const response = await fetch(origin + '/api/v1/large')
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({
+      error: { code: 'internal_error', message: 'response exceeds the configured limit' },
+    })
+  })
+
   it('enforces a bounded request rate', async () => {
     const { origin } = await start({ maxRequestsPerMinute: 1 })
     expect((await fetch(`${origin}/api/v1/health`)).status).toBe(200)
