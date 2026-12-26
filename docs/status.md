@@ -399,3 +399,8 @@ The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full sc
 - Semantic search is not configured in the UI profile; compaction status is current-process automatic-only and is not durable history.
 - Browser testing, keyboard/screen-reader verification, responsive/visual acceptance, live-provider testing, and Vercel acceptance remain pending by owner instruction. `COMMAND_TOOL` remains disabled.
 - No local/host development commands or tests were run.
+
+
+## 2026-12-26 CI correction — PR #233
+
+The first PR #233 CI attempt failed in TypeScript before build/lint/tests. The compaction response parser lost `value.data` narrowing inside a callback, and the memory-route invalid-query fixtures inferred optional undefined fields. Both were corrected in commits `f46e7a4` and `ff5c5b8`. The API page ceiling was also reduced to 40 and text clipping changed to UTF-8 byte ceilings to respect the 256 KiB response budget. A fresh CI run is pending. The earlier run's successful dependency, license, and docs checks do not prove the corrected head.
