@@ -342,6 +342,7 @@ export class Budgets {
 
 /* ---------------------------------------------------------------- shared SQLite reservations */
 
+/** Canonical project-local SQLite schema ledger. The historical export name is retained for existing app-core stores. */
 export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
   version: 1,
   id: 'budget-reservations',
