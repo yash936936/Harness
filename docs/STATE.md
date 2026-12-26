@@ -208,3 +208,26 @@ Phase 5 task creation/execution/cancellation and durable approvals remain blocke
 Phase 6 session discovery, event paging, detail/resume/fork remain withheld. `JsonlStore.list()` materializes all session IDs, `readRange()` scans from the beginning of the JSONL file, and `fork()` materializes the source session. A crash-consistent catalog and byte-offset index are required before routes can be exposed.
 
 Browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel acceptance remain pending by owner instruction. `COMMAND_TOOL` remains disabled. No host development commands were run.
+
+## 2026-12-27 Web UI implementation state — supersedes the 2026-12-26 blocked Phase 5–6 note
+
+Working branch: feat/ui-phase5-task-approval-api. Follow-on to the current memory/UI branch and draft PR #234. No PR has been merged by this work.
+
+**Implemented in source; final CI pending:**
+- Phase 5: canonical per-project SQLite migrations for durable tasks and approvals; idempotent task creation; versioned lifecycle transitions; race-safe cancellation; interrupted-task recovery; bounded task timeline; approval snapshots; expiry; compare-and-set decisions; restart denial of orphaned approvals; pending inbox and decision history.
+- Phase 5 UI: task create/list/detail/timeline/cancel and approval inbox/approve/deny/history.
+- Phase 6: SQLite session catalog and event index; bounded event pages; session detail; resume/fork into a new session with a 5,000-source-event cap. Event summaries are allowlisted metadata only.
+- Phase 6 memory: existing episodic page and compaction status UI remain; semantic search is unavailable without embeddings.
+- Phase 7: project metadata, bounded file listing and code search through fixed read-only retrieval tools; read-only workspace lifecycle, lease/fence and snapshot metadata.
+- Phase 8: evaluation readiness checks owner labels and genuine session references without invoking scorers; settings page summarizes provider, consent, budget, credential and diagnostic state.
+
+**Remaining gates and limitations:**
+- Fresh full GitHub Actions verification for the current branch head is pending. Earlier CI runs apply only to earlier commits.
+- Existing JSONL sessions are not automatically backfilled into the indexed session catalog.
+- Workspace transfer, restore, conflict-safe apply, provider lifecycle and cleanup remain blocked on accepted provider capabilities and owner-run evidence. No such actions are exposed in the UI.
+- Evaluation scoring remains disabled. The tracked labels file does not satisfy D-109; the D-117 host-side label commit helper is disabled. No score output is fabricated or exposed.
+- Browser keyboard/focus/screen-reader/reduced-motion/responsive verification and Vercel acceptance remain pending by owner instruction.
+- COMMAND_TOOL remains disabled. No host development commands were run.
+
+The task, approval, timeline, and session-index tables are migrations 9–12 in the canonical project SQLite migration ledger. Budget, rate-limit, workspace, snapshot, task, approval and session-index stores all use this same migration sequence; do not introduce a second competing ledger.
+
