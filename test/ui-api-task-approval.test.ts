@@ -74,8 +74,8 @@ describe('typed task and approval API client', () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input)
       if (path === '/api/v1/projects/current') return json({ data: { projectId: 'project-a', name: 'Harness', profile: 'coding', retrieval: true } })
-      if (path.startsWith('/api/v1/projects/files')) return json({ data: { path: 'src', content: '2 files:\nsrc/a.ts', bounded: true } })
-      return json({ data: { query: 'SQLite', path: 'src', k: 8, content: 'match', bounded: true } })
+      if (path.startsWith('/api/v1/projects/files')) return json({ data: { path: 'src', content: '2 files:\nsrc/a.ts', truncated: false, bounded: true } })
+      return json({ data: { query: 'SQLite', path: 'src', k: 8, content: 'match', truncated: false, bounded: true } })
     })
     const api = createApiClient(fetcher)
     await expect(api.getCurrentProject()).resolves.toMatchObject({ projectId: 'project-a', retrieval: true })
