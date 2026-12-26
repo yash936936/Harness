@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent, type CurrentProject, type ProjectContent, type ProjectSearchResult, type WorkspaceSession, type WorkspaceSnapshotSummary } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent, type CurrentProject, type ProjectContent, type ProjectSearchResult, type WorkspaceSession, type WorkspaceSnapshotSummary, type EvaluationReadiness } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -40,7 +40,7 @@ const proposedEndpoints: Record<string, string> = {
   memory: 'Memory API not implemented',
   workspaces: 'Workspace metadata is unavailable in the active profile',
   tools: 'The read-only tool catalog is available; tool execution is disabled.',
-  evaluation: 'Evaluation API not implemented',
+  evaluation: 'Evaluation readiness is unavailable in the active profile',
   settings: 'Settings mutations are not implemented; read-only diagnostics are shown on Overview.',
 };
 
@@ -106,6 +106,8 @@ let workspaceSelected: WorkspaceSession | undefined
 let workspaceSnapshots: WorkspaceSnapshotSummary[] | undefined
 let workspaceError = ''
 let workspacePollTimer: number | undefined
+let evaluationReadiness: EvaluationReadiness | undefined
+let evaluationError = ''
 const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
 const router = createHistoryRouter(nav, history, location, (id) => {
@@ -121,6 +123,7 @@ const router = createHistoryRouter(nav, history, location, (id) => {
   if (id === 'sessions') void refreshSessions();
   if (id === 'projects') void refreshProject();
   if (id === 'workspaces') void refreshWorkspaces();
+  if (id === 'evaluation') void refreshEvaluation();
 });
 
 function escapeHtml(value: string): string {
@@ -822,6 +825,35 @@ async function selectWorkspace(id: string): Promise<void> {
   render()
 }
 
+function renderEvaluation(): string {
+  if (capabilities && !capabilities.routes.evaluation) return renderUnavailable('evaluation')
+  const readiness = evaluationReadiness
+  const labels = readiness?.labels.map((item) =>
+    '<tr><td><code>' + escapeHtml(item.sessionId) + '</code></td><td><span class="pill">' + escapeHtml(item.label) + '</span></td><td>' + (item.genuineSessionPresent ? 'Present' : 'Missing') + '</td><td>' + item.eventCount + '</td><td>' + (item.indexed ? 'Indexed' : 'Not indexed') + '</td></tr>'
+  ).join('') ?? ''
+  return '<section class="page-intro"><p class="eyebrow">HARNESS / EVALUATION</p><h2>Evaluation readiness</h2><p class="muted">Human-label provenance is a hard gate. This page reads owner labels and checks their session references; it never runs scorers or reveals scores.</p></section>' +
+    (evaluationError ? '<section class="notice"><span class="notice-mark">!</span><div><strong>Evaluation readiness unavailable</strong><p>' + escapeHtml(evaluationError) + '</p></div></section>' : '') +
+    (readiness ? '<section class="panel evaluation-readiness"><div class="section-heading"><div><p class="eyebrow">01 / HUMAN EVIDENCE</p><h3>' + escapeHtml(readiness.status) + '</h3></div><span class="pill">' + (readiness.scoringEnabled ? 'Scoring enabled' : 'Scoring disabled') + '</span></div>' +
+      '<div class="metric-grid"><article class="metric"><span class="metric-label">Owner labels</span><strong>' + readiness.totalLabels + ' / ' + readiness.minimumLabels + '</strong><small>Minimum required</small></article>' +
+      '<article class="metric"><span class="metric-label">Good</span><strong>' + readiness.goodLabels + '</strong><small>Owner-labelled sessions</small></article>' +
+      '<article class="metric"><span class="metric-label">Bad</span><strong>' + readiness.badLabels + '</strong><small>Both classes required</small></article>' +
+      '<article class="metric"><span class="metric-label">Genuine sessions</span><strong>' + readiness.genuineSessions + ' / ' + readiness.totalLabels + '</strong><small>Session logs verified</small></article></div>' +
+      '<p class="muted">' + escapeHtml(readiness.reason) + '</p><p class="muted">Labels SHA-256 (local observation, not commit verification): <code>' + escapeHtml(readiness.labelsSha256) + '</code></p>' +
+      '<div class="table-scroll"><table class="data-table"><thead><tr><th>Session</th><th>Owner label</th><th>Log</th><th>Events</th><th>Index</th></tr></thead><tbody>' + (labels || '<tr><td colspan="5">No owner labels recorded.</td></tr>') + '</tbody></table></div>' +
+      '</section>' : '<section class="empty-state"><h3>Loading evaluation readiness</h3><p>Checking owner-authored labels and genuine session references.</p></section>') +
+    '<section class="notice"><span class="notice-mark">!</span><div><strong>Scoring is intentionally unavailable</strong><p>The tracked evaluation label set is currently human-incomplete. Do not run or inspect scorer output until the owner has completed the D-109 label and provenance workflow. The host-side commit helper is disabled under D-117.</p></div></section>'
+}
+
+async function refreshEvaluation(): Promise<void> {
+  evaluationError = ''
+  try {
+    evaluationReadiness = await api.getEvaluationReadiness()
+  } catch (error) {
+    evaluationError = error instanceof ApiClientError ? error.message : 'The evaluation readiness API could not be reached.'
+  }
+  render()
+}
+
 function renderNotFound(): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ROUTE</p><h2>Page not found</h2><p class="muted">This URL does not match a Harness UI route.</p></section>
@@ -839,6 +871,7 @@ function render(): void {
     : current === 'sessions' ? renderSessions()
     : current === 'projects' ? renderProjects()
     : current === 'workspaces' ? renderWorkspaces()
+    : current === 'evaluation' ? renderEvaluation()
     : current === 'tools' ? renderTools()
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
