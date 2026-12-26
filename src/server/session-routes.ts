@@ -63,7 +63,7 @@ export function createSessionMutationRoutes(ctx: Context, store: SQLiteSessionIn
     } catch (error) {
       const message = error instanceof Error ? error.message : 'session fork failed'
       if (/fork limit/.test(message)) throw new LocalApiRouteError(413, 'payload_too_large', 'session is too large to fork; choose an earlier sequence')
-      if (/no seq|incomplete event range|already exists/.test(message)) throw new LocalApiRouteError(409, 'conflict', 'session fork range is no longer valid')
+      if (/no seq|unknown or empty|incomplete event range|already exists/.test(message)) throw new LocalApiRouteError(409, 'conflict', 'session fork range is no longer valid')
       throw error
     }
   }
