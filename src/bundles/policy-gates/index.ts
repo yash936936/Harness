@@ -226,7 +226,8 @@ export class PolicyGates extends Service {
   async approvalPage(options: { limit?: number; cursor?: string } = {}) {
     if (!this.config.approvalStore) return { items: [] as const }
     await this.config.approvalStore.expirePending(this.config.approvalProjectId!, this.config.approvalOwnerId!)
-    return this.config.approvalStore.page(this.config.approvalProjectId!, this.config.approvalOwnerId!, { ...options, status: 'pending' })
+    const page = await this.config.approvalStore.page(this.config.approvalProjectId!, this.config.approvalOwnerId!, { ...options, status: 'pending' })
+    return { ...page, items: page.items.filter((item) => this.pendingMap.has(item.request.id)) }
   }
 
   async resolvePersisted(id: string, expectedVersion: number, decision: ApprovalDecision): Promise<void> {
