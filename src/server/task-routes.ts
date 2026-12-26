@@ -135,7 +135,11 @@ export async function reconcileSessionIndex(
   const toSeq = Math.min(sourceLastSeq, fromSeq + maxEvents - 1)
   const missing = await ctx.log.readRange(sessionId, fromSeq, toSeq, checkpoint?.nextByteOffset)
   if (missing.length !== toSeq - fromSeq + 1) throw new Error('session index reconciliation found an incomplete source range')
-  for (const event of missing) await store.append(projectId, event, summarizeTaskSessionEvent(event) ?? {})
+  let nextByteOffset = checkpoint?.nextByteOffset ?? 0
+  for (const event of missing) {
+    nextByteOffset += Buffer.byteLength(JSON.stringify(event), 'utf8') + 1
+    await store.append(projectId, event, summarizeTaskSessionEvent(event), nextByteOffset)
+  }
 }
 
 const TASK_RESPONSE_TEXT_LIMIT = 4_096
