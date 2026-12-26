@@ -17,6 +17,28 @@ function json(value: unknown, status = 200): Response {
 }
 
 describe('typed task and approval API client', () => {
+  it('parses workspace lifecycle state and bounded snapshot summaries', async () => {
+    const workspace = {
+      workspaceId: 'workspace-a', projectId: 'project-a', taskId: 'task-a', sessionId: 'session-a',
+      provider: 'vercel', ownerId: 'owner-a', state: 'ready', leaseId: 'lease-a', fencingToken: 3,
+      createdAt: '2026-12-27T10:00:00.000Z', expiresAt: '2026-12-27T11:00:00.000Z',
+    }
+    const snapshot = {
+      snapshotId: 'snapshot-a', createdAt: '2026-12-27T10:30:00.000Z', totalBytes: 1024,
+      manifestSha256: 'a'.repeat(64), entryCount: 4, fileCount: 2,
+    }
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/v1/workspaces') return json({ data: { items: [workspace] } })
+      if (path.startsWith('/api/v1/workspaces/detail')) return json({ data: { session: workspace } })
+      return json({ data: { workspaceId: 'workspace-a', items: [snapshot] } })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.getWorkspaces()).resolves.toMatchObject([{ workspaceId: 'workspace-a', state: 'ready' }])
+    await expect(api.getWorkspace('workspace-a')).resolves.toMatchObject({ leaseId: 'lease-a', fencingToken: 3 })
+    await expect(api.getWorkspaceSnapshots('workspace-a')).resolves.toMatchObject([{ snapshotId: 'snapshot-a', fileCount: 2 }])
+  })
+
   it('parses current project metadata and bounded retrieval results', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input)
