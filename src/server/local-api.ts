@@ -9,6 +9,7 @@ export interface LocalApiRequest {
   readonly method: 'GET' | 'POST'
   readonly path: string
   readonly body?: unknown
+  readonly query?: Readonly<Record<string, string>>
 }
 
 export interface LocalApiRouteContext {
@@ -191,35 +192,41 @@ export class LocalApiServer {
     }
 
     const url = new URL(request.url ?? '/', `http://${LOOPBACK_HOST}:${port}`)
-    if (url.search || url.hash) throw new ApiError(400, 'invalid_request', 'query strings and fragments are not supported')
+    if (url.hash) throw new ApiError(400, 'invalid_request', 'URL fragments are not supported')
 
     if (method === 'GET') {
       this.assertOptionalSameOrigin(request, port)
       if (url.pathname === '/api/v1/health') {
+        if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
         this.sendJson(response, 200, { status: 'ok', apiVersion: 1 })
         return
       }
       if (url.pathname === '/api/v1/capabilities') {
+        if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
         const capabilities = await this.options.capabilities?.() ?? {}
         this.sendJson(response, 200, { capabilities: this.safeValue(capabilities) })
         return
       }
       if (url.pathname === '/api/v1/session') {
+        if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
         this.assertSessionOrigin(request, port)
         this.sendJson(response, 200, { token: this.sessionToken.toString('base64url') })
         return
       }
       const handler = this.options.readRoutes?.[url.pathname]
       if (handler) {
-        const result = await handler({ request: { method: 'GET', path: url.pathname } })
+        const query = parseReadQuery(url.search)
+        const result = await handler({ request: { method: 'GET', path: url.pathname, ...(Object.keys(query).length ? { query } : {}) } })
         this.sendJson(response, 200, { data: this.safeValue(result) })
         return
       }
+      if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
       if (url.pathname.startsWith('/api/')) throw new ApiError(404, 'not_found', 'route not found')
       await this.serveStatic(url.pathname, response)
       return
     }
 
+    if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
     this.assertSameOrigin(request, port)
     this.assertMutationToken(request)
     const route = this.options.mutationRoutes?.[url.pathname]
@@ -424,6 +431,22 @@ export class LocalApiServer {
     response.setHeader('X-Frame-Options', 'DENY')
     response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
   }
+}
+
+function parseReadQuery(search: string): Record<string, string> {
+  if (!search) return {}
+  if (Buffer.byteLength(search, 'utf8') > 2_048) throw new ApiError(400, 'invalid_request', 'query string exceeds the configured limit')
+  const params = new URLSearchParams(search)
+  const entries = [...params.entries()]
+  if (entries.length > 8) throw new ApiError(400, 'invalid_request', 'too many query parameters')
+  const result: Record<string, string> = Object.create(null)
+  for (const [key, value] of entries) {
+    if (!/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(key) || Buffer.byteLength(value, 'utf8') > 1_024 || Object.hasOwn(result, key)) {
+      throw new ApiError(400, 'invalid_request', 'query parameters are malformed or duplicated')
+    }
+    result[key] = value
+  }
+  return result
 }
 
 function boundedInteger(value: number | undefined, fallback: number, min: number, max: number, name: string): number {
