@@ -11,6 +11,13 @@ function validatePath(value: string | undefined): void {
     throw new LocalApiRouteError(400, 'invalid_request', 'project path is invalid')
   }
 }
+const PROJECT_RESPONSE_TEXT_LIMIT = 4_096
+
+function boundedContent(value: unknown): { content: string; truncated: boolean; bounded: true } {
+  const content = String(value)
+  return { content: content.slice(0, PROJECT_RESPONSE_TEXT_LIMIT), truncated: content.length > PROJECT_RESPONSE_TEXT_LIMIT, bounded: true }
+}
+
 function toolFailure(errorKind: string | undefined): never {
   if (errorKind === 'denied') throw new LocalApiRouteError(403, 'forbidden', 'project retrieval was denied by policy')
   if (errorKind === 'invalid_input') throw new LocalApiRouteError(400, 'invalid_request', 'project retrieval input is invalid')
@@ -32,7 +39,7 @@ export function createProjectReadRoutes(ctx: Context, projectRoot: string, proje
       if (!ctx.tools.has(LIST_TOOL)) throw new LocalApiRouteError(503, 'internal_error', 'project file listing is unavailable in the active profile')
       const result = await ctx.tools.call(LIST_TOOL, { ...(path ? { path } : {}) }, { sessionId: ctx.log.create(), actor: 'ui-project-browser' })
       if (!result.ok) return toolFailure(result.errorKind)
-      return { path: path ?? '.', content: String(result.content).slice(0, 16_000), bounded: true }
+      return { path: path ?? '.', ...boundedContent(result.content) }
     },
     '/api/v1/projects/search': async ({ request }) => {
       const query = queryRecord(request.query)
@@ -46,7 +53,7 @@ export function createProjectReadRoutes(ctx: Context, projectRoot: string, proje
       if (!ctx.tools.has(SEARCH_TOOL)) throw new LocalApiRouteError(503, 'internal_error', 'project search is unavailable in the active profile')
       const result = await ctx.tools.call(SEARCH_TOOL, { query: query.query, ...(query.path ? { path: query.path } : {}), k }, { sessionId: ctx.log.create(), actor: 'ui-project-browser' })
       if (!result.ok) return toolFailure(result.errorKind)
-      return { query: query.query, path: query.path ?? '.', k, content: String(result.content).slice(0, 16_000), bounded: true }
+      return { query: query.query, path: query.path ?? '.', k, ...boundedContent(result.content) }
     },
   }
 }
