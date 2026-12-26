@@ -232,6 +232,11 @@ export class PolicyGates extends Service {
     return { ...page, items: page.items.filter((item) => this.pendingMap.has(item.request.id)) }
   }
 
+  async approvalHistory(options: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' } = {}) {
+    if (!this.config.approvalStore) return { items: [] as const }
+    return this.config.approvalStore.history(this.config.approvalProjectId!, options)
+  }
+
   async resolvePersisted(id: string, expectedVersion: number, decision: ApprovalDecision): Promise<void> {
     if (!this.config.approvalStore) throw new PolicyError('policy: durable approval storage is not configured')
     const p = this.pendingMap.get(id)
