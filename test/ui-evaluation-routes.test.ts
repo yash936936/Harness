@@ -27,4 +27,21 @@ describe('evaluation readiness route', () => {
     expect(call).toHaveBeenCalledWith(READ_TOOL, { path: 'labels.json' }, { sessionId: 'eval-session', actor: 'ui-evaluation-readiness' })
     expect(readRange).toHaveBeenCalledTimes(3)
   })
+
+  it('bounds returned label details while computing readiness from the complete owner label file', async () => {
+    const labels = Object.fromEntries(Array.from({ length: 101 }, (_, index) => [
+      `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      index % 2 === 0 ? 'good' : 'bad',
+    ]))
+    const ctx = {
+      tools: { has: (name: string) => name === READ_TOOL, call: async () => ({ ok: true, content: 'labels.json:\\n' + JSON.stringify(labels) }) },
+      log: { create: () => 'eval-session', readRange: async () => [{ seq: 1 }], resume: async () => ({ sessionId: 'x', nextSeq: 2 }) },
+    } as unknown as Context
+    const routes = createEvaluationReadRoutes(ctx, { get: async () => undefined } as unknown as SQLiteSessionIndexStore, 'project-a')
+    const result = await routes['/api/v1/evaluation/readiness']!({ request: { method: 'GET', path: '/api/v1/evaluation/readiness' } }) as {
+      totalLabels: number; labelsReturned: number; labelsTruncated: boolean; labels: unknown[];
+    }
+    expect(result).toMatchObject({ totalLabels: 101, labelsReturned: 100, labelsTruncated: true })
+    expect(result.labels).toHaveLength(100)
+  })
 })
