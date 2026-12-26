@@ -96,8 +96,15 @@ export class SQLiteSessionIndexStore {
     if (Buffer.byteLength(summaryJson, 'utf8') > 2_048) throw new TypeError('session index: event summary exceeds 2048 bytes')
     await this.ready()
     return this.database.transaction((db) => {
-      const prior = rows(db, 'SELECT seq FROM ui_session_events WHERE project_id = ? AND session_id = ? AND seq = ?', [projectId, event.sessionId, event.seq])[0]
-      if (prior) return false
+      const prior = rows(db, 'SELECT event_type, actor, summary_json, occurred_at FROM ui_session_events WHERE project_id = ? AND session_id = ? AND seq = ?', [projectId, event.sessionId, event.seq])[0]
+      if (prior) {
+        const same = String(prior['event_type']) === event.type &&
+          (prior['actor'] === null ? event.actor === undefined : String(prior['actor']) === event.actor) &&
+          String(prior['summary_json']) === summaryJson &&
+          String(prior['occurred_at']) === event.ts
+        if (!same) throw new Error('session index: conflicting event for an existing session sequence')
+        return false
+      }
       db.run(
         'INSERT INTO ui_session_events (project_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [projectId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
