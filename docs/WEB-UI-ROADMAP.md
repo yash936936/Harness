@@ -180,3 +180,32 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 The UI roadmap is subordinate to AGENTS.md, docs/STATE.md, docs/decisions.md, and the active project constraints. Historical roadmap text does not override those sources.
 
 Last reviewed: 2026-12-26. PR #230 implements and CI-verifies the secure local API, active-profile diagnostics, OpenAI/OpenRouter setup, separate model consent, and append-only provider audit. CI run #51986872293 passed the full Ubuntu/Windows Node 20/22 matrix and required checks. Session discovery/event paging remain withheld because current storage APIs do not bound enumeration or I/O. Sandbox consent remains blocked until a sandbox provider and separate consent owner are registered in the active profile. Browser, keyboard, screen-reader, responsive, visual, live-provider, and Vercel acceptance remain pending by owner instruction.
+
+
+## Phase 5–6 execution ledger — 2026-12-26
+
+Baseline: PR #230 head `bc1fad195ad458f2f2fcc536038157a24ed9aa27`, based on main `01ba55b7d0792e59adf3734d82b45720c1c9cb57`. This task branch is based on the PR #230 head so the secure API work is available without modifying or merging PR #230.
+
+| Loop ID | Goal and acceptance criteria | Dependencies | Risk | Status | Evidence and blocker |
+|---|---|---|---|---|---|
+| UI-P5-TASK-CONTRACT | Define bounded task DTOs, project/provider scope, budget preview, and idempotency contract; reject unknown fields and invalid limits. | UI-P2-API; existing task/workspace persistence and orchestrator contracts. | P1 | in progress | API transport and typed client exist on base. Must bind to the existing durable task/session owner; do not create a parallel task database or infer task identity from session/process IDs. |
+| UI-P5-TASK-LIFECYCLE | Create durable tasks and sessions, dispatch through the existing orchestrator/runtime, expose ordered status and events. | UI-P5-TASK-CONTRACT; active profile service ownership. | P1 | pending | Verify current SQLite task lifecycle, WorkspaceRuntime and orchestrator call paths before wiring. Do not enable COMMAND_TOOL or expose command execution. |
+| UI-P5-CANCEL | Add cancellation with compare-and-set terminal state and race-safe abort propagation. | UI-P5-TASK-LIFECYCLE. | P1 | pending | Must prove cancellation cannot be followed by a late state mutation or duplicate side effect. |
+| UI-P5-APPROVAL-STORE | Provide durable, versioned approval inbox records backed by immutable policy snapshots and expiry. | Existing PolicyGates; SQLite per-project state under D-119. | P1 | pending | Current PolicyGates pending map is process-local. Do not present it as durable or implement a second policy authority. |
+| UI-P5-APPROVAL-DECISION | Implement actor-attributed approve/deny compare-and-set, expiry/stale rejection and append-only audit. | UI-P5-APPROVAL-STORE. | P1 | pending | Preserve hard denials and existing policy decisions; stale or unknown approvals fail closed. |
+| UI-P6-SESSION-INDEX | Add bounded session discovery using a durable index/cursor; no full directory enumeration or materialized ID list. | SessionLog and D-119 persistence contracts. | P1 | pending | Current JsonlStore.list() materializes readdir results. Requires a bounded index strategy and restart/cross-process consistency tests. |
+| UI-P6-EVENT-RANGE | Add byte-bounded, indexed event range reads and opaque cursor paging. | UI-P6-SESSION-INDEX. | P1 | pending | Current JSONL readRange() streams from the beginning, so page size alone does not bound I/O. |
+| UI-P6-SESSION-OPS | Expose detail, resume and fork through existing SessionLog operations with strict per-session authorization and limits. | UI-P6-SESSION-INDEX; UI-P6-EVENT-RANGE. | P2 | pending | Fork currently reads the complete source session. Bound/correct the operation before exposing it for large histories. |
+| UI-P6-MEMORY | Expose bounded episode and semantic search/page views with actor grants and provenance. | Existing Memory/MemorySemantic page APIs and session index. | P1 | pending | Never widen actor scope. Verify page methods and source references against current implementation before adding routes. |
+| UI-P6-COMPACTION | Expose compaction state and failure details without unbounded history reads or secret-bearing payloads. | Memory compaction owner. | P2 | pending | Confirm the existing status API and redact all user/model/file content. |
+| UI-P5-P6-VERIFY | Focused, integration, cross-process, restart, concurrency, security, type/lint/docs and full CI verification. | All implementation loops. | P1 | pending | GitHub Actions only under D-117. Browser/accessibility and Vercel acceptance remain deferred by owner instruction. |
+
+### Non-goals and guardrails
+
+- Keep PR #230 draft and unmerged. This task uses a separate branch based on its current head.
+- Do not expose arbitrary tool execution or enable `COMMAND_TOOL`.
+- Do not claim task/approval persistence until it is backed by the existing SQLite project store and cross-process tests.
+- Do not expose session APIs until both enumeration and event I/O are bounded, including cold-start/rebuild behavior.
+- Preserve immutable policy approval snapshots, hard denials, budget reservations, actor grants, redaction, and project isolation.
+- Keep browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel acceptance pending.
+
