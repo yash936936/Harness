@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -60,11 +60,17 @@ let doctor: DoctorSnapshot | undefined
 let providerSetup: ProviderSetupStatus | undefined
 let providerTest: ProviderTestResponse | undefined
 let providerSetupMessage = ''
+let memoryEpisodes: MemoryEpisodeItem[] | undefined
+let memoryNextCursor: string | undefined
+let memoryCompaction: MemoryCompactionSnapshot | undefined
+let memoryLoading = false
+let memoryError = ''
 const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
 const router = createHistoryRouter(nav, history, location, (id) => {
   current = id;
   render();
+  if (id === 'memory') void refreshMemory();
 });
 
 function escapeHtml(value: string): string {
@@ -93,6 +99,7 @@ function renderOverview(): string {
     ['Budget usage', budgets ? (budgets.configured ? `Requests today: ${budgets.status!.requests.day.used}${budgets.status!.requests.day.hard === undefined ? '' : ` / ${budgets.status!.requests.day.hard}`}.` : 'No model budget gate is configured.') : 'Budget status is unavailable.', 'budgets'],
     ['Diagnostics', doctor ? `Credential store: ${doctor.credentials.active}. ${doctor.rateLimit ? `Local limiter: ${doctor.rateLimit.requestsInWindow === undefined ? 'shared-window usage unavailable' : `${doctor.rateLimit.requestsInWindow}/${doctor.rateLimit.perMinute} requests in 60 seconds`}, ${doctor.rateLimit.inFlight}/${doctor.rateLimit.maxConcurrent} in flight, ${doctor.rateLimit.pending}/${doctor.rateLimit.maxPending} waiting${doctor.rateLimit.shared ? '; shared-store counts are not included' : ''}.` : 'No model rate limiter is configured.'}` : 'Doctor diagnostics are unavailable.', 'doctor'],
     ['Session history', capabilities?.routes.sessions ? 'Session history route is available.' : 'Session history route is not exposed.', 'sessions'],
+    ['Memory episodes', capabilities?.routes.memoryEpisodes ? 'Persisted episode pages and source references are available.' : 'Memory episode route is not exposed.', 'memoryEpisodes'],
   ];
   return `
     <section class="welcome hero-statement">
@@ -112,7 +119,7 @@ function renderOverview(): string {
         return `<article class="service-card"><div class="service-top"><span class="service-icon">◇</span><span class="service-state">${available ? 'Available' : 'Not exposed'}</span></div><h4>${name}</h4><p>${escapeHtml(detail)}</p><code>GET /api/v1/${endpoint}</code></article>`;
       }).join('')}
     </section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, and budgets are read-only snapshots. Provider connection tests are available in Setup. Tool execution, tasks, approvals, sessions, memory, and workspaces remain unavailable.</p></div></section>`;
+    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, and budgets are read-only snapshots. Provider connection tests are available in Setup. Tool execution, tasks, approvals, sessions, and workspaces remain unavailable. Memory exposes read-only episodic pages and process-local automatic-compaction status; semantic search is not configured.</p></div></section>`;
 }
 
 function renderUnavailable(id: string): string {
@@ -120,6 +127,50 @@ function renderUnavailable(id: string): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ${escapeHtml(id.toUpperCase())}</p><h2>${escapeHtml(selected?.label ?? 'Page')}</h2><p class="muted">${escapeHtml(descriptions[id] ?? '')}</p></section>
     <section class="empty-state"><div class="empty-icon">⌁</div><h3>This feature is not available yet</h3><p>${escapeHtml(proposedEndpoints[id] ?? 'This route is not part of the Harness UI.')}. The page will become interactive only after its server contract, authorization, service wiring, and tests are complete.</p><span class="pill">Not implemented</span></section>`;
+}
+
+function renderMemory(): string {
+  if (memoryLoading && !memoryEpisodes) return `<section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory</h2><p class="muted">Persisted episode history and source references.</p></section><section class="empty-state"><h3>Loading memory</h3><p>Reading a bounded episode page from the active project store.</p></section>`;
+  if (memoryError && !memoryEpisodes) return `<section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory</h2><p class="muted">Persisted episode history and source references.</p></section><section class="empty-state"><h3>Memory unavailable</h3><p>${escapeHtml(memoryError)}</p><button class="button button-secondary" data-memory-retry>Retry</button></section>`;
+  const rows = (memoryEpisodes ?? []).map((episode) => `
+    <article class="memory-entry">
+      <div class="memory-entry-top"><span class="pill">${escapeHtml(episode.outcome)}</span><time datetime="${escapeHtml(episode.ts)}">${escapeHtml(new Date(episode.ts).toLocaleString())}</time></div>
+      <h3>${escapeHtml(episode.task)}</h3>
+      <p>${escapeHtml(episode.result)}</p>
+      <div class="memory-provenance"><span>Session <code>${escapeHtml(episode.sessionId)}</code></span><span>Events ${episode.fromSeq}–${episode.toSeq}</span><span>${episode.steps} steps · ${episode.toolCalls} tool calls</span></div>
+      ${episode.lesson ? `<p class="memory-lesson"><strong>Lesson:</strong> ${escapeHtml(episode.lesson)}</p>` : ''}
+    </article>`).join('');
+  const compaction = memoryCompaction?.lastRun
+    ? `Last automatic compaction: ${escapeHtml(memoryCompaction.lastRun.status)} at ${escapeHtml(memoryCompaction.lastRun.ts)}. Examined ${memoryCompaction.lastRun.examined ?? 0}, promoted ${memoryCompaction.lastRun.promoted ?? 0}, failed ${memoryCompaction.lastRun.failed ?? 0}.${memoryCompaction.lastRun.error ? ` Error: ${escapeHtml(memoryCompaction.lastRun.error)}` : ''}`
+    : 'No automatic compaction result is recorded in this process.';
+  return `
+    <section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory</h2><p class="muted">Persisted episode history with source session and event-sequence provenance. Pages are limited to 25 entries.</p></section>
+    <section class="section-heading"><div><p class="eyebrow">01 / EPISODIC MEMORY</p><h3>Recent episodes</h3></div><span class="subtle">${memoryEpisodes?.length ?? 0} in this page</span></section>
+    ${memoryError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Page refresh failed</strong><p>${escapeHtml(memoryError)}</p></div></section>` : ''}
+    ${rows || '<section class="empty-state"><h3>No episodes recorded</h3><p>Episodes appear after an agent turn is recorded by the memory service.</p></section>'}
+    <div class="memory-pagination">${memoryNextCursor ? '<button class="button button-secondary" data-memory-next>Load next page</button>' : '<span class="subtle">No further episodes</span>'}</div>
+    <section class="section-heading"><div><p class="eyebrow">02 / COMPACTION</p><h3>Compaction status</h3></div></section>
+    <section class="notice"><span class="notice-mark">i</span><div><strong>Process-local status</strong><p>${compaction} This status covers automatic compaction in the current Harness UI process only and resets on restart.</p></div></section>`;
+}
+
+async function refreshMemory(cursor?: string): Promise<void> {
+  memoryLoading = true;
+  memoryError = '';
+  if (!memoryEpisodes) render();
+  try {
+    const [page, compaction] = await Promise.all([
+      api.getMemoryEpisodes({ limit: 25, ...(cursor ? { cursor } : {}) }),
+      api.getMemoryCompaction(),
+    ]);
+    memoryEpisodes = cursor ? [...(memoryEpisodes ?? []), ...page.items] : page.items;
+    memoryNextCursor = page.nextCursor;
+    memoryCompaction = compaction;
+  } catch (error) {
+    memoryError = error instanceof ApiClientError ? error.message : 'The memory API could not be reached.';
+  } finally {
+    memoryLoading = false;
+    render();
+  }
 }
 
 function renderTools(): string {
@@ -261,6 +312,7 @@ function render(): void {
   const title = selected?.label ?? 'Not found';
   const content = current === 'overview' ? renderOverview()
     : current === 'setup' ? renderSetup()
+    : current === 'memory' ? renderMemory()
     : current === 'tools' ? renderTools()
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
@@ -294,6 +346,10 @@ function render(): void {
       if (target) router.navigate(target);
     });
   });
+  app!.querySelector<HTMLButtonElement>('[data-memory-next]')?.addEventListener('click', () => {
+    if (memoryNextCursor && !memoryLoading) void refreshMemory(memoryNextCursor);
+  });
+  app!.querySelector<HTMLButtonElement>('[data-memory-retry]')?.addEventListener('click', () => { void refreshMemory(); });
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
     void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
   });
@@ -355,3 +411,4 @@ window.addEventListener('popstate', () => router.syncFromLocation());
 
 render();
 void checkHealth();
+if (current === 'memory') void refreshMemory();
