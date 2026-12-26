@@ -191,3 +191,15 @@ footer span:last-child { color: var(--harness-color-ink-faint); }
 .tool-card h3 { min-width: 0; margin: 0; overflow-wrap: anywhere; font: 650 14px var(--font-sans); }
 .tool-card p { margin: 11px 0 0; color: var(--harness-color-ink-muted); font: 12px/1.65 var(--font-sans); overflow-wrap: anywhere; }
 @media (max-width: 720px) { .tool-grid { grid-template-columns: 1fr; } }
+
+
+.memory-entry { min-width: 0; padding: 20px 0; border-top: 1px solid var(--harness-color-hairline); }
+.memory-entry-top { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 11px; }
+.memory-entry-top .pill { margin: 0; }
+.memory-entry time, .memory-provenance { color: var(--harness-color-ink-subtle); font: 11px var(--font-sans); }
+.memory-entry h3 { margin: 0; font: 650 15px/1.45 var(--font-sans); overflow-wrap: anywhere; }
+.memory-entry > p { max-width: 900px; margin: 9px 0 0; color: var(--harness-color-ink-muted); font: 13px/1.7 var(--font-sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-provenance { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 13px; }
+.memory-provenance code { overflow-wrap: anywhere; }
+.memory-entry .memory-lesson { padding-left: 12px; border-left: 2px solid var(--harness-color-primary); }
+.memory-pagination { display: flex; justify-content: center; padding: 20px 0 30px; }
