@@ -5,7 +5,7 @@ import type { Context } from 'cordis'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SQLiteTaskStore } from '../src/server/task-store.js'
 import { SQLiteSessionIndexStore } from '../src/server/session-index-store.js'
-import { createTaskMutationRoutes, createTaskReadRoutes, summarizeTaskSessionEvent } from '../src/server/task-routes.js'
+import { createTaskMutationRoutes, createTaskReadRoutes, reconcileSessionIndex, summarizeTaskSessionEvent } from '../src/server/task-routes.js'
 
 const dirs: string[] = []
 const temp = () => {
@@ -141,6 +141,24 @@ describe('task API routes', () => {
     })).rejects.toThrow(/shutting down/)
     expect(runtime.activeCreations).toBe(0)
     await expect(store.page('project-a')).resolves.toMatchObject({ items: [] })
+  })
+
+  it('reconciles from the stored byte checkpoint and refuses legacy unbounded scans', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    const first = { sessionId: 'session-a', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }
+    const second = { sessionId: 'session-a', seq: 2, ts: '2026-12-27T10:00:01.000Z', type: 'future.event', data: { secret: 'not indexed' } }
+    await store.append('project-a', first, {}, 100)
+    let readArgs: unknown[] = []
+    const ctx = { log: { readRange: async (...args: unknown[]) => { readArgs = args; return [second] } } } as unknown as Context
+    await expect(reconcileSessionIndex(ctx, store, 'project-a', 'session-a', 1)).resolves.toBe(1)
+    expect(readArgs).toEqual(['session-a', 2, 2, 100])
+    const expectedOffset = 100 + Buffer.byteLength(JSON.stringify(second), 'utf8') + 1
+    await expect(store.getCheckpoint('project-a', 'session-a')).resolves.toEqual({ lastSeq: 2, nextByteOffset: expectedOffset })
+
+    const legacy = new SQLiteSessionIndexStore(join(temp(), 'legacy.sqlite'))
+    await legacy.append('project-a', { ...first, sessionId: 'legacy-session' }, {})
+    await expect(reconcileSessionIndex(ctx, legacy, 'project-a', 'legacy-session', 1))
+      .rejects.toThrow(/no byte offset/)
   })
 
   it('rejects malformed cancel versions before storage access', () => {
