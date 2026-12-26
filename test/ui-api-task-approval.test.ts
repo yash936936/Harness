@@ -29,6 +29,17 @@ describe('typed task and approval API client', () => {
     expect(String(fetcher.mock.calls[1]?.[0])).toContain(encodeURIComponent(task.id))
   })
 
+  it('parses bounded task timeline events and sequence cursors', async () => {
+    const event = { seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'tool.call', actor: 'agent', summary: { name: 'write_file', ok: true } }
+    const api = createApiClient(async () => json({ data: { items: [event], nextAfterSeq: 1 } }))
+    await expect(api.getTaskEvents(task.id, { limit: 25 })).resolves.toMatchObject({
+      items: [{ seq: 1, type: 'tool.call', summary: { name: 'write_file', ok: true } }],
+      nextAfterSeq: 1,
+    })
+    const malformed = createApiClient(async () => json({ data: { items: [{ ...event, summary: { input: { secret: 'not-allowed' } } }] } }))
+    await expect(malformed.getTaskEvents(task.id)).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('parses pending approval pages without trusting malformed records', async () => {
     const approval = {
       id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc',
