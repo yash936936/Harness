@@ -98,6 +98,7 @@ function renderOverview(): string {
     ['Budget usage', budgets ? (budgets.configured ? `Requests today: ${budgets.status!.requests.day.used}${budgets.status!.requests.day.hard === undefined ? '' : ` / ${budgets.status!.requests.day.hard}`}.` : 'No model budget gate is configured.') : 'Budget status is unavailable.', 'budgets'],
     ['Diagnostics', doctor ? `Credential store: ${doctor.credentials.active}. ${doctor.rateLimit ? `Local limiter: ${doctor.rateLimit.requestsInWindow === undefined ? 'shared-window usage unavailable' : `${doctor.rateLimit.requestsInWindow}/${doctor.rateLimit.perMinute} requests in 60 seconds`}, ${doctor.rateLimit.inFlight}/${doctor.rateLimit.maxConcurrent} in flight, ${doctor.rateLimit.pending}/${doctor.rateLimit.maxPending} waiting${doctor.rateLimit.shared ? '; shared-store counts are not included' : ''}.` : 'No model rate limiter is configured.'}` : 'Doctor diagnostics are unavailable.', 'doctor'],
     ['Session history', capabilities?.routes.sessions ? 'Session history route is available.' : 'Session history route is not exposed.', 'sessions'],
+    ['Memory episodes', capabilities?.routes.memoryEpisodes ? 'Persisted episode pages and source references are available.' : 'Memory episode route is not exposed.', 'memoryEpisodes'],
   ];
   return `
     <section class="welcome hero-statement">
@@ -117,7 +118,7 @@ function renderOverview(): string {
         return `<article class="service-card"><div class="service-top"><span class="service-icon">◇</span><span class="service-state">${available ? 'Available' : 'Not exposed'}</span></div><h4>${name}</h4><p>${escapeHtml(detail)}</p><code>GET /api/v1/${endpoint}</code></article>`;
       }).join('')}
     </section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, and budgets are read-only snapshots. Provider connection tests are available in Setup. Tool execution, tasks, approvals, sessions, memory, and workspaces remain unavailable.</p></div></section>`;
+    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, and budgets are read-only snapshots. Provider connection tests are available in Setup. Tool execution, tasks, approvals, sessions, and workspaces remain unavailable. Memory exposes read-only episodic pages and process-local automatic-compaction status; semantic search is not configured.</p></div></section>`;
 }
 
 function renderUnavailable(id: string): string {
@@ -146,7 +147,7 @@ function renderMemory(): string {
     <section class="section-heading"><div><p class="eyebrow">01 / EPISODIC MEMORY</p><h3>Recent episodes</h3></div><span class="subtle">${memoryEpisodes?.length ?? 0} in this page</span></section>
     ${memoryError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Page refresh failed</strong><p>${escapeHtml(memoryError)}</p></div></section>` : ''}
     ${rows || '<section class="empty-state"><h3>No episodes recorded</h3><p>Episodes appear after an agent turn is recorded by the memory service.</p></section>'}
-    <div class="memory-pagination">${memoryNextCursor ? '<button class="secondary-button" data-memory-next>Load next page</button>' : '<span class="subtle">No further episodes</span>'}</div>
+    <div class="memory-pagination">${memoryNextCursor ? '<button class="button button-secondary" data-memory-next>Load next page</button>' : '<span class="subtle">No further episodes</span>'}</div>
     <section class="section-heading"><div><p class="eyebrow">02 / COMPACTION</p><h3>Compaction status</h3></div></section>
     <section class="notice"><span class="notice-mark">i</span><div><strong>Process-local status</strong><p>${compaction} This status covers automatic compaction in the current Harness UI process only and resets on restart.</p></div></section>`;
 }
