@@ -413,11 +413,13 @@ function renderTasks(): string {
     <section class="panel task-detail">
       <div class="section-heading"><div><p class="eyebrow">TASK DETAIL</p><h3>${escapeHtml(taskSelected.status.replace('_', ' '))}</h3></div><span class="pill">v${taskSelected.version}</span></div>
       <p>${escapeHtml(taskSelected.prompt)}</p>
+      ${taskSelected.promptTruncated ? '<p class="muted">The prompt preview was clipped at the API response limit. The stored task record remains unchanged.</p>' : ''}
       <div class="memory-provenance"><span>Task <code>${escapeHtml(taskSelected.id)}</code></span><span>Session <code>${escapeHtml(taskSelected.sessionId)}</code></span></div>
       <div class="memory-provenance"><span>Created ${escapeHtml(new Date(taskSelected.createdAt).toLocaleString())}</span><span>Updated ${escapeHtml(new Date(taskSelected.updatedAt).toLocaleString())}</span></div>
       ${taskSelected.provider ? `<p class="muted">Provider: ${escapeHtml(taskSelected.provider)} ${taskSelected.model ? `· ${escapeHtml(taskSelected.model)}` : ''}</p>` : ''}
       ${taskSelected.result ? `<pre class="task-output">${escapeHtml(taskSelected.result)}</pre>` : ''}
-      ${taskSelected.error ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p></div></section>` : ''}
+      ${taskSelected.resultTruncated ? '<p class="muted">The stored result exceeds the response preview limit and is shown partially.</p>' : ''}
+      ${taskSelected.error ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p>${taskSelected.errorTruncated ? '<p>The error detail was clipped at the API response limit.</p>' : ''}</div></section>` : ''}
       ${['queued', 'running'].includes(taskSelected.status) ? `<button class="button button-danger" type="button" data-task-cancel ${taskCancelling ? 'disabled' : ''}>${taskCancelling ? 'Cancelling…' : 'Cancel task'}</button>` : ''}
       <div class="section-heading task-timeline-heading"><div><p class="eyebrow">EXECUTION TRACE</p><h3>Timeline</h3></div><span class="subtle">${taskEvents?.length ?? 0} events</span></div>
       ${timelineRows ? `<ol class="task-timeline">${timelineRows}</ol>` : '<p class="muted">Execution events will appear here as the task runs.</p>'}
