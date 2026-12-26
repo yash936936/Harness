@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent, type CurrentProject, type ProjectContent, type ProjectSearchResult } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent, type CurrentProject, type ProjectContent, type ProjectSearchResult, type WorkspaceSession, type WorkspaceSnapshotSummary } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -101,6 +101,11 @@ let projectFiles: ProjectContent | undefined
 let projectSearch: ProjectSearchResult | undefined
 let projectLoading = false
 let projectError = ''
+let workspaces: WorkspaceSession[] | undefined
+let workspaceSelected: WorkspaceSession | undefined
+let workspaceSnapshots: WorkspaceSnapshotSummary[] | undefined
+let workspaceError = ''
+let workspacePollTimer: number | undefined
 const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
 const router = createHistoryRouter(nav, history, location, (id) => {
@@ -110,10 +115,12 @@ const router = createHistoryRouter(nav, history, location, (id) => {
   if (id !== 'tasks' && taskPollTimer !== undefined) { window.clearTimeout(taskPollTimer); taskPollTimer = undefined; }
   if (id !== 'approvals' && approvalPollTimer !== undefined) { window.clearTimeout(approvalPollTimer); approvalPollTimer = undefined; }
   if (id !== 'sessions' && sessionPollTimer !== undefined) { window.clearTimeout(sessionPollTimer); sessionPollTimer = undefined; }
+  if (id !== 'workspaces' && workspacePollTimer !== undefined) { window.clearTimeout(workspacePollTimer); workspacePollTimer = undefined; }
   if (id === 'tasks') void refreshTasks();
   if (id === 'approvals') void refreshApprovals();
   if (id === 'sessions') void refreshSessions();
   if (id === 'projects') void refreshProject();
+  if (id === 'workspaces') void refreshWorkspaces();
 });
 
 function escapeHtml(value: string): string {
@@ -755,6 +762,66 @@ async function handleProjectSearch(event: SubmitEvent, form: HTMLFormElement): P
   }
 }
 
+function renderWorkspaces(): string {
+  if (capabilities && !capabilities.routes.workspaces) return renderUnavailable('workspaces')
+  const rows = (workspaces ?? []).map((workspace) =>
+    '<button type="button" class="task-row ' + (workspaceSelected?.workspaceId === workspace.workspaceId ? 'selected' : '') + '" data-workspace-select="' + escapeHtml(workspace.workspaceId) + '">' +
+      '<span class="task-row-main"><strong>' + escapeHtml(workspace.workspaceId) + '</strong><small>' + escapeHtml(workspace.provider) + ' · ' + escapeHtml(workspace.state) + '</small></span>' +
+      '<span class="pill">' + escapeHtml(workspace.state) + '</span></button>'
+  ).join('')
+  const snapshots = (workspaceSnapshots ?? []).map((snapshot) =>
+    '<article class="approval-history-row"><div><strong>' + escapeHtml(snapshot.snapshotId) + '</strong><span class="pill">' + snapshot.fileCount + ' files</span></div>' +
+      '<p>' + snapshot.totalBytes.toLocaleString() + ' bytes · ' + snapshot.entryCount + ' entries</p>' +
+      '<small>' + escapeHtml(new Date(snapshot.createdAt).toLocaleString()) + '</small><p><code>' + escapeHtml(snapshot.manifestSha256) + '</code></p></article>'
+  ).join('')
+  const detail = workspaceSelected
+    ? '<section class="panel task-detail"><div class="section-heading"><div><p class="eyebrow">WORKSPACE DETAIL</p><h3>Lifecycle and lease</h3></div><span class="pill">' + escapeHtml(workspaceSelected.state) + '</span></div>' +
+      '<div class="memory-provenance"><span>Provider ' + escapeHtml(workspaceSelected.provider) + '</span><span>Task ' + escapeHtml(workspaceSelected.taskId) + '</span></div>' +
+      '<div class="memory-provenance"><span>Session ' + escapeHtml(workspaceSelected.sessionId) + '</span><span>Owner ' + escapeHtml(workspaceSelected.ownerId) + '</span></div>' +
+      '<div class="memory-provenance"><span>Lease ' + escapeHtml(workspaceSelected.leaseId ?? 'not assigned') + '</span><span>Fence ' + (workspaceSelected.fencingToken ?? '—') + '</span></div>' +
+      '<div class="memory-provenance"><span>Created ' + escapeHtml(new Date(workspaceSelected.createdAt).toLocaleString()) + '</span><span>Expires ' + escapeHtml(new Date(workspaceSelected.expiresAt).toLocaleString()) + '</span></div>' +
+      '<section class="panel approval-history"><div class="section-heading"><div><p class="eyebrow">SNAPSHOT METADATA</p><h3>Snapshots</h3></div><span class="subtle">' + (workspaceSnapshots?.length ?? 0) + ' loaded</span></div>' +
+      (snapshots || '<p class="muted">No persisted snapshot manifests are recorded for this workspace.</p>') + '</section>' +
+      '<p class="muted">This view is read-only. Provider transfer, restore, conflict resolution, and atomic apply remain unavailable until a workspace provider advertises and passes those capabilities.</p></section>'
+    : '<section class="empty-state"><h3>Select a workspace</h3><p>Inspect lifecycle state, lease fencing, and persisted snapshot metadata.</p></section>'
+  return '<section class="page-intro"><p class="eyebrow">HARNESS / WORKSPACES</p><h2>Workspace control</h2><p class="muted">Read-only view of durable workspace sessions and validated snapshot manifests. No remote transfer or restore action is implied by stored metadata.</p></section>' +
+    (workspaceError ? '<section class="notice"><span class="notice-mark">!</span><div><strong>Workspace data unavailable</strong><p>' + escapeHtml(workspaceError) + '</p></div></section>' : '') +
+    '<section class="task-layout"><section class="panel task-list"><div class="section-heading"><div><p class="eyebrow">01 / SESSIONS</p><h3>Workspace sessions</h3></div><span class="subtle">' + (workspaces?.length ?? 0) + ' loaded</span></div>' +
+    (rows || '<div class="empty-state"><h3>No workspace sessions</h3><p>The active profile has no persisted workspace sessions. Transfer actions remain disabled.</p></div>') +
+    '</section>' + detail + '</section>'
+}
+
+async function refreshWorkspaces(): Promise<void> {
+  workspaceError = ''
+  try {
+    workspaces = await api.getWorkspaces()
+    if (workspaceSelected) {
+      const id = workspaceSelected.workspaceId
+      workspaceSelected = await api.getWorkspace(id)
+      workspaceSnapshots = await api.getWorkspaceSnapshots(id)
+    }
+  } catch (error) {
+    workspaceError = error instanceof ApiClientError ? error.message : 'The workspace API could not be reached.'
+  } finally {
+    render()
+    if (current === 'workspaces') {
+      if (workspacePollTimer !== undefined) window.clearTimeout(workspacePollTimer)
+      workspacePollTimer = window.setTimeout(() => { workspacePollTimer = undefined; void refreshWorkspaces() }, 5_000)
+    } else if (workspacePollTimer !== undefined) { window.clearTimeout(workspacePollTimer); workspacePollTimer = undefined; }
+  }
+}
+
+async function selectWorkspace(id: string): Promise<void> {
+  try {
+    workspaceSelected = await api.getWorkspace(id)
+    workspaceSnapshots = await api.getWorkspaceSnapshots(id)
+    workspaceError = ''
+  } catch (error) {
+    workspaceError = error instanceof ApiClientError ? error.message : 'Workspace details could not be loaded.'
+  }
+  render()
+}
+
 function renderNotFound(): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ROUTE</p><h2>Page not found</h2><p class="muted">This URL does not match a Harness UI route.</p></section>
@@ -771,6 +838,7 @@ function render(): void {
     : current === 'approvals' ? renderApprovals()
     : current === 'sessions' ? renderSessions()
     : current === 'projects' ? renderProjects()
+    : current === 'workspaces' ? renderWorkspaces()
     : current === 'tools' ? renderTools()
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
@@ -825,6 +893,7 @@ function render(): void {
   app!.querySelector<HTMLButtonElement>('[data-session-events-next]')?.addEventListener('click', () => { if (sessionSelected && sessionEventsNextAfterSeq !== undefined) void loadSessionEvents(sessionSelected.sessionId, sessionEventsNextAfterSeq); });
   app!.querySelector<HTMLFormElement>('#project-files-form')?.addEventListener('submit', (event) => { void handleProjectFiles(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
   app!.querySelector<HTMLFormElement>('#project-search-form')?.addEventListener('submit', (event) => { void handleProjectSearch(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
+  app!.querySelectorAll<HTMLElement>('[data-workspace-select]').forEach((element) => element.addEventListener('click', () => { void selectWorkspace(element.dataset.workspaceSelect ?? ''); }));
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
     void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
