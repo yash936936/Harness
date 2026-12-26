@@ -284,7 +284,7 @@ export class LocalApiServer {
     const contentType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase()
     if (contentType !== 'application/json') throw new ApiError(415, 'unsupported_media_type', 'application/json is required')
     const declared = request.headers['content-length']
-    if (declared !== undefined && (!/^\\d+$/.test(declared) || Number(declared) > this.maxBodyBytes)) {
+    if (declared !== undefined && (!/^\d+$/.test(declared) || Number(declared) > this.maxBodyBytes)) {
       throw new ApiError(413, 'payload_too_large', 'request body exceeds the configured limit')
     }
 
