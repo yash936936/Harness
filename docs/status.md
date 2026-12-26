@@ -422,3 +422,7 @@ Active follow-on branch: feat/ui-phase5-task-approval-api (open PR #234; based o
 - Updated Overview to report the implemented Projects and read-only Workspaces surfaces and removed stale messaging that sessions/workspaces were unavailable.
 - Reconciled `docs/WEB-UI-ROADMAP.md` with current Phase 5–8 source implementation and explicitly retained blockers: workspace transfer/restore/conflict-safe apply, evaluation scoring and durable evaluation run history, semantic memory search without embeddings, and browser/accessibility/Vercel acceptance.
 - PR #234 remains open and unmerged. Latest CI must pass on the latest head. The observed Vercel status was a build-rate-limit failure and is not accepted as deployment or browser evidence. No host commands were run.
+
+## 2026-12-27 PR #234 review corrections
+
+Resolved the six inline review findings with source/documentation changes: single-instance project UI lock before recovery; tracked task worker abort/drain before context teardown; per-session (1,000) and per-project (20,000) event-index retention with truncation boundary; polling preserves loaded task/session/approval pages; task/project text and evaluation label samples now disclose response clipping; and the local API operator guide describes the current routes. Added regression coverage for task worker tracking/truncation, session retention, evaluation sample bounds, project retrieval clipping and memory filters. PR #234 remains open/unmerged. Latest full CI is pending; Vercel reports a build-rate-limit failure and is not browser acceptance.
