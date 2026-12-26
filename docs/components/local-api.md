@@ -22,10 +22,10 @@ The `harness ui` CLI command boots the coding profile once, serves the built `di
 - A supplied Origin must exactly match the loopback origin. Mutation routes always require it.
 - Mutation routes require `x-harness-session`, compared with a per-process random token using constant-time comparison.
 - No CORS headers are emitted. Responses are no-store and use `nosniff`.
-- Response objects are depth-, node-, collection-, and string-bounded; sensitive-key names are removed. The active profile's redactor is injected.
+- Response objects are depth-, node-, collection-, and string-bounded; sensitive-key names are removed. The active profile's redactor is injected. The sanitizer caps strings at 4,096 characters and arrays/objects at 100 entries. Task and project DTOs expose explicit text-truncation flags; evaluation readiness returns at most 100 label details plus full aggregate counts.
 - Read-route query strings are accepted only after a 2 KiB total ceiling, eight-parameter ceiling, duplicate-key rejection, 32-character key ceiling, and 1 KiB per-value ceiling. Built-in health/capability/session routes, mutation routes, and static assets reject query strings. Route handlers validate their own parameter names and values.
 - Tool activity is a 100-entry in-memory snapshot with no inputs/outputs. The memory episode route returns at most 40 indexed episodes per request, with bounded field lengths and source session/event-sequence references. The UI uses 25-item pages. The memory path is project-local at `.harness/memory`; compaction status is explicitly process-local and automatic-only.
-- Session discovery uses the SQLite session index and bounded event pages. The JSONL log remains the source of truth; historical sessions are not automatically backfilled. The index is a rebuildable projection and is bounded per session. Event summaries are allowlisted metadata only.
+- Session discovery uses the SQLite session index and bounded event pages. The JSONL log remains the source of truth; historical sessions are not automatically backfilled. The index is a rebuildable projection capped at 1,000 events per session and 20,000 events per project; event pages disclose the retained-history boundary. Event summaries are allowlisted metadata only.
 - Route handlers remain responsible for service-level authorization, domain validation, policy gates, and bounded pagination.
 
 ## Known limits
