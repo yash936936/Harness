@@ -38,6 +38,21 @@ describe('bundle-session-log', () => {
     expect(observed[0]).toMatchObject({ type: 'tool.call', data: { secret: '[REDACTED]' } })
   })
 
+  it('provides byte checkpoints to listeners and reads only the requested tail range', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slog-offsets-'))
+    const ctx = await boot({ path: dir })
+    const checkpoints: Array<{ byteOffset: number; nextByteOffset: number }> = []
+    ctx.log.addListener((_event, metadata) => { if (metadata) checkpoints.push(metadata) })
+    await ctx.log.append('offset-session', 'first', { text: 'before checkpoint' })
+    await ctx.log.append('offset-session', 'second', { text: 'after checkpoint' })
+    expect(checkpoints).toHaveLength(2)
+    expect(checkpoints[0]!.byteOffset).toBe(0)
+    expect(checkpoints[1]!.byteOffset).toBe(checkpoints[0]!.nextByteOffset)
+    await expect(ctx.log.readRange('offset-session', 2, 2, checkpoints[0]!.nextByteOffset))
+      .resolves.toMatchObject([{ seq: 2, type: 'second' }])
+    await rm(dir, { recursive: true, force: true })
+  })
+
   it('fails the append when a required durable projection listener fails', async () => {
     const ctx = await boot({ memory: true })
     ctx.log.addListener(() => { throw new Error('projection unavailable') })
