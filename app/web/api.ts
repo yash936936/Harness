@@ -371,7 +371,10 @@ function parseTask(value: unknown): TaskRecord {
       (value.provider !== undefined && typeof value.provider !== 'string') ||
       (value.model !== undefined && typeof value.model !== 'string') ||
       (value.result !== undefined && (typeof value.result !== 'string' || value.result.length > 16_000)) ||
-      (value.error !== undefined && (typeof value.error !== 'string' || value.error.length > 2_000))) {
+      (value.error !== undefined && (typeof value.error !== 'string' || value.error.length > 4_096)) ||
+      (value.promptTruncated !== undefined && typeof value.promptTruncated !== 'boolean') ||
+      (value.resultTruncated !== undefined && typeof value.resultTruncated !== 'boolean') ||
+      (value.errorTruncated !== undefined && typeof value.errorTruncated !== 'boolean')) {
     throw new ApiClientError('invalid-response', 'The task endpoint returned an invalid task record.')
   }
   return value as unknown as TaskRecord
