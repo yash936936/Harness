@@ -426,3 +426,7 @@ Active follow-on branch: feat/ui-phase5-task-approval-api (open PR #234; based o
 ## 2026-12-27 PR #234 review corrections
 
 Resolved the six inline review findings with source/documentation changes: single-instance project UI lock before recovery; tracked task worker abort/drain before context teardown; per-session (1,000) and per-project (20,000) event-index retention with truncation boundary; polling preserves loaded task/session/approval pages; task/project text and evaluation label samples now disclose response clipping; and the local API operator guide describes the current routes. Added regression coverage for task worker tracking/truncation, session retention, evaluation sample bounds, project retrieval clipping and memory filters. PR #234 remains open/unmerged. Latest full CI is pending; Vercel reports a build-rate-limit failure and is not browser acceptance.
+
+## 2026-12-27 shutdown and retention hardening
+
+Task intake now closes before API teardown; in-flight task creation requests are drained before active workers are aborted and awaited. Session indexing is capped at 1,000 events per session, 20,000 events per project, and 5,000 catalog entries per project. When global retention removes every event for an old session, its empty catalog row is removed. The source JSONL log remains authoritative. Current-head CI remains pending.
