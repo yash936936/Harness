@@ -237,4 +237,5 @@ footer span:last-child { color: var(--harness-color-ink-faint); }
 .approval-history-row strong { color: var(--harness-color-ink); font: 650 12px var(--font-sans); }
 .approval-history-row p { margin: 7px 0; color: var(--harness-color-ink-muted); font: 12px/1.5 var(--font-sans); overflow-wrap: anywhere; }
 .approval-history-row small { color: var(--harness-color-ink-subtle); font: 10px var(--font-sans); }
+.button-small { margin-top: 8px; padding: 6px 9px; font-size: 10px; }
 
