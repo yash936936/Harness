@@ -1,0 +1,90 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Context } from 'cordis'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SessionLog } from '../src/bundles/session-log/index.js'
+import { ToolRegistry } from '../src/bundles/tool-registry/index.js'
+import { PolicyGates } from '../src/bundles/policy-gates/index.js'
+import { SQLiteApprovalStore } from '../src/server/approval-store.js'
+
+const dirs: string[] = []
+const temp = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'harness-policy-inbox-'))
+  dirs.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+async function boot(timeoutMs = 2_000) {
+  const dir = temp()
+  const ctx = new Context()
+  await ctx.plugin(SessionLog, { memory: true })
+  await ctx.plugin(ToolRegistry)
+  ctx.tools.register({
+    name: 'write_file',
+    description: 'write a file',
+    actionClass: 'real-fs-write',
+    inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' }, confidence: { type: 'number' } }, required: ['path', 'content', 'confidence'], additionalProperties: false },
+    execute: () => 'written',
+  })
+  const store = new SQLiteApprovalStore(join(dir, 'state.sqlite'))
+  await ctx.plugin(PolicyGates, {
+    projectRoot: '/project',
+    approvalTimeoutMs: timeoutMs,
+    approvalStore: store,
+    approvalProjectId: 'project-a',
+    approvalOwnerId: 'process-a',
+  })
+  return { ctx, dir }
+}
+
+async function until(predicate: () => boolean, timeoutMs = 2_000) {
+  const started = Date.now()
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out waiting for approval')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+describe('durable PolicyGates approval integration', () => {
+  it('persists the immutable approval before exposing it and resolves with compare-and-set', async () => {
+    const { ctx } = await boot()
+    const call = ctx.tools.call('write_file', { path: 'src/a.ts', content: 'x', confidence: 0.2 }, { sessionId: 'session-a' })
+    await until(() => ctx.policy.pending().length === 1)
+    const page = await ctx.policy.approvalPage()
+    expect(page.items).toHaveLength(1)
+    const approval = page.items[0]!
+    expect(approval).toMatchObject({ status: 'pending', version: 1, request: { tool: 'write_file', sessionId: 'session-a' } })
+    await expect(ctx.policy.resolvePersisted(approval.request.id, 2, { approve: true, by: 'owner' })).rejects.toThrow(/stale/)
+    await ctx.policy.resolvePersisted(approval.request.id, approval.version, { approve: true, by: 'owner', note: 'reviewed' })
+    await expect(call).resolves.toMatchObject({ ok: true })
+    const events = await ctx.log.read('session-a')
+    expect(events.map((event) => event.type)).toContain('approval.pending')
+    expect(events.map((event) => event.type)).toContain('approval.resolved')
+    await expect(ctx.policy.approvalPage()).resolves.toMatchObject({ items: [] })
+  })
+
+  it('denies an approval when its deadline expires and removes it from the active inbox', async () => {
+    const { ctx, dir } = await boot(40)
+    const call = ctx.tools.call('write_file', { path: 'src/a.ts', content: 'x', confidence: 0.2 }, { sessionId: 'session-a' })
+    await expect(call).resolves.toMatchObject({ ok: false, errorKind: 'denied' })
+    await expect(ctx.policy.approvalPage()).resolves.toMatchObject({ items: [] })
+    const store = new SQLiteApprovalStore(join(dir, 'state.sqlite'))
+    const page = await store.page('project-a', 'process-a', { status: 'expired' })
+    expect(page.items).toHaveLength(1)
+    expect(page.items[0]!.status).toBe('expired')
+  })
+
+  it('does not allow the legacy synchronous resolver to bypass durable persistence', async () => {
+    const { ctx } = await boot()
+    const call = ctx.tools.call('write_file', { path: 'src/a.ts', content: 'x', confidence: 0.2 }, { sessionId: 'session-a' })
+    await until(() => ctx.policy.pending().length === 1)
+    const id = ctx.policy.pending()[0]!.id
+    expect(() => ctx.policy.resolve(id, { approve: true, by: 'owner' })).toThrow(/resolvePersisted/)
+    await ctx.policy.resolvePersisted(id, 1, { approve: false, by: 'owner' })
+    await expect(call).resolves.toMatchObject({ ok: false, errorKind: 'denied' })
+  })
+})
