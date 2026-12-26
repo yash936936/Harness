@@ -43,3 +43,12 @@ Updated 2026-11-21 against main `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #
 ## Completion reporting
 
 Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
+
+## 2026-12-26 web UI Phase 5–6 follow-on
+
+Active follow-on branch: `feat/ui-phases-5-6-memory-final`, based on latest draft PR #230 head `412d3bfcd0dedb4db9721910e8a585f35afdfd35`. PR #230 remains draft and unmerged.
+
+- Phase 6 partial: bounded episodic-memory API/UI pages and current-process automatic-compaction metadata; focused route/client tests added; CI pending.
+- Phase 6 blocked: session discovery/event paging/detail/resume/fork until a crash-consistent catalog and byte-offset index bound cold I/O and restart recovery.
+- Phase 5 blocked: durable task records/idempotency and policy-owned persistent approval inbox/CAS must be implemented on the existing per-project SQLite database before task/approval routes.
+- Browser/accessibility, live-provider, and Vercel acceptance remain deferred by owner instruction. `COMMAND_TOOL` remains disabled.
