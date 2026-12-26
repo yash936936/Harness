@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { Context } from 'cordis'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SQLiteTaskStore } from '../src/server/task-store.js'
+import { SQLiteSessionIndexStore } from '../src/server/session-index-store.js'
 import { createTaskMutationRoutes, createTaskReadRoutes, summarizeTaskSessionEvent } from '../src/server/task-routes.js'
 
 const dirs: string[] = []
@@ -60,10 +61,12 @@ describe('task API routes', () => {
   })
 
   it('validates exact create DTOs, executes through the orchestrator, and exposes durable task pages', async () => {
-    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
     const { ctx } = fakeContext()
     const controllers = new Map<string, AbortController>()
-    const routes = createTaskMutationRoutes(ctx, store, 'project-a', controllers)
+    const routes = createTaskMutationRoutes(ctx, store, 'project-a', controllers, sessions)
     const create = routes['/api/v1/tasks/create']!
     expect(create.validate({ prompt: 'Inspect the code', idempotencyKey: 'request-1' })).toBe(true)
     expect(create.validate({ prompt: 'Inspect the code', idempotencyKey: 'request-1', arbitraryTool: 'run_command' })).toBe(false)
@@ -79,7 +82,9 @@ describe('task API routes', () => {
   })
 
   it('aborts a running orchestrator task when the versioned cancellation route is called', async () => {
-    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
     const { ctx } = fakeContext((signal) => new Promise((_, reject) => {
       signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
     }))
@@ -101,7 +106,7 @@ describe('task API routes', () => {
   it('rejects malformed cancel versions before storage access', () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const { ctx } = fakeContext()
-    const route = createTaskMutationRoutes(ctx, store, 'project-a', new Map())['/api/v1/tasks/cancel']!
+    const route = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), new SQLiteSessionIndexStore(join(temp(), 'state.sqlite')))['/api/v1/tasks/cancel']!
     expect(route.validate({ id: 'a2e4b9f0-3a2c-4d5e-8f90-123456789abc', expectedVersion: '1' })).toBe(false)
     expect(route.validate({ id: 'not-a-uuid', expectedVersion: 1 })).toBe(false)
   })
