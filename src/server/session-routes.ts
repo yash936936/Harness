@@ -41,7 +41,7 @@ export function createSessionReadRoutes(ctx: Context, store: SQLiteSessionIndexS
       const session = await store.get(projectId, id)
       if (!session) throw new LocalApiRouteError(404, 'not_found', 'session was not found')
       const sourceLastSeq = await ctx.log.peekLastSeq(id)
-      return { session: { ...session, sourceComplete: session.lastSeq >= sourceLastSeq } }
+      return { session: { ...session, sourceComplete: session.lastSeq === sourceLastSeq } }
     },
     '/api/v1/sessions/events': async ({ request }) => {
       const query = eventQuery(request.query)
@@ -61,9 +61,9 @@ export function createSessionMutationRoutes(ctx: Context, store: SQLiteSessionIn
     const checkpoint = await store.getCheckpoint(projectId, sourceId)
     if (!checkpoint) throw new LocalApiRouteError(409, 'conflict', 'source session index is not ready for a bounded fork')
     const sourceLastSeq = await ctx.log.peekLastSeq(sourceId)
-    if (atSeq === undefined && checkpoint.lastSeq < sourceLastSeq) throw new LocalApiRouteError(409, 'conflict', 'source session index is still catching up; retry after the next indexed page')
+    if (atSeq === undefined && checkpoint.lastSeq !== sourceLastSeq) throw new LocalApiRouteError(409, 'conflict', 'source session index is still catching up; retry after the next indexed page')
     const cut = atSeq ?? checkpoint.lastSeq
-    if (cut > checkpoint.lastSeq) throw new LocalApiRouteError(409, 'conflict', 'requested fork sequence is not indexed yet')
+    if (cut > checkpoint.lastSeq || cut > sourceLastSeq) throw new LocalApiRouteError(409, 'conflict', 'requested fork sequence is not present in the indexed source history')
     try {
       const newSessionId = await ctx.log.fork(sourceId, cut)
       await reconcileSessionIndex(ctx, store, projectId, newSessionId)
