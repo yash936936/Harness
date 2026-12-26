@@ -34,7 +34,7 @@ function taskIdQuery(query: Readonly<Record<string, string>> | undefined): strin
   return value.id
 }
 
-export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, projectId: string): Readonly<Record<string, LocalApiHandler>> {
+export function createTaskReadRoutes(store: SQLiteTaskStore, projectId: string): Readonly<Record<string, LocalApiHandler>> {
   return {
     '/api/v1/tasks': async ({ request }) => {
       try {
