@@ -223,4 +223,11 @@ footer span:last-child { color: var(--harness-color-ink-faint); }
   .task-row { align-items: flex-start; }
   .task-row .pill { flex: 0 0 auto; }
 }
+.task-timeline-heading { margin: 24px 0 10px; }
+.task-timeline { display: grid; gap: 0; margin: 0 0 16px; padding: 0; list-style: none; }
+.task-timeline li { min-width: 0; padding: 13px 0; border-top: 1px solid var(--harness-color-hairline); }
+.task-event-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.task-event-head strong { color: var(--harness-color-ink); font: 650 11px var(--font-sans); overflow-wrap: anywhere; }
+.task-timeline li p { margin: 6px 0; color: var(--harness-color-ink-muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.task-timeline li small { color: var(--harness-color-ink-subtle); font: 10px var(--font-sans); }
 
