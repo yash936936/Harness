@@ -119,7 +119,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       mutationRoutes: {
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
         ...createApprovalMutationRoutes(ctx),
-        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers),
+        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore),
       },
       capabilities: () => ({
         profile: 'coding',
