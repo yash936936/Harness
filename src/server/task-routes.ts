@@ -126,11 +126,14 @@ export async function reconcileSessionIndex(
   if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 1_000) throw new RangeError('session index reconciliation batch must be from 1 to 1000')
   const resumed = await ctx.log.resume(sessionId)
   const sourceLastSeq = resumed.nextSeq - 1
-  const indexed = await store.get(projectId, sessionId)
-  const fromSeq = (indexed?.lastSeq ?? 0) + 1
+  const checkpoint = await store.getCheckpoint(projectId, sessionId)
+  const fromSeq = (checkpoint?.lastSeq ?? 0) + 1
   if (fromSeq > sourceLastSeq) return
+  if (sourceLastSeq > maxEvents && checkpoint?.nextByteOffset === undefined) {
+    throw new LocalApiRouteError(503, 'internal_error', 'session index recovery requires a byte-offset checkpoint; unbounded cold backfill is disabled')
+  }
   const toSeq = Math.min(sourceLastSeq, fromSeq + maxEvents - 1)
-  const missing = await ctx.log.readRange(sessionId, fromSeq, toSeq)
+  const missing = await ctx.log.readRange(sessionId, fromSeq, toSeq, checkpoint?.nextByteOffset)
   if (missing.length !== toSeq - fromSeq + 1) throw new Error('session index reconciliation found an incomplete source range')
   for (const event of missing) await store.append(projectId, event, summarizeTaskSessionEvent(event) ?? {})
 }
