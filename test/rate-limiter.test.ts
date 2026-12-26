@@ -94,7 +94,7 @@ describe('rate limiter: daily ceiling', () => {
     await entered
     const second = rl.run(async () => undefined)
     expect(rl.status()).toMatchObject({
-      perMinute: 7, requestsInWindow: 1, remainingInWindow: 6, perDay: 4, remainingToday: 4,
+      perMinute: 7, requestsInWindow: 1, remainingInWindow: 6, perDay: 4, remainingToday: 3,
       maxConcurrent: 1, maxPending: 2, inFlight: 1, pending: 1, shared: false,
     })
     finish?.()
