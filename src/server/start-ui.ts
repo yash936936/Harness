@@ -97,7 +97,6 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
     const savedProvider = await loadSavedProviderConfig(credentials, providerStorageKey)
     const consentStore = new FileConsentStore(join(projectRoot, '.harness', 'consent.json'))
     await taskStore.recoverInterrupted(projectId)
-    await approvalStore.expireAllPending(projectId)
     ctx = await bootProfileCoding({
       policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId },
       projectId,
