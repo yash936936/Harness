@@ -72,6 +72,8 @@ let taskLoading = false
 let taskError = ''
 let taskMessage = ''
 let taskSubmissionKey = crypto.randomUUID()
+let taskPollTimer: number | undefined
+let approvalPollTimer: number | undefined
 let approvals: ApprovalItem[] | undefined
 let approvalNextCursor: string | undefined
 let approvalLoading = false
@@ -83,6 +85,8 @@ const router = createHistoryRouter(nav, history, location, (id) => {
   current = id;
   render();
   if (id === 'memory') void refreshMemory();
+  if (id !== 'tasks' && taskPollTimer !== undefined) { window.clearTimeout(taskPollTimer); taskPollTimer = undefined; }
+  if (id !== 'approvals' && approvalPollTimer !== undefined) { window.clearTimeout(approvalPollTimer); approvalPollTimer = undefined; }
   if (id === 'tasks') void refreshTasks();
   if (id === 'approvals') void refreshApprovals();
 });
@@ -379,6 +383,10 @@ async function refreshTasks(cursor?: string): Promise<void> {
   } finally {
     taskLoading = false
     render()
+    if (current === 'tasks' && tasks?.some((task) => ['queued', 'running', 'cancel_requested'].includes(task.status))) {
+      if (taskPollTimer !== undefined) window.clearTimeout(taskPollTimer)
+      taskPollTimer = window.setTimeout(() => { taskPollTimer = undefined; void refreshTasks() }, 1_500)
+    } else if (taskPollTimer !== undefined) { window.clearTimeout(taskPollTimer); taskPollTimer = undefined; }
   }
 }
 
@@ -465,6 +473,10 @@ async function refreshApprovals(cursor?: string): Promise<void> {
   } finally {
     approvalLoading = false
     render()
+    if (current === 'approvals' && approvals?.length) {
+      if (approvalPollTimer !== undefined) window.clearTimeout(approvalPollTimer)
+      approvalPollTimer = window.setTimeout(() => { approvalPollTimer = undefined; void refreshApprovals() }, 1_500)
+    } else if (approvalPollTimer !== undefined) { window.clearTimeout(approvalPollTimer); approvalPollTimer = undefined; }
   }
 }
 
