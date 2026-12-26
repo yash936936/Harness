@@ -40,6 +40,25 @@ describe('session API routes', () => {
       .resolves.toMatchObject({ session: { sessionId: 'large-session', lastSeq: 6_001, eventCount: 1, sourceComplete: true } })
   })
 
+  it('keeps sourceComplete false when a byte-limited batch indexes fewer than the source tail', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    await store.append('project-a', { sessionId: 'large-session', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }, {}, 100)
+    await store.append('project-a', { sessionId: 'large-session', seq: 2, ts: '2026-12-27T10:00:01.000Z', type: 'tool.call', data: {} }, {}, 200)
+    const ctx = { log: { resume: async (sessionId: string) => ({ sessionId, nextSeq: 5 }), readRange: async () => [] } } as unknown as Context
+    const routes = createSessionReadRoutes(ctx, store, 'project-a')
+    await expect(routes['/api/v1/sessions/detail']!({ request: { method: 'GET', path: '/api/v1/sessions/detail', query: { sessionId: 'large-session' } } }))
+      .resolves.toMatchObject({ session: { lastSeq: 2, sourceComplete: false } })
+  })
+
+  it('refuses a default fork while the indexed source is behind the source log tail', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    await store.append('project-a', { sessionId: 'large-session', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }, {}, 100)
+    const ctx = { log: { resume: async (sessionId: string) => ({ sessionId, nextSeq: 4 }), readRange: async () => [], fork: async () => { throw new Error('fork must not run') } } } as unknown as Context
+    const routes = createSessionMutationRoutes(ctx, store, 'project-a')
+    await expect(routes['/api/v1/sessions/fork']!.handle({ request: { method: 'POST', path: '/api/v1/sessions/fork', body: { sessionId: 'large-session' } } }))
+      .rejects.toThrow(/still catching up/)
+  })
+
   it('creates a new indexed branch from a validated source sequence', async () => {
     const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
     await store.append('project-a', { sessionId: 'session-a', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }, {}, 100)
