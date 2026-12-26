@@ -62,7 +62,7 @@ describe('UI memory read routes', () => {
       request: { method: 'GET', path: '/api/v1/memory/episodes', query: { actor: 'subagent:other' } },
     })).rejects.toMatchObject({ status: 400 })
     await expect(routes['/api/v1/memory/episodes']!({
-      request: { method: 'GET', path: '/api/v1/memory/episodes', query: { limit: '101' } },
+      request: { method: 'GET', path: '/api/v1/memory/episodes', query: { limit: '41' } },
     })).rejects.toMatchObject({ status: 400 })
     expect(page).not.toHaveBeenCalled()
   })
