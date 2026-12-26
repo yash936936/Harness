@@ -2458,3 +2458,14 @@ The second PR-head typecheck repeated the fetch mock tuple failure after the fir
 **New hypothesis after the second occurrence:** the earlier replacement matched only two of the three fetcher declarations. Enumerating every `mock.calls[*][1]` assertion against its exact mock declaration found the missed site. Updated that declaration to accept optional RequestInit. No production API code was implicated.
 
 **Validation boundary:** the second failure is recorded in the failure ledger. A fresh CI run must verify the correction before logging a resolution. Browser testing remains pending by owner instruction.
+
+## DBG-187 — HTTP body framing, consent rollback, and diagnostic expectation — 2026-12-26
+
+**Severity:** P1 API correctness / P2 test correctness  
+**Status:** Corrections committed; fresh CI verification pending.
+
+CI exposed a malformed decimal Content-Length regex in local-api.ts. The source contained an escaped backslash that matched literal backslash-d rather than digits, causing valid JSON POST requests to fail as 413 and cascading into provider route tests. Corrected it to the decimal-digit regex. The cross-site fetch test also relied on Node fetch transmitting the browser-owned sec-fetch-site header; Node's fetch did not send it. The test now uses node:http directly to exercise the server check.
+
+Consent renewal race handling revoked project egress in both the generation-mismatch branch and the surrounding catch. Removed the inner revoke so the shared rollback performs it once. The rate-limit diagnostic test expected the daily quota before the active reservation; the implementation correctly counts the in-flight reservation, so the expected remaining count is now three.
+
+**Validation boundary:** Source and tests are corrected. Ubuntu typecheck/build/lint passed on the previous CI head, but the full test suite failed with these findings. Windows jobs were still running at the time of review. A new complete matrix is required. Browser acceptance remains pending by owner instruction.
