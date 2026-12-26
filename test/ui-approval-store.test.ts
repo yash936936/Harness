@@ -43,9 +43,10 @@ describe('SQLite policy approval store', () => {
 
   it('stores an immutable bounded snapshot and isolates inbox pages by project and owner', async () => {
     const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => 1_500 })
-    const snapshot = request()
+    const mutableInput = { path: 'src/example.ts', content: 'example' }
+    const snapshot = { ...request(), input: mutableInput }
     await store.create('project-a', 'owner-a', snapshot, new Date(10_000).toISOString())
-    snapshot.input = { changed: true }
+    mutableInput.content = 'changed after persistence'
     await store.create('project-a', 'owner-a', request('approval-2'), new Date(10_000).toISOString())
     await store.create('project-a', 'owner-b', request('approval-3'), new Date(10_000).toISOString())
     await store.create('project-b', 'owner-a', request('approval-4'), new Date(10_000).toISOString())
