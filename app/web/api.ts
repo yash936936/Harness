@@ -56,7 +56,7 @@ export interface CurrentProject { projectId: string; name: string; profile: stri
 export interface ProjectContent { path: string; content: string; truncated: boolean; bounded: true }
 export interface ProjectSearchResult extends ProjectContent { query: string; k: number }
 
-export interface IndexedSession { sessionId: string; createdAt: string; updatedAt: string; lastSeq: number; eventCount: number; lastEventType: string }
+export interface IndexedSession { sessionId: string; createdAt: string; updatedAt: string; lastSeq: number; eventCount: number; lastEventType: string; sourceComplete?: boolean }
 export interface SessionPage { items: IndexedSession[]; nextCursor?: string }
 export interface SessionEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
 export interface SessionEventPage { items: SessionEvent[]; nextAfterSeq?: number; truncatedBeforeSeq?: number }
@@ -320,7 +320,8 @@ function parseIndexedSession(value: unknown): IndexedSession {
       typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)) ||
       typeof value.lastSeq !== 'number' || !Number.isSafeInteger(value.lastSeq) || value.lastSeq < 1 ||
       typeof value.eventCount !== 'number' || !Number.isSafeInteger(value.eventCount) || value.eventCount < 1 ||
-      typeof value.lastEventType !== 'string' || value.lastEventType.length > 128) {
+      typeof value.lastEventType !== 'string' ||
+      (value.sourceComplete !== undefined && typeof value.sourceComplete !== 'boolean') || value.lastEventType.length > 128) {
     throw new ApiClientError('invalid-response', 'The session endpoint returned an invalid session record.')
   }
   return value as unknown as IndexedSession
