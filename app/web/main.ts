@@ -316,6 +316,169 @@ async function refreshProviderSetup(): Promise<void> {
   catch { providerSetup = undefined; }
 }
 
+function renderTasks(): string {
+  if (capabilities && !capabilities.routes.tasks) return renderUnavailable('tasks')
+  const rows = (tasks ?? []).map((task) => `
+    <button type="button" class="task-row ${taskSelected?.id === task.id ? 'selected' : ''}" data-task-select="${escapeHtml(task.id)}">
+      <span class="task-row-main"><strong>${escapeHtml(task.prompt.slice(0, 110))}</strong><small>${escapeHtml(task.id)} · ${escapeHtml(new Date(task.createdAt).toLocaleString())}</small></span>
+      <span class="pill">${escapeHtml(task.status.replace('_', ' '))}</span>
+    </button>`).join('')
+  const selected = taskSelected ? `
+    <section class="panel task-detail">
+      <div class="section-heading"><div><p class="eyebrow">TASK DETAIL</p><h3>${escapeHtml(taskSelected.status.replace('_', ' '))}</h3></div><span class="pill">v${taskSelected.version}</span></div>
+      <p>${escapeHtml(taskSelected.prompt)}</p>
+      <div class="memory-provenance"><span>Task <code>${escapeHtml(taskSelected.id)}</code></span><span>Session <code>${escapeHtml(taskSelected.sessionId)}</code></span></div>
+      <div class="memory-provenance"><span>Created ${escapeHtml(new Date(taskSelected.createdAt).toLocaleString())}</span><span>Updated ${escapeHtml(new Date(taskSelected.updatedAt).toLocaleString())}</span></div>
+      ${taskSelected.provider ? `<p class="muted">Provider: ${escapeHtml(taskSelected.provider)} ${taskSelected.model ? `· ${escapeHtml(taskSelected.model)}` : ''}</p>` : ''}
+      ${taskSelected.result ? `<pre class="task-output">${escapeHtml(taskSelected.result)}</pre>` : ''}
+      ${taskSelected.error ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p></div></section>` : ''}
+      ${['queued', 'running'].includes(taskSelected.status) ? '<button class="button button-danger" type="button" data-task-cancel>Cancel task</button>' : ''}
+    </section>` : '<section class="empty-state"><h3>Select a task</h3><p>Choose a task to inspect its current state and result.</p></section>'
+  const budgetText = budgets?.configured && budgets.status
+    ? `Requests today: ${budgets.status.requests.day.used}${budgets.status.requests.day.hard === undefined ? '' : ` / ${budgets.status.requests.day.hard}`}. Tokens today: ${budgets.status.tokens.day.used}${budgets.status.tokens.day.hard === undefined ? '' : ` / ${budgets.status.tokens.day.hard}`}.`
+    : 'No active budget limit is reported by the current profile.'
+  const providerOptions = (providers ?? []).map((provider) => `<option value="${escapeHtml(provider)}">${escapeHtml(provider)}</option>`).join('')
+  return `
+    <section class="page-intro"><p class="eyebrow">HARNESS / TASKS</p><h2>Tasks</h2><p class="muted">Submit a governed task to the active coding profile. Each submission receives a durable task ID and session record. Tool policy and approvals remain enforced during execution.</p></section>
+    ${taskError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Task service unavailable</strong><p>${escapeHtml(taskError)}</p></div></section>` : ''}
+    ${taskMessage ? `<section class="notice"><span class="notice-mark">i</span><div><p>${escapeHtml(taskMessage)}</p></div></section>` : ''}
+    <section class="panel task-create">
+      <div class="section-heading"><div><p class="eyebrow">01 / NEW TASK</p><h3>What should Harness do?</h3></div></div>
+      <form id="task-create-form" class="setup-form">
+        <label for="task-prompt">Task instructions</label>
+        <textarea id="task-prompt" name="prompt" rows="4" maxlength="16000" required placeholder="Describe the change, constraints, and expected result."></textarea>
+        ${providerOptions ? `<label for="task-provider">Provider</label><select id="task-provider" name="provider"><option value="">Use active default</option>${providerOptions}</select>` : '<p class="muted">No configured provider was returned. Configure a provider in Setup before submitting work.</p>'}
+        <p class="muted">Budget preview: ${escapeHtml(budgetText)}</p>
+        <button class="button button-primary" type="submit" ${taskLoading || (providers?.length === 0) ? 'disabled' : ''}>${taskLoading ? 'Submitting…' : 'Create task'}</button>
+      </form>
+    </section>
+    <section class="task-layout">
+      <section class="panel task-list">
+        <div class="section-heading"><div><p class="eyebrow">02 / HISTORY</p><h3>Recent tasks</h3></div><span class="subtle">${tasks?.length ?? 0} loaded</span></div>
+        ${taskLoading && !tasks ? '<p class="muted">Loading tasks…</p>' : rows || '<div class="empty-state"><h3>No tasks yet</h3><p>Submitted tasks will appear here.</p></div>'}
+        <div class="memory-pagination">${taskNextCursor ? '<button class="button button-secondary" type="button" data-task-next>Load next page</button>' : '<span class="subtle">End of task history</span>'}</div>
+        ${taskError && !tasks ? '<button class="button button-secondary" type="button" data-task-retry>Retry</button>' : ''}
+      </section>
+      ${selected}
+    </section>`
+}
+
+async function refreshTasks(cursor?: string): Promise<void> {
+  taskLoading = true
+  taskError = ''
+  if (!tasks) render()
+  try {
+    const page = await api.getTasks({ limit: 25, ...(cursor ? { cursor } : {}) })
+    tasks = cursor ? [...(tasks ?? []), ...page.items] : page.items
+    taskNextCursor = page.nextCursor
+    if (taskSelected) taskSelected = await api.getTask(taskSelected.id).catch(() => taskSelected)
+  } catch (error) {
+    taskError = error instanceof ApiClientError ? error.message : 'The task API could not be reached.'
+  } finally {
+    taskLoading = false
+    render()
+  }
+}
+
+async function selectTask(id: string): Promise<void> {
+  try {
+    taskSelected = await api.getTask(id)
+    taskError = ''
+  } catch (error) {
+    taskError = error instanceof ApiClientError ? error.message : 'Task details could not be loaded.'
+  }
+  render()
+}
+
+async function handleTaskCreate(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault()
+  const data = new FormData(form)
+  const prompt = String(data.get('prompt') ?? '')
+  const provider = String(data.get('provider') ?? '')
+  taskLoading = true
+  taskError = ''
+  taskMessage = ''
+  render()
+  try {
+    const created = await api.createTask({ prompt, idempotencyKey: taskSubmissionKey, ...(provider ? { provider } : {}) })
+    taskSelected = created.task
+    taskSubmissionKey = crypto.randomUUID()
+    taskMessage = created.created ? 'Task accepted and queued. Execution is handled by the active profile.' : 'This request was already submitted. Showing the existing task.'
+    form.reset()
+    await refreshTasks()
+  } catch (error) {
+    taskError = error instanceof ApiClientError ? error.message : 'Task creation failed. Retrying keeps the same idempotency key.'
+  } finally {
+    taskLoading = false
+    render()
+  }
+}
+
+async function handleTaskCancel(task: TaskRecord): Promise<void> {
+  taskError = ''
+  try {
+    taskSelected = await api.cancelTask({ id: task.id, expectedVersion: task.version })
+    taskMessage = taskSelected.status === 'cancelled' ? 'Queued task cancelled.' : 'Cancellation requested. The active run will stop at its next cancellation check.'
+    await refreshTasks()
+  } catch (error) {
+    taskError = error instanceof ApiClientError ? error.message : 'Task cancellation failed.'
+    await refreshTasks()
+  }
+}
+
+function renderApprovals(): string {
+  if (capabilities && !capabilities.routes.approvals) return renderUnavailable('approvals')
+  const rows = (approvals ?? []).map((approval) => {
+    const snapshot = JSON.stringify(approval.input, null, 2).slice(0, 2_000)
+    return `
+      <article class="memory-entry approval-card">
+        <div class="memory-entry-top"><span class="pill">${escapeHtml(approval.actionClass)}</span><time datetime="${escapeHtml(approval.requestedAt)}">Expires ${escapeHtml(new Date(approval.expiresAt).toLocaleTimeString())}</time></div>
+        <h3>${escapeHtml(approval.tool)}</h3>
+        <p>${escapeHtml(approval.reason)}</p>
+        <div class="memory-provenance"><span>Approval <code>${escapeHtml(approval.id)}</code></span><span>Session <code>${escapeHtml(approval.sessionId)}</code></span><span>Version ${approval.version}</span></div>
+        <details><summary>Review immutable request snapshot</summary><pre class="task-output">${escapeHtml(snapshot)}</pre></details>
+        <div class="setup-actions"><button class="button button-primary" type="button" data-approval-action="approve" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}">Approve</button><button class="button button-danger" type="button" data-approval-action="deny" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}">Deny</button></div>
+      </article>`
+  }).join('')
+  return `
+    <section class="page-intro"><p class="eyebrow">HARNESS / APPROVALS</p><h2>Approval inbox</h2><p class="muted">Review immutable policy snapshots for the active Harness process. Decisions are version-checked, expire automatically, and are recorded in the session audit log.</p></section>
+    ${approvalError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Approval inbox unavailable</strong><p>${escapeHtml(approvalError)}</p></div></section>` : ''}
+    ${approvalMessage ? `<section class="notice"><span class="notice-mark">i</span><div><p>${escapeHtml(approvalMessage)}</p></div></section>` : ''}
+    <section class="section-heading"><div><p class="eyebrow">01 / WAITING FOR REVIEW</p><h3>Pending decisions</h3></div><span class="subtle">${approvals?.length ?? 0} pending</span></section>
+    ${approvalLoading && !approvals ? '<section class="empty-state"><h3>Loading approvals…</h3></section>' : rows || '<section class="empty-state"><h3>No pending approvals</h3><p>Policy holds appear here only while the originating task is waiting for a decision.</p></section>'}
+    <div class="memory-pagination">${approvalNextCursor ? '<button class="button button-secondary" type="button" data-approval-next>Load next page</button>' : '<span class="subtle">No further approvals</span>'}</div>
+    ${approvalError && !approvals ? '<button class="button button-secondary" type="button" data-approval-retry>Retry</button>' : ''}`
+}
+
+async function refreshApprovals(cursor?: string): Promise<void> {
+  approvalLoading = true
+  approvalError = ''
+  if (!approvals) render()
+  try {
+    const page = await api.getApprovals({ limit: 25, ...(cursor ? { cursor } : {}) })
+    approvals = cursor ? [...(approvals ?? []), ...page.items] : page.items
+    approvalNextCursor = page.nextCursor
+  } catch (error) {
+    approvalError = error instanceof ApiClientError ? error.message : 'The approval API could not be reached.'
+  } finally {
+    approvalLoading = false
+    render()
+  }
+}
+
+async function handleApprovalDecision(id: string, expectedVersion: number, approve: boolean): Promise<void> {
+  approvalError = ''
+  approvalMessage = ''
+  try {
+    await api.resolveApproval({ id, expectedVersion, approve })
+    approvalMessage = approve ? 'Approval recorded. The waiting task may continue.' : 'Denial recorded. The waiting tool call will be rejected.'
+    await refreshApprovals()
+  } catch (error) {
+    approvalError = error instanceof ApiClientError ? error.message : 'The approval decision could not be saved.'
+    await refreshApprovals()
+  }
+}
+
 function renderNotFound(): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ROUTE</p><h2>Page not found</h2><p class="muted">This URL does not match a Harness UI route.</p></section>
