@@ -3,7 +3,7 @@ import { lstat, mkdir, open, readdir } from 'node:fs/promises'
 import { withFileLock } from '../../util/filelock.js'
 import { assertNoSymlinkParents, readTextLinesNoFollow } from '../../util/secure-file.js'
 import { join } from 'node:path'
-import type { SessionEvent, SessionStore } from './types.js'
+import type { SessionAppendMetadata, SessionEvent, SessionStore } from './types.js'
 
 const ID_RE = /^[A-Za-z0-9._-]+$/
 
@@ -224,7 +224,7 @@ export class JsonlStore implements SessionStore {
     }
   }
 
-  async append(event: SessionEvent) {
+  async append(event: SessionEvent): Promise<SessionAppendMetadata> {
     const file = this.file(event.sessionId)
     const cached = this.tailCursors.get(event.sessionId)
     const cacheValid = cached ? await this.cursorMatches(event.sessionId, cached) : false
@@ -241,7 +241,7 @@ export class JsonlStore implements SessionStore {
     else this.tailCursors.delete(event.sessionId)
   }
 
-  async readRange(sessionId: string, fromSeq: number, toSeq: number): Promise<SessionEvent[]> {
+  async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number): Promise<SessionEvent[]> {
     if (!Number.isSafeInteger(fromSeq) || !Number.isSafeInteger(toSeq) || fromSeq < 1 || toSeq < fromSeq) {
       throw new Error(`session log ${sessionId}: invalid sequence range ${fromSeq}..${toSeq}`)
     }
@@ -249,7 +249,7 @@ export class JsonlStore implements SessionStore {
     let pending: { line: string; lineNumber: number } | undefined
     let lineNumber = 0
     try {
-      for await (const item of readTextLinesNoFollow(this.file(sessionId))) {
+      for await (const item of readTextLinesNoFollow(this.file(sessionId), byteOffset === undefined ? {} : { startOffset: byteOffset })) {
         lineNumber++
         if (!item.line.trim()) continue
         if (pending) {
