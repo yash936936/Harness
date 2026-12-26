@@ -4,6 +4,7 @@ import type { SessionEvent } from '../bundles/session-log/types.js'
 import { COMMAND_TOOL } from '../bundles/tools-local/index.js'
 import { LIST_TOOL, SEARCH_TOOL } from '../bundles/retrieval-tools/index.js'
 import { TaskConflictError, TaskStoreError, type SQLiteTaskStore, type TaskRecord } from './task-store.js'
+import type { SQLiteSessionIndexStore } from './session-index-store.js'
 
 export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<string, string | number | boolean | null>> | undefined {
   const data = isRecord(event.data) ? event.data : {}
@@ -178,6 +179,7 @@ export function createTaskMutationRoutes(
   store: SQLiteTaskStore,
   projectId: string,
   controllers: Map<string, AbortController>,
+  sessions: SQLiteSessionIndexStore,
 ): Readonly<Record<string, LocalApiMutationRoute>> {
   const run = async (task: TaskRecord): Promise<void> => {
     const controller = new AbortController()
@@ -259,21 +261,23 @@ export function createTaskMutationRoutes(
     '/api/v1/tasks/create': {
       validate(body) {
         return isRecord(body) &&
-          Object.keys(body).every((key) => ['prompt', 'idempotencyKey', 'provider', 'model'].includes(key)) &&
+          Object.keys(body).every((key) => ['prompt', 'idempotencyKey', 'provider', 'model', 'sessionId'].includes(key)) &&
           typeof body.prompt === 'string' && body.prompt.trim().length > 0 && body.prompt.length <= 16_000 &&
           typeof body.idempotencyKey === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(body.idempotencyKey) &&
           (body.provider === undefined || (typeof body.provider === 'string' && body.provider.length <= 128)) &&
-          (body.model === undefined || (typeof body.model === 'string' && body.model.length <= 256))
+          (body.model === undefined || (typeof body.model === 'string' && body.model.length <= 256)) &&
+          (body.sessionId === undefined || (typeof body.sessionId === 'string' && /^[0-9a-f-]{36}$/i.test(body.sessionId)))
       },
       async handle({ request }) {
-        const body = request.body as { prompt: string; idempotencyKey: string; provider?: string; model?: string }
+        const body = request.body as { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }
         if (body.provider && !ctx.llm.has(body.provider)) throw new LocalApiRouteError(400, 'invalid_request', 'provider is not registered in the active profile')
         const redacted = ctx.egress.redactValue(body.prompt)
         if (typeof redacted !== 'string' || !redacted.trim()) throw new LocalApiRouteError(400, 'invalid_request', 'task prompt is invalid after redaction')
         try {
+          if (body.sessionId && !await sessions.get(projectId, body.sessionId)) throw new LocalApiRouteError(404, 'not_found', 'source session was not found')
           const created = await store.create({
             projectId,
-            sessionId: ctx.log.create(),
+            sessionId: body.sessionId ?? ctx.log.create(),
             idempotencyKey: body.idempotencyKey,
             prompt: redacted,
             ...(body.provider ? { provider: body.provider } : {}),
