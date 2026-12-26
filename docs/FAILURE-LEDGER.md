@@ -8,12 +8,16 @@
 | 1 | 2 | 2 | watch | CI | `ci: test expectation stale after intentional behavior change` | 2026-11-10 | 2026-11-10 |  |
 | 2 | 2 | 2 | watch | CI | `typecheck: duplicate provider setup declarations and fetch mock init tuple typing` | 2026-12-25 | 2026-12-26 | `npm run typecheck (GitHub Actions run 51984053466, job 160727103116)` |
 | 3 | 1 | 1 | seen | docs-component-sync | `component docs drift: docs/components/README.md stale` | 2026-12-25 | 2026-12-25 | `npm run docs:check (GitHub Actions run 51835515643, job 160254169053)` |
-| 4 | 1 | 1 | seen | retrieval-rank | `src/bundles/retrieval-rank/index.ts(313,20): error TS2304: Cannot find name 'IndexSkip'.` | 2026-11-11 | 2026-11-11 | `npm run typecheck (GitHub Actions run #474)` |
-| 5 | 0 | 2 | on-hold | S0 | `crabbox: cannot create : directory nonexistent` | 2026-11-08 | 2026-11-08 |  |
-| 6 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
-| 7 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
-| 8 | 0 | 1 | resolved | CI | `profile-coding 5.6 policy-table integration test exceeded 5s Vitest timeout on Ubuntu Node 22.12.0` | 2026-12-01 | 2026-12-01 | `GitHub Actions run #46557532378, job 142336410454, attempt 1` |
-| 9 | 0 | 1 | resolved | docs-component-sync | `shell unmatched quote in event-log invocation` | 2026-12-25 | 2026-12-25 | `node scripts/events/log-event.mjs with single-quoted arguments` |
+| 4 | 1 | 1 | seen | CI | `local-api: fetch metadata test did not transmit sec-fetch-site with undici fetch` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
+| 5 | 1 | 1 | seen | CI | `local-api: numeric Content-Length rejected by escaped digit regex` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
+| 6 | 1 | 1 | seen | CI | `provider-setup: consent renewal race invoked project egress revoke twice` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
+| 7 | 1 | 1 | seen | CI | `rate-limiter test: remainingToday expected quota before active reservation` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
+| 8 | 1 | 1 | seen | retrieval-rank | `src/bundles/retrieval-rank/index.ts(313,20): error TS2304: Cannot find name 'IndexSkip'.` | 2026-11-11 | 2026-11-11 | `npm run typecheck (GitHub Actions run #474)` |
+| 9 | 0 | 2 | on-hold | S0 | `crabbox: cannot create : directory nonexistent` | 2026-11-08 | 2026-11-08 |  |
+| 10 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
+| 11 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
+| 12 | 0 | 1 | resolved | CI | `profile-coding 5.6 policy-table integration test exceeded 5s Vitest timeout on Ubuntu Node 22.12.0` | 2026-12-01 | 2026-12-01 | `GitHub Actions run #46557532378, job 142336410454, attempt 1` |
+| 13 | 0 | 1 | resolved | docs-component-sync | `shell unmatched quote in event-log invocation` | 2026-12-25 | 2026-12-25 | `node scripts/events/log-event.mjs with single-quoted arguments` |
 
 **HOLD** = the same failure recurred at least the threshold number of times without a resolution. Stop retrying it. See AGENTS.md, "Repeated failure rule". Log a `resolution` event once the part is changed wholesale or put on hold with a decision ID.
 
