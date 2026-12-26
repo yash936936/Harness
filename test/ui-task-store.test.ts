@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SQLiteTaskStore, TaskConflictError } from '../src/server/task-store.js'
+import { BUDGET_RESERVATION_MIGRATIONS } from '../src/bundles/app-core/budgets.js'
+import { SQLiteDatabase } from '../src/util/sqlite.js'
 
 const dirs: string[] = []
 const temp = () => {
@@ -25,6 +27,15 @@ function input(overrides: Partial<Parameters<SQLiteTaskStore['create']>[0]> = {}
 }
 
 describe('SQLite UI task store', () => {
+  it('extends the existing per-project SQLite migration ledger without a second database schema', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const shared = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
+    await shared.apply(await shared.plan())
+    const tasks = new SQLiteTaskStore(path)
+    const created = await tasks.create(input())
+    expect(created.task.status).toBe('queued')
+    await expect(shared.plan()).resolves.toMatchObject({ currentVersion: 9, targetVersion: 9, pending: [] })
+  })
   it('creates once for an idempotency key and rejects changed payload reuse', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const request = input()
