@@ -92,7 +92,7 @@ export class SQLiteSessionIndexStore {
     await this.readyPromise
   }
 
-  async append(projectId: string, event: SessionEvent, summary: Readonly<Record<string, string | number | boolean | null>>): Promise<boolean> {
+  async append(projectId: string, event: SessionEvent, summary: Readonly<Record<string, string | number | boolean | null>>, nextByteOffset?: number): Promise<boolean> {
     required('projectId', projectId)
     assertValidSessionId(event.sessionId)
     required('event type', event.type, 128)
@@ -102,18 +102,23 @@ export class SQLiteSessionIndexStore {
     if (Buffer.byteLength(summaryJson, 'utf8') > 2_048) throw new TypeError('session index: event summary exceeds 2048 bytes')
     await this.ready()
     return this.database.transaction((db) => {
-      const prior = rows(db, 'SELECT event_type, actor, summary_json, occurred_at FROM ui_session_events WHERE project_id = ? AND session_id = ? AND seq = ?', [projectId, event.sessionId, event.seq])[0]
+      const prior = rows(db, 'SELECT event_type, actor, summary_json, occurred_at, next_byte_offset FROM ui_session_events WHERE project_id = ? AND session_id = ? AND seq = ?', [projectId, event.sessionId, event.seq])[0]
       if (prior) {
         const same = String(prior['event_type']) === event.type &&
           (prior['actor'] === null ? event.actor === undefined : String(prior['actor']) === event.actor) &&
           String(prior['summary_json']) === summaryJson &&
           String(prior['occurred_at']) === event.ts
         if (!same) throw new Error('session index: conflicting event for an existing session sequence')
+        if (nextByteOffset !== undefined && prior['next_byte_offset'] === null) {
+          db.run('UPDATE ui_session_events SET next_byte_offset = ? WHERE project_id = ? AND session_id = ? AND seq = ?', [nextByteOffset, projectId, event.sessionId, event.seq])
+        } else if (nextByteOffset !== undefined && typeof prior['next_byte_offset'] === 'number' && prior['next_byte_offset'] !== nextByteOffset) {
+          throw new Error('session index: conflicting byte checkpoint for an existing session sequence')
+        }
         return false
       }
       db.run(
-        'INSERT INTO ui_session_events (project_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [projectId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
+        'INSERT INTO ui_session_events (project_id, session_id, seq, event_type, actor, summary_json, occurred_at, next_byte_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [projectId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts, nextByteOffset ?? null],
       )
       if (event.seq % INDEX_PRUNE_INTERVAL === 0) {
         db.run(
@@ -172,6 +177,27 @@ export class SQLiteSessionIndexStore {
         )
       }
       return true
+    })
+  }
+
+  async getCheckpoint(projectId: string, sessionId: string): Promise<{ lastSeq: number; nextByteOffset?: number } | undefined> {
+    required('projectId', projectId)
+    assertValidSessionId(sessionId)
+    await this.ready()
+    return this.database.read((db) => {
+      const row = rows(db,
+        `SELECT s.last_seq, e.next_byte_offset
+         FROM ui_sessions s
+         LEFT JOIN ui_session_events e
+           ON e.project_id = s.project_id AND e.session_id = s.session_id AND e.seq = s.last_seq
+         WHERE s.project_id = ? AND s.session_id = ?`,
+        [projectId, sessionId],
+      )[0]
+      if (!row) return undefined
+      return {
+        lastSeq: Number(row['last_seq']),
+        ...(typeof row['next_byte_offset'] === 'number' ? { nextByteOffset: Number(row['next_byte_offset']) } : {}),
+      }
     })
   }
 
