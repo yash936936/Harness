@@ -125,6 +125,9 @@ export async function reconcileSessionIndex(
  ): Promise<number> {
   if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 1_000) throw new RangeError('session index reconciliation batch must be from 1 to 1000')
   const checkpoint = await store.getCheckpoint(projectId, sessionId)
+  if (checkpoint && checkpoint.nextByteOffset === undefined) {
+    throw new LocalApiRouteError(503, 'internal_error', 'session index checkpoint has no byte offset; bounded recovery is unavailable')
+  }
   const fromSeq = (checkpoint?.lastSeq ?? 0) + 1
   const toSeq = fromSeq + maxEvents - 1
   const missing = await ctx.log.readRange(sessionId, fromSeq, toSeq, checkpoint?.nextByteOffset)
