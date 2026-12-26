@@ -2,7 +2,7 @@
 
 Date: 2026-12-27
 Branch: `feat/ui-phase5-task-approval-api`
-Status: Phases 0–4 remain CI-verified. Phase 5 task lifecycle, durable approvals, task UI, and approval history are implemented. Phase 6 indexed session discovery, event paging, and bounded continuation/fork are implemented; the existing memory explorer remains available. Phase 7 project retrieval and read-only workspace metadata are implemented. Phase 8 evaluation readiness is human-provenance-gated and settings are integrated. The current head still requires a fresh full CI pass. Browser/accessibility and Vercel acceptance remain pending by owner instruction.
+Status: Phases 0–4 are implemented; earlier CI evidence applies only to their recorded commits. Phase 5 task lifecycle, durable approvals, task UI, and approval history are implemented. Phase 6 indexed session discovery, bounded event paging, catch-up, continuation/fork, and the filtered memory explorer are implemented. Phase 7 governed project retrieval and read-only workspace metadata are implemented. Phase 8 evaluation readiness and read-only settings are implemented. Semantic memory search, workspace transfer/restore, and evaluation scoring/run history remain unavailable for documented backend/provenance reasons. A fresh full CI run is queued for current PR #234 head `0611b9321fe8b10f8b951ff2983f57954dc26bd1`. Browser/accessibility and live Vercel acceptance remain pending by owner instruction.
 
 ## Execution loop ledger — 2026-12-26
 
@@ -103,19 +103,21 @@ Exit gate: all displayed data comes from live, authorized API responses; empty, 
 Exit gate: secrets never appear in DOM, logs, errors, URLs, or persisted UI state; policy and consent services remain authoritative.
 
 ### Phase 5. Tasks, execution timeline, and approvals
-- [ ] Bounded task creation with explicit project scope, provider destination, and budget preview.
-- [ ] Durable task/session IDs and idempotent submission.
-- [ ] Ordered plan, subtask, tool, retry, and terminal events.
-- [ ] Cancellation with race-safe terminal state.
-- [ ] Durable approval inbox backed by policy-gate snapshots.
-- [ ] Explicit approve/deny with expiry, stale-version rejection, actor attribution, and audit events.
-- [ ] Safe retry guidance that does not repeat external side effects automatically.
+- [x] Bounded task creation with explicit project scope and provider/budget guardrails.
+- [x] Durable task/session IDs, idempotent submission, and bounded task listing/detail.
+- [x] Ordered task timeline with safe event summaries and retention metadata.
+- [x] Cancellation with versioned, race-safe terminal state and interrupted-task recovery.
+- [x] Durable approval inbox backed by immutable policy-gate snapshots.
+- [x] Approve/deny with expiry, stale-version rejection, owner scope, and audit history.
+- [x] Task and approval screens with loading, error, empty, detail, and history states.
+
+Implementation is source-complete on PR #234; current-head CI is pending. Safe automatic retry of external side effects is intentionally not offered.
 
 Exit gate: no policy bypass; duplicate submissions are safe; approvals are durable, auditable, expiring, and compare-and-set.
 
 ### Phase 6. Sessions and memory
-- [ ] Bounded session listing and event range paging.
-- [ ] Session detail, resume, and fork using existing SessionLog operations.
+- [x] Bounded indexed session listing and event range paging with persisted byte-offset checkpoints.
+- [x] Session detail, bounded catch-up, continuation, and fork. Fork materialization includes the origin event in the 5,000-event total cap.
 - [~] Bounded episodic-memory page views for the local single-user owner; semantic search remains unavailable until embeddings/vector storage are configured in the UI profile.
 - [x] Source session IDs and inclusive event-sequence references are returned with each episode.
 - [~] Automatic compaction status and bounded failure details are exposed for the current process only; durable compaction history is not implemented.
@@ -124,19 +126,19 @@ Exit gate: no policy bypass; duplicate submissions are safe; approvals are durab
 Exit gate: no unbounded browser rendering, no actor-scope widening, and restart/refresh preserves correct persisted state.
 
 ### Phase 7. Projects and workspaces
-- [ ] Project metadata and governed file/retrieval views under existing path, symlink, secret, and policy checks.
-- [ ] Workspace screens only after provider runtime is registered in an accepted profile.
-- [ ] Lifecycle, lease expiry, snapshots, transfer validation, conflict state, cleanup, and recovery.
-- [ ] Bounded byte transfer and conflict-safe atomic apply only after the transfer implementation is complete.
+- [x] Current project metadata and governed, bounded file/retrieval views under existing path, symlink, secret, and policy checks.
+- [x] Read-only workspace lifecycle, lease/fencing, and validated snapshot metadata views.
+- [ ] Workspace transfer, restore, conflict resolution, cleanup, and recovery. Blocked on accepted provider capabilities and owner-run evidence.
+- [ ] Bounded byte transfer and conflict-safe atomic apply. Blocked on the same provider/runtime acceptance.
 - [ ] Keep remote command controls hidden and COMMAND_TOOL disabled until D-118 acceptance is met.
 
 Exit gate: workspace provider, transfer, result synchronization, lifecycle audit, fencing, and policy integration pass automated and owner-authorized acceptance.
 
 ### Phase 8. Evaluation and settings
-- [ ] Evaluation run history and scorer details.
-- [ ] Require genuine sessions and owner-authored labels/provenance per D-109 and D-116 D3.
-- [ ] Provider, consent, budget, diagnostics, and UI preferences.
-- [ ] Clear distinction between qualitative demo evidence and valid scored evaluation.
+- [x] Evaluation readiness checks require genuine sessions and owner-authored labels/provenance per D-109 and D-116 D3.
+- [x] Read-only provider, consent, budget, and diagnostics settings overview; supported mutations remain in Setup.
+- [x] Clearly distinguish qualitative/demo evidence from valid scored evaluation.
+- [ ] Evaluation run history and scorer details. Blocked because the active EvalRunner profile has no durable run-history/score-detail API and owner label provenance gates remain incomplete.
 
 Exit gate: every evaluation result links to immutable input evidence and valid label provenance.
 
@@ -157,7 +159,7 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 | Area | Status |
 |---|---|
 | Phase 2 transport | Implemented and CI-verified on draft PR #230; browser acceptance remains pending in the separate UI-BROWSER loop |
-| Phase 3 runtime visibility | Diagnostics and bounded metadata-only tool activity verified; bounded session discovery/event paging and separate sandbox egress remain pending or blocked |
+| Phase 3 runtime visibility | Diagnostics, bounded metadata-only tool activity, indexed session discovery and byte-bounded event paging implemented; separate sandbox egress remains blocked |
 | Phase 4 provider setup and consent | OpenAI/OpenRouter setup, project-scoped credentials, separate model consents, audit, and recovery tests implemented and CI-verified; sandbox consent remains blocked |
 | Browser testing and verification | Pending by owner instruction; no browser or assistive-technology acceptance claimed |
 | UI audit and scope | Complete |
@@ -165,8 +167,8 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 | Vite CLI root arguments | Corrected, CI pending |
 | Secure local API | Implemented and CI-verified on draft PR #230; browser acceptance remains pending |
 | Runtime capability discovery | Health, capabilities, provider inventory, tools, model egress, budgets, doctor, local limiter state, and governed tool activity metadata implemented |
-| Setup/tasks/approvals | Provider setup implemented; task lifecycle and durable approvals blocked on a general task store and policy-owned durable approval inbox |
-| Sessions/memory/projects/workspaces | Episodic memory pages and process-local compaction status implemented on follow-on branch, CI pending; session list/event paging remain blocked; projects/workspaces not started |
+| Setup/tasks/approvals | Provider setup, durable task lifecycle, policy-owned durable approvals, and corresponding UI implemented on PR #234; current-head CI pending |
+| Sessions/memory/projects/workspaces | Indexed sessions, bounded event pages, memory explorer, governed project retrieval, and read-only workspace metadata implemented on PR #234; transfer/restore remains blocked on provider acceptance |
 | Browser and accessibility acceptance | Keyboard/focus/reduced-motion/mobile-navigation foundations implemented; real-browser and assistive-technology verification pending |
 | Live Vercel acceptance | Deferred to final phase |
 
