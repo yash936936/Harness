@@ -6,9 +6,9 @@
 | # | Count | Total | Status | Area | Signature | First seen | Last seen | Last command |
 |--:|--:|--:|---|---|---|---|---|---|
 | 1 | 2 | 2 | watch | CI | `ci: test expectation stale after intentional behavior change` | 2026-11-10 | 2026-11-10 |  |
-| 2 | 1 | 1 | seen | docs-component-sync | `component docs drift: docs/components/README.md stale` | 2026-12-25 | 2026-12-25 | `npm run docs:check (GitHub Actions run 51835515643, job 160254169053)` |
-| 3 | 1 | 1 | seen | retrieval-rank | `src/bundles/retrieval-rank/index.ts(313,20): error TS2304: Cannot find name 'IndexSkip'.` | 2026-11-11 | 2026-11-11 | `npm run typecheck (GitHub Actions run #474)` |
-| 4 | 1 | 1 | seen | CI | `typecheck: duplicate provider setup declarations and fetch mock init tuple typing` | 2026-12-25 | 2026-12-25 | `npm run typecheck (GitHub Actions run 51835515643, job 160254169269)` |
+| 2 | 2 | 2 | watch | CI | `typecheck: duplicate provider setup declarations and fetch mock init tuple typing` | 2026-12-25 | 2026-12-26 | `npm run typecheck (GitHub Actions run 51984053466, job 160727103116)` |
+| 3 | 1 | 1 | seen | docs-component-sync | `component docs drift: docs/components/README.md stale` | 2026-12-25 | 2026-12-25 | `npm run docs:check (GitHub Actions run 51835515643, job 160254169053)` |
+| 4 | 1 | 1 | seen | retrieval-rank | `src/bundles/retrieval-rank/index.ts(313,20): error TS2304: Cannot find name 'IndexSkip'.` | 2026-11-11 | 2026-11-11 | `npm run typecheck (GitHub Actions run #474)` |
 | 5 | 0 | 2 | on-hold | S0 | `crabbox: cannot create : directory nonexistent` | 2026-11-08 | 2026-11-08 |  |
 | 6 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
 | 7 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
