@@ -145,6 +145,23 @@ export function createTaskReadRoutes(store: SQLiteTaskStore, projectId: string):
         return { items: page.items.map(dto), ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) }
       } catch (error) { return mapStoreError(error) }
     },
+    '/api/v1/tasks/events': async ({ request }) => {
+      const query = request.query ?? {}
+      if (Object.keys(query).some((key) => !['taskId', 'limit', 'afterSeq'].includes(key)) ||
+          typeof query.taskId !== 'string' || !/^[0-9a-f-]{36}$/i.test(query.taskId)) {
+        throw new LocalApiRouteError(400, 'invalid_request', 'task timeline requires a valid taskId')
+      }
+      const limit = query.limit === undefined ? 25 : Number(query.limit)
+      const afterSeq = query.afterSeq === undefined ? 0 : Number(query.afterSeq)
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || !Number.isSafeInteger(afterSeq) || afterSeq < 0) {
+        throw new LocalApiRouteError(400, 'invalid_request', 'task timeline limit or afterSeq is invalid')
+      }
+      const task = await store.get(projectId, query.taskId)
+      if (!task) throw new LocalApiRouteError(404, 'not_found', 'task was not found')
+      try {
+        return await store.pageTimeline(projectId, task.id, { limit, afterSeq })
+      } catch (error) { return mapStoreError(error) }
+    },
     '/api/v1/tasks/detail': async ({ request }) => {
       const id = taskIdQuery(request.query)
       const task = await store.get(projectId, id)
