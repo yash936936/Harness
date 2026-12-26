@@ -22,7 +22,7 @@ describe('evaluation readiness route', () => {
     const result = await routes['/api/v1/evaluation/readiness']!({ request: { method: 'GET', path: '/api/v1/evaluation/readiness' } })
     expect(result).toMatchObject({
       status: 'blocked-human', totalLabels: 3, goodLabels: 3, badLabels: 0,
-      genuineSessions: 2, scoringEnabled: false,
+      genuineSessions: 2, scoringEnabled: false, labelsReturned: 3, labelsTruncated: false,
     })
     expect(call).toHaveBeenCalledWith(READ_TOOL, { path: 'labels.json' }, { sessionId: 'eval-session', actor: 'ui-evaluation-readiness' })
     expect(readRange).toHaveBeenCalledTimes(3)
