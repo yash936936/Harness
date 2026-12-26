@@ -664,6 +664,7 @@ async function handleApprovalDecision(id: string, expectedVersion: number, appro
   render()
   try {
     await api.resolveApproval({ id, expectedVersion, approve })
+    approvals = (approvals ?? []).filter((item) => item.id !== id)
     approvalMessage = approve ? 'Approval recorded. The waiting task may continue.' : 'Denial recorded. The waiting tool call will be rejected.'
     await refreshApprovals()
   } catch (error) {
