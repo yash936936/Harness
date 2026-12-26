@@ -192,6 +192,14 @@ function renderUnavailable(id: string): string {
     <section class="empty-state"><div class="empty-icon">⌁</div><h3>This feature is not available yet</h3><p>${escapeHtml(proposedEndpoints[id] ?? 'This route is not part of the Harness UI.')}. The page will become interactive only after its server contract, authorization, service wiring, and tests are complete.</p><span class="pill">Not implemented</span></section>`;
 }
 
+function toDateTimeLocal(value?: string): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 function renderMemory(): string {
   if (capabilities && !capabilities.routes.memoryEpisodes) return renderUnavailable('memory')
   if (memoryLoading && !memoryEpisodes) return `<section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory</h2><p class="muted">Persisted episode history and source references.</p></section><section class="empty-state"><h3>Loading memory</h3><p>Reading a bounded episode page from the active project store.</p></section>`;
@@ -214,10 +222,10 @@ function renderMemory(): string {
       <form id="memory-filter-form" class="setup-form memory-filter-grid">
         <label for="memory-filter-session">Session ID</label><input id="memory-filter-session" name="sessionId" maxlength="128" value="${escapeHtml(memoryFilters.sessionId ?? '')}" placeholder="Session identifier">
         <label for="memory-filter-agent">Agent ID</label><input id="memory-filter-agent" name="agentId" maxlength="128" value="${escapeHtml(memoryFilters.agentId ?? '')}" placeholder="Agent identifier">
-        <label for="memory-filter-task">Task</label><input id="memory-filter-task" name="task" maxlength="200" value="${escapeHtml(memoryFilters.task ?? '')}" placeholder="Task text">
+        <label for="memory-filter-task">Task text</label><input id="memory-filter-task" name="task" maxlength="200" value="${escapeHtml(memoryFilters.task ?? '')}" placeholder="Match task text">
         <label for="memory-filter-outcome">Outcome</label><select id="memory-filter-outcome" name="outcome"><option value="">Any outcome</option><option value="done" ${memoryFilters.outcome === 'done' ? 'selected' : ''}>Done</option><option value="max_steps" ${memoryFilters.outcome === 'max_steps' ? 'selected' : ''}>Max steps</option><option value="error" ${memoryFilters.outcome === 'error' ? 'selected' : ''}>Error</option></select>
-        <label for="memory-filter-from">From</label><input id="memory-filter-from" name="from" type="datetime-local" value="${escapeHtml(memoryFilters.from ?? '')}">
-        <label for="memory-filter-to">To</label><input id="memory-filter-to" name="to" type="datetime-local" value="${escapeHtml(memoryFilters.to ?? '')}">
+        <label for="memory-filter-from">From</label><input id="memory-filter-from" name="from" type="datetime-local" value="${escapeHtml(toDateTimeLocal(memoryFilters.from))}">
+        <label for="memory-filter-to">To</label><input id="memory-filter-to" name="to" type="datetime-local" value="${escapeHtml(toDateTimeLocal(memoryFilters.to))}">
         <div class="memory-filter-actions"><button class="button button-primary" type="submit" ${memoryLoading ? 'disabled' : ''}>Apply filters</button><button class="button button-secondary" type="button" data-memory-clear ${memoryLoading ? 'disabled' : ''}>Clear filters</button></div>
       </form>
     </section>
