@@ -6,6 +6,8 @@ import type { ForkOrigin, SessionEvent, SessionStore } from './types.js'
 export * from './types.js'
 export { JsonlStore, MemoryStore } from './store.js'
 
+type SessionAppendMetadata = { readonly byteOffset: number; readonly nextByteOffset: number }
+
 export interface SessionLogConfig {
   /** Directory for JSONL files. Omit (or set `memory`) to keep the log in memory. */
   path?: string
