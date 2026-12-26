@@ -59,6 +59,25 @@ describe('typed task and approval API client', () => {
     await expect(malformed.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
+  it('parses terminal approval decision history with actor and timestamp', async () => {
+    const item = {
+      id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc',
+      sessionId: 'session-a',
+      tool: 'write_file',
+      actionClass: 'real-fs-write',
+      reason: 'low confidence',
+      requestedAt: '2026-12-27T10:00:00.000Z',
+      status: 'approved',
+      expiresAt: '2026-12-27T10:02:00.000Z',
+      version: 2,
+      decision: { approve: true, by: 'local-user', note: 'reviewed', decidedAt: '2026-12-27T10:01:00.000Z' },
+    }
+    const api = createApiClient(async () => json({ data: { items: [item] } }))
+    await expect(api.getApprovalHistory()).resolves.toMatchObject({ items: [{ status: 'approved', decision: { by: 'local-user', approve: true } }] })
+    const malformed = createApiClient(async () => json({ data: { items: [{ ...item, status: 'pending' }] } }))
+    await expect(malformed.getApprovalHistory()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('keeps mutation idempotency and actor identity in the server contract', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
