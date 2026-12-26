@@ -58,11 +58,19 @@ export function createApprovalMutationRoutes(ctx: Context): Readonly<Record<stri
       },
       async handle({ request }) {
         const body = request.body as { id: string; expectedVersion: number; approve: boolean; note?: string }
-        await ctx.policy.resolvePersisted(body.id, body.expectedVersion, {
-          approve: body.approve,
-          by: 'local-user',
-          ...(body.note ? { note: body.note } : {}),
-        })
+        try {
+          await ctx.policy.resolvePersisted(body.id, body.expectedVersion, {
+            approve: body.approve,
+            by: 'local-user',
+            ...(body.note ? { note: body.note } : {}),
+          })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'approval could not be resolved'
+          if (/stale|expired|no active pending|no pending approval|no longer pending/i.test(message)) {
+            throw new LocalApiRouteError(409, 'conflict', 'approval is no longer pending or its version is stale')
+          }
+          throw error
+        }
         return { resolved: true, id: body.id, approve: body.approve }
       },
     },
