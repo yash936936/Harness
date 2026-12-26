@@ -71,6 +71,7 @@ let taskSelected: TaskRecord | undefined
 let taskEvents: TaskTimelineEvent[] | undefined
 let taskEventsNextAfterSeq: number | undefined
 let taskLoading = false
+let taskSubmitting = false
 let taskError = ''
 let taskMessage = ''
 let taskSubmissionKey = crypto.randomUUID()
@@ -361,7 +362,7 @@ function renderTasks(): string {
         <textarea id="task-prompt" name="prompt" rows="4" maxlength="16000" required placeholder="Describe the change, constraints, and expected result."></textarea>
         ${providerOptions ? `<label for="task-provider">Provider</label><select id="task-provider" name="provider"><option value="">Use active default</option>${providerOptions}</select>` : '<p class="muted">No configured provider was returned. Configure a provider in Setup before submitting work.</p>'}
         <p class="muted">Budget preview: ${escapeHtml(budgetText)}</p>
-        <button class="button button-primary" type="submit" ${taskLoading || (providers?.length === 0) ? 'disabled' : ''}>${taskLoading ? 'Submitting…' : 'Create task'}</button>
+        <button class="button button-primary" type="submit" ${taskSubmitting || (providers?.length === 0) ? 'disabled' : ''}>${taskSubmitting ? 'Submitting…' : 'Create task'}</button>
       </form>
     </section>
     <section class="task-layout">
@@ -432,10 +433,11 @@ async function handleTaskCreate(event: SubmitEvent, form: HTMLFormElement): Prom
   const data = new FormData(form)
   const prompt = String(data.get('prompt') ?? '')
   const provider = String(data.get('provider') ?? '')
-  taskLoading = true
+  taskSubmitting = true
   taskError = ''
   taskMessage = ''
-  render()
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')
+  if (submit) { submit.disabled = true; submit.textContent = 'Submitting…' }
   try {
     const created = await api.createTask({ prompt, idempotencyKey: taskSubmissionKey, ...(provider ? { provider } : {}) })
     taskSelected = created.task
@@ -446,8 +448,14 @@ async function handleTaskCreate(event: SubmitEvent, form: HTMLFormElement): Prom
   } catch (error) {
     taskError = error instanceof ApiClientError ? error.message : 'Task creation failed. Retrying keeps the same idempotency key.'
   } finally {
-    taskLoading = false
+    taskSubmitting = false
     render()
+    if (taskError) {
+      const promptField = app!.querySelector<HTMLTextAreaElement>('#task-prompt')
+      const providerField = app!.querySelector<HTMLSelectElement>('#task-provider')
+      if (promptField) promptField.value = prompt
+      if (providerField) providerField.value = provider
+    }
   }
 }
 
