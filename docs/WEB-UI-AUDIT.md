@@ -203,7 +203,7 @@ The earlier audit is historical. The follow-on branch feat/ui-phase5-task-approv
 
 - Durable task records, idempotency, lifecycle transitions, race-safe cancellation, interrupted-task recovery, and a bounded execution timeline.
 - Durable policy approval snapshots, expiry, version-checked decisions, owner-scoped pending approvals with TTL expiry, a pending inbox, and terminal decision history.
-- Indexed session catalog and event pages, safe metadata summaries, and continuation/fork into a new session. Fork materialization is capped at 5,000 source events.
+- Indexed session catalog and event pages, safe metadata summaries, and continuation/fork into a new session. Fork materialization is capped at 4,999 source events plus one fork-origin event (5,000 total).
 - Current-project metadata, bounded file listing, and code search through the fixed read-only retrieval tools.
 - Read-only workspace lifecycle, lease/fence, and snapshot-manifest metadata. No provider transfer/restore/apply operation is exposed.
 - Evaluation readiness checks for owner labels and genuine session references. Scoring remains disabled until the D-109 human-label/provenance workflow is completed and verified.
