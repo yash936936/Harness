@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { ActionClass } from '../bundles/tool-registry/index.js'
 import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions } from '../util/sqlite.js'
-import { UI_STATE_MIGRATIONS } from './ui-state-migrations.js'
+import { BUDGET_RESERVATION_MIGRATIONS } from '../bundles/app-core/budgets.js'
 
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired'
 
@@ -52,7 +52,7 @@ export interface SQLiteApprovalStoreOptions extends SQLiteDatabaseOptions {
   readonly now?: () => number
 }
 
-const MIGRATIONS = UI_STATE_MIGRATIONS
+const MIGRATIONS = BUDGET_RESERVATION_MIGRATIONS
 
 function rows(db: SQLiteConnection, sql: string, values: readonly SQLiteValue[] = []): Record<string, unknown>[] {
   const statement = db.prepare(sql)
