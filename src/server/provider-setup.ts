@@ -360,7 +360,6 @@ export class ProviderSetupService {
     try {
       await this.dependencies.egress.grantConsent()
       if (generation !== this.generation) {
-        await this.dependencies.egress.revokeConsent().catch(() => {})
         throw new Error('project consent renewal was cancelled by a consent change; retry')
       }
       this.dependencies.egress.registerSecret('provider-setup-key', config.apiKey)
