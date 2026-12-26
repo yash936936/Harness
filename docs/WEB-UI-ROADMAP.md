@@ -14,7 +14,7 @@ Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts mer
 | UI-P3-SANDBOX | Expose sandbox provider status and separate project sandbox-egress consent/host allowlist. | Active-profile sandbox provider and separate consent owner. | P1 | Blocked | The coding profile has no registered sandbox provider/consent owner for this UI path. D-117/D-118 require separate model and sandbox destinations. Do not reuse model egress. |
 | UI-P4-PROVIDER | Add supported remote provider setup, one-off test, project-scoped credentials, separate binding/model consent, safe revoke/delete/regrant, and failure recovery. | UI-P2-API; existing credential store, provider adapter, EgressPolicy. | P1 | passed | OpenAI/OpenRouter setup, project key namespace, TTL, fail-closed rollback/revocation, consent renewal, provider audit, and unit/HTTP recovery tests are implemented. CI #51986872293 passed the full matrix. Sandbox consent remains a separate blocked dependency. |
 | UI-VERIFY | Verify types, lint, focused/full tests, docs drift, security, and supported OS/Node matrix. | All implementation loops. | P1 | passed | GitHub Actions run #51986872293 passed Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture baseline, and ci-pass. No local commands were run. |
-| UI-BROWSER | Verify routes, refresh, keyboard/focus, reduced motion, responsive layout, screen reader, and visual behavior in a real browser. | UI-P2-API and a verified preview/browser environment. | P2 | Pending | Explicitly kept pending by owner instruction. The PR-head Vercel deployment status completed successfully for commit a56bb14d6068bf6869d18245d6f4802fd42e6059. This confirms deployment completion only, not page behavior. Browser and assistive-technology acceptance remain pending by owner instruction; no browser verification was attempted. |
+| UI-BROWSER | Verify routes, refresh, keyboard/focus, reduced motion, responsive layout, screen reader, and visual behavior in a real browser. | UI-P2-API and a verified preview/browser environment. | P2 | Pending | Explicitly kept pending by owner instruction. No browser or assistive-technology verification was attempted. Deployment readiness, if available, is not browser acceptance. |
 
 ## Product boundary
 
@@ -175,7 +175,7 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 2. Add indexed/offset session event reads with byte and page bounds, then add bounded session discovery without materializing an unbounded ID list; keep event payloads out of the browser API.
 3. Resolve sandbox-provider status/consent through the active profile's real sandbox owner; do not create a parallel consent service or merge it with model egress.
 4. Keep browser keyboard/screen-reader/responsive/visual acceptance pending until explicitly resumed; do not run Vercel acceptance yet.
-5. Run fresh full CI and fix every failure. Browser testing, screen-reader checks, and visual verification remain pending until explicitly resumed.
+5. If further code changes are made, run a fresh full CI matrix. Keep browser testing, screen-reader checks, visual verification, and Vercel acceptance pending until explicitly resumed.
 
 The UI roadmap is subordinate to AGENTS.md, docs/STATE.md, docs/decisions.md, and the active project constraints. Historical roadmap text does not override those sources.
 
