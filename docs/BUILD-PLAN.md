@@ -45,9 +45,9 @@ Updated 2026-11-21 against main `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #
 Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
 
 
-## 2026-12-26 web UI Phase 5–6 follow-on
+## 2026-12-26 web UI Phase 5–6 follow-on (historical baseline)
 
-Active follow-on branch: `feat/ui-phases-5-6-memory-current`, based on latest draft PR #230 head `16e191c8be966658050823fd3645697189703e90`. PR #230 remains draft and unmerged.
+Superseded by the 2026-12-27 implementation loop below. At this point the memory follow-on was still blocked on task/session foundations.
 
 - Phase 6 partial: bounded episodic-memory API/UI pages and current-process automatic-compaction metadata; focused route/client tests added; CI pending.
 - Phase 6 blocked: session discovery/event paging/detail/resume/fork until a crash-consistent catalog and byte-offset index bound cold I/O and restart recovery.
@@ -56,7 +56,7 @@ Active follow-on branch: `feat/ui-phases-5-6-memory-current`, based on latest dr
 
 ## 2026-12-27 web UI implementation loop
 
-Active branch: feat/ui-phase5-task-approval-api, open PR #234. Phase 5 task and approval persistence/UI, Phase 6 indexed session UI, project retrieval, read-only workspace metadata, evaluation readiness, and consolidated settings are implemented in source. The full CI matrix must pass on the final head before these loops are marked verified.
+Active branch: feat/ui-phase5-task-approval-api, PR #234, based on PR #233's feat/ui-phases-5-6-memory-current branch. PR #233 is a draft based on PR #230's feat/ui-phases-2-4-secure-api; PR #230 is a draft against main. The dependency chain is intentionally stacked and PR #234 must not be merged to main until its dependencies are accepted. Main at the last inspected point was a909067f4be12f6ed7fa5b9e40a3cda79c0783cd; the PR #233 base was two commits behind main and requires rebase/reconciliation before merge. Phase 5 task/approval persistence/UI, Phase 6 indexed session UI, project retrieval, read-only workspace metadata, evaluation readiness, and consolidated settings are implemented in source. Fresh full CI on the latest PR #234 head is pending; code is not marked verified.
 
 Next implementation/verification order:
 1. Fix any full-CI findings on the current head and update the generated docs/state ledger.
