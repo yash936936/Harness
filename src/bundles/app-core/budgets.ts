@@ -665,6 +665,13 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       );
       CREATE INDEX ui_session_events_range ON ui_session_events (project_id, session_id, seq);
     `,
+  },
+  {
+    version: 13,
+    id: 'session-event-byte-offset-checkpoints',
+    sql: `
+      ALTER TABLE ui_session_events ADD COLUMN next_byte_offset INTEGER;
+    `,
   }
 ]
 
