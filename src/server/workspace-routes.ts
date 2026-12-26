@@ -30,7 +30,15 @@ export function createWorkspaceReadRoutes(workspaces: SQLiteWorkspaceStore, snap
       if (!session || session.projectId !== projectId) throw new LocalApiRouteError(404, 'not_found', 'workspace session was not found')
       const limit = query.limit === undefined ? 20 : Number(query.limit)
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new LocalApiRouteError(400, 'invalid_request', 'workspace snapshot limit must be from 1 to 50')
-      return { workspaceId: id, items: await snapshots.list(id, limit) }
+      const items = await snapshots.list(id, limit)
+      return { workspaceId: id, items: items.map((manifest) => ({
+        snapshotId: manifest.snapshotId,
+        createdAt: manifest.createdAt,
+        totalBytes: manifest.totalBytes,
+        manifestSha256: manifest.manifestSha256,
+        entryCount: manifest.entries.length,
+        fileCount: manifest.entries.filter((entry) => entry.kind === 'file').length,
+      })) }
     },
   }
 }
