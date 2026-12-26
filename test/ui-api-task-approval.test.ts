@@ -17,6 +17,19 @@ function json(value: unknown, status = 200): Response {
 }
 
 describe('typed task and approval API client', () => {
+  it('parses human evaluation readiness without enabling scoring', async () => {
+    const readiness = {
+      status: 'blocked-human', totalLabels: 3, goodLabels: 3, badLabels: 0, genuineSessions: 2,
+      minimumLabels: 10, hasBothClasses: false, allSessionsPresent: false, labelsSha256: 'b'.repeat(64),
+      scoringEnabled: false, reason: 'Both classes and 10 sessions are required.',
+      labels: [{ sessionId: '5c7368ae-f9aa-4d22-b710-57b9c12104e5', label: 'good', genuineSessionPresent: true, eventCount: 20, indexed: false }],
+    }
+    const api = createApiClient(async () => json({ data: readiness }))
+    await expect(api.getEvaluationReadiness()).resolves.toMatchObject({ totalLabels: 3, badLabels: 0, scoringEnabled: false })
+    const unsafe = createApiClient(async () => json({ data: { ...readiness, scoringEnabled: true } }))
+    await expect(unsafe.getEvaluationReadiness()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('parses workspace lifecycle state and bounded snapshot summaries', async () => {
     const workspace = {
       workspaceId: 'workspace-a', projectId: 'project-a', taskId: 'task-a', sessionId: 'session-a',
