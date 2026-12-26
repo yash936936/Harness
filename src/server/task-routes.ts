@@ -122,24 +122,21 @@ export async function reconcileSessionIndex(
   projectId: string,
   sessionId: string,
   maxEvents = 1_000,
-): Promise<void> {
+ ): Promise<number> {
   if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 1_000) throw new RangeError('session index reconciliation batch must be from 1 to 1000')
-  const resumed = await ctx.log.resume(sessionId)
-  const sourceLastSeq = resumed.nextSeq - 1
   const checkpoint = await store.getCheckpoint(projectId, sessionId)
   const fromSeq = (checkpoint?.lastSeq ?? 0) + 1
-  if (fromSeq > sourceLastSeq) return
-  if (sourceLastSeq > maxEvents && checkpoint?.nextByteOffset === undefined) {
-    throw new LocalApiRouteError(503, 'internal_error', 'session index recovery requires a byte-offset checkpoint; unbounded cold backfill is disabled')
-  }
-  const toSeq = Math.min(sourceLastSeq, fromSeq + maxEvents - 1)
+  const toSeq = fromSeq + maxEvents - 1
   const missing = await ctx.log.readRange(sessionId, fromSeq, toSeq, checkpoint?.nextByteOffset)
-  if (missing.length !== toSeq - fromSeq + 1) throw new Error('session index reconciliation found an incomplete source range')
+  for (let index = 0; index < missing.length; index++) {
+    if (missing[index]!.seq !== fromSeq + index) throw new Error('session index reconciliation found a non-contiguous source range')
+  }
   let nextByteOffset = checkpoint?.nextByteOffset ?? 0
   for (const event of missing) {
     nextByteOffset += Buffer.byteLength(JSON.stringify(event), 'utf8') + 1
     await store.append(projectId, event, summarizeTaskSessionEvent(event), nextByteOffset)
   }
+  return missing.length
 }
 
 const TASK_RESPONSE_TEXT_LIMIT = 4_096
