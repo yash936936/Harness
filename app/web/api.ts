@@ -232,22 +232,25 @@ export interface ApiClient {
 }
 
 function parseEvaluationReadiness(value: unknown): EvaluationReadiness {
-  if (!isRecord(value) || !isRecord(value.data) ||
-      !['blocked-human', 'awaiting-owner-provenance-commit'].includes(String(value.data.status)) ||
-      !['totalLabels', 'goodLabels', 'badLabels', 'genuineSessions', 'minimumLabels'].every((key) => typeof value.data[key] === 'number' && Number.isSafeInteger(value.data[key])) ||
-      typeof value.data.hasBothClasses !== 'boolean' || typeof value.data.allSessionsPresent !== 'boolean' ||
-      typeof value.data.labelsSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.data.labelsSha256) ||
-      value.data.scoringEnabled !== false || typeof value.data.reason !== 'string' || !Array.isArray(value.data.labels) || value.data.labels.length > 1_000) {
+  if (!isRecord(value) || !isRecord(value.data)) {
     throw new ApiClientError('invalid-response', 'The evaluation readiness endpoint returned an invalid response.')
   }
-  const labels = value.data.labels.map((item) => {
+  const data = value.data
+  if (!['blocked-human', 'awaiting-owner-provenance-commit'].includes(String(data.status)) ||
+      !['totalLabels', 'goodLabels', 'badLabels', 'genuineSessions', 'minimumLabels'].every((key) => typeof data[key] === 'number' && Number.isSafeInteger(data[key])) ||
+      typeof data.hasBothClasses !== 'boolean' || typeof data.allSessionsPresent !== 'boolean' ||
+      typeof data.labelsSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.labelsSha256) ||
+      data.scoringEnabled !== false || typeof data.reason !== 'string' || !Array.isArray(data.labels) || data.labels.length > 1_000) {
+    throw new ApiClientError('invalid-response', 'The evaluation readiness endpoint returned an invalid response.')
+  }
+  const labels = data.labels.map((item) => {
     if (!isRecord(item) || typeof item.sessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(item.sessionId) ||
         (item.label !== 'good' && item.label !== 'bad') || typeof item.genuineSessionPresent !== 'boolean' ||
         typeof item.eventCount !== 'number' || !Number.isSafeInteger(item.eventCount) || item.eventCount < 0 ||
         typeof item.indexed !== 'boolean') throw new ApiClientError('invalid-response', 'An evaluation label record is invalid.')
     return item as unknown as EvaluationLabel
   })
-  return { ...value.data, labels } as unknown as EvaluationReadiness
+  return { ...data, labels } as unknown as EvaluationReadiness
 }
 
 function parseWorkspaceSession(value: unknown): WorkspaceSession {
