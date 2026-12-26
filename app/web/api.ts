@@ -122,6 +122,38 @@ export interface BudgetSnapshot {
   }
 }
 
+export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
+export interface TaskRecord {
+  id: string
+  projectId: string
+  sessionId: string
+  status: TaskStatus
+  prompt: string
+  provider?: string
+  model?: string
+  result?: string
+  error?: string
+  createdAt: string
+  updatedAt: string
+  version: number
+}
+export interface TaskPage { items: TaskRecord[]; nextCursor?: string }
+export interface ApprovalItem {
+  id: string
+  sessionId: string
+  actor?: string
+  tool: string
+  actionClass: string
+  reason: string
+  input: unknown
+  score?: number
+  requestedAt: string
+  status: 'pending'
+  expiresAt: string
+  version: number
+}
+export interface ApprovalPage { items: ApprovalItem[]; nextCursor?: string }
+
 export interface ApiClient {
   getHealth(): Promise<HealthResponse>
   getCapabilities(): Promise<CapabilitySnapshot>
@@ -133,6 +165,12 @@ export interface ApiClient {
   getDoctor(): Promise<DoctorSnapshot>
   getMemoryEpisodes(options?: { limit?: number; cursor?: string }): Promise<MemoryEpisodePage>
   getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
+  getTasks(options?: { limit?: number; cursor?: string }): Promise<TaskPage>
+  getTask(id: string): Promise<TaskRecord>
+  createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string }): Promise<{ task: TaskRecord; created: boolean }>
+  cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
+  getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
+  resolveApproval(body: { id: string; expectedVersion: number; approve: boolean; note?: string }): Promise<void>
   getProviderSetup(): Promise<ProviderSetupStatus>
   testProvider(body: { provider: 'openai' | 'openrouter'; model: string; apiKey: string; acknowledgeRemote: true }): Promise<ProviderTestResponse>
   saveProvider(body: { testId: string; bindingConsent: true; projectConsent: true }): Promise<ProviderSaveResponse>
@@ -141,6 +179,51 @@ export interface ApiClient {
   revokeBindingConsent(): Promise<unknown>
   deleteProvider(): Promise<unknown>
   postJson(path: string, body: unknown, timeoutOverrideMs?: number): Promise<unknown>
+}
+
+function parseTask(value: unknown): TaskRecord {
+  if (!isRecord(value) || typeof value.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.id) ||
+      typeof value.projectId !== 'string' || typeof value.sessionId !== 'string' ||
+      !['queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'].includes(String(value.status)) ||
+      typeof value.prompt !== 'string' || value.prompt.length > 16_000 ||
+      typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)) ||
+      typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)) ||
+      typeof value.version !== 'number' || !Number.isSafeInteger(value.version) || value.version < 1 ||
+      (value.provider !== undefined && typeof value.provider !== 'string') ||
+      (value.model !== undefined && typeof value.model !== 'string') ||
+      (value.result !== undefined && (typeof value.result !== 'string' || value.result.length > 16_000)) ||
+      (value.error !== undefined && (typeof value.error !== 'string' || value.error.length > 2_000))) {
+    throw new ApiClientError('invalid-response', 'The task endpoint returned an invalid task record.')
+  }
+  return value as unknown as TaskRecord
+}
+
+function parseTaskPage(value: unknown): TaskPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+    throw new ApiClientError('invalid-response', 'The tasks endpoint returned an invalid page.')
+  }
+  return { items: value.data.items.map(parseTask), ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseApprovalPage(value: unknown): ApprovalPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+    throw new ApiClientError('invalid-response', 'The approvals endpoint returned an invalid page.')
+  }
+  const items = value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(item.id) ||
+        typeof item.sessionId !== 'string' || typeof item.tool !== 'string' || typeof item.actionClass !== 'string' ||
+        typeof item.reason !== 'string' || item.reason.length > 2_000 || typeof item.requestedAt !== 'string' || !Number.isFinite(Date.parse(item.requestedAt)) ||
+        item.status !== 'pending' || typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)) ||
+        typeof item.version !== 'number' || !Number.isSafeInteger(item.version) || item.version < 1 ||
+        (item.actor !== undefined && typeof item.actor !== 'string') ||
+        (item.score !== undefined && (typeof item.score !== 'number' || !Number.isFinite(item.score) || item.score < 0 || item.score > 1))) {
+      throw new ApiClientError('invalid-response', 'The approvals endpoint returned an invalid approval.')
+    }
+    return item as unknown as ApprovalItem
+  })
+  return { items, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
 }
 
 type Fetcher = typeof fetch
@@ -380,6 +463,39 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         }
       }
       return data as unknown as MemoryCompactionSnapshot
+    },
+    async getTasks(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      const suffix = params.size ? `?${params.toString()}` : ''
+      return parseTaskPage(await request(`/api/v1/tasks${suffix}`))
+    },
+    async getTask(id) {
+      const params = new URLSearchParams({ id })
+      const value = await request(`/api/v1/tasks/detail?${params.toString()}`)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task detail endpoint returned an invalid response.')
+      return parseTask(value.data.task)
+    },
+    async createTask(body) {
+      const value = await this.postJson('/api/v1/tasks/create', body)
+      if (!isRecord(value) || !isRecord(value.data) || typeof value.data.created !== 'boolean') throw new ApiClientError('invalid-response', 'The task creation endpoint returned an invalid response.')
+      return { task: parseTask(value.data.task), created: value.data.created }
+    },
+    async cancelTask(body) {
+      const value = await this.postJson('/api/v1/tasks/cancel', body)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task cancellation endpoint returned an invalid response.')
+      return parseTask(value.data.task)
+    },
+    async getApprovals(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      const suffix = params.size ? `?${params.toString()}` : ''
+      return parseApprovalPage(await request(`/api/v1/approvals${suffix}`))
+    },
+    async resolveApproval(body) {
+      await this.postJson('/api/v1/approvals/resolve', body)
     },
     async getProviderSetup() {
       const value = await request('/api/v1/provider-setup')
