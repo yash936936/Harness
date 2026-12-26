@@ -53,7 +53,7 @@ export interface WorkspaceSnapshotSummary {
 }
 
 export interface CurrentProject { projectId: string; name: string; profile: string; retrieval: boolean }
-export interface ProjectContent { path: string; content: string; bounded: boolean }
+export interface ProjectContent { path: string; content: string; truncated: boolean; bounded: true }
 export interface ProjectSearchResult extends ProjectContent { query: string; k: number }
 
 export interface IndexedSession { sessionId: string; createdAt: string; updatedAt: string; lastSeq: number; eventCount: number; lastEventType: string }
@@ -297,10 +297,10 @@ function parseCurrentProject(value: unknown): CurrentProject {
 }
 function parseProjectContent(value: unknown): ProjectContent {
   if (!isRecord(value) || !isRecord(value.data) || typeof value.data.path !== 'string' ||
-      typeof value.data.content !== 'string' || value.data.content.length > 16_000 || value.data.bounded !== true) {
+      typeof value.data.content !== 'string' || value.data.content.length > 4_096 || typeof value.data.truncated !== 'boolean' || value.data.bounded !== true) {
     throw new ApiClientError('invalid-response', 'The project retrieval endpoint returned an invalid response.')
   }
-  return { path: value.data.path, content: value.data.content, bounded: true }
+  return { path: value.data.path, content: value.data.content, truncated: value.data.truncated, bounded: true }
 }
 function parseProjectSearch(value: unknown): ProjectSearchResult {
   const content = parseProjectContent(value)
