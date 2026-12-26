@@ -136,17 +136,20 @@ export class SessionLog extends Service {
    */
   async fork(sessionId: string, atSeq?: number, newId: string = randomUUID()): Promise<string> {
     assertValidSessionId(newId)
-    const source = await this.read(sessionId)
-    if (!source.length) throw new Error(`Cannot fork unknown or empty session: ${sessionId}`)
-    const cut = atSeq ?? source[source.length - 1]!.seq
-    if (!source.some((e) => e.seq === cut)) throw new Error(`Session ${sessionId} has no seq ${cut}`)
+    const last = await this.lastSeq(sessionId)
+    if (last < 1) throw new Error(`Cannot fork unknown or empty session: ${sessionId}`)
+    const cut = atSeq ?? last
+    if (!Number.isSafeInteger(cut) || cut < 1 || cut > last) throw new Error(`Session ${sessionId} has no seq ${cut}`)
+    // Forking materializes a copy. Keep that copy bounded even when the source
+    // JSONL file is very large; callers must choose a smaller prefix first.
+    const maxForkEvents = 5_000
+    if (cut > maxForkEvents) throw new Error(`Session ${sessionId} exceeds the ${maxForkEvents}-event fork limit`)
+    const source = await this.readRange(sessionId, 1, cut)
+    if (source.length !== cut || source[source.length - 1]?.seq !== cut) throw new Error(`Session ${sessionId} has an incomplete event range through ${cut}`)
     if ((await this.lastSeq(newId)) > 0) throw new Error(`Session ${newId} already exists`)
     const origin: ForkOrigin = { fromSession: sessionId, atSeq: cut }
     await this.append(newId, 'session.fork', origin)
-    for (const e of source) {
-      if (e.seq > cut) break
-      await this.append(newId, e.type, e.data, e.actor)
-    }
+    for (const event of source) await this.append(newId, event.type, event.data, event.actor)
     return newId
   }
 
