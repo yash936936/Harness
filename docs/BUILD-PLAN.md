@@ -56,7 +56,7 @@ Active follow-on branch: `feat/ui-phases-5-6-memory-current`, based on latest dr
 
 ## 2026-12-27 web UI implementation loop
 
-Active branch: feat/ui-phase5-task-approval-api, draft PR #234. Phase 5 task and approval persistence/UI, Phase 6 indexed session UI, project retrieval, read-only workspace metadata, evaluation readiness, and consolidated settings are implemented in source. The full CI matrix must pass on the final head before these loops are marked verified.
+Active branch: feat/ui-phase5-task-approval-api, open PR #234. Phase 5 task and approval persistence/UI, Phase 6 indexed session UI, project retrieval, read-only workspace metadata, evaluation readiness, and consolidated settings are implemented in source. The full CI matrix must pass on the final head before these loops are marked verified.
 
 Next implementation/verification order:
 1. Fix any full-CI findings on the current head and update the generated docs/state ledger.
