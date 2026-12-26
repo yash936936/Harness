@@ -21,7 +21,8 @@ describe('session API routes', () => {
     const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
     await store.append('project-a', { sessionId: 'session-a', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {}, actor: 'ui-task' }, { taskId: 'task-a' })
     await store.append('project-a', { sessionId: 'session-a', seq: 2, ts: '2026-12-27T10:00:01.000Z', type: 'tool.call', data: {}, actor: 'agent' }, { name: 'write_file' })
-    const routes = createSessionReadRoutes(store, 'project-a')
+    const readCtx = { log: { resume: async (sessionId: string) => ({ sessionId, nextSeq: 3 }), readRange: async () => [] } } as unknown as Context
+    const routes = createSessionReadRoutes(readCtx, store, 'project-a')
     await expect(routes['/api/v1/sessions']!({ request: { method: 'GET', path: '/api/v1/sessions', query: { limit: '10' } } }))
       .resolves.toMatchObject({ items: [{ sessionId: 'session-a', eventCount: 2 }] })
     await expect(routes['/api/v1/sessions/detail']!({ request: { method: 'GET', path: '/api/v1/sessions/detail', query: { sessionId: 'session-a' } } }))
