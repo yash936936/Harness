@@ -2,6 +2,23 @@
 
 ---
 
+## DBG-190 — bounded metadata-only tool activity feed — 2026-12-26
+
+**Severity:** P2 runtime visibility  
+**Status:** Implemented and verified by PR #230 CI run #51989216996.
+
+Added a 100-record in-memory ring to the active ToolRegistry. Each completed call contributes only timestamp, tool name, action class, success/failure outcome, and a bounded error kind. The snapshot is newest-first, defaults to 50 records, accepts limits from 1 to 100, and resets on process restart. It deliberately excludes inputs, outputs, actor IDs, session IDs, and approval payloads. The activity record is appended only after the session log accepts the corresponding tool result.
+
+The active coding profile exposes the snapshot through exact read-only route `/api/v1/tool-activity`; capabilities advertise the route. The typed browser client validates the response, and the Tools page displays the feed without adding any execution controls. A regression test checks successful, invalid-input, and unknown-tool outcomes, payload exclusion, and the 100-entry cap. The route-wide redaction matrix now covers seven custom read routes.
+
+The first CI run found a widened `outcome` string in the DTO map callback and a stale generated tool-registry export inventory. Added the explicit `ToolActivityEntry` callback return type and regenerated the component export list. Both findings were logged and resolved in `docs/logs/events.jsonl`.
+
+**Verification:** PR #230 commit `eab7ada9907b2d902ff9e0ba21ac6bfd40827d87`; run #51989216996 passed Ubuntu/Windows Node 20.19.0 and 22.12.0, typecheck, UI build, lint, full tests, docs/component drift, security/dependency checks, license inventory, architecture baseline, and `ci-pass`.
+
+**Residual limits:** The feed is process-local metadata, not durable session history or an audit replacement. Bounded session discovery/event paging remains blocked by unbounded storage enumeration and reads. Sandbox egress remains blocked until a separate sandbox provider and consent owner are registered in the active profile. Browser and screen-reader acceptance remain pending by owner instruction.
+
+---
+
 ## DBG-189 — runtime route redaction and provider audit filesystem guard coverage — 2026-12-26
 
 **Severity:** P2 security-verification coverage  
