@@ -2542,7 +2542,7 @@ The same review also tightened the episodic response ceiling: API page size is n
 **Severity:** P1 architecture and UI integration  
 **Status:** Implemented in source; final CI pending.
 
-Added SQLite task records with idempotent create, versioned lifecycle transitions, cancellation, interrupted recovery, one task per session, and bounded event timeline pages. Added durable approval snapshots, expiry, compare-and-set decisions, restart invalidation, inbox and terminal history. Task timeline and session indexes persist allowlisted metadata only; raw tool inputs, outputs, prompts and credentials are not copied into UI event tables.
+Added SQLite task records with idempotent create, versioned lifecycle transitions, cancellation, interrupted recovery, one task per session, and bounded event timeline pages. Added durable approval snapshots, expiry, compare-and-set decisions, owner-scoped pending approvals with TTL expiry, inbox and terminal history. Task timeline and session indexes persist allowlisted metadata only; raw tool inputs, outputs, prompts and credentials are not copied into UI event tables.
 
 **Important migration correction:** the first design used a separate UI migration ledger. Review found that budget, rate-limit, workspace and snapshot stores share the same project SQLite file and would reject a database advanced by a second ledger. Replaced the duplicate ledger with migrations 9–12 in the canonical BUDGET_RESERVATION_MIGRATIONS sequence. All project state stores now use that same ordered migration list. Added legacy-v8 upgrade tests.
 
