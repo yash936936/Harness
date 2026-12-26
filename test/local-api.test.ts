@@ -1,4 +1,5 @@
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +7,17 @@ import { LocalApiRouteError, LocalApiServer } from '../src/server/local-api.js'
 
 const servers: LocalApiServer[] = []
 const directories: string[] = []
+async function rawGet(url: string, headers: Record<string, string>): Promise<{ statusCode?: number }> {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest(url, { headers }, (response) => {
+      response.resume()
+      response.once('end', () => resolve({ statusCode: response.statusCode }))
+    })
+    request.once('error', reject)
+    request.end()
+  })
+}
+
 async function start(options: ConstructorParameters<typeof LocalApiServer>[0] = {}) {
   const server = new LocalApiServer(options)
   servers.push(server)
@@ -61,8 +73,8 @@ describe('LocalApiServer', () => {
     const { origin } = await start()
     const crossOrigin = await fetch(`${origin}/api/v1/health`, { headers: { origin: 'http://attacker.example' } })
     expect(crossOrigin.status).toBe(403)
-    const crossSite = await fetch(`${origin}/api/v1/health`, { headers: { 'sec-fetch-site': 'cross-site' } })
-    expect(crossSite.status).toBe(403)
+    const crossSite = await rawGet(`${origin}/api/v1/health`, { 'sec-fetch-site': 'cross-site' })
+    expect(crossSite.statusCode).toBe(403)
   })
 
   it('requires an exact same-origin browser request to reveal the process mutation token', async () => {
