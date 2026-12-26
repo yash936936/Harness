@@ -10,6 +10,7 @@ import { bootProfileCoding } from '../profiles/profile-coding.js'
 import { LocalApiServer } from './local-api.js'
 import { createProviderSetupMutationRoutes } from './provider-setup-routes.js'
 import { FileProviderSetupAudit } from './provider-setup-audit.js'
+import { createMemoryReadRoutes } from './memory-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
 
@@ -62,6 +63,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
+      memory: { path: join(projectRoot, '.harness', 'memory') },
       egress: { allowedHosts: savedProvider ? [savedProvider.host] : [], consentStore, secrets: savedProvider ? { 'provider-setup-key': savedProvider.apiKey } : {} },
       ...(savedProvider ? { modelAdapter: {
         openaiCompatible: { name: savedProvider.provider, baseUrl: savedProvider.baseUrl, model: savedProvider.model, apiKey: savedProvider.apiKey },
@@ -77,6 +79,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       staticRoot,
       redact: (value) => ctx!.egress.redactValue(value),
       readRoutes: {
+        ...createMemoryReadRoutes(ctx),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -117,6 +120,8 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           egress: true,
           sessions: false,
           sessionEvents: false,
+          memoryEpisodes: true,
+          memoryCompaction: true,
         },
       }),
     })
