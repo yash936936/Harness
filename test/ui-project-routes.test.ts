@@ -20,7 +20,7 @@ describe('project retrieval routes', () => {
     await expect(routes['/api/v1/projects/current']!({ request: { method: 'GET', path: '/api/v1/projects/current' } }))
       .resolves.toMatchObject({ projectId: 'project-a', name: 'Harness', profile: 'coding', retrieval: true })
     await expect(routes['/api/v1/projects/files']!({ request: { method: 'GET', path: '/api/v1/projects/files', query: { path: 'src' } } }))
-      .resolves.toMatchObject({ path: 'src', bounded: true, content: expect.stringContaining('src/index.ts') })
+      .resolves.toMatchObject({ path: 'src', bounded: true, content: expect.stringContaining('src/index.ts'), truncated: false })
     await expect(routes['/api/v1/projects/search']!({ request: { method: 'GET', path: '/api/v1/projects/search', query: { query: 'export', path: 'src', k: '8' } } }))
       .resolves.toMatchObject({ query: 'export', path: 'src', k: 8, bounded: true })
     expect(call).toHaveBeenNthCalledWith(1, LIST_TOOL, { path: 'src' }, { sessionId: 'project-session', actor: 'ui-project-browser' })
