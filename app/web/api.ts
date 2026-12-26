@@ -180,7 +180,7 @@ function parseToolActivity(value: unknown): ToolActivitySnapshot {
   }
   const classes = ['read-only', 'sandbox-write', 'real-fs-write', 'external-side-effect']
   const errors = ['unknown_tool', 'invalid_input', 'denied', 'execution', 'output']
-  const entries = value.data.entries.map((entry) => {
+  const entries = value.data.entries.map((entry): ToolActivityEntry => {
     if (!isRecord(entry) || typeof entry.timestamp !== 'string' || entry.timestamp.length > 40 || !Number.isFinite(Date.parse(entry.timestamp)) || typeof entry.tool !== 'string' || entry.tool.length < 1 || entry.tool.length > 64 || (entry.actionClass !== undefined && (typeof entry.actionClass !== 'string' || !classes.includes(entry.actionClass))) || (entry.outcome !== 'success' && entry.outcome !== 'failure') || (entry.errorKind !== undefined && (typeof entry.errorKind !== 'string' || !errors.includes(entry.errorKind)))) {
       throw new ApiClientError('invalid-response', 'The tool activity endpoint returned an invalid activity entry.')
     }
