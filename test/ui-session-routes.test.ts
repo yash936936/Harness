@@ -59,6 +59,16 @@ describe('session API routes', () => {
       .rejects.toThrow(/still catching up/)
   })
 
+  it('does not mark an indexed session complete when its source file tail is behind', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    await store.append('project-a', { sessionId: 'truncated-session', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }, {}, 100)
+    await store.append('project-a', { sessionId: 'truncated-session', seq: 2, ts: '2026-12-27T10:00:01.000Z', type: 'tool.call', data: {} }, {}, 200)
+    const ctx = { log: { peekLastSeq: async () => 1, readRange: async () => [] } } as unknown as Context
+    const routes = createSessionReadRoutes(ctx, store, 'project-a')
+    await expect(routes['/api/v1/sessions/detail']!({ request: { method: 'GET', path: '/api/v1/sessions/detail', query: { sessionId: 'truncated-session' } } }))
+      .resolves.toMatchObject({ session: { lastSeq: 2, sourceComplete: false } })
+  })
+
   it('creates a new indexed branch from a validated source sequence', async () => {
     const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
     await store.append('project-a', { sessionId: 'session-a', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }, {}, 100)
