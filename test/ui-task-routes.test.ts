@@ -53,6 +53,10 @@ describe('task API routes', () => {
     expect(call).toEqual({ name: 'write_file' })
     expect(JSON.stringify(call)).not.toContain('private payload')
     expect(JSON.stringify(call)).not.toContain('secret')
+    expect(summarizeTaskSessionEvent({
+      seq: 6, ts: new Date().toISOString(), sessionId: 'session-a', type: 'future.event',
+      data: { token: 'never copied', arbitrary: ['private'] },
+    })).toEqual({})
     const approval = summarizeTaskSessionEvent({
       seq: 5, ts: new Date().toISOString(), sessionId: 'session-a', type: 'approval.pending',
       data: { id: 'ap-1', tool: 'write_file', class: 'real-fs-write', reason: 'review', input: { content: 'private payload' } },
