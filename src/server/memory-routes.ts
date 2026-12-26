@@ -28,7 +28,7 @@ function parseDate(value: string | undefined, name: string): string | undefined 
   return value
 }
 
-/** Read-only, bounded views for the authenticated local owner. */
+/** Read-only, bounded views for the local single-user owner surface. */
 export function createMemoryReadRoutes(ctx: Context): Readonly<Record<string, LocalApiHandler>> {
   return {
     '/api/v1/memory/episodes': async ({ request }) => {
