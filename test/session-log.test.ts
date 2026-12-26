@@ -197,7 +197,7 @@ describe('bundle-session-log', () => {
     const ctx = await boot({ memory: true })
     const source = ctx.log.create()
     for (let index = 0; index < 5_001; index++) await ctx.log.append(source, 'event', { index })
-    await expect(ctx.log.fork(source)).rejects.toThrow(/5,000-event fork limit/)
+    await expect(ctx.log.fork(source, 5_000)).rejects.toThrow(/5,000-event fork limit/)
   })
 
   it('uses the bounded range reader rather than loading the full source transcript', async () => {
