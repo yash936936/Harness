@@ -86,7 +86,7 @@ describe('UI memory read routes', () => {
     const { routes } = fixture(undefined, {
       task: '😀'.repeat(300),
       approach: '😀'.repeat(200),
-      result: '\\u0001'.repeat(2_000),
+      result: '\u0001'.repeat(2_000),
       lesson: '😀'.repeat(300),
     })
     const result = await routes['/api/v1/memory/episodes']!({
@@ -97,7 +97,7 @@ describe('UI memory read routes', () => {
     expect(Buffer.byteLength(String(item.approach), 'utf8')).toBeLessThanOrEqual(300)
     expect(Buffer.byteLength(String(item.result), 'utf8')).toBeLessThanOrEqual(1_000)
     expect(Buffer.byteLength(String(item.lesson), 'utf8')).toBeLessThanOrEqual(500)
-    expect(String(item.result)).not.toContain('\\u0001')
+    expect(String(item.result)).not.toContain('\u0001')
   })
 
   it('exposes only process-local compaction status metadata', async () => {
