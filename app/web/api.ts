@@ -199,7 +199,7 @@ export interface ApiClient {
   getEgress(): Promise<EgressSnapshot>
   getBudgets(): Promise<BudgetSnapshot>
   getDoctor(): Promise<DoctorSnapshot>
-  getMemoryEpisodes(options?: { limit?: number; cursor?: string }): Promise<MemoryEpisodePage>
+  getMemoryEpisodes(options?: { limit?: number; cursor?: string; order?: 'asc' | 'desc'; sessionId?: string; agentId?: string; task?: string; outcome?: 'done' | 'max_steps' | 'error'; from?: string; to?: string }): Promise<MemoryEpisodePage>
   getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
   getTasks(options?: { limit?: number; cursor?: string }): Promise<TaskPage>
   getEvaluationReadiness(): Promise<EvaluationReadiness>
@@ -653,6 +653,13 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const params = new URLSearchParams()
       if (options.limit !== undefined) params.set('limit', String(options.limit))
       if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      if (options.order !== undefined) params.set('order', options.order)
+      if (options.sessionId !== undefined) params.set('sessionId', options.sessionId)
+      if (options.agentId !== undefined) params.set('agentId', options.agentId)
+      if (options.task !== undefined) params.set('task', options.task)
+      if (options.outcome !== undefined) params.set('outcome', options.outcome)
+      if (options.from !== undefined) params.set('from', options.from)
+      if (options.to !== undefined) params.set('to', options.to)
       const encoded = params.toString()
       const suffix = encoded ? `?${encoded}` : ''
       const value = await request(`/api/v1/memory/episodes${suffix}`)
