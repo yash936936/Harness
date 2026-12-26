@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, link, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -53,6 +53,23 @@ describe('FileProviderSetupAudit', () => {
     await writeFile(path, '{"version":1', { mode: 0o600 })
     await expect(audit.append({ action: 'delete', phase: 'started' })).rejects.toThrow(/incomplete final record/)
     expect(await readFile(path, 'utf8')).toBe('{"version":1')
+  })
+
+  it.skipIf(process.platform === 'win32')('rejects hard-linked and group/world-readable audit files', async () => {
+    const { root, path } = await fixture()
+    const audit = new FileProviderSetupAudit(path)
+    const parent = join(root, '.harness')
+    await import('node:fs/promises').then(({ mkdir }) => mkdir(parent, { recursive: true }))
+    const shared = join(root, 'shared.jsonl')
+    await writeFile(shared, '', { mode: 0o600 })
+    await link(shared, path)
+    await expect(audit.append({ action: 'delete', phase: 'started' })).rejects.toThrow(/one link/)
+    await rm(path)
+    await rm(shared)
+
+    await writeFile(path, '', { mode: 0o644 })
+    await chmod(path, 0o644)
+    await expect(audit.append({ action: 'delete', phase: 'started' })).rejects.toThrow(/private regular non-symlink file/)
   })
 
   it('refuses symlink targets and enforces the append-only size ceiling', async () => {
