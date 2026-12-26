@@ -2,18 +2,18 @@
 
 Date: 2026-12-26
 Branch: `feat/ui-phases-2-4-secure-api`
-Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts merged; browser acceptance remains pending. Phase 2 transport and API integration are in progress. Phase 3 diagnostics are partially implemented; session list and event paging remain pending until storage reads are bounded. Phase 4 OpenAI/OpenRouter setup and model consent are partially implemented; sandbox consent remains blocked on an active-profile sandbox service.
+Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts merged; browser acceptance remains pending. Phase 2 secure transport/API contracts are implemented and automated CI-verified. Phase 3 runtime diagnostics are implemented and verified, while governed tool activity, bounded session discovery/event paging, and sandbox egress remain pending or blocked. Phase 4 OpenAI/OpenRouter setup, model consent, and provider audit are implemented and automated CI-verified; sandbox consent remains blocked on an active-profile sandbox service.
 
 ## Execution loop ledger — 2026-12-26
 
 | Loop ID | Goal and acceptance criteria | Dependencies | Risk | Status | Evidence and exact blocker |
 |---|---|---|---|---|---|
-| UI-P2-API | Secure loopback transport, typed API client, active-profile route ownership, strict DTOs, redaction, body/response bounds, stable errors, shutdown tests. | Phase 1 shell; coding-profile lifecycle. | P1 | In progress | Implemented on draft PR #230 with focused tests. Latest full CI and docs checks are pending. Full route-by-route response/redaction matrix remains incomplete. |
-| UI-P3-DIAG | Expose truthful health/capabilities, bounded provider/tool inventory, doctor, budget, model egress, and local limiter state. | UI-P2-API; active profile services. | P2 | In progress | Doctor and rate-limit snapshot code/tests are present. CI pending. Shared SQLite rate-window usage is intentionally not reported. |
+| UI-P2-API | Secure loopback transport, typed API client, active-profile route ownership, strict DTOs, redaction, body/response bounds, stable errors, shutdown tests. | Phase 1 shell; coding-profile lifecycle. | P1 | passed | PR #230 implements the transport and typed contracts. Route-wide redaction and response-limit tests cover all six custom read routes. CI #51986872293 passed the full platform matrix and required checks. Browser acceptance remains a separate pending loop. |
+| UI-P3-DIAG | Expose truthful health/capabilities, bounded provider/tool inventory, doctor, budget, model egress, and local limiter state. | UI-P2-API; active profile services. | P2 | passed | Active-profile health/capabilities, provider/tool inventory, doctor, budgets, model egress, and local limiter snapshot are implemented and covered by CI #51986872293. Shared SQLite rate-window usage is intentionally not reported. |
 | UI-P3-SESSIONS | Add bounded session discovery and event paging without exposing payloads or scanning unbounded history. | Session-log storage/index changes. | P2 | Blocked | `SessionLog.list()` materializes all IDs and file-backed `readRange()` scans from the beginning. A page-size cap does not bound I/O. Requires indexed/offset reads and bounded enumeration before an API route can be added. |
 | UI-P3-SANDBOX | Expose sandbox provider status and separate project sandbox-egress consent/host allowlist. | Active-profile sandbox provider and separate consent owner. | P1 | Blocked | The coding profile has no registered sandbox provider/consent owner for this UI path. D-117/D-118 require separate model and sandbox destinations. Do not reuse model egress. |
-| UI-P4-PROVIDER | Add supported remote provider setup, one-off test, project-scoped credentials, separate binding/model consent, safe revoke/delete/regrant, and failure recovery. | UI-P2-API; existing credential store, provider adapter, EgressPolicy. | P1 | In progress | OpenAI/OpenRouter setup, project key namespace, TTL, fail-closed rollback/revocation, consent renewal, and race tests are implemented on PR #230. CI pending; integrated provider setup route tests have been added. Append-only provider setup audit implementation is present; verification remains pending. |
-| UI-VERIFY | Verify types, lint, focused/full tests, docs drift, security, and supported OS/Node matrix. | All implementation loops. | P1 | In progress | GitHub Actions only under D-117. PR-head run #51983458006 for commit a56bb14d6068bf6869d18245d6f4802fd42e6059 is pending; no pass is claimed. No local commands were run. |
+| UI-P4-PROVIDER | Add supported remote provider setup, one-off test, project-scoped credentials, separate binding/model consent, safe revoke/delete/regrant, and failure recovery. | UI-P2-API; existing credential store, provider adapter, EgressPolicy. | P1 | passed | OpenAI/OpenRouter setup, project key namespace, TTL, fail-closed rollback/revocation, consent renewal, provider audit, and unit/HTTP recovery tests are implemented. CI #51986872293 passed the full matrix. Sandbox consent remains a separate blocked dependency. |
+| UI-VERIFY | Verify types, lint, focused/full tests, docs drift, security, and supported OS/Node matrix. | All implementation loops. | P1 | passed | GitHub Actions run #51986872293 passed Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, dependency/security, license inventory, architecture baseline, and ci-pass. No local commands were run. |
 | UI-BROWSER | Verify routes, refresh, keyboard/focus, reduced motion, responsive layout, screen reader, and visual behavior in a real browser. | UI-P2-API and a verified preview/browser environment. | P2 | Pending | Explicitly kept pending by owner instruction. The PR-head Vercel deployment status completed successfully for commit a56bb14d6068bf6869d18245d6f4802fd42e6059. This confirms deployment completion only, not page behavior. Browser and assistive-technology acceptance remain pending by owner instruction; no browser verification was attempted. |
 
 ## Product boundary
@@ -61,25 +61,25 @@ Exit gate: every visible control has a real action; route and health states are 
 - [~] Wire server startup/shutdown into `harness ui` and serve the built UI assets on the same origin (CI pending).
 - [~] Bind health, capabilities, bounded provider inventory, read-only tool catalog, model-egress status, and LLM budget status to the active coding profile (CI pending).
 - [~] Add active-profile-backed doctor diagnostics and provider setup state/mutations; no duplicate AppCore, BudgetGate, CredentialStore, or EgressPolicy instances are constructed (CI pending).
-- [ ] Complete server-side DTO validation and redaction tests for every exposed route; session discovery remains unexposed because the current store list operation materializes all session IDs.
+- [x] Typed client DTO validation covers each exposed response. Shared server serialization/redaction and response-size tests cover all six custom read routes. Session discovery remains unexposed because the current store list operation materializes all session IDs.
 - [~] Add the shared typed frontend API client/error contract and connect the health/capability routes (CI pending).
-- [ ] Verify full contract tests and CI (the first PR typecheck exposed provider-config/test typing errors and unused test parameters; fixes are committed, but the latest full CI result is still pending).
+- [x] Verify full contract tests and CI. PR #230 CI run #51986872293 passed all required jobs on the four OS/Node combinations.
 
 Initial read-only routes, only when backed by a registered service: health, capabilities, doctor, providers, tools, budgets, and egress. Session routes remain withheld until the store provides bounded enumeration and reads. Do not invent endpoints or create weaker service instances outside the active profile.
 
 Exit gate: security tests pass and each endpoint has a documented service owner, schema, bounds, and capability rule.
 
 ### Phase 3. Runtime visibility
-- [~] Health and server lifecycle status (CI pending).
-- [~] Active-profile capability matrix (CI pending).
-- [~] Doctor diagnostics with redaction, backed by the active BudgetGate, existing credential store, active egress policy, provider inventory, and model rate limiter (CI pending).
-- [~] Configured provider binding inventory without credential disclosure (not a connection test or health claim; CI pending).
-- [~] Provider setup state and one-off connection test without credential disclosure. It reports configured/active state, not ongoing live health (CI pending).
-- [~] Registered tool catalog, read-only; no arbitrary tool execution endpoint (CI pending).
+- [x] Health and server lifecycle status.
+- [x] Active-profile capability matrix.
+- [x] Doctor diagnostics with redaction, backed by the active BudgetGate, existing credential store, active egress policy, provider inventory, and model rate limiter.
+- [x] Configured provider binding inventory without credential disclosure (not a connection test or health claim).
+- [x] Provider setup state and one-off connection test without credential disclosure. It reports configured/active state, not ongoing live health.
+- [x] Registered tool catalog, read-only; no arbitrary tool execution endpoint.
 - [ ] Governed tool activity metadata.
-- [~] LLM budget usage and configured limits from the active BudgetGate (CI pending).
-- [~] Local rate-window usage, local in-flight/pending counts, and configured concurrency limits. Shared SQLite window usage across processes is not exposed (CI pending).
-- [~] Model-provider project egress consent and allowlist status (CI pending).
+- [x] LLM budget usage and configured limits from the active BudgetGate.
+- [x] Local rate-window usage, local in-flight/pending counts, and configured concurrency limits. Shared SQLite window usage across processes is not exposed.
+- [x] Model-provider project egress consent and allowlist status.
 - [ ] Sandbox-provider egress status with a separate consent destination. Blocked until a sandbox provider and its consent owner are registered in the active profile; do not reuse model egress.
 - [ ] Bounded metadata-only event paging. The current file-backed `readRange()` scans from the beginning of the session file, so a 100-event return limit does not bound I/O. Do not expose it until the storage layer adds indexed/offset reads or a strict byte ceiling.
 - [ ] Bounded session discovery/listing; the current `SessionLog.list()` materializes the full ID list and is not exposed.
@@ -87,17 +87,17 @@ Exit gate: security tests pass and each endpoint has a documented service owner,
 Exit gate: all displayed data comes from live, authorized API responses; empty, unavailable, forbidden, and error states are distinct.
 
 ### Phase 4. Provider setup and consent
-- [~] Provider/model selection limited to supported OpenAI-compatible adapters: OpenAI and OpenRouter, with fixed HTTPS hosts (CI pending).
-- [~] Credential input and storage through the existing keychain-first/file-fallback credential-store implementation; secret material is never returned to the browser (CI pending).
-- [~] One-off connection test with explicit destination/data disclosure and a separate remote-test acknowledgement (CI pending).
-- [~] Separate provider-binding consent and project model-egress consent; the saved provider host is the only model-egress host enabled on process restart (CI pending).
-- [~] Namespace provider credentials and binding consent by project identity to prevent keychain cross-project collisions (CI pending).
-- [~] Expire pending one-off test credentials automatically and clear pending tests on project/binding consent revocation or provider deletion (CI pending).
-- [~] Revoke project egress before binding-consent persistence/deletion so credential-store failures do not leave remote egress enabled (CI pending).
-- [~] Allow explicit project-consent renewal only when binding consent remains and the saved provider host is on the active allowlist (CI pending).
+- [x] Provider/model selection limited to supported OpenAI-compatible adapters: OpenAI and OpenRouter, with fixed HTTPS hosts.
+- [x] Credential input and storage through the existing keychain-first/file-fallback credential-store implementation; secret material is never returned to API responses.
+- [x] One-off connection test with explicit destination/data disclosure and a separate remote-test acknowledgement.
+- [x] Separate provider-binding consent and project model-egress consent; the saved provider host is the only model-egress host enabled on process restart.
+- [x] Namespace provider credentials and binding consent by project identity to prevent keychain cross-project collisions.
+- [x] Expire pending one-off test credentials automatically and clear pending tests on project/binding consent revocation or provider deletion.
+- [x] Revoke project egress before binding-consent persistence/deletion so credential-store failures do not leave remote egress enabled.
+- [x] Allow explicit project-consent renewal only when binding consent remains and the saved provider host is on the active allowlist.
 - [ ] Separate sandbox-provider egress consent and host allowlist. Blocked on active-profile sandbox provider/consent ownership.
 - [x] Add an append-only project-local provider-setup audit trail for started/succeeded/failed test/save/grant/revoke/delete outcomes. It accepts only fixed event fields, excludes keys and free-form errors, serializes appends under a cross-process lock, rejects symlinks/hard links/permissive Unix modes, and stops at 8 MiB without deleting history.
-- [~] Add integrated HTTP route tests for invalid credentials, unsupported-model responses, timeout responses, interrupted saves, revoked consent, and audit redaction. New tests are committed; full CI is pending.
+- [x] Add integrated HTTP route tests for invalid credentials, unsupported-model responses, timeout responses, interrupted saves, revoked consent, and audit redaction. Full CI passed.
 
 Exit gate: secrets never appear in DOM, logs, errors, URLs, or persisted UI state; policy and consent services remain authoritative.
 
@@ -155,15 +155,15 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 
 | Area | Status |
 |---|---|
-| Phase 2 transport | In progress: loopback API, same-origin static serving, `harness ui` lifecycle, typed client, doctor/provider setup routes; latest CI pending |
-| Phase 3 runtime visibility | Partially implemented: health, capabilities, provider inventory, read-only tools, model egress, budgets, doctor and local rate-limit state; session discovery, event paging, and sandbox egress remain pending |
-| Phase 4 provider setup and consent | Partially implemented: OpenAI/OpenRouter one-off tests, credential storage, binding consent, and project model-egress consent; sandbox consent and integrated recovery tests remain pending |
+| Phase 2 transport | Implemented and CI-verified on draft PR #230; browser acceptance remains pending in the separate UI-BROWSER loop |
+| Phase 3 runtime visibility | Diagnostics verified; governed tool activity metadata, bounded session discovery/event paging, and separate sandbox egress remain pending or blocked |
+| Phase 4 provider setup and consent | OpenAI/OpenRouter setup, project-scoped credentials, separate model consents, audit, and recovery tests implemented and CI-verified; sandbox consent remains blocked |
 | Browser testing and verification | Pending by owner instruction; no browser or assistive-technology acceptance claimed |
 | UI audit and scope | Complete |
-| Truthful health and route states | Implemented; route and health source tests added, CI pending |
+| Truthful health and route states | Implemented and CI-verified |
 | Vite CLI root arguments | Corrected, CI pending |
-| Secure local API | In progress on draft PR #230; initial typecheck failures were corrected, latest full CI pending |
-| Runtime capability discovery | Health, capabilities, provider inventory, tools, model egress, and budget status implemented; remaining diagnostics pending |
+| Secure local API | Implemented and CI-verified on draft PR #230; browser acceptance remains pending |
+| Runtime capability discovery | Health, capabilities, provider inventory, tools, model egress, budgets, doctor, and local limiter state implemented; governed activity metadata remains pending |
 | Setup/tasks/approvals | Not started |
 | Sessions/memory/projects/workspaces | Not started |
 | Browser and accessibility acceptance | Keyboard/focus/reduced-motion/mobile-navigation foundations implemented; real-browser and assistive-technology verification pending |
@@ -171,12 +171,12 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 
 ## Next implementation slice
 
-1. Complete PR #230 CI and repair every failing typecheck, lint, test, docs, and security job.
+1. Implement governed tool activity metadata only after a bounded event-read contract is available; do not expose unbounded session history.
 2. Add indexed/offset session event reads with byte and page bounds, then add bounded session discovery without materializing an unbounded ID list; keep event payloads out of the browser API.
 3. Resolve sandbox-provider status/consent through the active profile's real sandbox owner; do not create a parallel consent service or merge it with model egress.
-4. Add integrated provider setup failure/recovery tests and complete DTO/redaction coverage for every exposed API route.
+4. Keep browser keyboard/screen-reader/responsive/visual acceptance pending until explicitly resumed; do not run Vercel acceptance yet.
 5. Run fresh full CI and fix every failure. Browser testing, screen-reader checks, and visual verification remain pending until explicitly resumed.
 
 The UI roadmap is subordinate to AGENTS.md, docs/STATE.md, docs/decisions.md, and the active project constraints. Historical roadmap text does not override those sources.
 
-Last reviewed: 2026-12-25. PR #230 includes active-profile doctor diagnostics, local rate-limit visibility, and partial OpenAI/OpenRouter setup with separate model consent. Session list/event paging was withheld after review found the existing readRange scans the full file. Sandbox consent, bounded session storage APIs, integrated recovery tests, and full CI remain pending. Browser and screen-reader acceptance remains pending by owner instruction.
+Last reviewed: 2026-12-26. PR #230 implements and CI-verifies the secure local API, active-profile diagnostics, OpenAI/OpenRouter setup, separate model consent, and append-only provider audit. CI run #51986872293 passed the full Ubuntu/Windows Node 20/22 matrix and required checks. Session discovery/event paging remain withheld because current storage APIs do not bound enumeration or I/O. Sandbox consent remains blocked until a sandbox provider and separate consent owner are registered in the active profile. Browser, keyboard, screen-reader, responsive, visual, live-provider, and Vercel acceptance remain pending by owner instruction.
