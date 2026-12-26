@@ -24,5 +24,21 @@ A profile or application installs `ModelStore` as `ctx.modelStore` with model pi
 - No live model acceptance is implied by a successful binding lookup.
 - See D-042 and the artifact provenance evidence under `docs/evidence/`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/model-store/index.ts` | `ModelStoreConfig`, `ModelStore`, `sha256Hex`, `sha256File`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/model-store/pins.ts` | `REFERENCE_WORKER_PIN`, `REFERENCE_WORKER_BINDING`, `NEEDLE_PIN`, `ROUTER_BINDING` | **(no header comment)** |
+| `src/bundles/model-store/types.ts` | `ModelSource`, `ModelRecord`, `ModelStoreErrorKind`, `ModelStoreError`, `Binding`, `ModelAvailability`, `InstalledCheck` | Where a pinned model is allowed to have come from (D-027, D-026). Kept as |
+
+**Imports other areas:** (none)
+
+**Tests:** `test/model-store.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

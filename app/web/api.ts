@@ -1,0 +1,340 @@
+export type ApiErrorCode =
+  | 'invalid_request'
+  | 'forbidden'
+  | 'conflict'
+  | 'not_found'
+  | 'payload_too_large'
+  | 'unsupported_media_type'
+  | 'too_many_requests'
+  | 'internal_error'
+
+export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'invalid-response'
+
+export class ApiClientError extends Error {
+  override name = 'ApiClientError'
+  constructor(
+    readonly kind: ApiClientErrorKind,
+    message: string,
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message)
+  }
+}
+
+export interface HealthResponse {
+  status: 'ok'
+  apiVersion: 1
+}
+
+export interface CapabilitySnapshot {
+  profile: string
+  projectId: string
+  services: Record<string, boolean>
+  routes: Record<string, boolean>
+}
+
+export interface ProviderSnapshot { providers: string[] }
+export interface ToolSummary { name: string; description: string; actionClass: string }
+export interface ToolSnapshot { tools: ToolSummary[] }
+export interface EgressSnapshot { projectId: string; consented: boolean; decidedAt?: string; allowedHosts: string[] }
+export interface BudgetScopeSnapshot { used: number; soft?: number; hard?: number; softBreached: boolean; hardBreached: boolean }
+export interface RateLimitSnapshot {
+  perMinute: number
+  requestsInWindow?: number
+  remainingInWindow?: number
+  perDay?: number
+  remainingToday?: number
+  maxConcurrent: number
+  maxPending: number
+  inFlight: number
+  pending: number
+  shared: boolean
+}
+export interface DoctorSnapshot {
+  budgets: { configured: boolean; status?: BudgetSnapshot['status'] }
+  credentials: { active: 'keychain' | 'file' | 'unresolved' }
+  egress: EgressSnapshot
+  providers: string[]
+  rateLimit: RateLimitSnapshot | null
+}
+export interface ProviderSetupStatus {
+  stored: boolean
+  saved: boolean
+  active: boolean
+  registered: boolean
+  provider?: 'openai' | 'openrouter'
+  host?: string
+  model?: string
+  bindingConsent: boolean
+  projectConsent: boolean
+  allowedHosts: string[]
+  activeRemoteProviders: string[]
+  lastTestedAt?: string
+  lastTestLatencyMs?: number
+  restartRequired: boolean
+}
+export interface ProviderTestResponse {
+  ok: boolean
+  provider: 'openai' | 'openrouter'
+  host: string
+  model: string
+  testId?: string
+  latencyMs?: number
+  error?: { kind: string; message: string }
+}
+export interface ProviderSaveResponse { saved: true; provider: 'openai' | 'openrouter'; host: string; model: string; restartRequired: true }
+export interface BudgetSnapshot {
+  configured: boolean
+  status?: {
+    requests: Record<'task' | 'session' | 'day', BudgetScopeSnapshot>
+    tokens: Record<'task' | 'session' | 'day', BudgetScopeSnapshot>
+  }
+}
+
+export interface ApiClient {
+  getHealth(): Promise<HealthResponse>
+  getCapabilities(): Promise<CapabilitySnapshot>
+  getProviders(): Promise<ProviderSnapshot>
+  getTools(): Promise<ToolSnapshot>
+  getEgress(): Promise<EgressSnapshot>
+  getBudgets(): Promise<BudgetSnapshot>
+  getDoctor(): Promise<DoctorSnapshot>
+  getProviderSetup(): Promise<ProviderSetupStatus>
+  testProvider(body: { provider: 'openai' | 'openrouter'; model: string; apiKey: string; acknowledgeRemote: true }): Promise<ProviderTestResponse>
+  saveProvider(body: { testId: string; bindingConsent: true; projectConsent: true }): Promise<ProviderSaveResponse>
+  grantProjectConsent(): Promise<unknown>
+  revokeProjectConsent(): Promise<unknown>
+  revokeBindingConsent(): Promise<unknown>
+  deleteProvider(): Promise<unknown>
+  postJson(path: string, body: unknown, timeoutOverrideMs?: number): Promise<unknown>
+}
+
+type Fetcher = typeof fetch
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function parseHealth(value: unknown): HealthResponse {
+  if (!isRecord(value) || value.status !== 'ok' || value.apiVersion !== 1) {
+    throw new ApiClientError('invalid-response', 'The health endpoint returned an unexpected response.')
+  }
+  return { status: 'ok', apiVersion: 1 }
+}
+
+function parseCapabilities(value: unknown): CapabilitySnapshot {
+  if (!isRecord(value) || !isRecord(value.capabilities)) {
+    throw new ApiClientError('invalid-response', 'The capabilities endpoint returned an unexpected response.')
+  }
+  const raw = value.capabilities
+  if (typeof raw.profile !== 'string' || typeof raw.projectId !== 'string' ||
+      !isRecord(raw.services) || !isRecord(raw.routes)) {
+    throw new ApiClientError('invalid-response', 'The capabilities endpoint returned an unexpected response.')
+  }
+  const services: Record<string, boolean> = Object.create(null)
+  const routes: Record<string, boolean> = Object.create(null)
+  for (const [key, enabled] of Object.entries(raw.services)) {
+    if (typeof enabled !== 'boolean') throw new ApiClientError('invalid-response', 'The capabilities endpoint returned invalid service flags.')
+    services[key] = enabled
+  }
+  for (const [key, enabled] of Object.entries(raw.routes)) {
+    if (typeof enabled !== 'boolean') throw new ApiClientError('invalid-response', 'The capabilities endpoint returned invalid route flags.')
+    routes[key] = enabled
+  }
+  return { profile: raw.profile, projectId: raw.projectId, services, routes }
+}
+
+function parseProviders(value: unknown): ProviderSnapshot {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.providers) || value.data.providers.length > 32 || value.data.providers.some((item) => typeof item !== 'string')) {
+    throw new ApiClientError('invalid-response', 'The provider endpoint returned an unexpected response.')
+  }
+  return { providers: [...value.data.providers] as string[] }
+}
+
+function parseTools(value: unknown): ToolSnapshot {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.tools) || value.data.tools.length > 100) {
+    throw new ApiClientError('invalid-response', 'The tool endpoint returned an unexpected response.')
+  }
+  const tools = value.data.tools.map((tool) => {
+    if (!isRecord(tool) || typeof tool.name !== 'string' || typeof tool.description !== 'string' || typeof tool.actionClass !== 'string' || tool.name.length > 128 || tool.description.length > 512 || tool.actionClass.length > 32) {
+      throw new ApiClientError('invalid-response', 'The tool endpoint returned an invalid tool entry.')
+    }
+    return { name: tool.name, description: tool.description, actionClass: tool.actionClass }
+  })
+  return { tools }
+}
+
+function parseEgress(value: unknown): EgressSnapshot {
+  if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The egress endpoint returned an unexpected response.')
+  const data = value.data
+  if (typeof data.projectId !== 'string' || typeof data.consented !== 'boolean' || !Array.isArray(data.allowedHosts) || data.allowedHosts.length > 100 || data.allowedHosts.some((host) => typeof host !== 'string') || (data.decidedAt !== undefined && typeof data.decidedAt !== 'string')) {
+    throw new ApiClientError('invalid-response', 'The egress endpoint returned an invalid status.')
+  }
+  return { projectId: data.projectId, consented: data.consented, ...(typeof data.decidedAt === 'string' ? { decidedAt: data.decidedAt } : {}), allowedHosts: [...data.allowedHosts] as string[] }
+}
+
+function parseBudgets(value: unknown): BudgetSnapshot {
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.configured !== 'boolean') {
+    throw new ApiClientError('invalid-response', 'The budget endpoint returned an unexpected response.')
+  }
+  if (!value.data.configured) return { configured: false }
+  const status = value.data.status
+  if (!isRecord(status)) throw new ApiClientError('invalid-response', 'The budget endpoint returned an invalid status.')
+  const metrics = ['requests', 'tokens'] as const
+  const scopes = ['task', 'session', 'day'] as const
+  const parsed = {} as NonNullable<BudgetSnapshot['status']>
+  for (const metric of metrics) {
+    const rows = status[metric]
+    if (!isRecord(rows)) throw new ApiClientError('invalid-response', 'The budget endpoint returned an invalid metric.')
+    const byScope = {} as Record<typeof scopes[number], BudgetScopeSnapshot>
+    for (const scope of scopes) {
+      const row = rows[scope]
+      if (!isRecord(row) || typeof row.used !== 'number' || !Number.isFinite(row.used) || typeof row.softBreached !== 'boolean' || typeof row.hardBreached !== 'boolean' || (row.soft !== undefined && (typeof row.soft !== 'number' || !Number.isFinite(row.soft))) || (row.hard !== undefined && (typeof row.hard !== 'number' || !Number.isFinite(row.hard)))) {
+        throw new ApiClientError('invalid-response', 'The budget endpoint returned an invalid scope status.')
+      }
+      byScope[scope] = { used: row.used, ...(typeof row.soft === 'number' ? { soft: row.soft } : {}), ...(typeof row.hard === 'number' ? { hard: row.hard } : {}), softBreached: row.softBreached, hardBreached: row.hardBreached }
+    }
+    parsed[metric] = byScope
+  }
+  return { configured: true, status: parsed }
+}
+
+/** Create an API client whose mutation token stays in memory for this page lifetime only. */
+export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): ApiClient {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
+    throw new RangeError('API timeout must be an integer from 1 to 60000 ms')
+  }
+  let sessionToken: string | undefined
+
+  async function request(path: string, init: RequestInit = {}, timeoutOverrideMs = timeoutMs): Promise<unknown> {
+    const controller = new AbortController()
+    const timeout = globalThis.setTimeout(() => controller.abort(), timeoutOverrideMs)
+    try {
+      const response = await fetcher(path, {
+        ...init,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json', ...init.headers },
+        signal: controller.signal,
+      })
+      let value: unknown
+      try {
+        const contentType = response.headers.get('content-type') ?? ''
+        if (!contentType.toLowerCase().includes('application/json')) {
+          throw new ApiClientError('invalid-response', 'The local API returned a non-JSON response.', response.status)
+        }
+        value = await response.json() as unknown
+      } catch (error) {
+        if (error instanceof ApiClientError) throw error
+        throw new ApiClientError('invalid-response', 'The local API returned malformed JSON.', response.status)
+      }
+      if (!response.ok) {
+        const envelope = isRecord(value) && isRecord(value.error) ? value.error : undefined
+        const message = typeof envelope?.message === 'string' ? envelope.message : 'The local API request failed.'
+        const code = typeof envelope?.code === 'string' ? envelope.code : undefined
+        throw new ApiClientError('http', message, response.status, code)
+      }
+      return value
+    } catch (error) {
+      if (error instanceof ApiClientError) throw error
+      if (controller.signal.aborted) throw new ApiClientError('timeout', `The local API request timed out after ${timeoutOverrideMs} ms.`)
+      throw new ApiClientError('network', 'The local API could not be reached.')
+    } finally {
+      globalThis.clearTimeout(timeout)
+    }
+  }
+
+  return {
+    async getHealth() {
+      return parseHealth(await request('/api/v1/health'))
+    },
+    async getCapabilities() {
+      return parseCapabilities(await request('/api/v1/capabilities'))
+    },
+    async getProviders() {
+      return parseProviders(await request('/api/v1/providers'))
+    },
+    async getTools() {
+      return parseTools(await request('/api/v1/tools'))
+    },
+    async getEgress() {
+      return parseEgress(await request('/api/v1/egress'))
+    },
+    async getBudgets() {
+      return parseBudgets(await request('/api/v1/budgets'))
+    },
+    async getDoctor() {
+      const value = await request('/api/v1/doctor')
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The doctor endpoint returned an unexpected response.')
+      const data = value.data
+      if (!isRecord(data.budgets) || typeof data.budgets.configured !== 'boolean' || !isRecord(data.credentials) || !['keychain', 'file', 'unresolved'].includes(String(data.credentials.active)) || !isRecord(data.egress) || !Array.isArray(data.providers) || data.providers.length > 32 || data.providers.some((name) => typeof name !== 'string' || name.length > 128)) throw new ApiClientError('invalid-response', 'The doctor endpoint returned invalid status fields.')
+      const egress = parseEgress({ data: data.egress })
+      let budgets: DoctorSnapshot['budgets'] = { configured: data.budgets.configured }
+      if (data.budgets.configured) {
+        const parsed = parseBudgets({ data: { configured: true, status: data.budgets.status } })
+        if (!parsed.status) throw new ApiClientError('invalid-response', 'The doctor endpoint returned invalid budget details.')
+        budgets = { configured: true, status: parsed.status }
+      }
+      let rateLimit: RateLimitSnapshot | null = null
+      if (data.rateLimit !== null) {
+        const rate = data.rateLimit
+        if (!isRecord(rate) || typeof rate.perMinute !== 'number' || !Number.isSafeInteger(rate.perMinute) || (rate.requestsInWindow !== undefined && (typeof rate.requestsInWindow !== 'number' || !Number.isSafeInteger(rate.requestsInWindow))) || (rate.remainingInWindow !== undefined && (typeof rate.remainingInWindow !== 'number' || !Number.isSafeInteger(rate.remainingInWindow))) || typeof rate.maxConcurrent !== 'number' || !Number.isSafeInteger(rate.maxConcurrent) || typeof rate.maxPending !== 'number' || !Number.isSafeInteger(rate.maxPending) || typeof rate.inFlight !== 'number' || !Number.isSafeInteger(rate.inFlight) || typeof rate.pending !== 'number' || !Number.isSafeInteger(rate.pending) || typeof rate.shared !== 'boolean' || (rate.perDay !== undefined && (typeof rate.perDay !== 'number' || !Number.isSafeInteger(rate.perDay))) || (rate.remainingToday !== undefined && (typeof rate.remainingToday !== 'number' || !Number.isSafeInteger(rate.remainingToday)))) throw new ApiClientError('invalid-response', 'The doctor endpoint returned invalid rate-limit details.')
+        rateLimit = rate as unknown as RateLimitSnapshot
+      }
+      return { budgets, credentials: { active: data.credentials.active as DoctorSnapshot['credentials']['active'] }, egress, providers: [...data.providers] as string[], rateLimit }
+    },
+    async getProviderSetup() {
+      const value = await request('/api/v1/provider-setup')
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The provider setup endpoint returned an unexpected response.')
+      const data = value.data
+      if (typeof data.stored !== 'boolean' || typeof data.saved !== 'boolean' || typeof data.active !== 'boolean' || typeof data.registered !== 'boolean' || typeof data.bindingConsent !== 'boolean' || typeof data.projectConsent !== 'boolean' || typeof data.restartRequired !== 'boolean' || !Array.isArray(data.allowedHosts) || data.allowedHosts.length > 32 || data.allowedHosts.some((host) => typeof host !== 'string') || !Array.isArray(data.activeRemoteProviders) || data.activeRemoteProviders.length > 2 || data.activeRemoteProviders.some((provider) => provider !== 'openai' && provider !== 'openrouter')) {
+        throw new ApiClientError('invalid-response', 'The provider setup endpoint returned invalid status fields.')
+      }
+      if (data.provider !== undefined && data.provider !== 'openai' && data.provider !== 'openrouter') throw new ApiClientError('invalid-response', 'The provider setup endpoint returned an unsupported provider.')
+      if (data.host !== undefined && typeof data.host !== 'string') throw new ApiClientError('invalid-response', 'The provider setup endpoint returned an invalid host.')
+      if (data.model !== undefined && typeof data.model !== 'string') throw new ApiClientError('invalid-response', 'The provider setup endpoint returned an invalid model.')
+      if (data.lastTestedAt !== undefined && typeof data.lastTestedAt !== 'string') throw new ApiClientError('invalid-response', 'The provider setup endpoint returned an invalid test date.')
+      if (data.lastTestLatencyMs !== undefined && (typeof data.lastTestLatencyMs !== 'number' || !Number.isFinite(data.lastTestLatencyMs))) throw new ApiClientError('invalid-response', 'The provider setup endpoint returned invalid test latency.')
+      return data as unknown as ProviderSetupStatus
+    },
+    async testProvider(body) {
+      const value = await this.postJson('/api/v1/providers/test', body, 30_000)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The provider test endpoint returned an unexpected response.')
+      const data = value.data
+      if (typeof data.ok !== 'boolean' || (data.provider !== 'openai' && data.provider !== 'openrouter') || typeof data.host !== 'string' || typeof data.model !== 'string') throw new ApiClientError('invalid-response', 'The provider test endpoint returned invalid status fields.')
+      if (data.testId !== undefined && typeof data.testId !== 'string') throw new ApiClientError('invalid-response', 'The provider test endpoint returned an invalid test ID.')
+      if (data.latencyMs !== undefined && (typeof data.latencyMs !== 'number' || !Number.isFinite(data.latencyMs))) throw new ApiClientError('invalid-response', 'The provider test endpoint returned invalid latency.')
+      if (data.error !== undefined && (!isRecord(data.error) || typeof data.error.kind !== 'string' || typeof data.error.message !== 'string')) throw new ApiClientError('invalid-response', 'The provider test endpoint returned an invalid error.')
+      return data as unknown as ProviderTestResponse
+    },
+    async saveProvider(body) {
+      const value = await this.postJson('/api/v1/providers/save', body)
+      if (!isRecord(value) || !isRecord(value.data) || value.data.saved !== true || value.data.restartRequired !== true || (value.data.provider !== 'openai' && value.data.provider !== 'openrouter') || typeof value.data.host !== 'string' || typeof value.data.model !== 'string') {
+        throw new ApiClientError('invalid-response', 'The provider save endpoint returned an unexpected response.')
+      }
+      return value.data as unknown as ProviderSaveResponse
+    },
+    async grantProjectConsent() { return this.postJson('/api/v1/egress/grant', { confirm: true }) },
+    async revokeProjectConsent() { return this.postJson('/api/v1/egress/revoke', { confirm: true }) },
+    async revokeBindingConsent() { return this.postJson('/api/v1/providers/revoke-binding-consent', { confirm: true }) },
+    async deleteProvider() { return this.postJson('/api/v1/providers/delete', { confirm: true }) },
+    async postJson(path, body, timeoutOverrideMs) {
+      if (!/^\/api\/v1\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/.test(path)) {
+        throw new ApiClientError('invalid-response', 'Mutation paths must be exact versioned API paths.')
+      }
+      if (!sessionToken) {
+        const session = await request('/api/v1/session')
+        if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
+          throw new ApiClientError('invalid-response', 'The local API did not provide a mutation session.')
+        }
+        sessionToken = session.token
+      }
+      return request(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Harness-Session': sessionToken },
+        body: JSON.stringify(body),
+      }, timeoutOverrideMs)
+    },
+  }
+}

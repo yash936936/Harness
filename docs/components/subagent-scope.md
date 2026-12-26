@@ -25,5 +25,20 @@ The coding profile installs `SubagentScope` as `ctx.subagents`. The orchestrator
 - Memory integration is optional and must not be assumed when the memory bundle is absent.
 - See D-068 and D-073.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/subagent-scope/index.ts` | `SubagentScope`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/subagent-scope/types.ts` | `SubagentSpec`, `SubagentRunOptions`, `SubAgent`, `ScopeError` | **(no header comment)** |
+
+**Imports other areas:** `agent-loop`, `memory`, `tool-registry`
+
+**Tests:** `test/subagent-scope.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

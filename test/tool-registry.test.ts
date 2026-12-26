@@ -91,6 +91,18 @@ describe('bundle-tool-registry', () => {
     await expect(boot({ maxOutputChars: Infinity })).rejects.toThrow(ToolRegistrationError)
   })
 
+  it('supports a bounded catalog view without changing the default complete list', async () => {
+    const ctx = await boot()
+    for (let index = 0; index < 150; index++) {
+      ctx.tools.register(tool({ name: `tool-${index}` }))
+    }
+    expect(ctx.tools.list(10)).toHaveLength(10)
+    expect(ctx.tools.list(10).map((entry) => entry.name)).toEqual(Array.from({ length: 10 }, (_, index) => `tool-${index}`))
+    expect(ctx.tools.list()).toHaveLength(150)
+    expect(() => ctx.tools.list(0)).toThrow(/limit must be an integer/)
+    expect(() => ctx.tools.list(1_001)).toThrow(/limit must be an integer/)
+  })
+
   it('list() output is directly usable as model-adapter ToolSpec[]', async () => {
     const ctx = await boot()
     ctx.tools.register(tool())

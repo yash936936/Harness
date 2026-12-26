@@ -27,5 +27,20 @@ A concrete provider registers through the shared sandbox service as `ctx.sandbox
 - Do not enable `COMMAND_TOOL` until workspace transfer, safe result synchronization, lifecycle audit, and policy integration pass.
 - See [STATE.md](../STATE.md) and [ROADMAP.md](../ROADMAP.md).
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/sandbox/index.ts` | `Sandbox`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/sandbox/types.ts` | `SandboxErrorKind`, `SandboxError`, `SandboxRunRequest`, `SandboxRunResult`, `SandboxDoctor`, `SandboxProvider`, `SandboxStatus` | **(no header comment)** |
+
+**Imports other areas:** (none)
+
+**Tests:** `test/sandbox-real.test.ts`, `test/sandbox-vercel-guest-transfer.test.ts`, `test/sandbox-vercel-transfer-streams.test.ts`, `test/sandbox-vercel-workspace.test.ts`, `test/sandbox-vercel.test.ts`, `test/sandbox.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [context.md](../../context.md).

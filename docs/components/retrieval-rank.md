@@ -32,5 +32,23 @@ The coding profile installs `retrievalGrep` and `retrievalParse` before `retriev
 - When an index-wide byte, file, chunk, or listing limit is reached, indexing returns `error.kind = 'limit'` and leaves the prior vector index unchanged.
 - Live embedding/provider acceptance is separate from unit tests and CI.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/retrieval-rank/chunk.ts` | `Chunk`, `ChunkOptions`, `DEFAULT_CHUNK_OPTIONS`, `ChunkLimitError`, `splitLines`, `sliceChunkTextFromSource`, `sliceChunkText`, `textHash`, `chunkId`, `chunkSource`, `looksBinary` | **(no header comment)** |
+| `src/bundles/retrieval-rank/file-access.ts` | `FileRead`, `canonicalPathKey`, `sameCanonicalPath`, `isInside`, `readProjectFile` | Safely resolve and read bounded, in-root source files for retrieval indexing. |
+| `src/bundles/retrieval-rank/index.ts` | `RetrievalRank`, `name`, `apply`, `chunkSource`, `sliceChunkText`, `looksBinary`, `ChunkLimitError`, `type Chunk`, `bm25`, `queryTerms`, `tokenize` | Retrieval ranking service: combines lexical BM25 with optional semantic results. |
+| `src/bundles/retrieval-rank/text.ts` | `tokenize`, `queryTerms`, `Bm25Params`, `bm25` | Identifier-aware tokenising, query-term extraction and BM25 (pure functions). |
+| `src/bundles/retrieval-rank/types.ts` | `RetrievalRankConfig`, `SearchOptions`, `RankHit`, `RankStats`, `RankErrorKind`, `RankResult`, `IndexOptions`, `IndexSkip`, `IndexResult`, `RetrievalRankConfigError` | **(no header comment)** |
+
+**Imports other areas:** `retrieval-treesitter`, `tools-local`
+
+**Tests:** `test/retrieval-rank.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

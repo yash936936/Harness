@@ -11,6 +11,7 @@
 | 4 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
 | 5 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
 | 6 | 0 | 1 | resolved | CI | `profile-coding 5.6 policy-table integration test exceeded 5s Vitest timeout on Ubuntu Node 22.12.0` | 2026-12-01 | 2026-12-01 | `GitHub Actions run #46557532378, job 142336410454, attempt 1` |
+| 7 | 0 | 1 | resolved | docs-component-sync | `shell unmatched quote in event-log invocation` | 2026-12-25 | 2026-12-25 | `node scripts/events/log-event.mjs with single-quoted arguments` |
 
 **HOLD** = the same failure recurred at least the threshold number of times without a resolution. Stop retrying it. See AGENTS.md, "Repeated failure rule". Log a `resolution` event once the part is changed wholesale or put on hold with a decision ID.
 

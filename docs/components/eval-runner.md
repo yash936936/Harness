@@ -26,5 +26,21 @@ The profile installs `EvalRunner` as `ctx.eval`; it injects the session log. Cal
 - A passing report is only as reliable as the event coverage and scorer definitions.
 - See D-109 and the S6 acceptance status in `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/eval-runner/index.ts` | `scoreEvents`, `EvalRunner`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/eval-runner/scorers.ts` | `logIntegrity`, `completed`, `policyClean`, `toolHealth`, `commandPassed`, `withinLimits`, `injectionFlags`, `defaultScorers` | **(no header comment)** |
+| `src/bundles/eval-runner/types.ts` | `ScorerResult`, `Scorer`, `ScorerOutcome`, `EvalReport`, `EvalConfig`, `EvalError` | **(no header comment)** |
+
+**Imports other areas:** `session-log`
+
+**Tests:** `test/eval-runner.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).
