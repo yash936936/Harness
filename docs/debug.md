@@ -2524,3 +2524,15 @@ The Phase 6 audit confirmed that session APIs must remain withheld: `JsonlStore.
 A safe independent Phase 6 slice was added: bounded read-route query parsing (2 KiB query ceiling, eight parameters, duplicate-key rejection, bounded keys/values), episodic memory pages (maximum 40 records per API response, 25 per UI request, opaque cursor, strict filters, bounded fields, and source session/event-sequence provenance), and process-local automatic-compaction status with no episode text. The UI now configures memory persistence under `.harness/memory`. Semantic search remains unavailable because the UI profile does not configure embeddings/vector storage. Added route and typed-client tests; no production task or session route was added.
 
 **Validation boundary:** No host development commands or local tests were run. The new source and tests have not yet passed GitHub Actions. Browser/keyboard/screen-reader/responsive acceptance and Vercel acceptance remain pending by owner instruction. `COMMAND_TOOL` remains disabled.
+
+
+## DBG-190 — memory route client narrowing and query fixture typing — 2026-12-26
+
+**Severity:** P2 CI type correctness  
+**Status:** Two typecheck errors fixed on PR #233; fresh GitHub Actions run pending.
+
+The first PR #233 typecheck found two compile errors in the new memory slice. In `app/web/api.ts`, the compaction response parser narrowed `value.data` in a compound condition but TypeScript did not preserve that narrowing inside the nested `some()` callback. Rewrote the parser to capture a narrowed `data` object and validate `lastRun` in a separate branch. In `test/ui-memory-routes.test.ts`, a heterogeneous array of query fixtures inferred optional `undefined` properties, which did not satisfy `Readonly<Record<string, string>>`; gave the fixture array an explicit record type.
+
+The same review also tightened the episodic response ceiling: API page size is now at most 40, text fields are clipped by UTF-8 byte count with control characters replaced, and the UI requests 25 items. This keeps the worst-case serialized response within the local API's 256 KiB default response limit more safely than the earlier 100-item/character-only cap.
+
+**Validation boundary:** The first typecheck failure is fixed in source and regression tests. No local commands were run. A fresh GitHub Actions run for the corrected head is pending; do not claim the correction passes until that run completes. Browser and Vercel acceptance remain pending.
