@@ -407,7 +407,7 @@ The first PR #233 CI attempt failed in TypeScript before build/lint/tests. The c
 
 ## 2026-12-27 UI implementation update
 
-Active follow-on branch: feat/ui-phase5-task-approval-api (draft PR #234; based on the current memory/UI branch). No merge or deployment has been performed.
+Active follow-on branch: feat/ui-phase5-task-approval-api (open PR #234; based on the current memory/UI branch). No merge or deployment has been performed.
 
 - Phase 5 implementation: durable SQLite task lifecycle, idempotency, cancellation/recovery, bounded execution timeline, persistent approvals, expiry, compare-and-set decisions, owner-scoped pending approvals with TTL expiry, approval inbox and history.
 - Phase 6 implementation: indexed session catalog/events, bounded pagination, safe summaries, bounded resume/fork. Existing episodic memory UI remains; semantic search still needs configured embeddings.
