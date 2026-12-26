@@ -468,7 +468,8 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const params = new URLSearchParams()
       if (options.limit !== undefined) params.set('limit', String(options.limit))
       if (options.cursor !== undefined) params.set('cursor', options.cursor)
-      const suffix = params.size ? `?${params.toString()}` : ''
+      const encoded = params.toString()
+      const suffix = encoded ? `?${encoded}` : ''
       return parseTaskPage(await request(`/api/v1/tasks${suffix}`))
     },
     async getTask(id) {
