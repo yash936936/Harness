@@ -38,6 +38,18 @@ describe('SQLite session index', () => {
     await expect(store.get('project-b', 'session-a')).resolves.toBeUndefined()
   })
 
+  it('prunes old indexed events on a bounded cadence and reports the retained history boundary', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    const event = { sessionId: 'long-session', ts: '2026-12-27T10:00:00.000Z', type: 'tool.call', data: {} }
+    await store.append('project-a', { ...event, seq: 1 }, { name: 'first' })
+    await store.append('project-a', { ...event, seq: 1_000 }, { name: 'middle' })
+    await store.append('project-a', { ...event, seq: 1_100 }, { name: 'latest' })
+    const page = await store.pageEvents('project-a', 'long-session', { limit: 10 })
+    expect(page.items.map((item) => item.seq)).toEqual([1_000, 1_100])
+    expect(page.truncatedBeforeSeq).toBe(999)
+    await expect(store.get('project-a', 'long-session')).resolves.toMatchObject({ eventCount: 3, lastSeq: 1_100 })
+  })
+
   it('rejects invalid limits, cursors, session ids, and oversized summaries', async () => {
     const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
     await expect(store.page('project-a', { limit: 51 })).rejects.toThrow(/limit/)
