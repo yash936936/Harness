@@ -157,6 +157,9 @@ export interface TaskRecord {
   sessionId: string
   status: TaskStatus
   prompt: string
+  promptTruncated?: boolean
+  resultTruncated?: boolean
+  errorTruncated?: boolean
   provider?: string
   model?: string
   result?: string
