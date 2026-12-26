@@ -434,7 +434,7 @@ Task intake now closes before API teardown; in-flight task creation requests are
 ## 2026-12-27 script.md execution ledger update
 
 - UI-P5-TASK-APPROVAL: source implementation and focused regression coverage complete; current-head full CI pending.
-- UI-P6-SESSION-INDEX: bounded catalog/event projection and source-sequence fork limits implemented; current-head full CI pending.
+- UI-P6-SESSION-INDEX: bounded catalog/event projection, persisted byte-offset recovery, source catch-up gating and fork limits implemented; current-head full CI pending.
 - UI-P6-MEMORY-FILTERS: supported filters, provenance and pagination implemented; current-head full CI pending.
 - UI-P7-PROJECTS: governed file listing/search and explicit response truncation implemented; current-head full CI pending.
 - UI-P7-WORKSPACES: read-only lifecycle/snapshot metadata implemented; provider transfer/restore/apply blocked by D-118 acceptance requirements.
