@@ -53,7 +53,8 @@ export function createSessionMutationRoutes(ctx: Context, store: SQLiteSessionIn
   const fork = async (sourceId: string, atSeq?: number) => {
     const source = await store.get(projectId, sourceId)
     if (!source) throw new LocalApiRouteError(404, 'not_found', 'source session was not found')
-    const cut = atSeq ?? source.lastSeq
+    const latestSeq = await ctx.log.lastSeq(sourceId)
+    const cut = atSeq ?? latestSeq
     try {
       const newSessionId = await ctx.log.fork(sourceId, cut)
       const session = await store.get(projectId, newSessionId)
