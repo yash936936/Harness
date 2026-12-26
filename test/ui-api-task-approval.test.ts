@@ -20,7 +20,7 @@ describe('typed task and approval API client', () => {
   it('parses human evaluation readiness without enabling scoring', async () => {
     const readiness = {
       status: 'blocked-human', totalLabels: 3, goodLabels: 3, badLabels: 0, genuineSessions: 2,
-      minimumLabels: 10, hasBothClasses: false, allSessionsPresent: false, labelsSha256: 'b'.repeat(64),
+      minimumLabels: 10, hasBothClasses: false, allSessionsPresent: false, labelsSha256: 'b'.repeat(64), labelsReturned: 1, labelsTruncated: false,
       scoringEnabled: false, reason: 'Both classes and 10 sessions are required.',
       labels: [{ sessionId: '5c7368ae-f9aa-4d22-b710-57b9c12104e5', label: 'good', genuineSessionPresent: true, eventCount: 20, indexed: false }],
     }
