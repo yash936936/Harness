@@ -142,6 +142,15 @@ export class SQLiteSessionIndexStore {
           [projectId, projectEventCount - MAX_INDEXED_EVENTS_PER_PROJECT],
         )
       }
+      db.run(
+        `DELETE FROM ui_sessions
+         WHERE project_id = ? AND NOT EXISTS (
+           SELECT 1 FROM ui_session_events
+           WHERE ui_session_events.project_id = ui_sessions.project_id
+             AND ui_session_events.session_id = ui_sessions.session_id
+         )`,
+        [projectId],
+      )
       const projectSessionCount = Number(rows(db, 'SELECT COUNT(*) AS session_count FROM ui_sessions WHERE project_id = ?', [projectId])[0]?.['session_count'] ?? 0)
       if (projectSessionCount > MAX_INDEXED_SESSIONS_PER_PROJECT) {
         const excess = projectSessionCount - MAX_INDEXED_SESSIONS_PER_PROJECT
