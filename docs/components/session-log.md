@@ -21,7 +21,7 @@ Profiles install the service as `ctx.log`. Bundles append events through the ser
 - Redactors are applied before payloads are persisted.
 - Torn trailing records are handled by the file store's recovery logic; malformed interior records remain errors.
 - Forking copies a bounded event prefix into a new session and leaves the source unchanged.
-- `readRange()` avoids materializing unrelated event objects, but the JSONL implementation still scans from the beginning of the file to reach a later sequence. It is not a bounded-I/O paging primitive.
+- `readRange()` on the JSONL store accepts a persisted byte offset and a maximum byte budget. It validates that offsets land on newline record boundaries, parses only the requested sequence window, and caps each read batch at 4 MiB.
 
 ## Known limits
 
@@ -29,7 +29,8 @@ Profiles install the service as `ctx.log`. Bundles append events through the ser
 - Cross-process safety depends on the local filesystem and lock semantics.
 - The append queue limit is per process and per session. It does not coordinate queue capacity across processes.
 - Redaction only covers registered secrets and configured redactors.
-- Do not expose `readRange()` as a browser pagination endpoint until the store supports bounded offset/index reads or a strict byte-bounded scan with an explicit failure limit.
+- Stores that do not implement bounded `readRange()` fail closed; `SessionLog` never falls back to materializing the complete history for a range request.
+- The UI session projection persists JSONL byte checkpoints and reconciles at most 1,000 events and 4 MiB per batch. Existing rows without checkpoints cannot be cold-backfilled and remain unavailable for continuation until a supported recovery path exists.
 - See D-044 and the session-log evidence in `docs/status.md`.
 
 <!-- BEGIN GENERATED: do not edit between markers -->
