@@ -71,7 +71,6 @@ const MIGRATIONS: readonly SQLiteMigration[] = [{
   `,
 }]
 
-const ACTIVE = new Set<TaskStatus>(['queued', 'running', 'cancel_requested'])
 const TRANSITIONS: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   queued: ['running', 'cancelled', 'interrupted'],
   running: ['cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'],
