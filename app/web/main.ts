@@ -464,6 +464,7 @@ async function handleTaskCreate(event: SubmitEvent, form: HTMLFormElement): Prom
 async function handleTaskCancel(task: TaskRecord): Promise<void> {
   taskError = ''
   taskCancelling = true
+  render()
   try {
     taskSelected = await api.cancelTask({ id: task.id, expectedVersion: task.version })
     taskMessage = taskSelected.status === 'cancelled' ? 'Queued task cancelled.' : 'Cancellation requested. The active run will stop at its next cancellation check.'
