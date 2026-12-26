@@ -282,18 +282,6 @@ export class SQLiteApprovalStore {
     return result.record
   }
 
-  async expireAllPending(projectId: string): Promise<void> {
-    required('projectId', projectId, 256)
-    await this.ready()
-    const now = this.currentTime()
-    await this.database.transaction((db) => {
-      db.run(
-        "UPDATE policy_approvals SET status = 'expired', updated_at = ?, version = version + 1 WHERE project_id = ? AND status = 'pending'",
-        [now, projectId],
-      )
-    })
-  }
-
   async expirePending(projectId: string, ownerId: string): Promise<ApprovalRecord[]> {
     required('projectId', projectId, 256)
     required('ownerId', ownerId, 256)
