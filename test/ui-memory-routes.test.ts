@@ -57,6 +57,14 @@ describe('UI memory read routes', () => {
     expect(result.nextCursor).toBeTruthy()
   })
 
+  it('defaults to a 25-item page when no limit is supplied', async () => {
+    const { routes, page } = fixture()
+    await routes['/api/v1/memory/episodes']!({
+      request: { method: 'GET', path: '/api/v1/memory/episodes' },
+    })
+    expect(page).toHaveBeenCalledWith({ order: 'desc' }, { limit: 25 })
+  })
+
   it('rejects unknown query fields and out-of-range page limits', async () => {
     const { routes, page } = fixture()
     await expect(routes['/api/v1/memory/episodes']!({
