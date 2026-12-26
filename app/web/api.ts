@@ -362,15 +362,24 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
     },
     async getMemoryCompaction() {
       const value = await request('/api/v1/memory/compaction')
-      if (!isRecord(value) || !isRecord(value.data) || typeof value.data.available !== 'boolean' || typeof value.data.scope !== 'string' || value.data.scope.length > 100 ||
-          (value.data.lastRun !== null && (!isRecord(value.data.lastRun) || typeof value.data.lastRun.ts !== 'string' ||
-            !['completed', 'failed'].includes(String(value.data.lastRun.status)) ||
-            (value.data.lastRun.error !== undefined && (typeof value.data.lastRun.error !== 'string' || value.data.lastRun.error.length > 500)) ||
-            ['examined', 'promoted', 'failed'].some((key) => value.data.lastRun && isRecord(value.data.lastRun) && value.data.lastRun[key] !== undefined && !Number.isSafeInteger(value.data.lastRun[key])) ||
-            (value.data.lastRun.dryRun !== undefined && typeof value.data.lastRun.dryRun !== 'boolean')))) {
+      if (!isRecord(value) || !isRecord(value.data)) {
         throw new ApiClientError('invalid-response', 'The memory compaction endpoint returned an unexpected response.')
       }
-      return value.data as unknown as MemoryCompactionSnapshot
+      const data = value.data
+      if (typeof data.available !== 'boolean' || typeof data.scope !== 'string' || data.scope.length > 100) {
+        throw new ApiClientError('invalid-response', 'The memory compaction endpoint returned an unexpected response.')
+      }
+      const lastRun = data.lastRun
+      if (lastRun !== null) {
+        if (!isRecord(lastRun) || typeof lastRun.ts !== 'string' || !Number.isFinite(Date.parse(lastRun.ts)) ||
+            !['completed', 'failed'].includes(String(lastRun.status)) ||
+            (lastRun.error !== undefined && (typeof lastRun.error !== 'string' || lastRun.error.length > 500)) ||
+            ['examined', 'promoted', 'failed'].some((key) => lastRun[key] !== undefined && !Number.isSafeInteger(lastRun[key])) ||
+            (lastRun.dryRun !== undefined && typeof lastRun.dryRun !== 'boolean')) {
+          throw new ApiClientError('invalid-response', 'The memory compaction endpoint returned an unexpected response.')
+        }
+      }
+      return data as unknown as MemoryCompactionSnapshot
     },
     async getProviderSetup() {
       const value = await request('/api/v1/provider-setup')
