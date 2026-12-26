@@ -133,3 +133,20 @@ This is the planned navigation map, not a claim that every page is integrated. O
 - No claim that the current backend has REST endpoints.
 - No arbitrary shell/command endpoint.
 - No fake/mock data presented as live Harness state.
+
+## 2026-12-27 route integration update
+
+The route map above is historical. The active coding profile now registers:
+
+- Tasks: bounded list/detail/timeline reads; idempotent create; versioned cancel.
+- Approvals: owner-scoped pending inbox; durable resolve; project-scoped terminal history.
+- Sessions: indexed list/detail/event pages; resume/fork creates a new session copy with a 5,000-source-event cap.
+- Projects: current project metadata plus bounded file listing and code search through fixed read-only retrieval tools.
+- Workspaces: project-scoped lifecycle/lease/fence reads and snapshot metadata only.
+- Evaluation: owner-label readiness checks only; scorer invocation is intentionally not exposed while D-109 provenance is incomplete.
+- Settings: consolidated read-only status; provider/consent mutations remain in Setup.
+
+The task/approval/session-index schemas extend the canonical project SQLite migration ledger through version 12. All project state stores use the same migration sequence. Session indexes contain event type, actor, timestamp, sequence, and allowlisted summary fields only. They do not persist raw prompts, tool inputs, tool outputs, or credential material.
+
+Workspace transfer, restore, conflict-safe apply, and provider cleanup remain blocked until the provider capability and owner acceptance gates pass. Existing pre-index JSONL sessions are not backfilled automatically. Browser/accessibility and Vercel acceptance remain deferred until implementation and CI are complete.
+
