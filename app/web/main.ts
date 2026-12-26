@@ -92,6 +92,7 @@ let sessionNextCursor: string | undefined
 let sessionSelected: IndexedSession | undefined
 let sessionEvents: SessionEvent[] | undefined
 let sessionEventsNextAfterSeq: number | undefined
+let sessionEventsTruncatedBeforeSeq: number | undefined
 let sessionLoading = false
 let sessionError = ''
 let sessionMessage = ''
@@ -463,9 +464,15 @@ async function refreshTasks(cursor?: string): Promise<void> {
     if (taskSelected) {
       const selectedId = taskSelected.id
       taskSelected = await api.getTask(selectedId).catch(() => taskSelected)
-      const timeline = await api.getTaskEvents(selectedId, { limit: 25 })
-      taskEvents = timeline.items
-      taskEventsNextAfterSeq = timeline.nextAfterSeq
+      if (!taskEvents) {
+        const timeline = await api.getTaskEvents(selectedId, { limit: 25 })
+        taskEvents = timeline.items
+        taskEventsNextAfterSeq = timeline.nextAfterSeq
+      } else if (taskEventsNextAfterSeq === undefined && taskEvents.length) {
+        const timeline = await api.getTaskEvents(selectedId, { limit: 25, afterSeq: taskEvents[taskEvents.length - 1]!.seq })
+        taskEvents = [...taskEvents, ...timeline.items]
+        taskEventsNextAfterSeq = timeline.nextAfterSeq
+      }
     }
   } catch (error) {
     taskError = error instanceof ApiClientError ? error.message : 'The task API could not be reached.'
@@ -660,6 +667,7 @@ function renderSessions(): string {
       '<button class="button button-primary" type="button" data-session-resume' + (sessionSelected.lastSeq > 5000 ? ' disabled' : '') + '>Continue in a new session</button>' +
       (sessionSelected.lastSeq > 5000 ? '<p class="muted">This session exceeds the 5,000-event fork limit. Choose an earlier event below.</p>' : '') +
       '<div class="section-heading task-timeline-heading"><div><p class="eyebrow">EVENT TRACE</p><h3>Indexed events</h3></div><span class="subtle">' + (sessionEvents?.length ?? 0) + ' loaded</span></div>' +
+      (sessionEventsTruncatedBeforeSeq ? '<p class="muted">Older event metadata before sequence ' + (sessionEventsTruncatedBeforeSeq + 1) + ' has been pruned from the bounded index. The original session log remains the source of truth.</p>' : '') +
       (events ? '<ol class="task-timeline">' + events + '</ol>' : '<p class="muted">Loading session events…</p>') +
       (sessionEventsNextAfterSeq !== undefined ? '<button class="button button-secondary" type="button" data-session-events-next>Load next events</button>' : '') +
       '</section>'
@@ -685,9 +693,17 @@ async function refreshSessions(cursor?: string): Promise<void> {
     if (sessionSelected) {
       const id = sessionSelected.sessionId
       sessionSelected = await api.getSession(id).catch(() => sessionSelected)
-      const events = await api.getSessionEvents(id, { limit: 25 })
-      sessionEvents = events.items
-      sessionEventsNextAfterSeq = events.nextAfterSeq
+      if (!sessionEvents) {
+        const events = await api.getSessionEvents(id, { limit: 25 })
+        sessionEvents = events.items
+        sessionEventsNextAfterSeq = events.nextAfterSeq
+        sessionEventsTruncatedBeforeSeq = events.truncatedBeforeSeq
+      } else if (sessionEventsNextAfterSeq === undefined && sessionEvents.length) {
+        const events = await api.getSessionEvents(id, { limit: 25, afterSeq: sessionEvents[sessionEvents.length - 1]!.seq })
+        sessionEvents = [...sessionEvents, ...events.items]
+        sessionEventsNextAfterSeq = events.nextAfterSeq
+        sessionEventsTruncatedBeforeSeq = events.truncatedBeforeSeq ?? sessionEventsTruncatedBeforeSeq
+      }
     }
   } catch (error) {
     sessionError = error instanceof ApiClientError ? error.message : 'The session API could not be reached.'
@@ -704,11 +720,13 @@ async function refreshSessions(cursor?: string): Promise<void> {
 async function selectSession(id: string): Promise<void> {
   sessionEvents = undefined
   sessionEventsNextAfterSeq = undefined
+  sessionEventsTruncatedBeforeSeq = undefined
   try {
     sessionSelected = await api.getSession(id)
     const events = await api.getSessionEvents(id, { limit: 25 })
     sessionEvents = events.items
     sessionEventsNextAfterSeq = events.nextAfterSeq
+    sessionEventsTruncatedBeforeSeq = events.truncatedBeforeSeq
     sessionError = ''
   } catch (error) {
     sessionError = error instanceof ApiClientError ? error.message : 'Session details could not be loaded.'
@@ -721,6 +739,7 @@ async function loadSessionEvents(id: string, afterSeq: number): Promise<void> {
     const page = await api.getSessionEvents(id, { limit: 25, afterSeq })
     sessionEvents = [...(sessionEvents ?? []), ...page.items]
     sessionEventsNextAfterSeq = page.nextAfterSeq
+    sessionEventsTruncatedBeforeSeq = page.truncatedBeforeSeq ?? sessionEventsTruncatedBeforeSeq
   } catch (error) {
     sessionError = error instanceof ApiClientError ? error.message : 'Session events could not be loaded.'
   }
