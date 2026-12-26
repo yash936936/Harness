@@ -127,6 +127,18 @@ describe('task API routes', () => {
     await until(async () => (await store.get('project-a', create.task.id))?.status === 'cancelled')
   })
 
+  it('rejects new task intake after shutdown starts and leaves no creation lease', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { ctx } = fakeContext()
+    const runtime = { accepting: false, activeCreations: 0, waiters: new Set<() => void>() }
+    const routes = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), new SQLiteSessionIndexStore(join(temp(), 'state.sqlite')), new Set(), runtime)
+    await expect(routes['/api/v1/tasks/create']!.handle({
+      request: { method: 'POST', path: '/api/v1/tasks/create', body: { prompt: 'Do not start', idempotencyKey: 'shutdown-request' } },
+    })).rejects.toThrow(/shutting down/)
+    expect(runtime.activeCreations).toBe(0)
+    await expect(store.page('project-a')).resolves.toMatchObject({ items: [] })
+  })
+
   it('rejects malformed cancel versions before storage access', () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const { ctx } = fakeContext()
