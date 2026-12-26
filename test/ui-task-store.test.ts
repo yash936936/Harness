@@ -40,7 +40,7 @@ describe('SQLite UI task store', () => {
     const a = await store.create(input({ idempotencyKey: 'a' }))
     const b = await store.create(input({ idempotencyKey: 'b', sessionId: 'session-b' }))
     await store.create(input({ projectId: 'project-b', idempotencyKey: 'other-project' }))
-    expect(await store.get('project-b', a.task.id)).resolves.toBeUndefined()
+    await expect(store.get('project-b', a.task.id)).resolves.toBeUndefined()
     const page = await store.page('project-a', { limit: 1 })
     expect(page.items).toHaveLength(1)
     expect(page.nextCursor).toBeTruthy()
