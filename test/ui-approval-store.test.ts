@@ -1,0 +1,99 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BUDGET_RESERVATION_MIGRATIONS } from '../src/bundles/app-core/budgets.js'
+import { SQLiteDatabase } from '../src/util/sqlite.js'
+import { ApprovalConflictError, SQLiteApprovalStore, type ApprovalSnapshot } from '../src/server/approval-store.js'
+
+const dirs: string[] = []
+const temp = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'harness-ui-approvals-'))
+  dirs.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+function request(id = 'approval-1'): ApprovalSnapshot {
+  return {
+    id,
+    sessionId: 'session-1',
+    actor: 'agent-loop',
+    tool: 'write_file',
+    class: 'real-fs-write',
+    reason: 'low confidence',
+    input: { path: 'src/example.ts', content: 'example' },
+    score: 0.4,
+    requestedAt: new Date(1_000).toISOString(),
+  }
+}
+
+describe('SQLite policy approval store', () => {
+  it('extends the shared per-project SQLite migration ledger', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const shared = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
+    await shared.apply(await shared.plan())
+    const store = new SQLiteApprovalStore(path, { now: () => 1_500 })
+    const created = await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
+    expect(created).toMatchObject({ status: 'pending', version: 1, ownerId: 'owner-a' })
+    await expect(shared.plan()).resolves.toMatchObject({ currentVersion: 10, targetVersion: 10, pending: [] })
+  })
+
+  it('stores an immutable bounded snapshot and isolates inbox pages by project and owner', async () => {
+    const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => 1_500 })
+    const snapshot = request()
+    await store.create('project-a', 'owner-a', snapshot, new Date(10_000).toISOString())
+    snapshot.input = { changed: true }
+    await store.create('project-a', 'owner-a', request('approval-2'), new Date(10_000).toISOString())
+    await store.create('project-a', 'owner-b', request('approval-3'), new Date(10_000).toISOString())
+    await store.create('project-b', 'owner-a', request('approval-4'), new Date(10_000).toISOString())
+
+    const page = await store.page('project-a', 'owner-a', { limit: 1 })
+    expect(page.items).toHaveLength(1)
+    expect(page.nextCursor).toBeTruthy()
+    expect(page.items[0]!.request.input).toEqual({ path: 'src/example.ts', content: 'example' })
+    const next = await store.page('project-a', 'owner-a', { limit: 1, cursor: page.nextCursor })
+    expect(next.items).toHaveLength(1)
+    await expect(store.page('project-a', 'owner-b')).resolves.toMatchObject({ items: [{ request: { id: 'approval-3' } }] })
+    await expect(store.page('project-b', 'owner-a')).resolves.toMatchObject({ items: [{ request: { id: 'approval-4' } }] })
+    await expect(store.page('project-a', 'owner-a', { limit: 51 })).rejects.toThrow(/limit/)
+  })
+
+  it('resolves once with actor attribution and rejects stale or repeated decisions', async () => {
+    const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => 1_500 })
+    await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
+    const approved = await store.resolve('project-a', 'owner-a', 'approval-1', 1, { approve: true, by: 'local-user', note: 'reviewed' })
+    expect(approved).toMatchObject({
+      status: 'approved',
+      version: 2,
+      decision: { approve: true, by: 'local-user', note: 'reviewed' },
+    })
+    await expect(store.resolve('project-a', 'owner-a', 'approval-1', 1, { approve: false, by: 'local-user' }))
+      .rejects.toBeInstanceOf(ApprovalConflictError)
+    await expect(store.resolve('project-a', 'owner-b', 'approval-1', 1, { approve: true, by: 'local-user' }))
+      .rejects.toThrow(/not found/)
+  })
+
+  it('expires approvals atomically and refuses decisions after expiry', async () => {
+    let now = 1_500
+    const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => now })
+    await store.create('project-a', 'owner-a', request(), new Date(2_000).toISOString())
+    now = 2_001
+    await expect(store.resolve('project-a', 'owner-a', 'approval-1', 1, { approve: true, by: 'local-user' }))
+      .rejects.toBeInstanceOf(ApprovalConflictError)
+    await expect(store.get('project-a', 'owner-a', 'approval-1')).resolves.toMatchObject({ status: 'expired', version: 2 })
+    await expect(store.expirePending('project-a', 'owner-a')).resolves.toEqual([])
+  })
+
+  it('expires overdue pending rows in bounded project/owner scope', async () => {
+    let now = 1_500
+    const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => now })
+    await store.create('project-a', 'owner-a', request(), new Date(2_000).toISOString())
+    await store.create('project-a', 'owner-b', request('approval-2'), new Date(2_000).toISOString())
+    now = 2_001
+    await expect(store.expirePending('project-a', 'owner-a')).resolves.toMatchObject([{ status: 'expired', request: { id: 'approval-1' }, version: 2 }])
+    await expect(store.get('project-a', 'owner-b', 'approval-2')).resolves.toMatchObject({ status: 'pending', version: 1 })
+  })
+})
