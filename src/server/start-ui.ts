@@ -1,6 +1,6 @@
 // Harness-owned local browser control room process.
 import { stat } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { basename, join, resolve } from 'node:path'
 import type { Context } from 'cordis'
@@ -11,6 +11,9 @@ import { LocalApiServer } from './local-api.js'
 import { createProviderSetupMutationRoutes } from './provider-setup-routes.js'
 import { FileProviderSetupAudit } from './provider-setup-audit.js'
 import { createMemoryReadRoutes } from './memory-routes.js'
+import { createApprovalReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
+import { SQLiteTaskStore } from './task-store.js'
+import { SQLiteApprovalStore } from './approval-store.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
 
@@ -49,6 +52,10 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   }
 
   const projectId = resolveUiProjectId(projectRoot, options.projectId)
+  const statePath = join(projectRoot, '.harness', 'state.sqlite')
+  const taskStore = new SQLiteTaskStore(statePath)
+  const approvalStore = new SQLiteApprovalStore(statePath)
+  const approvalOwnerId = randomUUID()
   let ctx: Context | undefined
   let api: LocalApiServer | undefined
   try {
@@ -59,7 +66,9 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
     const providerStorageKey = providerSetupStorageKey(projectId)
     const savedProvider = await loadSavedProviderConfig(credentials, providerStorageKey)
     const consentStore = new FileConsentStore(join(projectRoot, '.harness', 'consent.json'))
+    await taskStore.recoverInterrupted(projectId)
     ctx = await bootProfileCoding({
+      policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId },
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
@@ -80,6 +89,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       redact: (value) => ctx!.egress.redactValue(value),
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
+        ...createApprovalReadRoutes(ctx),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -94,7 +104,10 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           rateLimit: ctx!.llm.rateLimitStatus() ?? null,
         }),
       },
-      mutationRoutes: createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
+      mutationRoutes: {
+        ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
+        ...createApprovalMutationRoutes(ctx),
+      },
       capabilities: () => ({
         profile: 'coding',
         projectId,
@@ -118,6 +131,8 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           toolActivity: true,
           budgets: true,
           egress: true,
+          tasks: false,
+          approvals: true,
           sessions: false,
           sessionEvents: false,
           memoryEpisodes: true,
