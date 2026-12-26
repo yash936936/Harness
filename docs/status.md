@@ -387,3 +387,15 @@ This entry is the current session status. Earlier dated entries below are retain
 The ordered next actions are in [docs/BUILD-PLAN.md](BUILD-PLAN.md). The full scope and exit criteria are in [docs/ROADMAP.md](ROADMAP.md), and the single current state table is [docs/STATE.md](STATE.md).
 
 ---
+
+
+## 2026-12-26 UI Phase 5–6 implementation loop
+
+- Working branch: `feat/ui-phases-5-6-memory`, based on latest draft PR #230 head `eab7ada9907b2d902ff9e0ba21ac6bfd40827d87`. PR #230 remains unmodified and unmerged. The prior follow-on branch was superseded because it was six commits behind.
+- Phase 6 partial implementation: bounded `GET /api/v1/memory/episodes` and `GET /api/v1/memory/compaction` routes; read-query parser bounds total query bytes, parameter count, key/value lengths, and duplicate keys. Episode responses cap at 100 records, include source session/event sequence references, and expose no unrestricted history read. UI uses 25-row cursor pages. `runUi` persists memory under `.harness/memory`.
+- Added route tests and typed-client contract tests. Fresh GitHub Actions verification is pending.
+- Phase 5 remains blocked on a general durable task store and policy-owned persistent approval inbox. Existing workspace rows are task-scoped workspace sessions, not task lifecycle records. PolicyGates pending approvals are currently process-local.
+- Session browsing remains blocked: `JsonlStore.list()` materializes all IDs, file-backed `readRange()` scans from byte zero, and `SessionLog.fork()` reads the complete source session. No session API is exposed.
+- Semantic search is not configured in the UI profile; compaction status is current-process automatic-only and is not durable history.
+- Browser testing, keyboard/screen-reader verification, responsive/visual acceptance, live-provider testing, and Vercel acceptance remain pending by owner instruction. `COMMAND_TOOL` remains disabled.
+- No local/host development commands or tests were run.
