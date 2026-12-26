@@ -3,7 +3,9 @@ import { lstat, mkdir, open, readdir } from 'node:fs/promises'
 import { withFileLock } from '../../util/filelock.js'
 import { assertNoSymlinkParents, readTextLinesNoFollow } from '../../util/secure-file.js'
 import { join } from 'node:path'
-import type { SessionAppendMetadata, SessionEvent, SessionStore } from './types.js'
+import type { SessionEvent, SessionStore } from './types.js'
+
+interface SessionAppendMetadata { readonly byteOffset: number; readonly nextByteOffset: number }
 
 const ID_RE = /^[A-Za-z0-9._-]+$/
 
