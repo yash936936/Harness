@@ -70,11 +70,12 @@ describe('UI memory read routes', () => {
 
   it('rejects malformed cursors, session IDs, and inverted date ranges', async () => {
     const { routes, page } = fixture()
-    for (const query of [
+    const invalidQueries: Array<Readonly<Record<string, string>>> = [
       { cursor: 'not a cursor' },
       { sessionId: '../outside' },
       { from: '2026-12-27T00:00:00Z', to: '2026-12-26T00:00:00Z' },
-    ]) {
+    ]
+    for (const query of invalidQueries) {
       await expect(routes['/api/v1/memory/episodes']!({
         request: { method: 'GET', path: '/api/v1/memory/episodes', query },
       })).rejects.toMatchObject({ status: 400 })
