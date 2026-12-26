@@ -902,6 +902,7 @@ function renderEvaluation(): string {
       '<article class="metric"><span class="metric-label">Good</span><strong>' + readiness.goodLabels + '</strong><small>Owner-labelled sessions</small></article>' +
       '<article class="metric"><span class="metric-label">Bad</span><strong>' + readiness.badLabels + '</strong><small>Both classes required</small></article>' +
       '<article class="metric"><span class="metric-label">Genuine sessions</span><strong>' + readiness.genuineSessions + ' / ' + readiness.totalLabels + '</strong><small>Session logs verified</small></article></div>' +
+      (readiness.labelsTruncated ? '<p class="muted">Showing the first ' + readiness.labelsReturned + ' of ' + readiness.totalLabels + ' label records. Counts and provenance checks cover the full owner label file.</p>' : '') +
       '<p class="muted">' + escapeHtml(readiness.reason) + '</p><p class="muted">Labels SHA-256 (local observation, not commit verification): <code>' + escapeHtml(readiness.labelsSha256) + '</code></p>' +
       '<div class="table-scroll"><table class="data-table"><thead><tr><th>Session</th><th>Owner label</th><th>Log</th><th>Events</th><th>Index</th></tr></thead><tbody>' + (labels || '<tr><td colspan="5">No owner labels recorded.</td></tr>') + '</tbody></table></div>' +
       '</section>' : '<section class="empty-state"><h3>Loading evaluation readiness</h3><p>Checking owner-authored labels and genuine session references.</p></section>') +
