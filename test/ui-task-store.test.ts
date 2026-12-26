@@ -40,7 +40,7 @@ describe('SQLite UI task store', () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const request = input()
     const first = await store.create(request)
-    const replay = await store.create(request)
+    const replay = await store.create({ ...request, sessionId: 'a-new-generated-session' })
     expect(first.created).toBe(true)
     expect(replay).toEqual({ task: first.task, created: false })
     await expect(store.create({ ...request, prompt: 'Different request' })).rejects.toBeInstanceOf(TaskConflictError)
