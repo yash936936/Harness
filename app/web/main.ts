@@ -112,6 +112,8 @@ function renderOverview(): string {
     ['Model egress', egress ? (egress.consented ? `Consent granted. Allowed hosts: ${egress.allowedHosts.join(', ') || 'none'}.` : 'No project model egress consent is recorded.') : 'Model egress status is unavailable.', 'egress'],
     ['Budget usage', budgets ? (budgets.configured ? `Requests today: ${budgets.status!.requests.day.used}${budgets.status!.requests.day.hard === undefined ? '' : ` / ${budgets.status!.requests.day.hard}`}.` : 'No model budget gate is configured.') : 'Budget status is unavailable.', 'budgets'],
     ['Diagnostics', doctor ? `Credential store: ${doctor.credentials.active}. ${doctor.rateLimit ? `Local limiter: ${doctor.rateLimit.requestsInWindow === undefined ? 'shared-window usage unavailable' : `${doctor.rateLimit.requestsInWindow}/${doctor.rateLimit.perMinute} requests in 60 seconds`}, ${doctor.rateLimit.inFlight}/${doctor.rateLimit.maxConcurrent} in flight, ${doctor.rateLimit.pending}/${doctor.rateLimit.maxPending} waiting${doctor.rateLimit.shared ? '; shared-store counts are not included' : ''}.` : 'No model rate limiter is configured.'}` : 'Doctor diagnostics are unavailable.', 'doctor'],
+    ['Tasks', capabilities?.routes.tasks ? 'Durable task creation, execution, and cancellation are available.' : 'Task API is not exposed.', 'tasks'],
+    ['Approvals', capabilities?.routes.approvals ? 'Policy-owned approval inbox and compare-and-set decisions are available.' : 'Approval API is not exposed.', 'approvals'],
     ['Session history', capabilities?.routes.sessions ? 'Session history route is available.' : 'Session history route is not exposed.', 'sessions'],
     ['Memory episodes', capabilities?.routes.memoryEpisodes ? 'Persisted episode pages and source references are available.' : 'Memory episode route is not exposed.', 'memoryEpisodes'],
   ];
@@ -122,8 +124,8 @@ function renderOverview(): string {
     </section>
     <section class="metric-grid">
       <article class="metric"><span class="metric-label">Local API</span><strong>${health === 'reachable' ? 'Responding' : health === 'checking' ? 'Checking' : 'Unavailable'}</strong><small>${escapeHtml(healthDetail)}</small></article>
-      <article class="metric"><span class="metric-label">Tasks</span><strong>Not connected</strong><small>Task API not implemented</small></article>
-      <article class="metric"><span class="metric-label">Approvals</span><strong>Not connected</strong><small>Approval API not implemented</small></article>
+      <article class="metric"><span class="metric-label">Tasks</span><strong>${capabilities?.routes.tasks ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.tasks ? 'Durable task records and governed execution' : 'Task API is not exposed'}</small></article>
+      <article class="metric"><span class="metric-label">Approvals</span><strong>${capabilities?.routes.approvals ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.approvals ? 'Durable policy snapshots and decisions' : 'Approval API is not exposed'}</small></article>
       <article class="metric"><span class="metric-label">Sessions</span><strong>Not connected</strong><small>Session API not implemented</small></article>
     </section>
     <section class="section-heading"><div><p class="eyebrow">01 / INTEGRATION STATUS</p><h3>Runtime surfaces</h3></div><span class="subtle">No simulated service data</span></section>
@@ -133,7 +135,7 @@ function renderOverview(): string {
         return `<article class="service-card"><div class="service-top"><span class="service-icon">◇</span><span class="service-state">${available ? 'Available' : 'Not exposed'}</span></div><h4>${name}</h4><p>${escapeHtml(detail)}</p><code>GET /api/v1/${endpoint === 'memoryEpisodes' ? 'memory/episodes' : endpoint}</code></article>`;
       }).join('')}
     </section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, and budgets are read-only snapshots. Provider connection tests are available in Setup. Tool execution, tasks, approvals, sessions, and workspaces remain unavailable. Memory exposes read-only episodic pages and process-local automatic-compaction status; semantic search is not configured.</p></div></section>`;
+    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, and budgets are read-only snapshots. Provider connection tests are available in Setup. The tool catalog is read-only. Task submission and policy approvals are available through their governed workflows; sessions and workspaces remain unavailable. Memory exposes read-only episodic pages and process-local automatic-compaction status; semantic search is not configured.</p></div></section>`;
 }
 
 function renderUnavailable(id: string): string {
