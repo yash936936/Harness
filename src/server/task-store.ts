@@ -157,7 +157,7 @@ export class SQLiteTaskStore {
     if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(idempotencyKey)) throw new TypeError('task store: invalid idempotencyKey')
     const provider = input.provider === undefined ? undefined : required('provider', input.provider, 128)
     const model = input.model === undefined ? undefined : required('model', input.model, 256)
-    const requestHash = createHash('sha256').update(JSON.stringify({ sessionId, prompt, provider, model }), 'utf8').digest('hex')
+    const requestHash = createHash('sha256').update(JSON.stringify({ prompt, provider, model }), 'utf8').digest('hex')
     await this.ready()
     return this.database.transaction((db) => {
       const prior = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND idempotency_key = ?', [projectId, idempotencyKey])[0]
