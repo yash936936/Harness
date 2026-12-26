@@ -216,6 +216,33 @@ export class SQLiteApprovalStore {
     })
   }
 
+  async history(projectId: string, options: { limit?: number; cursor?: string; status?: Exclude<ApprovalStatus, 'pending'> } = {}): Promise<ApprovalPage> {
+    required('projectId', projectId, 256)
+    const limit = options.limit ?? 25
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('approval store: page limit must be from 1 to 50')
+    if (options.status !== undefined && !['approved', 'denied', 'expired'].includes(options.status)) throw new TypeError('approval store: history status must be terminal')
+    const cursor = options.cursor === undefined ? undefined : decodeCursor(options.cursor)
+    await this.ready()
+    return this.database.read((db) => {
+      const filters = ['project_id = ?', "status IN ('approved','denied','expired')"]
+      const values: SQLiteValue[] = [projectId]
+      if (options.status) { filters.push('status = ?'); values.push(options.status) }
+      if (cursor) {
+        filters.push('(created_at < ? OR (created_at = ? AND approval_id < ?))')
+        values.push(cursor.createdAt, cursor.createdAt, cursor.id)
+      }
+      values.push(limit + 1)
+      const found = rows(db, `SELECT * FROM policy_approvals WHERE ${filters.join(' AND ')} ORDER BY created_at DESC, approval_id DESC LIMIT ?`, values)
+      const more = found.length > limit
+      const selected = found.slice(0, limit)
+      const last = selected[selected.length - 1]
+      return {
+        items: selected.map(toRecord),
+        ...(more && last ? { nextCursor: encodeCursor(Number(last['created_at']), String(last['approval_id'])) } : {}),
+      }
+    })
+  }
+
   async resolve(projectId: string, ownerId: string, id: string, expectedVersion: number, decision: { approve: boolean; by: string; note?: string }): Promise<ApprovalRecord> {
     required('projectId', projectId, 256)
     required('ownerId', ownerId, 256)
