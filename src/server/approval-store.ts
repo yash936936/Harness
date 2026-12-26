@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { BUDGET_RESERVATION_MIGRATIONS } from '../bundles/app-core/budgets.js'
 import type { ActionClass } from '../bundles/tool-registry/index.js'
-import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions, type SQLiteMigration } from '../util/sqlite.js'
+import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions } from '../util/sqlite.js'
+import { UI_STATE_MIGRATIONS } from './ui-state-migrations.js'
 
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired'
 
@@ -52,30 +52,7 @@ export interface SQLiteApprovalStoreOptions extends SQLiteDatabaseOptions {
   readonly now?: () => number
 }
 
-const MIGRATIONS: readonly SQLiteMigration[] = [
-  ...BUDGET_RESERVATION_MIGRATIONS,
-  {
-    version: 10,
-    id: 'durable-policy-approval-inbox',
-    sql: `
-      CREATE TABLE policy_approvals (
-        approval_id TEXT PRIMARY KEY,
-        project_id TEXT NOT NULL,
-        owner_id TEXT NOT NULL,
-        request_hash TEXT NOT NULL,
-        request_json TEXT NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('pending','approved','denied','expired')),
-        expires_at INTEGER NOT NULL,
-        decision_json TEXT,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        version INTEGER NOT NULL CHECK (version > 0)
-      );
-      CREATE INDEX policy_approvals_inbox ON policy_approvals (project_id, owner_id, status, created_at DESC, approval_id DESC);
-      CREATE INDEX policy_approvals_expiry ON policy_approvals (status, expires_at);
-    `,
-  },
-]
+const MIGRATIONS = UI_STATE_MIGRATIONS
 
 function rows(db: SQLiteConnection, sql: string, values: readonly SQLiteValue[] = []): Record<string, unknown>[] {
   const statement = db.prepare(sql)
