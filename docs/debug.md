@@ -2536,3 +2536,38 @@ The first PR #233 typecheck found two compile errors in the new memory slice. In
 The same review also tightened the episodic response ceiling: API page size is now at most 40, text fields are clipped by UTF-8 byte count with control characters replaced, and the UI requests 25 items. This keeps the worst-case serialized response within the local API's 256 KiB default response limit more safely than the earlier 100-item/character-only cap.
 
 **Validation boundary:** The first typecheck failure is fixed in source and regression tests. No local commands were run. A fresh GitHub Actions run for the corrected head is pending; do not claim the correction passes until that run completes. Browser and Vercel acceptance remain pending.
+
+## DBG-191 — durable task, approval, and session UI integration — 2026-12-27
+
+**Severity:** P1 architecture and UI integration  
+**Status:** Implemented in source; final CI pending.
+
+Added SQLite task records with idempotent create, versioned lifecycle transitions, cancellation, interrupted recovery, one task per session, and bounded event timeline pages. Added durable approval snapshots, expiry, compare-and-set decisions, restart invalidation, inbox and terminal history. Task timeline and session indexes persist allowlisted metadata only; raw tool inputs, outputs, prompts and credentials are not copied into UI event tables.
+
+**Important migration correction:** the first design used a separate UI migration ledger. Review found that budget, rate-limit, workspace and snapshot stores share the same project SQLite file and would reject a database advanced by a second ledger. Replaced the duplicate ledger with migrations 9–12 in the canonical BUDGET_RESERVATION_MIGRATIONS sequence. All project state stores now use that same ordered migration list. Added legacy-v8 upgrade tests.
+
+## DBG-192 — task/approval UI CI type and generated-doc findings — 2026-12-27
+
+**Severity:** P1 CI correctness  
+**Status:** Corrections committed; latest full CI pending.
+
+Initial full CI run #51996088820 reported TypeScript narrowing issues in task refresh and approval history query parsing, an inconsistent empty approval-page return shape, a fetch-mock signature mismatch, and generated policy-gates component export drift. Corrected the task identity narrowing, omitted undefined query fields, made empty pages return a stable cursor shape, typed the fetch mock's optional RequestInit, and updated the generated policy-gates export list in source declaration order.
+
+Follow-up compile review found the session API DTO types had not been inserted because the expected anchor did not exist, and the session route/test attempted to access the private SessionLog.lastSeq method. Added the DTO declarations and switched the route to the public resume cursor. A missing session-index argument in one task-route test fixture was also corrected.
+
+## DBG-193 — indexed session and bounded fork implementation — 2026-12-27
+
+**Severity:** P1 data and resource bounds  
+**Status:** Implemented in source; final CI pending.
+
+Added project-scoped session/event metadata tables and keyset/range pagination. The listener writes safe summaries after SessionLog redaction. Resume creates a new forked session; fork uses readRange rather than materializing the complete transcript and rejects source prefixes over 5,000 events. Existing JSONL sessions are not automatically backfilled into the index; the UI states that only indexed sessions appear.
+
+## DBG-194 — evaluation provenance gate — 2026-12-27
+
+**Severity:** P1 research integrity  
+**Status:** Readiness UI implemented; scorer access intentionally withheld.
+
+The evaluation page reads owner labels, verifies that each referenced session has a real log, and reports class counts and a local SHA-256 observation. It never invokes EvalRunner or exposes scores. The tracked label set remains below D-109 requirements, and the D-117 host-side label commit helper is disabled. Scoring remains blocked pending owner-run label/provenance completion.
+
+**Validation boundary:** No host development commands or local tests were run. GitHub Actions must pass on the final branch head. Browser, assistive-technology, responsive and Vercel acceptance remain pending. COMMAND_TOOL remains disabled.
+
