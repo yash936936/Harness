@@ -118,8 +118,10 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         const gap = event.seq - nextSeq
         if (gap > 5_000) return
         while (nextSeq < event.seq) {
+          const previousSeq = indexed?.lastSeq ?? 0
           await reconcileSessionIndex(ctx!, sessionIndexStore, projectId, event.sessionId, Math.min(1_000, event.seq - nextSeq))
           indexed = await sessionIndexStore.get(projectId, event.sessionId)
+          if ((indexed?.lastSeq ?? 0) <= previousSeq) throw new Error('session index reconciliation made no progress')
           nextSeq = (indexed?.lastSeq ?? 0) + 1
         }
         await sessionIndexStore.append(projectId, event, summarizeTaskSessionEvent(event), metadata && 'nextByteOffset' in metadata ? metadata.nextByteOffset : undefined)
