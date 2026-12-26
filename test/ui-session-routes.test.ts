@@ -31,6 +31,15 @@ describe('session API routes', () => {
       .resolves.toMatchObject({ items: [{ seq: 1, type: 'task.started' }], nextAfterSeq: 1 })
   })
 
+  it('uses the source log sequence rather than a partially populated index for fork limits', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    await store.append('project-a', { sessionId: 'large-session', seq: 6_001, ts: '2026-12-27T10:00:00.000Z', type: 'tool.call', data: {} }, {})
+    const ctx = { log: { resume: async (sessionId: string) => ({ sessionId, nextSeq: 6_002 }), readRange: async () => [] } } as unknown as Context
+    const routes = createSessionReadRoutes(ctx, store, 'project-a')
+    await expect(routes['/api/v1/sessions/detail']!({ request: { method: 'GET', path: '/api/v1/sessions/detail', query: { sessionId: 'large-session' } } }))
+      .resolves.toMatchObject({ session: { sessionId: 'large-session', lastSeq: 6_001, eventCount: 6_001 } })
+  })
+
   it('creates a new indexed branch from a validated source sequence', async () => {
     const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
     await store.append('project-a', { sessionId: 'session-a', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }, {})
