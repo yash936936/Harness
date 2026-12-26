@@ -135,8 +135,22 @@ export async function reconcileSessionIndex(
   for (const event of missing) await store.append(projectId, event, summarizeTaskSessionEvent(event) ?? {})
 }
 
-function dto(task: TaskRecord): TaskRecord {
-  return task
+const TASK_RESPONSE_TEXT_LIMIT = 4_096
+
+function dto(task: TaskRecord): TaskRecord & { promptTruncated: boolean; resultTruncated: boolean; errorTruncated: boolean } {
+  return {
+    ...task,
+    prompt: task.prompt.slice(0, TASK_RESPONSE_TEXT_LIMIT),
+    promptTruncated: task.prompt.length > TASK_RESPONSE_TEXT_LIMIT,
+    ...(task.result !== undefined ? {
+      result: task.result.slice(0, TASK_RESPONSE_TEXT_LIMIT),
+      resultTruncated: task.result.length > TASK_RESPONSE_TEXT_LIMIT,
+    } : { resultTruncated: false }),
+    ...(task.error !== undefined ? {
+      error: task.error.slice(0, TASK_RESPONSE_TEXT_LIMIT),
+      errorTruncated: task.error.length > TASK_RESPONSE_TEXT_LIMIT,
+    } : { errorTruncated: false }),
+  }
 }
 
 function mapStoreError(error: unknown): never {
