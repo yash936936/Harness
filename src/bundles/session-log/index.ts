@@ -155,6 +155,13 @@ export class SessionLog extends Service {
     return newId
   }
 
+  async peekLastSeq(sessionId: string): Promise<number> {
+    assertValidSessionId(sessionId)
+    if (!this.store.peekLastSeq) throw new Error('session store does not provide bounded tail reads')
+    const read = () => this.store.peekLastSeq!(sessionId)
+    return this.store.withLock ? this.store.withLock(sessionId, read) : read()
+  }
+
   private async lastSeq(sessionId: string): Promise<number> {
     // A JSONL store may be shared by several processes. Never trust this
     // instance's cache for it, and hold its lock while repairing/reading the tail.
