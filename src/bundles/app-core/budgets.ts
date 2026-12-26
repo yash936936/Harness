@@ -572,6 +572,7 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       updated_at INTEGER NOT NULL
     );
   `,
+  },
   {
     version: 9,
     id: 'durable-ui-tasks',
