@@ -2,6 +2,21 @@
 
 ---
 
+## DBG-189 — runtime route redaction and provider audit filesystem guard coverage — 2026-12-26
+
+**Severity:** P2 security-verification coverage  
+**Status:** Verified by PR #230 CI run #51986872293.
+
+The local API's shared serialization path already applies the active-profile redactor and structural sanitizer to every custom read route. Existing tests covered capabilities, but did not explicitly assert the behavior across all six configured runtime read routes. Added a route-wide regression test for providers, tools, egress, budgets, provider setup, and doctor. It verifies that the redactor runs for each route, secret-bearing nested keys are removed, and safe metadata remains available. Added an oversized custom-route response test to confirm a stable bounded internal-error envelope.
+
+The provider setup audit implementation already rejected hard links and Unix files with group/world permissions, but the tests did not cover either condition. Added Unix-only hard-link and permissive-mode regression cases. The tests verify rejection before append. Windows skips only the Unix-specific filesystem mode/link test; all other audit tests remain in the platform matrix.
+
+**Verification:** PR #230 head commit `d490bb0438af2aad50287affef451c596a4f927f`; CI run #51986872293 passed typecheck, UI build, lint, full tests on Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, secrets/dependencies, license inventory, architecture performance baseline, and `ci-pass`.
+
+**Residual limits:** This verifies mocked/local route serialization and filesystem fixtures, not browser behavior, live provider calls, or live Vercel behavior. Browser and screen-reader acceptance remain pending by owner instruction. Session listing/event paging remain withheld until storage provides bounded enumeration and reads. Sandbox egress remains blocked until a separate sandbox provider and consent owner are registered in the active profile.
+
+---
+
 ## DBG-181 — project consent isolation and session paging correction — 2026-12-25
 
 **Severity:** P1 security / P2 bounded-work correctness  
