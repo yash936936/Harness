@@ -251,4 +251,10 @@ footer span:last-child { color: var(--harness-color-ink-faint); }
 .data-table td code { overflow-wrap: anywhere; }
 .settings-panel { margin-bottom: 16px; padding: 20px; border: 1px solid var(--harness-color-hairline); border-radius: 10px; background: var(--harness-color-surface-card); }
 .settings-panel .section-heading { margin-top: 0; }
+.memory-filters { margin-bottom: 20px; padding: 18px; border: 1px solid var(--harness-color-hairline); border-radius: 10px; background: var(--harness-color-surface-card); }
+.memory-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: end; }
+.memory-filter-grid label { display: block; color: var(--harness-color-text-secondary); font-size: 12px; }
+.memory-filter-grid input, .memory-filter-grid select { width: 100%; min-width: 0; }
+.memory-filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+@media (max-width: 640px) { .memory-filter-grid { grid-template-columns: minmax(0, 1fr); } .memory-filter-actions { grid-column: 1; } }
 
