@@ -636,6 +636,34 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       );
       CREATE INDEX ui_task_events_task_seq ON ui_task_events (project_id, task_id, seq);
     `,
+  },
+  {
+    version: 12,
+    id: 'indexed-ui-session-catalog',
+    sql: `
+      CREATE TABLE ui_sessions (
+        project_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_seq INTEGER NOT NULL CHECK (last_seq > 0),
+        event_count INTEGER NOT NULL CHECK (event_count > 0),
+        last_event_type TEXT NOT NULL,
+        PRIMARY KEY (project_id, session_id)
+      );
+      CREATE INDEX ui_sessions_recent ON ui_sessions (project_id, updated_at DESC, session_id DESC);
+      CREATE TABLE ui_session_events (
+        project_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        seq INTEGER NOT NULL CHECK (seq > 0),
+        event_type TEXT NOT NULL,
+        actor TEXT,
+        summary_json TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, session_id, seq)
+      );
+      CREATE INDEX ui_session_events_range ON ui_session_events (project_id, session_id, seq);
+    `,
   }
 ]
 
