@@ -18,7 +18,7 @@ function json(value: unknown, status = 200): Response {
 
 describe('typed task and approval API client', () => {
   it('parses bounded task pages and task details', async () => {
-    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input).startsWith('/api/v1/tasks/detail')) return json({ data: { task } })
       return json({ data: { items: [task], nextCursor: 'next_cursor' } })
     })
