@@ -198,7 +198,7 @@ Baseline: follow-on branch `feat/ui-phases-5-6-memory-current` is based on lates
 | UI-P6-SESSION-OPS | Detail, resume, fork with bounded reads. | Pending | `fork()` currently materializes the complete source session. Keep routes withheld. |
 | UI-P6-MEMORY | Bounded episodic pages and source provenance. | In progress | Added `/api/v1/memory/episodes`, strict filters, 1–40 item cap, opaque cursor, field caps, session/fromSeq/toSeq provenance, typed client, and 25-item UI pagination. `runUi` persists to `.harness/memory`. Semantic search is not configured. CI pending. |
 | UI-P6-COMPACTION | Compaction state and failure reporting. | In progress | Added `/api/v1/memory/compaction` with counts/status and bounded error text only. Explicitly process-local automatic status, not durable history. CI pending. |
-| UI-P5-P6-VERIFY | Focused/integration/cross-process/restart/security/type/lint/docs/full CI. | In progress | Added bounded read-query parser and route/client tests. GitHub Actions verification has not yet completed for this branch. Browser and Vercel acceptance remain deferred. |
+| UI-P5-P6-VERIFY | Focused/integration/cross-process/restart/security/type/lint/docs/full CI. | In progress | Added bounded read-query parser, UTF-8 byte-bounded memory DTOs, route/client tests, and a 40-record API ceiling aligned to the 256 KiB response budget. First CI typecheck found two errors; both are corrected. Fresh GitHub Actions verification is pending. Browser and Vercel acceptance remain deferred. |
 
 ### Guardrails
 
