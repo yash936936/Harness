@@ -74,6 +74,13 @@ describe('bundle-session-log', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
+  it('fails closed when a persisted session source file is missing', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'slog-missing-tail-'))
+    const ctx = await boot({ path: dir })
+    await expect(ctx.log.peekLastSeq('missing-session')).rejects.toThrow(/source file is missing/)
+    await rm(dir, { recursive: true, force: true })
+  })
+
   it('fails the append when a required durable projection listener fails', async () => {
     const ctx = await boot({ memory: true })
     ctx.log.addListener(() => { throw new Error('projection unavailable') })
