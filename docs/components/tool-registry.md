@@ -40,7 +40,7 @@ Profiles install `ToolRegistry`. Tool-producing bundles register definitions thr
 | File | Exports | Responsibility (first header-comment line) |
 |---|---|---|
 | `src/bundles/tool-registry/index.ts` | `ToolRegistryConfig`, `ToolRegistry`, `name`, `apply` | **(no header comment)** |
-| `src/bundles/tool-registry/types.ts` | `ActionClass`, `RequiredToolSequence`, `ToolContext`, `ToolDefinition`, `ToolInfo`, `ToolErrorKind`, `ToolResult`, `ToolCallEvent`, `ToolResultEvent`, `ToolDeniedError`, `ToolRegistrationError` | What kind of side effect a tool has. `bundle-policy-gates` (Phase 5) gates on |
+| `src/bundles/tool-registry/types.ts` | `ActionClass`, `RequiredToolSequence`, `ToolContext`, `ToolDefinition`, `ToolInfo`, `ToolErrorKind`, `ToolActivitySummary`, `ToolResult`, `ToolCallEvent`, `ToolResultEvent`, `ToolDeniedError`, `ToolRegistrationError` | What kind of side effect a tool has. `bundle-policy-gates` (Phase 5) gates on |
 
 **Imports other areas:** (none)
 
