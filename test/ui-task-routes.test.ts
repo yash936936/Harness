@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Context } from 'cordis'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SQLiteTaskStore } from '../src/server/task-store.js'
-import { createTaskMutationRoutes, createTaskReadRoutes } from '../src/server/task-routes.js'
+import { createTaskMutationRoutes, createTaskReadRoutes, summarizeTaskSessionEvent } from '../src/server/task-routes.js'
 
 const dirs: string[] = []
 const temp = () => {
@@ -44,6 +44,21 @@ function fakeContext(plan: (signal?: AbortSignal) => Promise<unknown> = async ()
 }
 
 describe('task API routes', () => {
+  it('projects only safe metadata into the task timeline, never tool inputs or outputs', () => {
+    const call = summarizeTaskSessionEvent({
+      seq: 4, ts: new Date().toISOString(), sessionId: 'session-a', type: 'tool.call',
+      data: { name: 'write_file', input: { path: 'secret.txt', content: 'private payload', token: 'secret' } },
+    })
+    expect(call).toEqual({ name: 'write_file' })
+    expect(JSON.stringify(call)).not.toContain('private payload')
+    expect(JSON.stringify(call)).not.toContain('secret')
+    const approval = summarizeTaskSessionEvent({
+      seq: 5, ts: new Date().toISOString(), sessionId: 'session-a', type: 'approval.pending',
+      data: { id: 'ap-1', tool: 'write_file', class: 'real-fs-write', reason: 'review', input: { content: 'private payload' } },
+    })
+    expect(approval).toEqual({ id: 'ap-1', tool: 'write_file', class: 'real-fs-write', reason: 'review' })
+  })
+
   it('validates exact create DTOs, executes through the orchestrator, and exposes durable task pages', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const { ctx } = fakeContext()
