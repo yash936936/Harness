@@ -86,8 +86,13 @@ export async function* readTextLinesNoFollow(
   const startOffset = options.startOffset ?? 0
   if (!Number.isSafeInteger(startOffset) || startOffset < 0) throw new RangeError('startOffset must be a non-negative safe integer')
   const handle = await openExisting(path)
-  const fileSize = (await handle.stat()).size
-  if (startOffset > fileSize) { await handle.close(); throw new RangeError('startOffset exceeds the file size') }
+  try {
+    const fileSize = (await handle.stat()).size
+    if (startOffset > fileSize) throw new RangeError('startOffset exceeds the file size')
+  } catch (error) {
+    await handle.close()
+    throw error
+  }
   const decoder = new StringDecoder('utf8')
   const buffer = Buffer.alloc(64 * 1024)
   let pending = ''
