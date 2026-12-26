@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent, type CurrentProject, type ProjectContent, type ProjectSearchResult } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -96,6 +96,11 @@ let sessionError = ''
 let sessionMessage = ''
 let sessionPollTimer: number | undefined
 let taskSessionId: string | undefined
+let currentProject: CurrentProject | undefined
+let projectFiles: ProjectContent | undefined
+let projectSearch: ProjectSearchResult | undefined
+let projectLoading = false
+let projectError = ''
 const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
 const router = createHistoryRouter(nav, history, location, (id) => {
@@ -108,6 +113,7 @@ const router = createHistoryRouter(nav, history, location, (id) => {
   if (id === 'tasks') void refreshTasks();
   if (id === 'approvals') void refreshApprovals();
   if (id === 'sessions') void refreshSessions();
+  if (id === 'projects') void refreshProject();
 });
 
 function escapeHtml(value: string): string {
@@ -681,6 +687,74 @@ async function forkSessionToTask(sessionId: string, atSeq?: number): Promise<voi
   }
 }
 
+function renderProjects(): string {
+  if (capabilities && !capabilities.routes.projects) return renderUnavailable('projects')
+  return '<section class="page-intro"><p class="eyebrow">HARNESS / PROJECTS</p><h2>Project explorer</h2><p class="muted">Browse the active project through the registered, read-only retrieval tools. Paths are confined to the project root and secret, Git-internal, dependency, and out-of-root files remain excluded by the retrieval service.</p></section>' +
+    (projectError ? '<section class="notice"><span class="notice-mark">!</span><div><strong>Project request failed</strong><p>' + escapeHtml(projectError) + '</p></div></section>' : '') +
+    '<section class="panel project-overview"><div class="section-heading"><div><p class="eyebrow">01 / CURRENT PROJECT</p><h3>' + escapeHtml(currentProject?.name ?? 'Loading project…') + '</h3></div><span class="pill">' + escapeHtml(currentProject?.profile ?? 'coding') + '</span></div>' +
+    '<div class="memory-provenance"><span>Project ID <code>' + escapeHtml(currentProject?.projectId ?? '…') + '</code></span><span>Retrieval ' + (currentProject?.retrieval ? 'available' : 'unavailable') + '</span></div></section>' +
+    '<section class="task-layout"><section class="panel project-tool"><div class="section-heading"><div><p class="eyebrow">02 / FILE CATALOG</p><h3>List project files</h3></div></div>' +
+    '<form id="project-files-form" class="setup-form"><label for="project-file-path">Directory (optional)</label><input id="project-file-path" name="path" maxlength="1024" placeholder="src/ or leave empty for project root"><button class="button button-primary" type="submit" ' + (projectLoading || !currentProject?.retrieval ? 'disabled' : '') + '>List files</button></form>' +
+    (projectFiles ? '<p class="muted">Bounded listing · ' + escapeHtml(projectFiles.path) + '</p><pre class="task-output">' + escapeHtml(projectFiles.content) + '</pre>' : '<p class="muted">File listings appear here. Results are capped by the active retrieval service.</p>') +
+    '</section><section class="panel project-tool"><div class="section-heading"><div><p class="eyebrow">03 / CODE SEARCH</p><h3>Search source code</h3></div></div>' +
+    '<form id="project-search-form" class="setup-form"><label for="project-search-query">Search terms</label><input id="project-search-query" name="query" required maxlength="500" placeholder="function, class, symbol, or concept"><label for="project-search-path">Limit to directory (optional)</label><input id="project-search-path" name="path" maxlength="1024" placeholder="src/"><label for="project-search-k">Maximum results</label><select id="project-search-k" name="k"><option value="8">8</option><option value="12">12</option><option value="20">20</option></select><button class="button button-primary" type="submit" ' + (projectLoading || !currentProject?.retrieval ? 'disabled' : '') + '>Search code</button></form>' +
+    (projectSearch ? '<p class="muted">Search: ' + escapeHtml(projectSearch.query) + ' · ' + projectSearch.k + ' results max · ' + escapeHtml(projectSearch.path) + '</p><pre class="task-output">' + escapeHtml(projectSearch.content) + '</pre>' : '<p class="muted">Search uses the active retrieval ranker. Semantic ranking is reported as unavailable when embeddings are not configured.</p>') +
+    '</section></section>'
+}
+
+async function refreshProject(): Promise<void> {
+  projectError = ''
+  try {
+    currentProject = await api.getCurrentProject()
+  } catch (error) {
+    projectError = error instanceof ApiClientError ? error.message : 'The project API could not be reached.'
+  }
+  render()
+}
+
+async function handleProjectFiles(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault()
+  const path = String(new FormData(form).get('path') ?? '').trim()
+  projectLoading = true
+  projectError = ''
+  render()
+  try {
+    projectFiles = await api.listProjectFiles(path || undefined)
+  } catch (error) {
+    projectError = error instanceof ApiClientError ? error.message : 'Project file listing failed.'
+  } finally {
+    projectLoading = false
+    render()
+    const field = app!.querySelector<HTMLInputElement>('#project-file-path')
+    if (field) field.value = path
+  }
+}
+
+async function handleProjectSearch(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault()
+  const data = new FormData(form)
+  const query = String(data.get('query') ?? '')
+  const path = String(data.get('path') ?? '').trim()
+  const k = Number(data.get('k') ?? 8)
+  projectLoading = true
+  projectError = ''
+  render()
+  try {
+    projectSearch = await api.searchProject(query, path || undefined, k)
+  } catch (error) {
+    projectError = error instanceof ApiClientError ? error.message : 'Project code search failed.'
+  } finally {
+    projectLoading = false
+    render()
+    const queryField = app!.querySelector<HTMLInputElement>('#project-search-query')
+    const pathField = app!.querySelector<HTMLInputElement>('#project-search-path')
+    const kField = app!.querySelector<HTMLSelectElement>('#project-search-k')
+    if (queryField) queryField.value = query
+    if (pathField) pathField.value = path
+    if (kField) kField.value = String(k)
+  }
+}
+
 function renderNotFound(): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ROUTE</p><h2>Page not found</h2><p class="muted">This URL does not match a Harness UI route.</p></section>
@@ -696,6 +770,7 @@ function render(): void {
     : current === 'tasks' ? renderTasks()
     : current === 'approvals' ? renderApprovals()
     : current === 'sessions' ? renderSessions()
+    : current === 'projects' ? renderProjects()
     : current === 'tools' ? renderTools()
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
@@ -748,6 +823,8 @@ function render(): void {
   app!.querySelector<HTMLButtonElement>('[data-session-resume]')?.addEventListener('click', () => { if (sessionSelected) void forkSessionToTask(sessionSelected.sessionId); });
   app!.querySelectorAll<HTMLElement>('[data-session-fork-seq]').forEach((element) => element.addEventListener('click', () => { if (sessionSelected) void forkSessionToTask(sessionSelected.sessionId, Number(element.dataset.sessionForkSeq)); }));
   app!.querySelector<HTMLButtonElement>('[data-session-events-next]')?.addEventListener('click', () => { if (sessionSelected && sessionEventsNextAfterSeq !== undefined) void loadSessionEvents(sessionSelected.sessionId, sessionEventsNextAfterSeq); });
+  app!.querySelector<HTMLFormElement>('#project-files-form')?.addEventListener('submit', (event) => { void handleProjectFiles(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
+  app!.querySelector<HTMLFormElement>('#project-search-form')?.addEventListener('submit', (event) => { void handleProjectSearch(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
     void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
