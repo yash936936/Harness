@@ -26,7 +26,11 @@ export interface IndexedSessionEvent {
 export interface IndexedSessionEventPage {
   readonly items: readonly IndexedSessionEvent[]
   readonly nextAfterSeq?: number
+  readonly truncatedBeforeSeq?: number
 }
+
+const MAX_INDEXED_EVENTS_PER_SESSION = 1_000
+const INDEX_PRUNE_INTERVAL = 100
 
 function rows(db: SQLiteConnection, sql: string, values: readonly SQLiteValue[] = []): Record<string, unknown>[] {
   const statement = db.prepare(sql)
@@ -109,6 +113,12 @@ export class SQLiteSessionIndexStore {
         'INSERT INTO ui_session_events (project_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [projectId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
       )
+      if (event.seq % INDEX_PRUNE_INTERVAL === 0) {
+        db.run(
+          'DELETE FROM ui_session_events WHERE project_id = ? AND session_id = ? AND seq <= ?',
+          [projectId, event.sessionId, event.seq - MAX_INDEXED_EVENTS_PER_SESSION],
+        )
+      }
       db.run(
         `INSERT INTO ui_sessions (project_id, session_id, created_at, updated_at, last_seq, event_count, last_event_type)
          VALUES (?, ?, ?, ?, ?, 1, ?)
@@ -158,6 +168,8 @@ export class SQLiteSessionIndexStore {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50 || !Number.isSafeInteger(afterSeq) || afterSeq < 0) throw new RangeError('session index: event limit must be 1..50 and afterSeq non-negative')
     await this.ready()
     return this.database.read((db) => {
+      const first = rows(db, 'SELECT MIN(seq) AS first_seq FROM ui_session_events WHERE project_id = ? AND session_id = ?', [projectId, sessionId])[0]
+      const firstSeq = first?.['first_seq'] === null || first?.['first_seq'] === undefined ? 0 : Number(first['first_seq'])
       const found = rows(db, 'SELECT seq, event_type, actor, summary_json, occurred_at FROM ui_session_events WHERE project_id = ? AND session_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?', [projectId, sessionId, afterSeq, limit + 1])
       const more = found.length > limit
       const selected = found.slice(0, limit)
@@ -170,6 +182,7 @@ export class SQLiteSessionIndexStore {
           summary: JSON.parse(String(row['summary_json'])) as Record<string, string | number | boolean | null>,
         })),
         ...(more && selected.length ? { nextAfterSeq: Number(selected[selected.length - 1]!['seq']) } : {}),
+        ...(firstSeq > 1 ? { truncatedBeforeSeq: firstSeq - 1 } : {}),
       }
     })
   }
