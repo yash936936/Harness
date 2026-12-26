@@ -128,6 +128,37 @@ describe('web API client', () => {
     await expect(api.getProviderSetup()).resolves.toMatchObject({ saved: true, provider: 'openai', bindingConsent: true, projectConsent: true })
   })
 
+  it('validates bounded memory episode pages and compaction status', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith('/api/v1/memory/episodes')) return json({ data: {
+        items: [{
+          id: 'session-1:1', ts: '2026-12-26T10:00:00.000Z', sessionId: 'session-1', agentId: 'main',
+          task: 'Inspect', approach: 'read_file', result: 'Complete', outcome: 'done', lesson: null,
+          fromSeq: 1, toSeq: 8, steps: 2, toolCalls: 1,
+        }],
+        nextCursor: 'abc_123',
+      } })
+      return json({ data: { available: true, scope: 'current-process automatic compaction only', lastRun: null } })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.getMemoryEpisodes({ limit: 25, cursor: 'prior_cursor' })).resolves.toMatchObject({
+      items: [{ sessionId: 'session-1', fromSeq: 1, toSeq: 8, outcome: 'done' }],
+      nextCursor: 'abc_123',
+    })
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain('limit=25')
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain('cursor=prior_cursor')
+    await expect(api.getMemoryCompaction()).resolves.toMatchObject({ available: true, lastRun: null })
+  })
+
+  it('rejects malformed or oversized memory response records', async () => {
+    const malformed = createApiClient(async () => json({ data: { items: [{ id: 'x', ts: 'now' }] } }))
+    await expect(malformed.getMemoryEpisodes()).rejects.toMatchObject({ kind: 'invalid-response' })
+    const oversized = createApiClient(async () => json({ data: { items: Array.from({ length: 101 }, () => ({})) } }))
+    await expect(oversized.getMemoryEpisodes()).rejects.toMatchObject({ kind: 'invalid-response' })
+    const badCompaction = createApiClient(async () => json({ data: { available: true, scope: 'x', lastRun: { ts: 'now', status: 'running' } } }))
+    await expect(badCompaction.getMemoryCompaction()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('rejects mutation paths outside the exact versioned API path shape', async () => {
     const api = createApiClient(async () => json({ token: 'unused' }))
     await expect(api.postJson('https://example.com/api/v1/consent', {})).rejects.toBeInstanceOf(ApiClientError)
