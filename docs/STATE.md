@@ -211,7 +211,7 @@ Browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel a
 
 ## 2026-12-27 Web UI implementation state — supersedes the 2026-12-26 blocked Phase 5–6 note
 
-Working branch: feat/ui-phase5-task-approval-api. Follow-on to the current memory/UI branch and draft PR #234. No PR has been merged by this work.
+Working branch: feat/ui-phase5-task-approval-api. Follow-on to the current memory/UI branch and open PR #234. No PR has been merged by this work.
 
 **Implemented in source; final CI pending:**
 - Phase 5: canonical per-project SQLite migrations for durable tasks and approvals; idempotent task creation; versioned lifecycle transitions; race-safe cancellation; interrupted-task recovery; bounded task timeline; approval snapshots; expiry; compare-and-set decisions; owner-scoped pending approvals; stale records expire by the configured TTL; pending inbox and decision history.
