@@ -249,4 +249,6 @@ footer span:last-child { color: var(--harness-color-ink-faint); }
 .data-table th, .data-table td { padding: 10px 8px; border-top: 1px solid var(--harness-color-hairline); text-align: left; vertical-align: top; }
 .data-table th { color: var(--harness-color-ink-subtle); font-weight: 650; }
 .data-table td code { overflow-wrap: anywhere; }
+.settings-panel { margin-bottom: 16px; padding: 20px; border: 1px solid var(--harness-color-hairline); border-radius: 10px; background: var(--harness-color-surface-card); }
+.settings-panel .section-heading { margin-top: 0; }
 
