@@ -34,7 +34,7 @@ describe('SQLite UI task store', () => {
     const tasks = new SQLiteTaskStore(path)
     const created = await tasks.create(input())
     expect(created.task.status).toBe('queued')
-    await expect(shared.plan()).resolves.toMatchObject({ currentVersion: 10, targetVersion: 10, pending: [] })
+    await expect(shared.plan()).resolves.toMatchObject({ currentVersion: 11, targetVersion: 11, pending: [] })
   })
   it('creates once for an idempotency key and rejects changed payload reuse', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
