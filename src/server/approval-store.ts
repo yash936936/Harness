@@ -19,7 +19,7 @@ export interface ApprovalSnapshot {
 
 export interface ApprovalDecisionRecord {
   readonly approve: boolean
-  readonly by?: string
+  readonly by: string
   readonly note?: string
   readonly decidedAt: string
 }
