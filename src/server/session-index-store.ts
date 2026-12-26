@@ -30,6 +30,7 @@ export interface IndexedSessionEventPage {
 }
 
 const MAX_INDEXED_EVENTS_PER_SESSION = 1_000
+const MAX_INDEXED_EVENTS_PER_PROJECT = 20_000
 const INDEX_PRUNE_INTERVAL = 100
 
 function rows(db: SQLiteConnection, sql: string, values: readonly SQLiteValue[] = []): Record<string, unknown>[] {
@@ -129,6 +130,17 @@ export class SQLiteSessionIndexStore {
            last_event_type = CASE WHEN excluded.last_seq >= ui_sessions.last_seq THEN excluded.last_event_type ELSE ui_sessions.last_event_type END`,
         [projectId, event.sessionId, event.ts, event.ts, event.seq, event.type],
       )
+      const projectEventCount = Number(rows(db, 'SELECT COUNT(*) AS event_count FROM ui_session_events WHERE project_id = ?', [projectId])[0]?.['event_count'] ?? 0)
+      if (projectEventCount > MAX_INDEXED_EVENTS_PER_PROJECT) {
+        db.run(
+          `DELETE FROM ui_session_events
+           WHERE rowid IN (
+             SELECT rowid FROM ui_session_events WHERE project_id = ?
+             ORDER BY occurred_at ASC, session_id ASC, seq ASC LIMIT ?
+           )`,
+          [projectId, projectEventCount - MAX_INDEXED_EVENTS_PER_PROJECT],
+        )
+      }
       return true
     })
   }
