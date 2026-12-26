@@ -36,7 +36,7 @@ export class SessionLog extends Service {
   private queues = new Map<string, { tail: Promise<unknown>; pending: number }>()
   private readonly maxPendingAppends: number
   private redactors = new Set<<T>(value: T) => T>()
-  private listeners = new Set<(event: SessionEvent) => void | Promise<void>>()
+  private listeners = new Set<(event: SessionEvent, metadata?: SessionAppendMetadata) => void | Promise<void>>()
 
   constructor(ctx: Context, config: SessionLogConfig = {}) {
     super(ctx, 'log')
@@ -58,7 +58,7 @@ export class SessionLog extends Service {
   }
 
   /** Observe committed, redacted events. Listener failures fail the append so required audit projections cannot silently drift. */
-  addListener(listener: (event: SessionEvent) => void | Promise<void>): () => void {
+  addListener(listener: (event: SessionEvent, metadata?: SessionAppendMetadata) => void | Promise<void>): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
@@ -92,9 +92,9 @@ export class SessionLog extends Service {
       }
       // Fail loudly on non-serialisable payloads instead of silently dropping fields.
       JSON.stringify(event)
-      await this.store.append(event)
+      const metadata = await this.store.append(event)
       this.rememberSeq(sessionId, event.seq)
-      for (const listener of this.listeners) await listener(structuredClone(event))
+      for (const listener of this.listeners) await listener(structuredClone(event), metadata)
       return event
     }
     return this.enqueue(sessionId, () => (store.withLock ? store.withLock(sessionId, job) : job()))
@@ -106,12 +106,12 @@ export class SessionLog extends Service {
   }
 
   /** Read an inclusive sequence range without loading the entire session. */
-  async readRange(sessionId: string, fromSeq: number, toSeq: number): Promise<SessionEvent[]> {
+  async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number): Promise<SessionEvent[]> {
     assertValidSessionId(sessionId)
     if (!Number.isSafeInteger(fromSeq) || !Number.isSafeInteger(toSeq) || fromSeq < 1 || toSeq < fromSeq) {
       throw new Error(`session log ${sessionId}: invalid sequence range ${fromSeq}..${toSeq}`)
     }
-    if (this.store.readRange) return this.store.readRange(sessionId, fromSeq, toSeq)
+    if (this.store.readRange) return this.store.readRange(sessionId, fromSeq, toSeq, byteOffset)
     return (await this.store.read(sessionId)).filter((event) => event.seq >= fromSeq && event.seq <= toSeq)
   }
 
