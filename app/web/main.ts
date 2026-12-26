@@ -155,7 +155,10 @@ function renderOverview(): string {
     ['Diagnostics', doctor ? `Credential store: ${doctor.credentials.active}. ${doctor.rateLimit ? `Local limiter: ${doctor.rateLimit.requestsInWindow === undefined ? 'shared-window usage unavailable' : `${doctor.rateLimit.requestsInWindow}/${doctor.rateLimit.perMinute} requests in 60 seconds`}, ${doctor.rateLimit.inFlight}/${doctor.rateLimit.maxConcurrent} in flight, ${doctor.rateLimit.pending}/${doctor.rateLimit.maxPending} waiting${doctor.rateLimit.shared ? '; shared-store counts are not included' : ''}.` : 'No model rate limiter is configured.'}` : 'Doctor diagnostics are unavailable.', 'doctor'],
     ['Tasks', capabilities?.routes.tasks ? 'Durable task creation, execution, and cancellation are available.' : 'Task API is not exposed.', 'tasks'],
     ['Approvals', capabilities?.routes.approvals ? 'Policy-owned approval inbox and compare-and-set decisions are available.' : 'Approval API is not exposed.', 'approvals'],
-    ['Session history', capabilities?.routes.sessions ? 'Session history route is available.' : 'Session history route is not exposed.', 'sessions'],
+    ['Session history', capabilities?.routes.sessions ? 'Indexed session discovery, event pages, and bounded forks are available.' : 'Session history route is not exposed.', 'sessions'],
+    ['Project explorer', capabilities?.routes.projects ? 'Project metadata, bounded file catalog, and governed code search are available.' : 'Project retrieval is not exposed.', 'projects'],
+    ['Workspace metadata', capabilities?.routes.workspaces ? 'Read-only lifecycle, lease, fencing, and snapshot metadata are available.' : 'Workspace metadata is not exposed.', 'workspaces'],
+    ['Evaluation readiness', capabilities?.routes.evaluation ? 'Owner-label and session provenance checks are available; scoring stays disabled.' : 'Evaluation readiness is not exposed.', 'evaluation'],
     ['Memory episodes', capabilities?.routes.memoryEpisodes ? 'Persisted episode pages and source references are available.' : 'Memory episode route is not exposed.', 'memoryEpisodes'],
   ];
   return `
@@ -168,6 +171,8 @@ function renderOverview(): string {
       <article class="metric"><span class="metric-label">Tasks</span><strong>${capabilities?.routes.tasks ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.tasks ? 'Durable task records and governed execution' : 'Task API is not exposed'}</small></article>
       <article class="metric"><span class="metric-label">Approvals</span><strong>${capabilities?.routes.approvals ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.approvals ? 'Durable policy snapshots and decisions' : 'Approval API is not exposed'}</small></article>
       <article class="metric"><span class="metric-label">Sessions</span><strong>${capabilities?.routes.sessions ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.sessions ? 'Indexed event history and bounded forks' : 'Session catalog is not exposed'}</small></article>
+      <article class="metric"><span class="metric-label">Projects</span><strong>${capabilities?.routes.projects ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.projects ? 'Governed read-only retrieval' : 'Project retrieval is not exposed'}</small></article>
+      <article class="metric"><span class="metric-label">Workspaces</span><strong>${capabilities?.routes.workspaces ? 'Read only' : 'Unavailable'}</strong><small>${capabilities?.routes.workspaces ? 'Lifecycle and snapshot metadata' : 'Workspace metadata is not exposed'}</small></article>
     </section>
     <section class="section-heading"><div><p class="eyebrow">01 / INTEGRATION STATUS</p><h3>Runtime surfaces</h3></div><span class="subtle">No simulated service data</span></section>
     <section class="service-grid">
@@ -176,7 +181,7 @@ function renderOverview(): string {
         return `<article class="service-card"><div class="service-top"><span class="service-icon">◇</span><span class="service-state">${available ? 'Available' : 'Not exposed'}</span></div><h4>${name}</h4><p>${escapeHtml(detail)}</p><code>GET /api/v1/${endpoint === 'memoryEpisodes' ? 'memory/episodes' : endpoint}</code></article>`;
       }).join('')}
     </section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>Integration is in progress</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, and budgets are read-only snapshots. Provider connection tests are available in Setup. The tool catalog is read-only. Task submission and policy approvals are available through their governed workflows; sessions and workspaces remain unavailable. Memory exposes read-only episodic pages and process-local automatic-compaction status; semantic search is not configured.</p></div></section>`;
+    <section class="notice"><span class="notice-mark">i</span><div><strong>Runtime and governance status</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, budgets, project retrieval, workspace metadata, and evaluation readiness are read-only snapshots. Task submission, policy approvals, and bounded session continuation are available through governed workflows. Workspace transfer and restore remain unavailable pending provider acceptance. Memory exposes filtered episodic pages and process-local automatic-compaction status; semantic search is not configured. Evaluation scoring remains disabled pending owner provenance requirements.</p></div></section>`;
 }
 
 function renderUnavailable(id: string): string {
