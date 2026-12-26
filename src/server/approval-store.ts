@@ -261,10 +261,10 @@ export class SQLiteApprovalStore {
     await this.ready()
     return this.database.transaction((db) => {
       const now = this.currentTime()
-      const expired = rows(db, "SELECT * FROM policy_approvals WHERE project_id = ? AND owner_id = ? AND status = 'pending' AND expires_at <= ?", [projectId, ownerId, now])
+      const expired = rows(db, "SELECT * FROM policy_approvals WHERE project_id = ? AND status = 'pending' AND expires_at <= ?", [projectId, now])
       if (!expired.length) return []
-      db.run("UPDATE policy_approvals SET status = 'expired', updated_at = ?, version = version + 1 WHERE project_id = ? AND owner_id = ? AND status = 'pending' AND expires_at <= ?", [now, projectId, ownerId, now])
-      return expired.map((row) => {
+      db.run("UPDATE policy_approvals SET status = 'expired', updated_at = ?, version = version + 1 WHERE project_id = ? AND status = 'pending' AND expires_at <= ?", [now, projectId, now])
+      return expired.filter((row) => String(row['owner_id']) === ownerId).map((row) => {
         const next = { ...row, status: 'expired', updated_at: now, version: Number(row['version']) + 1 }
         return toRecord(next)
       })
