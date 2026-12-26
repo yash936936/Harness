@@ -64,8 +64,30 @@ export interface PolicyConfig {
   signals?: Signal[]
   /** Extra deny rules, added to the built-ins. Built-ins cannot be removed. */
   extraDenyRules?: DenyRule[]
+  /** Optional durable inbox; only approvals owned by this process are exposed or resolvable. */
+  approvalStore?: ApprovalPersistenceStore
+  approvalProjectId?: string
+  approvalOwnerId?: string
 }
 
 export class PolicyError extends Error {
   override name = 'PolicyError'
 }
+export interface PersistedApprovalRecord {
+  request: ApprovalRequest
+  ownerId: string
+  status: 'pending' | 'approved' | 'denied' | 'expired'
+  expiresAt: string
+  decision?: { approve: boolean; by: string; note?: string; decidedAt: string }
+  createdAt: string
+  updatedAt: string
+  version: number
+}
+
+export interface ApprovalPersistenceStore {
+  create(projectId: string, ownerId: string, request: ApprovalRequest, expiresAt: string): Promise<PersistedApprovalRecord>
+  page(projectId: string, ownerId: string, options?: { limit?: number; cursor?: string; status?: PersistedApprovalRecord['status'] }): Promise<{ items: readonly PersistedApprovalRecord[]; nextCursor?: string }>
+  resolve(projectId: string, ownerId: string, id: string, expectedVersion: number, decision: { approve: boolean; by: string; note?: string }): Promise<PersistedApprovalRecord>
+  expirePending(projectId: string, ownerId: string): Promise<PersistedApprovalRecord[]>
+}
+
