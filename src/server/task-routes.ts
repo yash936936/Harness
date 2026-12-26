@@ -1,6 +1,8 @@
 import type { Context } from 'cordis'
 import { LocalApiRouteError, type LocalApiHandler, type LocalApiMutationRoute } from './local-api.js'
 import type { SessionEvent } from '../bundles/session-log/types.js'
+import { COMMAND_TOOL } from '../bundles/tools-local/index.js'
+import { LIST_TOOL, SEARCH_TOOL } from '../bundles/retrieval-tools/index.js'
 import { TaskConflictError, TaskStoreError, type SQLiteTaskStore, type TaskRecord } from './task-store.js'
 
 export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<string, string | number | boolean | null>> | undefined {
@@ -192,7 +194,8 @@ export function createTaskMutationRoutes(
       }
       try {
         await ctx.log.append(task.sessionId, 'task.started', { taskId: task.id, version: running.version }, 'ui-task')
-        const allowedTools = ctx.tools.list().map((tool) => tool.name)
+        const hostProcessTools = new Set([COMMAND_TOOL, SEARCH_TOOL, LIST_TOOL])
+        const allowedTools = ctx.tools.list().map((tool) => tool.name).filter((name) => !hostProcessTools.has(name))
         const planned = await ctx.orchestrator.plan({
           sessionId: task.sessionId,
           taskId: task.id,
