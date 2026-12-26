@@ -371,6 +371,7 @@ function renderTasks(): string {
     <section class="page-intro"><p class="eyebrow">HARNESS / TASKS</p><h2>Tasks</h2><p class="muted">Submit a governed task to the active coding profile. Each submission receives a durable task ID and session record. Tool policy and approvals remain enforced during execution.</p></section>
     ${taskError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Task service unavailable</strong><p>${escapeHtml(taskError)}</p></div></section>` : ''}
     ${taskMessage ? `<section class="notice"><span class="notice-mark">i</span><div><p>${escapeHtml(taskMessage)}</p></div></section>` : ''}
+    ${taskSessionId ? `<section class="notice"><span class="notice-mark">↳</span><div><strong>Continuing from a forked session</strong><p><code>${escapeHtml(taskSessionId)}</code></p></div></section>` : ''}
     <section class="panel task-create">
       <div class="section-heading"><div><p class="eyebrow">01 / NEW TASK</p><h3>What should Harness do?</h3></div></div>
       <form id="task-create-form" class="setup-form">
@@ -456,9 +457,10 @@ async function handleTaskCreate(event: SubmitEvent, form: HTMLFormElement): Prom
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')
   if (submit) { submit.disabled = true; submit.textContent = 'Submitting…' }
   try {
-    const created = await api.createTask({ prompt, idempotencyKey: taskSubmissionKey, ...(provider ? { provider } : {}) })
+    const created = await api.createTask({ prompt, idempotencyKey: taskSubmissionKey, ...(provider ? { provider } : {}), ...(taskSessionId ? { sessionId: taskSessionId } : {}) })
     taskSelected = created.task
     taskSubmissionKey = crypto.randomUUID()
+    taskSessionId = undefined
     taskMessage = created.created ? 'Task accepted and queued. Execution is handled by the active profile.' : 'This request was already submitted. Showing the existing task.'
     form.reset()
     await refreshTasks()
@@ -575,6 +577,106 @@ async function handleApprovalDecision(id: string, expectedVersion: number, appro
     approvalError = message
   } finally {
     approvalSubmittingId = undefined
+    render()
+  }
+}
+
+function renderSessions(): string {
+  if (capabilities && !capabilities.routes.sessions) return renderUnavailable('sessions')
+  const rows = (sessions ?? []).map((session) =>
+    '<button type="button" class="task-row ' + (sessionSelected?.sessionId === session.sessionId ? 'selected' : '') + '" data-session-select="' + escapeHtml(session.sessionId) + '">' +
+      '<span class="task-row-main"><strong>' + escapeHtml(session.sessionId) + '</strong><small>' + session.eventCount + ' events · ' + escapeHtml(new Date(session.updatedAt).toLocaleString()) + '</small></span>' +
+      '<span class="pill">' + escapeHtml(session.lastEventType) + '</span></button>'
+  ).join('')
+  const events = (sessionEvents ?? []).map((event) =>
+    '<li><div class="task-event-head"><strong>' + escapeHtml(event.type.replaceAll('.', ' / ')) + '</strong><time datetime="' + escapeHtml(event.ts) + '">' + escapeHtml(new Date(event.ts).toLocaleTimeString()) + '</time></div>' +
+      '<p>' + escapeHtml(JSON.stringify(event.summary)) + '</p><small>Sequence ' + event.seq + (event.actor ? ' · ' + escapeHtml(event.actor) : '') + '</small>' +
+      '<button class="button button-secondary button-small" type="button" data-session-fork-seq="' + event.seq + '"' + (event.seq > 5000 ? ' disabled' : '') + '>Fork from here</button></li>'
+  ).join('')
+  const detail = sessionSelected
+    ? '<section class="panel task-detail"><div class="section-heading"><div><p class="eyebrow">SESSION DETAIL</p><h3>Session history</h3></div><span class="pill">' + sessionSelected.eventCount + ' events</span></div>' +
+      '<p><code>' + escapeHtml(sessionSelected.sessionId) + '</code></p>' +
+      '<div class="memory-provenance"><span>Started ' + escapeHtml(new Date(sessionSelected.createdAt).toLocaleString()) + '</span><span>Last activity ' + escapeHtml(new Date(sessionSelected.updatedAt).toLocaleString()) + '</span></div>' +
+      '<div class="memory-provenance"><span>Last sequence ' + sessionSelected.lastSeq + '</span><span>Last event ' + escapeHtml(sessionSelected.lastEventType) + '</span></div>' +
+      '<button class="button button-primary" type="button" data-session-resume' + (sessionSelected.lastSeq > 5000 ? ' disabled' : '') + '>Continue in a new session</button>' +
+      (sessionSelected.lastSeq > 5000 ? '<p class="muted">This session exceeds the 5,000-event fork limit. Choose an earlier event below.</p>' : '') +
+      '<div class="section-heading task-timeline-heading"><div><p class="eyebrow">EVENT TRACE</p><h3>Indexed events</h3></div><span class="subtle">' + (sessionEvents?.length ?? 0) + ' loaded</span></div>' +
+      (events ? '<ol class="task-timeline">' + events + '</ol>' : '<p class="muted">Loading session events…</p>') +
+      (sessionEventsNextAfterSeq !== undefined ? '<button class="button button-secondary" type="button" data-session-events-next>Load next events</button>' : '') +
+      '</section>'
+    : '<section class="empty-state"><h3>Select a session</h3><p>Inspect its indexed event history, then continue from a bounded copy.</p></section>'
+  return '<section class="page-intro"><p class="eyebrow">HARNESS / SESSIONS</p><h2>Sessions</h2><p class="muted">Browse the project-local indexed session catalog. Event pages contain safe metadata summaries, not raw prompts, tool inputs, outputs, or credentials. Continue and fork create a new session copy.</p></section>' +
+    (sessionError ? '<section class="notice"><span class="notice-mark">!</span><div><strong>Session catalog unavailable</strong><p>' + escapeHtml(sessionError) + '</p></div></section>' : '') +
+    (sessionMessage ? '<section class="notice"><span class="notice-mark">i</span><div><p>' + escapeHtml(sessionMessage) + '</p></div></section>' : '') +
+    '<section class="task-layout"><section class="panel task-list"><div class="section-heading"><div><p class="eyebrow">01 / CATALOG</p><h3>Recent sessions</h3></div><span class="subtle">' + (sessions?.length ?? 0) + ' loaded</span></div>' +
+    (sessionLoading && !sessions ? '<p class="muted">Loading sessions…</p>' : (rows || '<div class="empty-state"><h3>No indexed sessions yet</h3><p>Sessions created through the active UI profile will appear here after their first event.</p></div>')) +
+    '<div class="memory-pagination">' + (sessionNextCursor ? '<button class="button button-secondary" type="button" data-session-next>Load next page</button>' : '<span class="subtle">End of session catalog</span>') + '</div>' +
+    (sessionError && !sessions ? '<button class="button button-secondary" type="button" data-session-retry>Retry</button>' : '') +
+    '</section>' + detail + '</section>'
+}
+
+async function refreshSessions(cursor?: string): Promise<void> {
+  sessionLoading = true
+  sessionError = ''
+  if (!sessions) render()
+  try {
+    const page = await api.getSessions({ limit: 25, ...(cursor ? { cursor } : {}) })
+    sessions = cursor ? [...(sessions ?? []), ...page.items] : page.items
+    sessionNextCursor = page.nextCursor
+    if (sessionSelected) {
+      const id = sessionSelected.sessionId
+      sessionSelected = await api.getSession(id).catch(() => sessionSelected)
+      const events = await api.getSessionEvents(id, { limit: 25 })
+      sessionEvents = events.items
+      sessionEventsNextAfterSeq = events.nextAfterSeq
+    }
+  } catch (error) {
+    sessionError = error instanceof ApiClientError ? error.message : 'The session API could not be reached.'
+  } finally {
+    sessionLoading = false
+    render()
+    if (current === 'sessions') {
+      if (sessionPollTimer !== undefined) window.clearTimeout(sessionPollTimer)
+      sessionPollTimer = window.setTimeout(() => { sessionPollTimer = undefined; void refreshSessions() }, 3_000)
+    } else if (sessionPollTimer !== undefined) { window.clearTimeout(sessionPollTimer); sessionPollTimer = undefined; }
+  }
+}
+
+async function selectSession(id: string): Promise<void> {
+  sessionEvents = undefined
+  sessionEventsNextAfterSeq = undefined
+  try {
+    sessionSelected = await api.getSession(id)
+    const events = await api.getSessionEvents(id, { limit: 25 })
+    sessionEvents = events.items
+    sessionEventsNextAfterSeq = events.nextAfterSeq
+    sessionError = ''
+  } catch (error) {
+    sessionError = error instanceof ApiClientError ? error.message : 'Session details could not be loaded.'
+  }
+  render()
+}
+
+async function loadSessionEvents(id: string, afterSeq: number): Promise<void> {
+  try {
+    const page = await api.getSessionEvents(id, { limit: 25, afterSeq })
+    sessionEvents = [...(sessionEvents ?? []), ...page.items]
+    sessionEventsNextAfterSeq = page.nextAfterSeq
+  } catch (error) {
+    sessionError = error instanceof ApiClientError ? error.message : 'Session events could not be loaded.'
+  }
+  render()
+}
+
+async function forkSessionToTask(sessionId: string, atSeq?: number): Promise<void> {
+  sessionError = ''
+  try {
+    const fork = atSeq === undefined ? await api.resumeSession(sessionId) : await api.forkSession(sessionId, atSeq)
+    taskSessionId = fork.sessionId
+    taskMessage = 'A new session was created from ' + fork.forkedFrom + ' through event ' + fork.atSeq + '. Enter the next task to continue in this copy.'
+    router.navigate('tasks')
+  } catch (error) {
+    sessionError = error instanceof ApiClientError ? error.message : 'The session could not be forked.'
     render()
   }
 }
