@@ -193,6 +193,23 @@ describe('bundle-session-log', () => {
     expect((await ctx.log.read('snapshot'))[0]!.data).toEqual({ nested: { value: 'original' } })
   })
 
+  it('bounds fork materialization and rejects sources above the event cap', async () => {
+    const ctx = await boot({ memory: true })
+    vi.spyOn(ctx.log, 'lastSeq').mockResolvedValue(5_001)
+    await expect(ctx.log.fork('source-session')).rejects.toThrow(/5,000-event fork limit/)
+  })
+
+  it('uses the bounded range reader rather than loading the full source transcript', async () => {
+    const ctx = await boot({ memory: true })
+    const source = ctx.log.create()
+    await ctx.log.append(source, 'task.started', {})
+    const read = vi.spyOn(ctx.log, 'read')
+    const readRange = vi.spyOn(ctx.log, 'readRange')
+    await ctx.log.fork(source)
+    expect(read).not.toHaveBeenCalled()
+    expect(readRange).toHaveBeenCalledWith(source, 1, 1)
+  })
+
   it('forks without modifying the original', async () => {
     const ctx = await boot({ memory: true })
     for (const t of ['a', 'b', 'c']) await ctx.log.append('orig', t)
