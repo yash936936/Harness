@@ -151,7 +151,7 @@ describe('task API routes', () => {
     let readArgs: unknown[] = []
     const ctx = { log: { readRange: async (...args: unknown[]) => { readArgs = args; return [second] } } } as unknown as Context
     await expect(reconcileSessionIndex(ctx, store, 'project-a', 'session-a', 1)).resolves.toBe(1)
-    expect(readArgs).toEqual(['session-a', 2, 2, 100])
+    expect(readArgs).toEqual(['session-a', 2, 2, 100, 4 * 1024 * 1024])
     const expectedOffset = 100 + Buffer.byteLength(JSON.stringify(second), 'utf8') + 1
     await expect(store.getCheckpoint('project-a', 'session-a')).resolves.toEqual({ lastSeq: 2, nextByteOffset: expectedOffset })
 
