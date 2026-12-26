@@ -36,6 +36,7 @@ export class SessionLog extends Service {
   private queues = new Map<string, { tail: Promise<unknown>; pending: number }>()
   private readonly maxPendingAppends: number
   private redactors = new Set<<T>(value: T) => T>()
+  private listeners = new Set<(event: SessionEvent) => void | Promise<void>>()
 
   constructor(ctx: Context, config: SessionLogConfig = {}) {
     super(ctx, 'log')
@@ -54,6 +55,12 @@ export class SessionLog extends Service {
   addRedactor(fn: <T>(value: T) => T): () => void {
     this.redactors.add(fn)
     return () => void this.redactors.delete(fn)
+  }
+
+  /** Observe committed, redacted events. Listener failures fail the append so required audit projections cannot silently drift. */
+  addListener(listener: (event: SessionEvent) => void | Promise<void>): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   /** Start a new session and return its id. */
@@ -87,6 +94,7 @@ export class SessionLog extends Service {
       JSON.stringify(event)
       await this.store.append(event)
       this.rememberSeq(sessionId, event.seq)
+      for (const listener of this.listeners) await listener(structuredClone(event))
       return event
     }
     return this.enqueue(sessionId, () => (store.withLock ? store.withLock(sessionId, job) : job()))
