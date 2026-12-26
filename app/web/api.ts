@@ -34,6 +34,10 @@ export interface CapabilitySnapshot {
   routes: Record<string, boolean>
 }
 
+export interface CurrentProject { projectId: string; name: string; profile: string; retrieval: boolean }
+export interface ProjectContent { path: string; content: string; bounded: boolean }
+export interface ProjectSearchResult extends ProjectContent { query: string; k: number }
+
 export interface IndexedSession { sessionId: string; createdAt: string; updatedAt: string; lastSeq: number; eventCount: number; lastEventType: string }
 export interface SessionPage { items: IndexedSession[]; nextCursor?: string }
 export interface SessionEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
@@ -180,6 +184,9 @@ export interface ApiClient {
   getMemoryEpisodes(options?: { limit?: number; cursor?: string }): Promise<MemoryEpisodePage>
   getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
   getTasks(options?: { limit?: number; cursor?: string }): Promise<TaskPage>
+  getCurrentProject(): Promise<CurrentProject>
+  listProjectFiles(path?: string): Promise<ProjectContent>
+  searchProject(query: string, path?: string, k?: number): Promise<ProjectSearchResult>
   getSessions(options?: { limit?: number; cursor?: string }): Promise<SessionPage>
   getSession(sessionId: string): Promise<IndexedSession>
   getSessionEvents(sessionId: string, options?: { limit?: number; afterSeq?: number }): Promise<SessionEventPage>
@@ -200,6 +207,29 @@ export interface ApiClient {
   revokeBindingConsent(): Promise<unknown>
   deleteProvider(): Promise<unknown>
   postJson(path: string, body: unknown, timeoutOverrideMs?: number): Promise<unknown>
+}
+
+function parseCurrentProject(value: unknown): CurrentProject {
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.projectId !== 'string' ||
+      typeof value.data.name !== 'string' || typeof value.data.profile !== 'string' || typeof value.data.retrieval !== 'boolean') {
+    throw new ApiClientError('invalid-response', 'The current project endpoint returned an invalid response.')
+  }
+  return { projectId: value.data.projectId, name: value.data.name, profile: value.data.profile, retrieval: value.data.retrieval }
+}
+function parseProjectContent(value: unknown): ProjectContent {
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.path !== 'string' ||
+      typeof value.data.content !== 'string' || value.data.content.length > 16_000 || value.data.bounded !== true) {
+    throw new ApiClientError('invalid-response', 'The project retrieval endpoint returned an invalid response.')
+  }
+  return { path: value.data.path, content: value.data.content, bounded: true }
+}
+function parseProjectSearch(value: unknown): ProjectSearchResult {
+  const content = parseProjectContent(value)
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.query !== 'string' ||
+      typeof value.data.k !== 'number' || !Number.isSafeInteger(value.data.k) || value.data.k < 1 || value.data.k > 20) {
+    throw new ApiClientError('invalid-response', 'The project search endpoint returned an invalid response.')
+  }
+  return { ...content, query: value.data.query, k: value.data.k }
 }
 
 function parseIndexedSession(value: unknown): IndexedSession {
@@ -585,6 +615,20 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         }
       }
       return data as unknown as MemoryCompactionSnapshot
+    },
+    async getCurrentProject() {
+      return parseCurrentProject(await request('/api/v1/projects/current'))
+    },
+    async listProjectFiles(path) {
+      const params = new URLSearchParams()
+      if (path !== undefined) params.set('path', path)
+      const encoded = params.toString()
+      return parseProjectContent(await request(`/api/v1/projects/files${encoded ? `?${encoded}` : ''}`))
+    },
+    async searchProject(query, path, k = 8) {
+      const params = new URLSearchParams({ query, k: String(k) })
+      if (path !== undefined) params.set('path', path)
+      return parseProjectSearch(await request(`/api/v1/projects/search?${params.toString()}`))
     },
     async getSessions(options = {}) {
       const params = new URLSearchParams()
