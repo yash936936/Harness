@@ -37,10 +37,11 @@ export function createSessionReadRoutes(ctx: Context, store: SQLiteSessionIndexS
       const query = request.query ?? {}
       if (Object.keys(query).length !== 1) throw new LocalApiRouteError(400, 'invalid_request', 'session detail requires only sessionId')
       const id = sessionId(query.sessionId)
-      const reconciled = await reconcileSessionIndex(ctx, store, projectId, id)
+      await reconcileSessionIndex(ctx, store, projectId, id)
       const session = await store.get(projectId, id)
       if (!session) throw new LocalApiRouteError(404, 'not_found', 'session was not found')
-      return { session: { ...session, sourceComplete: reconciled < 1_000 } }
+      const source = await ctx.log.resume(id)
+      return { session: { ...session, sourceComplete: session.lastSeq >= source.nextSeq - 1 } }
     },
     '/api/v1/sessions/events': async ({ request }) => {
       const query = eventQuery(request.query)
@@ -56,10 +57,12 @@ export function createSessionMutationRoutes(ctx: Context, store: SQLiteSessionIn
   const fork = async (sourceId: string, atSeq?: number) => {
     const source = await store.get(projectId, sourceId)
     if (!source) throw new LocalApiRouteError(404, 'not_found', 'source session was not found')
-    const reconciled = await reconcileSessionIndex(ctx, store, projectId, sourceId)
+    await reconcileSessionIndex(ctx, store, projectId, sourceId)
     const checkpoint = await store.getCheckpoint(projectId, sourceId)
     if (!checkpoint) throw new LocalApiRouteError(409, 'conflict', 'source session index is not ready for a bounded fork')
-    if (atSeq === undefined && reconciled === 1_000) throw new LocalApiRouteError(409, 'conflict', 'source session index is still catching up; retry after the next indexed page')
+    const sourceCursor = await ctx.log.resume(sourceId)
+    const sourceLastSeq = sourceCursor.nextSeq - 1
+    if (atSeq === undefined && checkpoint.lastSeq < sourceLastSeq) throw new LocalApiRouteError(409, 'conflict', 'source session index is still catching up; retry after the next indexed page')
     const cut = atSeq ?? checkpoint.lastSeq
     if (cut > checkpoint.lastSeq) throw new LocalApiRouteError(409, 'conflict', 'requested fork sequence is not indexed yet')
     try {
