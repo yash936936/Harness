@@ -315,11 +315,11 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const encoded = params.toString()
       const suffix = encoded ? `?${encoded}` : ''
       const value = await request(`/api/v1/memory/episodes${suffix}`)
-      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 100 || (value.data.nextCursor !== undefined && typeof value.data.nextCursor !== 'string')) {
+      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 100 || (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 1_024 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
         throw new ApiClientError('invalid-response', 'The memory episodes endpoint returned an unexpected response.')
       }
       const items = value.data.items.map((item) => {
-        if (!isRecord(item) || typeof item.id !== 'string' || typeof item.ts !== 'string' || typeof item.sessionId !== 'string' || typeof item.agentId !== 'string' ||
+        if (!isRecord(item) || typeof item.id !== 'string' || typeof item.ts !== 'string' || !Number.isFinite(Date.parse(item.ts)) || typeof item.sessionId !== 'string' || typeof item.agentId !== 'string' ||
             typeof item.task !== 'string' || typeof item.approach !== 'string' || typeof item.result !== 'string' ||
             !['done', 'max_steps', 'error'].includes(String(item.outcome)) || (item.lesson !== null && typeof item.lesson !== 'string') ||
             !Number.isSafeInteger(item.fromSeq) || !Number.isSafeInteger(item.toSeq) || !Number.isSafeInteger(item.steps) || !Number.isSafeInteger(item.toolCalls)) {
@@ -335,10 +335,10 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
     },
     async getMemoryCompaction() {
       const value = await request('/api/v1/memory/compaction')
-      if (!isRecord(value) || !isRecord(value.data) || typeof value.data.available !== 'boolean' || typeof value.data.scope !== 'string' ||
+      if (!isRecord(value) || !isRecord(value.data) || typeof value.data.available !== 'boolean' || typeof value.data.scope !== 'string' || value.data.scope.length > 100 ||
           (value.data.lastRun !== null && (!isRecord(value.data.lastRun) || typeof value.data.lastRun.ts !== 'string' ||
             !['completed', 'failed'].includes(String(value.data.lastRun.status)) ||
-            (value.data.lastRun.error !== undefined && typeof value.data.lastRun.error !== 'string') ||
+            (value.data.lastRun.error !== undefined && (typeof value.data.lastRun.error !== 'string' || value.data.lastRun.error.length > 500)) ||
             ['examined', 'promoted', 'failed'].some((key) => value.data.lastRun && isRecord(value.data.lastRun) && value.data.lastRun[key] !== undefined && !Number.isSafeInteger(value.data.lastRun[key])) ||
             (value.data.lastRun.dryRun !== undefined && typeof value.data.lastRun.dryRun !== 'boolean')))) {
         throw new ApiClientError('invalid-response', 'The memory compaction endpoint returned an unexpected response.')
