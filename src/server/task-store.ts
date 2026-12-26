@@ -199,7 +199,7 @@ export class SQLiteTaskStore {
       if (!row) throw new TaskStoreError('task store: inserted task could not be read')
       return { task: toTask(row), created: true }
     })
-    this.rememberSession(result.task.sessionId, result.task.id)
+    if (['queued', 'running', 'cancel_requested'].includes(result.task.status)) this.rememberSession(result.task.sessionId, result.task.id)
     return result
   }
 
@@ -211,7 +211,7 @@ export class SQLiteTaskStore {
       const row = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND task_id = ?', [projectId, id])[0]
       return row ? toTask(row) : undefined
     })
-    if (task) this.rememberSession(task.sessionId, task.id)
+    if (task && ['queued', 'running', 'cancel_requested'].includes(task.status)) this.rememberSession(task.sessionId, task.id)
     return task
   }
 
