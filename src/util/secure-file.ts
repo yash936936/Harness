@@ -91,6 +91,11 @@ export async function* readTextLinesNoFollow(
   try {
     const fileSize = (await handle.stat()).size
     if (startOffset > fileSize) throw new RangeError('startOffset exceeds the file size')
+    if (startOffset > 0) {
+      const previous = Buffer.alloc(1)
+      const { bytesRead } = await handle.read(previous, 0, 1, startOffset - 1)
+      if (bytesRead !== 1 || previous[0] !== 0x0a) throw new RangeError('startOffset must point to a JSONL record boundary')
+    }
   } catch (error) {
     await handle.close()
     throw error
