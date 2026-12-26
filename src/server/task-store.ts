@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions, type SQLiteMigration } from '../util/sqlite.js'
+import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions } from '../util/sqlite.js'
 import { UI_STATE_MIGRATIONS } from './ui-state-migrations.js'
 
 export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
