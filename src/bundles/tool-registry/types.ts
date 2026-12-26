@@ -51,6 +51,15 @@ export interface ToolInfo {
 
 export type ToolErrorKind = 'unknown_tool' | 'invalid_input' | 'denied' | 'execution' | 'output'
 
+/** Bounded process-local metadata for one completed tool call. Never contains inputs or outputs. */
+export interface ToolActivitySummary {
+  timestamp: string
+  tool: string
+  actionClass?: ActionClass
+  outcome: 'success' | 'failure'
+  errorKind?: ToolErrorKind
+}
+
 export interface ToolResult {
   ok: boolean
   /** What the model sees. Always a string. */

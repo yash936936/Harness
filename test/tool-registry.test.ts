@@ -103,6 +103,28 @@ describe('bundle-tool-registry', () => {
     expect(() => ctx.tools.list(1_001)).toThrow(/limit must be an integer/)
   })
 
+  it('keeps a bounded metadata-only recent activity snapshot', async () => {
+    const ctx = await boot()
+    ctx.tools.register(tool())
+    await ctx.tools.call('echo', { text: 'private-input-secret' }, S)
+    await ctx.tools.call('echo', {}, S)
+    await ctx.tools.call('unknown-tool', {}, S)
+    const recent = ctx.tools.activity()
+    expect(recent).toHaveLength(3)
+    expect(recent[0]).toMatchObject({ tool: 'unknown-tool', outcome: 'failure', errorKind: 'unknown_tool' })
+    expect(recent[1]).toMatchObject({ tool: 'echo', actionClass: 'read-only', outcome: 'failure', errorKind: 'invalid_input' })
+    expect(recent[2]).toMatchObject({ tool: 'echo', actionClass: 'read-only', outcome: 'success' })
+    expect(JSON.stringify(recent)).not.toContain('private-input-secret')
+    expect(recent[0]).not.toHaveProperty('content')
+    expect(recent[0]).not.toHaveProperty('sessionId')
+    expect(ctx.tools.activity(1)).toEqual([recent[0]])
+    expect(() => ctx.tools.activity(0)).toThrow(/activity limit/)
+    expect(() => ctx.tools.activity(101)).toThrow(/activity limit/)
+    for (let index = 0; index < 105; index++) await ctx.tools.call('echo', { text: `payload-${index}` }, S)
+    expect(ctx.tools.activity(100)).toHaveLength(100)
+    expect(ctx.tools.activity(100)[0]?.tool).toBe('echo')
+  })
+
   it('list() output is directly usable as model-adapter ToolSpec[]', async () => {
     const ctx = await boot()
     ctx.tools.register(tool())
