@@ -62,6 +62,21 @@ describe('SQLite UI task store', () => {
     await expect(store.page('project-a', { cursor: 'not a cursor' })).rejects.toThrow(/cursor/)
   })
 
+  it('stores redacted timeline summaries and pages them by session sequence', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { task } = await store.create(input())
+    const first = { sessionId: task.sessionId, seq: 1, ts: task.createdAt, type: 'plan.created', actor: 'orchestrator' }
+    await expect(store.appendTimelineEvent(task.projectId, first, { subtaskCount: 2 })).resolves.toBe(true)
+    await expect(store.appendTimelineEvent(task.projectId, first, { subtaskCount: 2 })).resolves.toBe(false)
+    await store.appendTimelineEvent(task.projectId, { ...first, seq: 2, type: 'tool.call' }, { name: 'write_file' })
+    await store.appendTimelineEvent(task.projectId, { ...first, seq: 3, type: 'task.completed' }, { taskId: task.id })
+    const page = await store.pageTimeline(task.projectId, task.id, { limit: 2 })
+    expect(page).toMatchObject({ items: [{ seq: 1, type: 'plan.created', summary: { subtaskCount: 2 } }, { seq: 2, type: 'tool.call' }], nextAfterSeq: 2 })
+    await expect(store.pageTimeline(task.projectId, task.id, { limit: 2, afterSeq: page.nextAfterSeq }))
+      .resolves.toMatchObject({ items: [{ seq: 3, type: 'task.completed' }] })
+    await expect(store.appendTimelineEvent(task.projectId, { ...first, seq: 4, type: 'task.failed' }, { error: 'no' })).resolves.toBe(false)
+  })
+
   it('uses versioned compare-and-set transitions and refuses illegal terminal changes', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const { task } = await store.create(input())
