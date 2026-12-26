@@ -15,6 +15,9 @@ import { createApprovalReadRoutes, createApprovalMutationRoutes } from './approv
 import { SQLiteTaskStore } from './task-store.js'
 import { SQLiteApprovalStore } from './approval-store.js'
 import { SQLiteSessionIndexStore } from './session-index-store.js'
+import { SQLiteWorkspaceStore } from '../bundles/app-core/workspaces.js'
+import { SQLiteWorkspaceSnapshotStore } from '../bundles/app-core/workspace-snapshots.js'
+import { createWorkspaceReadRoutes } from './workspace-routes.js'
 import { createSessionReadRoutes, createSessionMutationRoutes } from './session-routes.js'
 import { createProjectReadRoutes } from './project-routes.js'
 import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent } from './task-routes.js'
@@ -60,6 +63,8 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   const taskStore = new SQLiteTaskStore(statePath)
   const approvalStore = new SQLiteApprovalStore(statePath)
   const sessionIndexStore = new SQLiteSessionIndexStore(statePath)
+  const workspaceStore = new SQLiteWorkspaceStore(statePath)
+  const workspaceSnapshotStore = new SQLiteWorkspaceSnapshotStore(statePath)
   const approvalOwnerId = randomUUID()
   const taskControllers = new Map<string, AbortController>()
   let ctx: Context | undefined
@@ -106,6 +111,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
         ...createTaskReadRoutes(taskStore, projectId),
         ...createSessionReadRoutes(sessionIndexStore, projectId),
         ...createProjectReadRoutes(ctx, projectRoot, projectId),
+        ...createWorkspaceReadRoutes(workspaceStore, workspaceSnapshotStore, projectId),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -156,6 +162,8 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           projects: true,
           projectFiles: true,
           projectSearch: true,
+          workspaces: true,
+          workspaceSnapshots: true,
           memoryEpisodes: true,
           memoryCompaction: true,
         },
