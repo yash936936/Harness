@@ -155,6 +155,12 @@ export interface ApprovalItem {
   version: number
 }
 export interface ApprovalPage { items: ApprovalItem[]; nextCursor?: string }
+export interface ApprovalHistoryItem {
+  id: string; sessionId: string; tool: string; actionClass: string; reason: string; requestedAt: string;
+  status: 'approved' | 'denied' | 'expired'; expiresAt: string; version: number;
+  decision?: { approve: boolean; by: string; note?: string; decidedAt: string }
+}
+export interface ApprovalHistoryPage { items: ApprovalHistoryItem[]; nextCursor?: string }
 
 export interface ApiClient {
   getHealth(): Promise<HealthResponse>
@@ -173,6 +179,7 @@ export interface ApiClient {
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
+  getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
   resolveApproval(body: { id: string; expectedVersion: number; approve: boolean; note?: string }): Promise<void>
   getProviderSetup(): Promise<ProviderSetupStatus>
   testProvider(body: { provider: 'openai' | 'openrouter'; model: string; apiKey: string; acknowledgeRemote: true }): Promise<ProviderTestResponse>
@@ -248,6 +255,36 @@ function parseApprovalPage(value: unknown): ApprovalPage {
       throw new ApiClientError('invalid-response', 'The approvals endpoint returned an invalid approval.')
     }
     return item as unknown as ApprovalItem
+  })
+  return { items, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseApprovalHistoryPage(value: unknown): ApprovalHistoryPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+    throw new ApiClientError('invalid-response', 'The approval history endpoint returned an invalid page.')
+  }
+  const items = value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(item.id) ||
+        typeof item.sessionId !== 'string' || typeof item.tool !== 'string' || typeof item.actionClass !== 'string' ||
+        typeof item.reason !== 'string' || typeof item.requestedAt !== 'string' || !Number.isFinite(Date.parse(item.requestedAt)) ||
+        !['approved', 'denied', 'expired'].includes(String(item.status)) ||
+        typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)) ||
+        typeof item.version !== 'number' || !Number.isSafeInteger(item.version) || item.version < 1) {
+      throw new ApiClientError('invalid-response', 'The approval history endpoint returned an invalid record.')
+    }
+    let decision: ApprovalHistoryItem['decision']
+    if (item.decision !== undefined) {
+      if (!isRecord(item.decision) || typeof item.decision.approve !== 'boolean' || typeof item.decision.by !== 'string' ||
+          typeof item.decision.decidedAt !== 'string' || !Number.isFinite(Date.parse(item.decision.decidedAt)) ||
+          (item.decision.note !== undefined && typeof item.decision.note !== 'string')) {
+        throw new ApiClientError('invalid-response', 'The approval history decision is invalid.')
+      }
+      decision = item.decision as ApprovalHistoryItem['decision']
+    }
+    return { id: item.id, sessionId: item.sessionId, tool: item.tool, actionClass: item.actionClass, reason: item.reason,
+      requestedAt: item.requestedAt, status: item.status as ApprovalHistoryItem['status'], expiresAt: item.expiresAt,
+      version: item.version, ...(decision ? { decision } : {}) }
   })
   return { items, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
 }
@@ -527,6 +564,15 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const encoded = params.toString()
       const suffix = encoded ? `?${encoded}` : ''
       return parseApprovalPage(await request(`/api/v1/approvals${suffix}`))
+    },
+    async getApprovalHistory(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      if (options.status !== undefined) params.set('status', options.status)
+      const encoded = params.toString()
+      const suffix = encoded ? `?${encoded}` : ''
+      return parseApprovalHistoryPage(await request(`/api/v1/approvals/history${suffix}`))
     },
     async resolveApproval(body) {
       await this.postJson('/api/v1/approvals/resolve', body)
