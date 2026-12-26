@@ -409,7 +409,7 @@ The first PR #233 CI attempt failed in TypeScript before build/lint/tests. The c
 
 Active follow-on branch: feat/ui-phase5-task-approval-api (draft PR #234; based on the current memory/UI branch). No merge or deployment has been performed.
 
-- Phase 5 implementation: durable SQLite task lifecycle, idempotency, cancellation/recovery, bounded execution timeline, persistent approvals, expiry, compare-and-set decisions, restart invalidation, approval inbox and history.
+- Phase 5 implementation: durable SQLite task lifecycle, idempotency, cancellation/recovery, bounded execution timeline, persistent approvals, expiry, compare-and-set decisions, owner-scoped pending approvals with TTL expiry, approval inbox and history.
 - Phase 6 implementation: indexed session catalog/events, bounded pagination, safe summaries, bounded resume/fork. Existing episodic memory UI remains; semantic search still needs configured embeddings.
 - Phase 7 implementation: project metadata and fixed read-only retrieval tools; workspace lifecycle/lease/fence and snapshot metadata are read-only. Transfer/restore/conflict-safe apply remain blocked on provider acceptance.
 - Phase 8 implementation: evaluation readiness only, with scorer access disabled until D-109 owner-label/provenance requirements pass; consolidated settings surface for provider, consent, budgets and diagnostics.
