@@ -2578,3 +2578,10 @@ The evaluation page reads owner labels, verifies that each referenced session ha
 
 Run #51999584227 found one TypeScript error in evaluation readiness parsing because a property narrowing was not retained inside an array callback. The parser now captures the narrowed data object before validating and mapping label records. The same run found the generated failure ledger stale after the event log was extended; FAILURE-LEDGER.md was regenerated from the repository's event summarizer. The event log now records both failures and their corrections. The next full CI run must verify both fixes.
 
+## DBG-196 — approval restart recovery must not invalidate another live process — 2026-12-27
+
+**Severity:** P1 concurrency safety  
+**Status:** Corrected in source; CI pending.
+
+Review found that startup-time denial of every approval owned by a different process could invalidate a still-active Harness UI process sharing the same project database. Removed that cross-process invalidation method and its startup call. Pending approval inbox reads remain owner-scoped, so a new process cannot act on an old process's waiter. The durable expiry sweep expires stale rows when their configured approval TTL elapses, after which they appear in terminal history. This avoids cross-process interference without allowing a new process to approve an orphaned waiter.
+
