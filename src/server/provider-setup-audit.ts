@@ -1,6 +1,6 @@
 import { lstat, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { appendTextFileNoFollow, assertNoSymlinkParents, readBufferFileNoFollow } from '../util/secure-file.js'
+import { appendTextFileNoFollow, assertNoSymlinkParents, readTextRangeNoFollow } from '../util/secure-file.js'
 import { withFileLock } from '../util/filelock.js'
 
 export type ProviderSetupAuditAction =
@@ -58,8 +58,8 @@ export class FileProviderSetupAudit implements ProviderSetupAudit {
         if (!current.isFile() || current.isSymbolicLink() || current.nlink !== 1 || (process.platform !== 'win32' && (current.mode & 0o077) !== 0)) throw new Error('provider setup audit: target must be a private regular non-symlink file with one link')
         if (current.size + Buffer.byteLength(line, 'utf8') > MAX_AUDIT_BYTES) throw new Error('provider setup audit: append-only log reached its 8 MiB limit')
         if (current.size > 0) {
-          const previous = await readBufferFileNoFollow(this.path)
-          if (previous.at(-1) !== 10) throw new Error('provider setup audit: incomplete final record; refusing to append')
+          const previousByte = await readTextRangeNoFollow(this.path, current.size - 1, 1)
+          if (previousByte.charCodeAt(0) !== 10) throw new Error('provider setup audit: incomplete final record; refusing to append')
         }
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
