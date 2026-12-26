@@ -40,7 +40,7 @@ export interface EvaluationLabel {
 export interface EvaluationReadiness {
   status: 'blocked-human' | 'awaiting-owner-provenance-commit'; totalLabels: number; goodLabels: number; badLabels: number;
   genuineSessions: number; minimumLabels: number; hasBothClasses: boolean; allSessionsPresent: boolean;
-  labelsSha256: string; scoringEnabled: false; reason: string; labels: EvaluationLabel[];
+  labelsSha256: string; scoringEnabled: false; reason: string; labelsReturned: number; labelsTruncated: boolean; labels: EvaluationLabel[];
 }
 
 export interface WorkspaceSession {
@@ -240,7 +240,7 @@ function parseEvaluationReadiness(value: unknown): EvaluationReadiness {
       !['totalLabels', 'goodLabels', 'badLabels', 'genuineSessions', 'minimumLabels'].every((key) => typeof data[key] === 'number' && Number.isSafeInteger(data[key])) ||
       typeof data.hasBothClasses !== 'boolean' || typeof data.allSessionsPresent !== 'boolean' ||
       typeof data.labelsSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.labelsSha256) ||
-      data.scoringEnabled !== false || typeof data.reason !== 'string' || !Array.isArray(data.labels) || data.labels.length > 1_000) {
+      data.scoringEnabled !== false || typeof data.reason !== 'string' || typeof data.labelsReturned !== 'number' || !Number.isSafeInteger(data.labelsReturned) || data.labelsReturned < 0 || data.labelsReturned > 100 || typeof data.labelsTruncated !== 'boolean' || !Array.isArray(data.labels) || data.labels.length > 100 || data.labelsReturned !== data.labels.length || data.labelsTruncated !== ((data.totalLabels as number) > data.labelsReturned)) {
     throw new ApiClientError('invalid-response', 'The evaluation readiness endpoint returned an invalid response.')
   }
   const labels = data.labels.map((item) => {
