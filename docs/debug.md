@@ -2469,3 +2469,12 @@ CI exposed a malformed decimal Content-Length regex in local-api.ts. The source 
 Consent renewal race handling revoked project egress in both the generation-mismatch branch and the surrounding catch. Removed the inner revoke so the shared rollback performs it once. The rate-limit diagnostic test expected the daily quota before the active reservation; the implementation correctly counts the in-flight reservation, so the expected remaining count is now three.
 
 **Validation boundary:** Source and tests are corrected. Ubuntu typecheck/build/lint passed on the previous CI head, but the full test suite failed with these findings. Windows jobs were still running at the time of review. A new complete matrix is required. Browser acceptance remains pending by owner instruction.
+
+## DBG-188 — Host header regression test must bypass Fetch normalization — 2026-12-26
+
+**Severity:** P2 test correctness  
+**Status:** Test correction committed; full matrix pending.
+
+After the Content-Length, cross-site metadata, provider race, and quota expectation corrections, the new Ubuntu Node 22.12 run passed 1,595 tests and failed only the unexpected-Host test. Node's Fetch implementation rewrites the Host header to match the request URL, so the test did not send attacker.example to the server. Reused the raw node:http helper for the Host override assertion, ensuring the exact untrusted Host value reaches the HTTP server.
+
+**Validation boundary:** The other new provider audit and route tests passed in this run. The Windows matrix was still running. A fresh full CI run must verify the raw Host test and all platforms. Browser acceptance remains pending.
