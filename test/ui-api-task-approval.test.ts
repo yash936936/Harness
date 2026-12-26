@@ -17,6 +17,26 @@ function json(value: unknown, status = 200): Response {
 }
 
 describe('typed task and approval API client', () => {
+  it('parses indexed session pages, event ranges, and fork responses', async () => {
+    const session = { sessionId: 'session-a', createdAt: '2026-12-27T10:00:00.000Z', updatedAt: '2026-12-27T10:01:00.000Z', lastSeq: 2, eventCount: 2, lastEventType: 'tool.call' }
+    const event = { seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', actor: 'ui-task', summary: { taskId: 'task-a' } }
+    const forked = { ...session, sessionId: 'fork-session', lastSeq: 1, eventCount: 1, lastEventType: 'session.fork' }
+    const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const path = String(input)
+      if (path === '/api/v1/sessions') return json({ data: { items: [session], nextCursor: 'next_session' } })
+      if (path.startsWith('/api/v1/sessions/detail')) return json({ data: { session } })
+      if (path.startsWith('/api/v1/sessions/events')) return json({ data: { items: [event], nextAfterSeq: 1 } })
+      if (path === '/api/v1/session') return json({ token: 'process-token' })
+      return json({ data: { sessionId: 'fork-session', forkedFrom: 'session-a', atSeq: 1, session: forked } })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.getSessions()).resolves.toMatchObject({ items: [{ sessionId: 'session-a', eventCount: 2 }], nextCursor: 'next_session' })
+    await expect(api.getSession('session-a')).resolves.toMatchObject({ sessionId: 'session-a' })
+    await expect(api.getSessionEvents('session-a')).resolves.toMatchObject({ items: [{ seq: 1, type: 'task.started' }], nextAfterSeq: 1 })
+    await expect(api.resumeSession('session-a')).resolves.toMatchObject({ sessionId: 'fork-session', forkedFrom: 'session-a' })
+    await expect(api.forkSession('session-a', 1)).resolves.toMatchObject({ sessionId: 'fork-session', atSeq: 1 })
+  })
+
   it('parses bounded task pages and task details', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input).startsWith('/api/v1/tasks/detail')) return json({ data: { task } })
