@@ -18,7 +18,7 @@ export interface ProviderSetupAuditEvent {
   readonly action: ProviderSetupAuditAction
   readonly phase: ProviderSetupAuditPhase
   readonly provider?: 'openai' | 'openrouter'
-  readonly host?: 'api.openai.com' | 'openrouter.ai'
+  readonly host?: string
   readonly reason?: ProviderSetupAuditReason
 }
 
