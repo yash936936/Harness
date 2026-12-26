@@ -129,7 +129,7 @@ function renderUnavailable(id: string): string {
 
 function renderMemory(): string {
   if (memoryLoading && !memoryEpisodes) return `<section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory</h2><p class="muted">Persisted episode history and source references.</p></section><section class="empty-state"><h3>Loading memory</h3><p>Reading a bounded episode page from the active project store.</p></section>`;
-  if (memoryError && !memoryEpisodes) return `<section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory</h2><p class="muted">Persisted episode history and source references.</p></section><section class="empty-state"><h3>Memory unavailable</h3><p>${escapeHtml(memoryError)}</p><button class="secondary-button" data-memory-retry>Retry</button></section>`;
+  if (memoryError && !memoryEpisodes) return `<section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory</h2><p class="muted">Persisted episode history and source references.</p></section><section class="empty-state"><h3>Memory unavailable</h3><p>${escapeHtml(memoryError)}</p><button class="button button-secondary" data-memory-retry>Retry</button></section>`;
   const rows = (memoryEpisodes ?? []).map((episode) => `
     <article class="memory-entry">
       <div class="memory-entry-top"><span class="pill">${escapeHtml(episode.outcome)}</span><time datetime="${escapeHtml(episode.ts)}">${escapeHtml(new Date(episode.ts).toLocaleString())}</time></div>
