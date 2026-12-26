@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from 'vitest'
+import { ApiClientError, createApiClient, type TaskRecord } from '../app/web/api.js'
+
+const task: TaskRecord = {
+  id: 'a2e4b9f0-3a2c-4d5e-8f90-123456789abc',
+  projectId: 'project-a',
+  sessionId: 'session-a',
+  status: 'queued',
+  prompt: 'Inspect the project',
+  createdAt: '2026-12-27T10:00:00.000Z',
+  updatedAt: '2026-12-27T10:00:00.000Z',
+  version: 1,
+}
+
+function json(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
+}
+
+describe('typed task and approval API client', () => {
+  it('parses bounded task pages and task details', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith('/api/v1/tasks/detail')) return json({ data: { task } })
+      return json({ data: { items: [task], nextCursor: 'next_cursor' } })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.getTasks({ limit: 25 })).resolves.toMatchObject({ items: [{ id: task.id, status: 'queued' }], nextCursor: 'next_cursor' })
+    await expect(api.getTask(task.id)).resolves.toMatchObject({ id: task.id, prompt: task.prompt })
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain('limit=25')
+    expect(String(fetcher.mock.calls[1]?.[0])).toContain(encodeURIComponent(task.id))
+  })
+
+  it('parses pending approval pages without trusting malformed records', async () => {
+    const approval = {
+      id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc',
+      sessionId: 'session-a',
+      tool: 'write_file',
+      actionClass: 'real-fs-write',
+      reason: 'low confidence',
+      input: { path: 'src/a.ts' },
+      requestedAt: '2026-12-27T10:00:00.000Z',
+      status: 'pending',
+      expiresAt: '2026-12-27T10:02:00.000Z',
+      version: 1,
+    }
+    const api = createApiClient(async () => json({ data: { items: [approval] } }))
+    await expect(api.getApprovals()).resolves.toMatchObject({ items: [{ id: approval.id, status: 'pending', version: 1 }] })
+    const malformed = createApiClient(async () => json({ data: { items: [{ ...approval, version: 0 }] } }))
+    await expect(malformed.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
+  it('keeps mutation idempotency and actor identity in the server contract', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
+      if (String(input) === '/api/v1/tasks/create') return json({ data: { task, created: true } })
+      if (String(input) === '/api/v1/approvals/resolve') return json({ data: { resolved: true } })
+      return json({ data: { task } })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.createTask({ prompt: 'Inspect', idempotencyKey: 'request-1' })).resolves.toMatchObject({ created: true, task: { id: task.id } })
+    await expect(api.resolveApproval({ id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc', expectedVersion: 1, approve: true })).resolves.toBeUndefined()
+    const mutation = fetcher.mock.calls.find(([input]) => String(input) === '/api/v1/approvals/resolve')
+    expect(mutation).toBeTruthy()
+    expect(JSON.parse(String(mutation?.[1]?.body))).toMatchObject({ approve: true, expectedVersion: 1 })
+    expect(fetcher.mock.calls.filter(([input]) => String(input) === '/api/v1/session')).toHaveLength(1)
+  })
+
+  it('rejects malformed task pages and oversized records', async () => {
+    const malformed = createApiClient(async () => json({ data: { items: [{ ...task, status: 'running-away' }] } }))
+    await expect(malformed.getTasks()).rejects.toBeInstanceOf(ApiClientError)
+    const oversized = createApiClient(async () => json({ data: { items: Array.from({ length: 51 }, () => task) } }))
+    await expect(oversized.getTasks()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+})
