@@ -15,6 +15,7 @@ import { createApprovalReadRoutes, createApprovalMutationRoutes } from './approv
 import { SQLiteTaskStore } from './task-store.js'
 import { SQLiteApprovalStore } from './approval-store.js'
 import { SQLiteSessionIndexStore } from './session-index-store.js'
+import { createSessionReadRoutes, createSessionMutationRoutes } from './session-routes.js'
 import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
@@ -102,6 +103,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
         ...createMemoryReadRoutes(ctx),
         ...createApprovalReadRoutes(ctx),
         ...createTaskReadRoutes(taskStore, projectId),
+        ...createSessionReadRoutes(sessionIndexStore, projectId),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -120,6 +122,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
         ...createApprovalMutationRoutes(ctx),
         ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore),
+        ...createSessionMutationRoutes(ctx, sessionIndexStore, projectId),
       },
       capabilities: () => ({
         profile: 'coding',
@@ -146,8 +149,8 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           egress: true,
           tasks: true,
           approvals: true,
-          sessions: false,
-          sessionEvents: false,
+          sessions: true,
+          sessionEvents: true,
           memoryEpisodes: true,
           memoryCompaction: true,
         },
