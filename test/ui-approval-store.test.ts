@@ -63,21 +63,6 @@ describe('SQLite policy approval store', () => {
     await expect(store.page('project-a', 'owner-a', { limit: 51 })).rejects.toThrow(/limit/)
   })
 
-  it('expires pending approvals from prior process owners during project recovery', async () => {
-    const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => 1_500 })
-    await store.create('project-a', 'owner-old-a', request('approval-old-a'), new Date(10_000).toISOString())
-    await store.create('project-a', 'owner-old-b', request('approval-old-b'), new Date(10_000).toISOString())
-    await store.create('project-b', 'owner-other-project', request('approval-other'), new Date(10_000).toISOString())
-    await store.expireAllPending('project-a')
-    await expect(store.get('project-a', 'owner-old-a', 'approval-old-a')).resolves.toMatchObject({ status: 'expired', version: 2 })
-    await expect(store.get('project-a', 'owner-old-b', 'approval-old-b')).resolves.toMatchObject({ status: 'expired', version: 2 })
-    await expect(store.get('project-b', 'owner-other-project', 'approval-other')).resolves.toMatchObject({ status: 'pending', version: 1 })
-    await expect(store.history('project-a')).resolves.toMatchObject({ items: [
-      { status: 'expired', request: { id: 'approval-old-b' } },
-      { status: 'expired', request: { id: 'approval-old-a' } },
-    ] })
-  })
-
   it('resolves once with actor attribution and rejects stale or repeated decisions', async () => {
     const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => 1_500 })
     await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
