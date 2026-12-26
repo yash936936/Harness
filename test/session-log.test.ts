@@ -2,7 +2,7 @@ import { Context } from 'cordis'
 import { mkdtemp, readFile, appendFile, writeFile, symlink, rm, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SessionLog } from '../src/bundles/session-log/index.js'
 
 async function boot(config = {}) {
