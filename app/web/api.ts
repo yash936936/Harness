@@ -342,7 +342,7 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const encoded = params.toString()
       const suffix = encoded ? `?${encoded}` : ''
       const value = await request(`/api/v1/memory/episodes${suffix}`)
-      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 100 || (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 1_024 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 40 || (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 1_024 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
         throw new ApiClientError('invalid-response', 'The memory episodes endpoint returned an unexpected response.')
       }
       const items = value.data.items.map((item) => {
@@ -353,7 +353,7 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
           throw new ApiClientError('invalid-response', 'The memory episodes endpoint returned an invalid episode.')
         }
         if (item.id.length > 256 || item.ts.length > 40 || item.sessionId.length > 128 || item.agentId.length > 128 ||
-            item.task.length > 1_000 || item.approach.length > 1_000 || item.result.length > 2_000 || (typeof item.lesson === 'string' && item.lesson.length > 1_000)) {
+            new TextEncoder().encode(item.task).length > 500 || new TextEncoder().encode(item.approach).length > 300 || new TextEncoder().encode(item.result).length > 1_000 || (typeof item.lesson === 'string' && new TextEncoder().encode(item.lesson).length > 500)) {
           throw new ApiClientError('invalid-response', 'The memory episodes endpoint exceeded its field limits.')
         }
         return item as unknown as MemoryEpisodeItem
