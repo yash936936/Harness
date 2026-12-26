@@ -91,15 +91,15 @@ describe('task API routes', () => {
     const store = new SQLiteTaskStore(path)
     const sessions = new SQLiteSessionIndexStore(path)
     await sessions.append('project-a', {
-      sessionId: 'fork-session', seq: 1, ts: new Date().toISOString(), type: 'session.fork', data: {},
+      sessionId: '11111111-1111-4111-8111-111111111111', seq: 1, ts: new Date().toISOString(), type: 'session.fork', data: {},
     }, { fromSession: 'session-source', atSeq: 3 })
     const { ctx } = fakeContext()
     const routes = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), sessions)
     const create = routes['/api/v1/tasks/create']!
-    const body = { prompt: 'Continue the work', idempotencyKey: 'continue-1', sessionId: 'fork-session' }
+    const body = { prompt: 'Continue the work', idempotencyKey: 'continue-1', sessionId: '11111111-1111-4111-8111-111111111111' }
     expect(create.validate(body)).toBe(true)
     const response = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body } }) as { task: { id: string; sessionId: string } }
-    expect(response.task.sessionId).toBe('fork-session')
+    expect(response.task.sessionId).toBe('11111111-1111-4111-8111-111111111111')
     await until(async () => (await store.get('project-a', response.task.id))?.status === 'completed')
     await expect(create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: { ...body, idempotencyKey: 'continue-2' } } }))
       .rejects.toThrow(/already assigned/)
