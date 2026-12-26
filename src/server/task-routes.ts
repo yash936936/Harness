@@ -220,6 +220,12 @@ export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, proje
   }
 }
 
+export interface TaskMutationRuntime {
+  accepting: boolean
+  activeCreations: number
+  waiters: Set<() => void>
+}
+
 export function createTaskMutationRoutes(
   ctx: Context,
   store: SQLiteTaskStore,
@@ -227,6 +233,7 @@ export function createTaskMutationRoutes(
   controllers: Map<string, AbortController>,
   sessions: SQLiteSessionIndexStore,
   activeRuns: Set<Promise<void>> = new Set(),
+  runtime?: TaskMutationRuntime,
 ): Readonly<Record<string, LocalApiMutationRoute>> {
   const run = async (task: TaskRecord): Promise<void> => {
     const controller = new AbortController()
@@ -316,27 +323,39 @@ export function createTaskMutationRoutes(
           (body.sessionId === undefined || (typeof body.sessionId === 'string' && /^[0-9a-f-]{36}$/i.test(body.sessionId)))
       },
       async handle({ request }) {
-        const body = request.body as { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }
-        if (body.provider && !ctx.llm.has(body.provider)) throw new LocalApiRouteError(400, 'invalid_request', 'provider is not registered in the active profile')
-        const redacted = ctx.egress.redactValue(body.prompt)
-        if (typeof redacted !== 'string' || !redacted.trim()) throw new LocalApiRouteError(400, 'invalid_request', 'task prompt is invalid after redaction')
+        if (runtime && !runtime.accepting) throw new LocalApiRouteError(503, 'internal_error', 'task service is shutting down')
+        if (runtime) runtime.activeCreations++
         try {
-          if (body.sessionId && !await sessions.get(projectId, body.sessionId)) throw new LocalApiRouteError(404, 'not_found', 'source session was not found')
-          const created = await store.create({
-            projectId,
-            sessionId: body.sessionId ?? ctx.log.create(),
-            idempotencyKey: body.idempotencyKey,
-            prompt: redacted,
-            ...(body.provider ? { provider: body.provider } : {}),
-            ...(body.model ? { model: body.model } : {}),
-          })
-          if (created.created) {
-            const execution = run(created.task)
-            activeRuns.add(execution)
-            void execution.then(() => activeRuns.delete(execution), () => activeRuns.delete(execution))
+          const body = request.body as { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }
+          if (body.provider && !ctx.llm.has(body.provider)) throw new LocalApiRouteError(400, 'invalid_request', 'provider is not registered in the active profile')
+          const redacted = ctx.egress.redactValue(body.prompt)
+          if (typeof redacted !== 'string' || !redacted.trim()) throw new LocalApiRouteError(400, 'invalid_request', 'task prompt is invalid after redaction')
+          try {
+            if (body.sessionId && !await sessions.get(projectId, body.sessionId)) throw new LocalApiRouteError(404, 'not_found', 'source session was not found')
+            const created = await store.create({
+              projectId,
+              sessionId: body.sessionId ?? ctx.log.create(),
+              idempotencyKey: body.idempotencyKey,
+              prompt: redacted,
+              ...(body.provider ? { provider: body.provider } : {}),
+              ...(body.model ? { model: body.model } : {}),
+            })
+            if (created.created) {
+              const execution = run(created.task)
+              activeRuns.add(execution)
+              void execution.then(() => activeRuns.delete(execution), () => activeRuns.delete(execution))
+            }
+            return { task: dto(created.task), created: created.created }
+          } catch (error) { return mapStoreError(error) }
+        } finally {
+          if (runtime) {
+            runtime.activeCreations--
+            if (runtime.activeCreations === 0) {
+              for (const resolve of runtime.waiters) resolve()
+              runtime.waiters.clear()
+            }
           }
-          return { task: dto(created.task), created: created.created }
-        } catch (error) { return mapStoreError(error) }
+        }
       },
     },
     '/api/v1/tasks/cancel': {
