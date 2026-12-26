@@ -1,0 +1,93 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Context } from 'cordis'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SQLiteTaskStore } from '../src/server/task-store.js'
+import { createTaskMutationRoutes, createTaskReadRoutes } from '../src/server/task-routes.js'
+
+const dirs: string[] = []
+const temp = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'harness-task-routes-'))
+  dirs.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+async function until(predicate: () => Promise<boolean>, timeoutMs = 2_000) {
+  const started = Date.now()
+  while (!(await predicate())) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out waiting for task state')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+function fakeContext(plan: (signal?: AbortSignal) => Promise<unknown> = async () => ({ plan: { task: 'x', subtasks: [] }, attempts: 1 })) {
+  let session = 0
+  const logs: unknown[] = []
+  const ctx = {
+    log: {
+      create: () => `session-${++session}`,
+      append: async (...args: unknown[]) => { logs.push(args) },
+    },
+    llm: { has: (provider: string) => provider === 'mock' },
+    egress: { redactValue: (value: unknown) => value },
+    tools: { list: () => [{ name: 'write_file' }] },
+    orchestrator: {
+      plan: async (options: { signal?: AbortSignal }) => plan(options.signal),
+      execute: async () => ({ status: 'completed', aborted: false, audit: { complete: true, missing: [] }, outputs: { step1: 'completed' }, subtasks: [] }),
+    },
+  }
+  return { ctx: ctx as unknown as Context, logs }
+}
+
+describe('task API routes', () => {
+  it('validates exact create DTOs, executes through the orchestrator, and exposes durable task pages', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { ctx } = fakeContext()
+    const controllers = new Map<string, AbortController>()
+    const routes = createTaskMutationRoutes(ctx, store, 'project-a', controllers)
+    const create = routes['/api/v1/tasks/create']!
+    expect(create.validate({ prompt: 'Inspect the code', idempotencyKey: 'request-1' })).toBe(true)
+    expect(create.validate({ prompt: 'Inspect the code', idempotencyKey: 'request-1', arbitraryTool: 'run_command' })).toBe(false)
+    const response = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: { prompt: 'Inspect the code', idempotencyKey: 'request-1', provider: 'mock' } } }) as { task: { id: string; status: string }; created: boolean }
+    expect(response).toMatchObject({ created: true, task: { status: 'queued' } })
+    await until(async () => (await store.get('project-a', response.task.id))?.status === 'completed')
+    await expect(store.get('project-a', response.task.id)).resolves.toMatchObject({ status: 'completed', result: 'step1: completed' })
+    const reads = createTaskReadRoutes(ctx, store, 'project-a')
+    await expect(reads['/api/v1/tasks']!({ request: { method: 'GET', path: '/api/v1/tasks', query: { limit: '10' } } }))
+      .resolves.toMatchObject({ items: [{ id: response.task.id, status: 'completed' }] })
+    await expect(reads['/api/v1/tasks/detail']!({ request: { method: 'GET', path: '/api/v1/tasks/detail', query: { id: response.task.id } } }))
+      .resolves.toMatchObject({ task: { id: response.task.id } })
+  })
+
+  it('aborts a running orchestrator task when the versioned cancellation route is called', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { ctx } = fakeContext((signal) => new Promise((_, reject) => {
+      signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+    }))
+    const controllers = new Map<string, AbortController>()
+    const routes = createTaskMutationRoutes(ctx, store, 'project-a', controllers)
+    const create = await routes['/api/v1/tasks/create']!.handle({
+      request: { method: 'POST', path: '/api/v1/tasks/create', body: { prompt: 'Wait until cancelled', idempotencyKey: 'request-cancel' } },
+    }) as { task: { id: string } }
+    await until(async () => (await store.get('project-a', create.task.id))?.status === 'running')
+    const running = await store.get('project-a', create.task.id)
+    expect(running?.version).toBe(2)
+    const cancel = routes['/api/v1/tasks/cancel']!
+    expect(cancel.validate({ id: create.task.id, expectedVersion: 2 })).toBe(true)
+    const response = await cancel.handle({ request: { method: 'POST', path: '/api/v1/tasks/cancel', body: { id: create.task.id, expectedVersion: 2 } } }) as { task: { status: string } }
+    expect(response.task.status).toBe('cancel_requested')
+    await until(async () => (await store.get('project-a', create.task.id))?.status === 'cancelled')
+  })
+
+  it('rejects malformed cancel versions before storage access', () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { ctx } = fakeContext()
+    const route = createTaskMutationRoutes(ctx, store, 'project-a', new Map())['/api/v1/tasks/cancel']!
+    expect(route.validate({ id: 'a2e4b9f0-3a2c-4d5e-8f90-123456789abc', expectedVersion: '1' })).toBe(false)
+    expect(route.validate({ id: 'not-a-uuid', expectedVersion: 1 })).toBe(false)
+  })
+})
