@@ -11,6 +11,7 @@ export interface IndexedSession {
   readonly lastSeq: number
   readonly eventCount: number
   readonly lastEventType: string
+  readonly sourceComplete?: boolean
 }
 export interface IndexedSessionPage {
   readonly items: readonly IndexedSession[]
