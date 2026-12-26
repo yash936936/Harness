@@ -130,7 +130,7 @@ export async function reconcileSessionIndex(
   }
   const fromSeq = (checkpoint?.lastSeq ?? 0) + 1
   const toSeq = fromSeq + maxEvents - 1
-  const missing = await ctx.log.readRange(sessionId, fromSeq, toSeq, checkpoint?.nextByteOffset)
+  const missing = await ctx.log.readRange(sessionId, fromSeq, toSeq, checkpoint?.nextByteOffset, 4 * 1024 * 1024)
   for (let index = 0; index < missing.length; index++) {
     if (missing[index]!.seq !== fromSeq + index) throw new Error('session index reconciliation found a non-contiguous source range')
   }
