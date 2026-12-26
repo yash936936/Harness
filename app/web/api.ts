@@ -138,6 +138,8 @@ export interface TaskRecord {
   version: number
 }
 export interface TaskPage { items: TaskRecord[]; nextCursor?: string }
+export interface TaskTimelineEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
+export interface TaskTimelinePage { items: TaskTimelineEvent[]; nextAfterSeq?: number }
 export interface ApprovalItem {
   id: string
   sessionId: string
@@ -167,6 +169,7 @@ export interface ApiClient {
   getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
   getTasks(options?: { limit?: number; cursor?: string }): Promise<TaskPage>
   getTask(id: string): Promise<TaskRecord>
+  getTaskEvents(id: string, options?: { limit?: number; afterSeq?: number }): Promise<TaskTimelinePage>
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
@@ -204,6 +207,29 @@ function parseTaskPage(value: unknown): TaskPage {
     throw new ApiClientError('invalid-response', 'The tasks endpoint returned an invalid page.')
   }
   return { items: value.data.items.map(parseTask), ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseTaskTimelinePage(value: unknown): TaskTimelinePage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextAfterSeq !== undefined && (typeof value.data.nextAfterSeq !== 'number' || !Number.isSafeInteger(value.data.nextAfterSeq) || value.data.nextAfterSeq < 0))) {
+    throw new ApiClientError('invalid-response', 'The task timeline endpoint returned an invalid page.')
+  }
+  const items = value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.seq !== 'number' || !Number.isSafeInteger(item.seq) || item.seq < 1 ||
+        typeof item.ts !== 'string' || !Number.isFinite(Date.parse(item.ts)) || typeof item.type !== 'string' || item.type.length > 128 ||
+        !isRecord(item.summary) || (item.actor !== undefined && typeof item.actor !== 'string')) {
+      throw new ApiClientError('invalid-response', 'The task timeline endpoint returned an invalid event.')
+    }
+    const summary: Record<string, string | number | boolean | null> = Object.create(null)
+    for (const [key, field] of Object.entries(item.summary)) {
+      if (key.length > 64 || !(field === null || typeof field === 'string' || typeof field === 'number' && Number.isFinite(field) || typeof field === 'boolean')) {
+        throw new ApiClientError('invalid-response', 'The task timeline endpoint returned an invalid summary.')
+      }
+      summary[key] = field
+    }
+    return { seq: item.seq, ts: item.ts, type: item.type, ...(typeof item.actor === 'string' ? { actor: item.actor } : {}), summary }
+  })
+  return { items, ...(typeof value.data.nextAfterSeq === 'number' ? { nextAfterSeq: value.data.nextAfterSeq } : {}) }
 }
 
 function parseApprovalPage(value: unknown): ApprovalPage {
@@ -477,6 +503,12 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const value = await request(`/api/v1/tasks/detail?${params.toString()}`)
       if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task detail endpoint returned an invalid response.')
       return parseTask(value.data.task)
+    },
+    async getTaskEvents(id, options = {}) {
+      const params = new URLSearchParams({ taskId: id })
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.afterSeq !== undefined) params.set('afterSeq', String(options.afterSeq))
+      return parseTaskTimelinePage(await request(`/api/v1/tasks/events?${params.toString()}`))
     },
     async createTask(body) {
       const value = await this.postJson('/api/v1/tasks/create', body)
