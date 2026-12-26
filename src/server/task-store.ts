@@ -133,11 +133,21 @@ export class SQLiteTaskStore {
   private readonly database: SQLiteDatabase
   private readonly now: () => number
   private readonly sessionTasks = new Map<string, string>()
+  private readonly maxSessionMappings = 256
   private readyPromise?: Promise<void>
 
   constructor(path: string, options: TaskStoreOptions = {}) {
     this.database = new SQLiteDatabase(path, TASK_MIGRATIONS, options)
     this.now = options.now ?? Date.now
+  }
+
+  private rememberSession(sessionId: string, taskId: string): void {
+    this.sessionTasks.delete(sessionId)
+    this.sessionTasks.set(sessionId, taskId)
+    if (this.sessionTasks.size > this.maxSessionMappings) {
+      const oldest = this.sessionTasks.keys().next().value
+      if (oldest) this.sessionTasks.delete(oldest)
+    }
   }
 
   private currentTime(): number {
@@ -189,7 +199,7 @@ export class SQLiteTaskStore {
       if (!row) throw new TaskStoreError('task store: inserted task could not be read')
       return { task: toTask(row), created: true }
     })
-    this.sessionTasks.set(result.task.sessionId, result.task.id)
+    this.rememberSession(result.task.sessionId, result.task.id)
     return result
   }
 
@@ -201,7 +211,7 @@ export class SQLiteTaskStore {
       const row = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND task_id = ?', [projectId, id])[0]
       return row ? toTask(row) : undefined
     })
-    if (task) this.sessionTasks.set(task.sessionId, task.id)
+    if (task) this.rememberSession(task.sessionId, task.id)
     return task
   }
 
@@ -248,6 +258,7 @@ export class SQLiteTaskStore {
         'INSERT INTO ui_task_events (project_id, task_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [projectId, taskId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
       )
+      if (['task.completed', 'task.failed', 'task.cancelled'].includes(event.type)) this.sessionTasks.delete(event.sessionId)
       return true
     })
   }
