@@ -31,6 +31,7 @@ export interface IndexedSessionEventPage {
 
 const MAX_INDEXED_EVENTS_PER_SESSION = 1_000
 const MAX_INDEXED_EVENTS_PER_PROJECT = 20_000
+const MAX_INDEXED_SESSIONS_PER_PROJECT = 5_000
 const INDEX_PRUNE_INTERVAL = 100
 
 function rows(db: SQLiteConnection, sql: string, values: readonly SQLiteValue[] = []): Record<string, unknown>[] {
@@ -139,6 +140,26 @@ export class SQLiteSessionIndexStore {
              ORDER BY occurred_at ASC, session_id ASC, seq ASC LIMIT ?
            )`,
           [projectId, projectEventCount - MAX_INDEXED_EVENTS_PER_PROJECT],
+        )
+      }
+      const projectSessionCount = Number(rows(db, 'SELECT COUNT(*) AS session_count FROM ui_sessions WHERE project_id = ?', [projectId])[0]?.['session_count'] ?? 0)
+      if (projectSessionCount > MAX_INDEXED_SESSIONS_PER_PROJECT) {
+        const excess = projectSessionCount - MAX_INDEXED_SESSIONS_PER_PROJECT
+        db.run(
+          `DELETE FROM ui_session_events
+           WHERE project_id = ? AND session_id IN (
+             SELECT session_id FROM ui_sessions WHERE project_id = ?
+             ORDER BY updated_at ASC, session_id ASC LIMIT ?
+           )`,
+          [projectId, projectId, excess],
+        )
+        db.run(
+          `DELETE FROM ui_sessions
+           WHERE project_id = ? AND session_id IN (
+             SELECT session_id FROM ui_sessions WHERE project_id = ?
+             ORDER BY updated_at ASC, session_id ASC LIMIT ?
+           )`,
+          [projectId, projectId, excess],
         )
       }
       return true
