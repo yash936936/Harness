@@ -23,15 +23,9 @@ export interface ForkOrigin {
   atSeq: number
 }
 
-/** Byte positions returned by append-only JSONL stores for bounded recovery reads. */
-export interface SessionAppendMetadata {
-  readonly byteOffset: number
-  readonly nextByteOffset: number
-}
-
 /** Storage backend. Implementations must be append-only. */
 export interface SessionStore {
-  append(event: SessionEvent): Promise<void | SessionAppendMetadata>
+  append(event: SessionEvent): Promise<void | { readonly byteOffset: number; readonly nextByteOffset: number }>
   read(sessionId: string): Promise<SessionEvent[]>
   /** Read an inclusive sequence range without materialising unrelated history. */
   readRange?(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number, maxBytes?: number): Promise<SessionEvent[]>
