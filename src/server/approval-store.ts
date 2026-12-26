@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { BUDGET_RESERVATION_MIGRATIONS } from '../bundles/app-core/budgets.js'
+import type { ActionClass } from '../bundles/tool-registry/index.js'
 import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions, type SQLiteMigration } from '../util/sqlite.js'
 
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired'
@@ -9,7 +10,7 @@ export interface ApprovalSnapshot {
   readonly sessionId: string
   readonly actor?: string
   readonly tool: string
-  readonly class: string
+  readonly class: ActionClass
   readonly reason: string
   readonly input: unknown
   readonly score?: number
