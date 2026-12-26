@@ -232,13 +232,18 @@ export class JsonlStore implements SessionStore {
     await mkdir(this.dir, { recursive: true })
     await assertNoSymlinkParents(file)
     const fh = await this.openRegular(event.sessionId, fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT, 0o600)
+    let byteOffset = 0
+    let nextByteOffset = 0
     try {
+      byteOffset = (await fh.stat()).size
       await fh.appendFile(JSON.stringify(event) + '\n', 'utf8')
+      nextByteOffset = (await fh.stat()).size
     } finally {
       await fh.close()
     }
     if (cacheValid) await this.rememberTail(event.sessionId, event.seq)
     else this.tailCursors.delete(event.sessionId)
+    return { byteOffset, nextByteOffset }
   }
 
   async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number): Promise<SessionEvent[]> {
