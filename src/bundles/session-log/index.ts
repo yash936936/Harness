@@ -143,7 +143,7 @@ export class SessionLog extends Service {
     // Forking materializes a copy. Keep that copy bounded even when the source
     // JSONL file is very large; callers must choose a smaller prefix first.
     const maxForkEvents = 5_000
-    if (cut > maxForkEvents) throw new Error(`Session ${sessionId} exceeds the ${maxForkEvents}-event fork limit`)
+    if (cut + 1 > maxForkEvents) throw new Error(`Session ${sessionId} exceeds the ${maxForkEvents}-event fork limit`)
     const source = await this.readRange(sessionId, 1, cut)
     if (source.length !== cut || source[source.length - 1]?.seq !== cut) throw new Error(`Session ${sessionId} has an incomplete event range through ${cut}`)
     if ((await this.lastSeq(newId)) > 0) throw new Error(`Session ${newId} already exists`)
