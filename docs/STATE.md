@@ -195,3 +195,16 @@ Withdrawn findings AUD-009, AUD-022, and AUD-027 remain withdrawn unless new evi
 - No `run_command` exposure in the coding profile.
 - Keep model-provider and sandbox-provider consent separate. Sandbox network access remains deny-all by default.
 - Fake-client tests and CI do not count as live S4 acceptance.
+
+
+## 2026-12-26 Web UI Phases 5–6 implementation branch
+
+Work is in progress on `feat/ui-phases-5-6-tasks-sessions-memory`, based on draft PR #230 head `bc1fad195ad458f2f2fcc536038157a24ed9aa27`. PR #230 remains draft and unmerged.
+
+Phase 6 has a partial memory read surface on this branch: `harness ui` configures the project-local `.harness/memory` store and exposes a bounded episodic page route (maximum 100 rows, opaque cursor, bounded filters, field caps, and source session/event-sequence references) plus process-local automatic-compaction metadata. The browser requests 25 episodes per page. Semantic search remains unavailable because this UI profile does not configure embeddings/vector storage. Bounded read-route query parsing and focused route/client tests were added. This branch has not yet received a CI run, so none of these additions are verified.
+
+Phase 5 task creation/execution/cancellation and durable approvals remain blocked: the coding UI profile has no general durable task lifecycle store, and PolicyGates pending approvals remain process-local. Do not repurpose workspace-session rows as task records or session-log events as a compare-and-set approval store. A reviewed migration and owner integration on the existing per-project SQLite database are required.
+
+Phase 6 session discovery, event paging, detail/resume/fork remain withheld. `JsonlStore.list()` materializes all session IDs, `readRange()` scans from the beginning of the JSONL file, and `fork()` materializes the source session. A crash-consistent catalog and byte-offset index are required before routes can be exposed.
+
+Browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel acceptance remain pending by owner instruction. `COMMAND_TOOL` remains disabled. No host development commands were run.
