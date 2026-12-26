@@ -25,7 +25,7 @@ function historyQuery(query: Readonly<Record<string, string>> | undefined): { li
   if (Object.keys(value).some((key) => !['limit', 'cursor', 'status'].includes(key))) {
     throw new LocalApiRouteError(400, 'invalid_request', 'approval history query contains an unsupported field')
   }
-  const base = queryValues({ limit: value.limit, cursor: value.cursor })
+  const base = queryValues({ ...(value.limit !== undefined ? { limit: value.limit } : {}), ...(value.cursor !== undefined ? { cursor: value.cursor } : {}) })
   if (value.status !== undefined && !['approved', 'denied', 'expired'].includes(value.status)) {
     throw new LocalApiRouteError(400, 'invalid_request', 'approval history status is invalid')
   }
