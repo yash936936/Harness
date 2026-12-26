@@ -164,7 +164,7 @@ function renderOverview(): string {
   return `
     <section class="welcome hero-statement">
       <div><p class="eyebrow">HARNESS / LOCAL AGENT PLATFORM</p><h2><span class="statement-lead">A governed workspace</span> <span class="statement-copy">for building with agents.</span></h2><p class="hero-description">A local view of the active Harness process. Inspect runtime status and integration boundaries without simulated service data.</p></div>
-      <span class="hero-index">01 <i>/</i> 11</span>
+      <span class="hero-index">01 <i>/</i> 14</span>
     </section>
     <section class="metric-grid">
       <article class="metric"><span class="metric-label">Local API</span><strong>${health === 'reachable' ? 'Responding' : health === 'checking' ? 'Checking' : 'Unavailable'}</strong><small>${escapeHtml(healthDetail)}</small></article>
