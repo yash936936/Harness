@@ -38,7 +38,7 @@ const proposedEndpoints: Record<string, string> = {
   projects: 'Project retrieval is unavailable in the active profile',
   sessions: 'Session catalog is unavailable in the active profile',
   memory: 'Memory API not implemented',
-  workspaces: 'Workspace API not implemented',
+  workspaces: 'Workspace metadata is unavailable in the active profile',
   tools: 'The read-only tool catalog is available; tool execution is disabled.',
   evaluation: 'Evaluation API not implemented',
   settings: 'Settings mutations are not implemented; read-only diagnostics are shown on Overview.',
