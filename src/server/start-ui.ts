@@ -79,6 +79,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       readRoutes: {
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
+        '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
         '/api/v1/egress': async () => ctx!.egress.status(),
         '/api/v1/budgets': async () => ctx!.llm.budget ? { configured: true, status: await ctx!.llm.budget.statusAsync() } : { configured: false },
         '/api/v1/provider-setup': async () => providerSetup.status(activeRemoteProviders()),
@@ -111,6 +112,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           providers: true,
           providerSetup: true,
           tools: true,
+          toolActivity: true,
           budgets: true,
           egress: true,
           sessions: false,

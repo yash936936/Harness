@@ -37,6 +37,14 @@ export interface CapabilitySnapshot {
 export interface ProviderSnapshot { providers: string[] }
 export interface ToolSummary { name: string; description: string; actionClass: string }
 export interface ToolSnapshot { tools: ToolSummary[] }
+export interface ToolActivityEntry {
+  timestamp: string
+  tool: string
+  actionClass?: 'read-only' | 'sandbox-write' | 'real-fs-write' | 'external-side-effect'
+  outcome: 'success' | 'failure'
+  errorKind?: 'unknown_tool' | 'invalid_input' | 'denied' | 'execution' | 'output'
+}
+export interface ToolActivitySnapshot { entries: ToolActivityEntry[] }
 export interface EgressSnapshot { projectId: string; consented: boolean; decidedAt?: string; allowedHosts: string[] }
 export interface BudgetScopeSnapshot { used: number; soft?: number; hard?: number; softBreached: boolean; hardBreached: boolean }
 export interface RateLimitSnapshot {
@@ -97,6 +105,7 @@ export interface ApiClient {
   getCapabilities(): Promise<CapabilitySnapshot>
   getProviders(): Promise<ProviderSnapshot>
   getTools(): Promise<ToolSnapshot>
+  getToolActivity(): Promise<ToolActivitySnapshot>
   getEgress(): Promise<EgressSnapshot>
   getBudgets(): Promise<BudgetSnapshot>
   getDoctor(): Promise<DoctorSnapshot>
@@ -163,6 +172,21 @@ function parseTools(value: unknown): ToolSnapshot {
     return { name: tool.name, description: tool.description, actionClass: tool.actionClass }
   })
   return { tools }
+}
+
+function parseToolActivity(value: unknown): ToolActivitySnapshot {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.entries) || value.data.entries.length > 100) {
+    throw new ApiClientError('invalid-response', 'The tool activity endpoint returned an unexpected response.')
+  }
+  const classes = ['read-only', 'sandbox-write', 'real-fs-write', 'external-side-effect']
+  const errors = ['unknown_tool', 'invalid_input', 'denied', 'execution', 'output']
+  const entries = value.data.entries.map((entry) => {
+    if (!isRecord(entry) || typeof entry.timestamp !== 'string' || entry.timestamp.length > 40 || !Number.isFinite(Date.parse(entry.timestamp)) || typeof entry.tool !== 'string' || entry.tool.length < 1 || entry.tool.length > 64 || (entry.actionClass !== undefined && (typeof entry.actionClass !== 'string' || !classes.includes(entry.actionClass))) || (entry.outcome !== 'success' && entry.outcome !== 'failure') || (entry.errorKind !== undefined && (typeof entry.errorKind !== 'string' || !errors.includes(entry.errorKind)))) {
+      throw new ApiClientError('invalid-response', 'The tool activity endpoint returned an invalid activity entry.')
+    }
+    return { timestamp: entry.timestamp, tool: entry.tool, ...(typeof entry.actionClass === 'string' ? { actionClass: entry.actionClass as ToolActivityEntry['actionClass'] } : {}), outcome: entry.outcome, ...(typeof entry.errorKind === 'string' ? { errorKind: entry.errorKind as ToolActivityEntry['errorKind'] } : {}) }
+  })
+  return { entries }
 }
 
 function parseEgress(value: unknown): EgressSnapshot {
@@ -257,6 +281,9 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
     },
     async getTools() {
       return parseTools(await request('/api/v1/tools'))
+    },
+    async getToolActivity() {
+      return parseToolActivity(await request('/api/v1/tool-activity'))
     },
     async getEgress() {
       return parseEgress(await request('/api/v1/egress'))

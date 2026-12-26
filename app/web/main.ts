@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolSummary } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -53,6 +53,7 @@ let capabilities: CapabilitySnapshot | undefined
 let capabilityDetail = 'Checking active-profile capabilities.'
 let providers: string[] | undefined
 let tools: ToolSummary[] | undefined
+let toolActivity: ToolActivityEntry[] | undefined
 let egress: EgressSnapshot | undefined
 let budgets: BudgetSnapshot | undefined
 let doctor: DoctorSnapshot | undefined
@@ -128,7 +129,13 @@ function renderTools(): string {
     return `<section class="page-intro"><p class="eyebrow">HARNESS / TOOLS</p><h2>Tool catalog</h2><p class="muted">Read-only inventory of tools registered in the active profile.</p></section><section class="empty-state"><h3>${health === 'checking' ? 'Loading tool catalog' : 'Tool catalog unavailable'}</h3><p>${message} No tool execution is available from this page.</p></section>`
   }
   const entries = tools.map((tool) => `<article class="tool-card"><div class="tool-card-heading"><h3>${escapeHtml(tool.name)}</h3><span class="pill">${escapeHtml(tool.actionClass)}</span></div><p>${escapeHtml(tool.description)}</p></article>`).join('')
-  return `<section class="page-intro"><p class="eyebrow">HARNESS / TOOLS</p><h2>Tool catalog</h2><p class="muted">Read-only inventory of ${tools.length} registered tools in the active profile. Tool execution is not exposed by the browser API.</p></section><section class="tool-grid">${entries || '<div class="empty-state"><h3>No tools registered</h3><p>The active profile did not register any tools.</p></div>'}</section>`
+  const activityRows = toolActivity?.map((entry) => `<article class="tool-card"><div class="tool-card-heading"><h3>${escapeHtml(entry.tool)}</h3><span class="pill">${escapeHtml(entry.outcome)}</span></div><p>${escapeHtml(entry.actionClass ?? 'unclassified')} · ${escapeHtml(entry.timestamp)}</p>${entry.errorKind ? `<small>${escapeHtml(entry.errorKind)}</small>` : ''}</article>`).join('') ?? ''
+  const activitySection = !capabilities?.routes.toolActivity
+    ? '<section class="notice"><strong>Recent activity unavailable</strong><p>This active profile does not expose a tool activity route.</p></section>'
+    : toolActivity === undefined
+      ? '<section class="notice"><strong>Recent activity unavailable</strong><p>The local API did not return a valid metadata snapshot. Refresh the UI to retry.</p></section>'
+      : `<section class="activity-panel"><div class="section-heading"><div><p class="eyebrow">OBSERVE / RECENT</p><h3>Recent tool activity</h3></div><span class="pill">Process-local · metadata only</span></div><p class="muted">Most recent completed calls. Inputs, outputs, session IDs, and approval payloads are not exposed. Refresh to update this snapshot.</p><div class="tool-grid">${activityRows || '<div class="empty-state"><h3>No tool calls recorded</h3><p>Activity appears after a tool call completes in this process.</p></div>'}</div></section>`
+  return `<section class="page-intro"><p class="eyebrow">HARNESS / TOOLS</p><h2>Tool catalog</h2><p class="muted">Read-only inventory of ${tools.length} registered tools in the active profile. Tool execution is not exposed by the browser API.</p></section><section class="tool-grid">${entries || '<div class="empty-state"><h3>No tools registered</h3><p>The active profile did not register any tools.</p></div>'}</section>${activitySection}`
 }
 
 function renderSetup(): string {
@@ -335,11 +342,12 @@ async function checkHealth(): Promise<void> {
 
   const providerCheck = api.getProviders().then((snapshot) => { providers = snapshot.providers; }).catch(() => { providers = undefined; });
   const toolCheck = api.getTools().then((snapshot) => { tools = snapshot.tools; }).catch(() => { tools = undefined; });
+  const toolActivityCheck = api.getToolActivity().then((snapshot) => { toolActivity = snapshot.entries; }).catch(() => { toolActivity = undefined; });
   const egressCheck = api.getEgress().then((snapshot) => { egress = snapshot; }).catch(() => { egress = undefined; });
   const budgetCheck = api.getBudgets().then((snapshot) => { budgets = snapshot; }).catch(() => { budgets = undefined; });
   const doctorCheck = api.getDoctor().then((snapshot) => { doctor = snapshot; }).catch(() => { doctor = undefined; });
 
-  await Promise.all([healthCheck, capabilityCheck, providerCheck, toolCheck, egressCheck, budgetCheck, providerSetupCheck, doctorCheck]);
+  await Promise.all([healthCheck, capabilityCheck, providerCheck, toolCheck, toolActivityCheck, egressCheck, budgetCheck, providerSetupCheck, doctorCheck]);
   render();
 }
 
