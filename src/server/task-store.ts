@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions, type SQLiteMigration } from '../util/sqlite.js'
-import { BUDGET_RESERVATION_MIGRATIONS } from '../bundles/app-core/budgets.js'
+import { UI_STATE_MIGRATIONS } from './ui-state-migrations.js'
 
 export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
 
@@ -46,34 +46,7 @@ export class TaskConflictError extends TaskStoreError {
   override name = 'TaskConflictError'
 }
 
-const TASK_MIGRATIONS: readonly SQLiteMigration[] = [
-  ...BUDGET_RESERVATION_MIGRATIONS,
-  {
-    version: 9,
-    id: 'durable-ui-tasks',
-    sql: `
-      CREATE TABLE ui_tasks (
-        task_id TEXT PRIMARY KEY,
-        project_id TEXT NOT NULL,
-        session_id TEXT NOT NULL,
-        idempotency_key TEXT NOT NULL,
-        request_hash TEXT NOT NULL,
-        status TEXT NOT NULL CHECK (status IN ('queued','running','cancel_requested','completed','failed','cancelled','interrupted')),
-        prompt TEXT NOT NULL,
-        provider TEXT,
-        model TEXT,
-        result TEXT,
-        error TEXT,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        version INTEGER NOT NULL CHECK (version > 0),
-        UNIQUE (project_id, idempotency_key)
-      );
-      CREATE INDEX ui_tasks_project_created ON ui_tasks (project_id, created_at DESC, task_id DESC);
-      CREATE INDEX ui_tasks_active ON ui_tasks (project_id, status, updated_at);
-    `,
-  },
-]
+const TASK_MIGRATIONS = UI_STATE_MIGRATIONS
 
 const TRANSITIONS: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   queued: ['running', 'cancelled', 'interrupted'],
