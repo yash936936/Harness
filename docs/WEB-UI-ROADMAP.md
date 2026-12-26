@@ -1,10 +1,10 @@
 # Harness UI implementation roadmap
 
-Date: 2026-12-25
+Date: 2026-12-26
 Branch: `feat/ui-phases-2-4-secure-api`
 Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts merged; browser acceptance remains pending. Phase 2 transport and API integration are in progress. Phase 3 diagnostics are partially implemented; session list and event paging remain pending until storage reads are bounded. Phase 4 OpenAI/OpenRouter setup and model consent are partially implemented; sandbox consent remains blocked on an active-profile sandbox service.
 
-## Execution loop ledger — 2026-12-25
+## Execution loop ledger — 2026-12-26
 
 | Loop ID | Goal and acceptance criteria | Dependencies | Risk | Status | Evidence and exact blocker |
 |---|---|---|---|---|---|
@@ -13,8 +13,8 @@ Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts mer
 | UI-P3-SESSIONS | Add bounded session discovery and event paging without exposing payloads or scanning unbounded history. | Session-log storage/index changes. | P2 | Blocked | `SessionLog.list()` materializes all IDs and file-backed `readRange()` scans from the beginning. A page-size cap does not bound I/O. Requires indexed/offset reads and bounded enumeration before an API route can be added. |
 | UI-P3-SANDBOX | Expose sandbox provider status and separate project sandbox-egress consent/host allowlist. | Active-profile sandbox provider and separate consent owner. | P1 | Blocked | The coding profile has no registered sandbox provider/consent owner for this UI path. D-117/D-118 require separate model and sandbox destinations. Do not reuse model egress. |
 | UI-P4-PROVIDER | Add supported remote provider setup, one-off test, project-scoped credentials, separate binding/model consent, safe revoke/delete/regrant, and failure recovery. | UI-P2-API; existing credential store, provider adapter, EgressPolicy. | P1 | In progress | OpenAI/OpenRouter setup, project key namespace, TTL, fail-closed rollback/revocation, consent renewal, and race tests are implemented on PR #230. CI pending; integrated provider setup route tests have been added. Append-only provider setup audit implementation is present; verification remains pending. |
-| UI-VERIFY | Verify types, lint, focused/full tests, docs drift, security, and supported OS/Node matrix. | All implementation loops. | P1 | In progress | GitHub Actions only under D-117. Current PR-head run is queued; no pass is claimed. No local commands were run. |
-| UI-BROWSER | Verify routes, refresh, keyboard/focus, reduced motion, responsive layout, screen reader, and visual behavior in a real browser. | UI-P2-API and a verified preview/browser environment. | P2 | Pending | Explicitly kept pending by owner instruction. Browser Use previously returned insufficient credits. The current PR-head Vercel status is rate-limited with a 24-hour retry window. No browser or assistive-technology acceptance is claimed. |
+| UI-VERIFY | Verify types, lint, focused/full tests, docs drift, security, and supported OS/Node matrix. | All implementation loops. | P1 | In progress | GitHub Actions only under D-117. PR-head run #51983458006 for commit a56bb14d6068bf6869d18245d6f4802fd42e6059 is pending; no pass is claimed. No local commands were run. |
+| UI-BROWSER | Verify routes, refresh, keyboard/focus, reduced motion, responsive layout, screen reader, and visual behavior in a real browser. | UI-P2-API and a verified preview/browser environment. | P2 | Pending | Explicitly kept pending by owner instruction. The PR-head Vercel deployment status completed successfully for commit a56bb14d6068bf6869d18245d6f4802fd42e6059. This confirms deployment completion only, not page behavior. Browser and assistive-technology acceptance remain pending by owner instruction; no browser verification was attempted. |
 
 ## Product boundary
 
