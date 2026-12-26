@@ -1,0 +1,52 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Context } from 'cordis'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SQLiteSessionIndexStore } from '../src/server/session-index-store.js'
+import { createSessionMutationRoutes, createSessionReadRoutes } from '../src/server/session-routes.js'
+
+const dirs: string[] = []
+const temp = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'harness-session-routes-'))
+  dirs.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+describe('session API routes', () => {
+  it('serves indexed session details and bounded event pages', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    await store.append('project-a', { sessionId: 'session-a', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {}, actor: 'ui-task' }, { taskId: 'task-a' })
+    await store.append('project-a', { sessionId: 'session-a', seq: 2, ts: '2026-12-27T10:00:01.000Z', type: 'tool.call', data: {}, actor: 'agent' }, { name: 'write_file' })
+    const routes = createSessionReadRoutes(store, 'project-a')
+    await expect(routes['/api/v1/sessions']!({ request: { method: 'GET', path: '/api/v1/sessions', query: { limit: '10' } } }))
+      .resolves.toMatchObject({ items: [{ sessionId: 'session-a', eventCount: 2 }] })
+    await expect(routes['/api/v1/sessions/detail']!({ request: { method: 'GET', path: '/api/v1/sessions/detail', query: { sessionId: 'session-a' } } }))
+      .resolves.toMatchObject({ session: { sessionId: 'session-a', lastSeq: 2 } })
+    await expect(routes['/api/v1/sessions/events']!({ request: { method: 'GET', path: '/api/v1/sessions/events', query: { sessionId: 'session-a', limit: '1' } } }))
+      .resolves.toMatchObject({ items: [{ seq: 1, type: 'task.started' }], nextAfterSeq: 1 })
+  })
+
+  it('creates a new indexed branch from a validated source sequence', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    await store.append('project-a', { sessionId: 'session-a', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }, {})
+    const ctx = {
+      log: {
+        fork: async (sourceId: string, atSeq?: number) => {
+          const newId = 'fork-session'
+          await store.append('project-a', { sessionId: newId, seq: 1, ts: '2026-12-27T10:01:00.000Z', type: 'session.fork', data: { fromSession: sourceId, atSeq } }, { fromSession: sourceId, atSeq: atSeq ?? 1 })
+          return newId
+        },
+      },
+    } as unknown as Context
+    const routes = createSessionMutationRoutes(ctx, store, 'project-a')
+    const route = routes['/api/v1/sessions/fork']!
+    expect(route.validate({ sessionId: 'session-a', atSeq: 1 })).toBe(true)
+    expect(route.validate({ sessionId: 'session-a', atSeq: '1' })).toBe(false)
+    await expect(route.handle({ request: { method: 'POST', path: '/api/v1/sessions/fork', body: { sessionId: 'session-a', atSeq: 1 } } }))
+      .resolves.toMatchObject({ sessionId: 'fork-session', forkedFrom: 'session-a', atSeq: 1, session: { sessionId: 'fork-session' } })
+  })
+})
