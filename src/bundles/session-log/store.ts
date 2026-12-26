@@ -246,7 +246,7 @@ export class JsonlStore implements SessionStore {
     return { byteOffset, nextByteOffset }
   }
 
-  async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number): Promise<SessionEvent[]> {
+  async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number, maxBytes?: number): Promise<SessionEvent[]> {
     if (!Number.isSafeInteger(fromSeq) || !Number.isSafeInteger(toSeq) || fromSeq < 1 || toSeq < fromSeq) {
       throw new Error(`session log ${sessionId}: invalid sequence range ${fromSeq}..${toSeq}`)
     }
@@ -254,7 +254,7 @@ export class JsonlStore implements SessionStore {
     let pending: { line: string; lineNumber: number } | undefined
     let lineNumber = 0
     try {
-      for await (const item of readTextLinesNoFollow(this.file(sessionId), byteOffset === undefined ? {} : { startOffset: byteOffset })) {
+      for await (const item of readTextLinesNoFollow(this.file(sessionId), { ...(byteOffset === undefined ? {} : { startOffset: byteOffset }), ...(maxBytes === undefined ? {} : { maxBytes }) })) {
         lineNumber++
         if (!item.line.trim()) continue
         if (pending) {
