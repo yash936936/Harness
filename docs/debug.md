@@ -2585,3 +2585,29 @@ Run #51999584227 found one TypeScript error in evaluation readiness parsing beca
 
 Review found that startup-time denial of every approval owned by a different process could invalidate a still-active Harness UI process sharing the same project database. Removed that cross-process invalidation method and its startup call. Pending approval inbox reads remain owner-scoped, so a new process cannot act on an old process's waiter. The durable expiry sweep expires stale rows when their configured approval TTL elapses, after which they appear in terminal history. This avoids cross-process interference without allowing a new process to approve an orphaned waiter.
 
+## DBG-197 — project UI ownership and task worker shutdown — 2026-12-27
+
+**Severity:** P1 concurrency and lifecycle safety  
+**Status:** Implemented in source and regression tests; current-head CI pending.
+
+The local UI previously recovered every project task at startup and could tear down its session projection/profile while a task worker still ran. Added a project-scoped advisory UI-instance lock before recovery, using the existing cross-process file-lock primitive. This limits the browser UI to one active instance per project while leaving other Harness process types unchanged. Task intake now closes before API teardown; in-flight creation requests are drained, active task controllers are aborted, and tracked workers are awaited before the event listener and profile are disposed. The task mutation route has a shutdown intake guard and regression coverage. Approval ownership remains process-scoped; no startup sweep invalidates another live owner's pending decisions. Existing pending approvals continue to expire through their configured TTL, preserving DBG-196.
+
+**Validation boundary:** Source and tests are committed on PR #234. No host commands were run. GitHub Actions on the current PR head must pass before this finding is verified. Cross-process UI lock behavior still requires CI/system test evidence.
+
+## DBG-198 — bound the indexed session projection and use source sequence for fork limits — 2026-12-27
+
+**Severity:** P2 resource and pagination correctness  
+**Status:** Implemented in source and regression tests; current-head CI pending.
+
+The project SQLite session index previously retained every event and could grow with the full session log. Added retention limits of 1,000 indexed events per session, 20,000 events per project, and 5,000 session catalog rows per project. Empty session catalog rows are removed when global event retention removes their final indexed event. Event pages return the retained-history boundary; the JSONL log remains authoritative and is not deleted. Session detail reads the public SessionLog resume cursor for the actual source sequence so the 5,000-event fork control does not rely on a partially populated index. Tests cover pruning metadata and a source log whose sequence exceeds the index's known prefix.
+
+**Validation boundary:** Focused tests are committed; no local test command was run. CI must verify SQLite behavior and cross-platform compatibility.
+
+## DBG-199 — preserve loaded pages and disclose response clipping — 2026-12-27
+
+**Severity:** P2 UI state and API integrity  
+**Status:** Implemented in source and regression tests; current-head CI pending.
+
+Background polling previously replaced loaded task/session timeline pages with page one and could discard older list/history pages. Polling now merges fresh first-page records with already loaded pages, preserves continuation cursors, and only polls timeline tails once older pages have been exhausted. A locally resolved approval is removed from the pending inbox. The local API sanitizer caps strings at 4,096 characters and arrays at 100 entries; task and project text DTOs now return explicit truncation flags, while evaluation readiness returns 100 label details plus complete aggregate counts and an explicit sample-truncated flag. Memory explorer filters now cover the supported session, agent, task, outcome, and date dimensions.
+
+**Validation boundary:** Added API/client and route regression coverage for task/project clipping, evaluation label sample bounds, and memory filter serialization. Browser interaction and accessibility acceptance remain deferred. Full CI is pending.
