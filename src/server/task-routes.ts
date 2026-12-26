@@ -212,6 +212,7 @@ export function createTaskMutationRoutes(
   projectId: string,
   controllers: Map<string, AbortController>,
   sessions: SQLiteSessionIndexStore,
+  activeRuns: Set<Promise<void>> = new Set(),
 ): Readonly<Record<string, LocalApiMutationRoute>> {
   const run = async (task: TaskRecord): Promise<void> => {
     const controller = new AbortController()
@@ -315,7 +316,11 @@ export function createTaskMutationRoutes(
             ...(body.provider ? { provider: body.provider } : {}),
             ...(body.model ? { model: body.model } : {}),
           })
-          if (created.created) void run(created.task).catch(() => undefined)
+          if (created.created) {
+            const execution = run(created.task)
+            activeRuns.add(execution)
+            void execution.then(() => activeRuns.delete(execution), () => activeRuns.delete(execution))
+          }
           return { task: dto(created.task), created: created.created }
         } catch (error) { return mapStoreError(error) }
       },
