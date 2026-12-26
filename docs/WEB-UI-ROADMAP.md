@@ -208,3 +208,25 @@ Baseline: follow-on branch `feat/ui-phases-5-6-memory-current` is based on lates
 - Do not claim task/approval durability until the existing per-project SQLite database and policy owner provide tested persistence/CAS.
 - Browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel acceptance remain pending by owner instruction.
 
+## User-requested complete UI implementation — execution ledger (2026-12-27)
+
+Baseline: PR #233 head `c7d15018a5543a7c11ab23ac20257adfa51a31fd`, based on PR #230 head `16e191c8be966658050823fd3645697189703e90`. This task branch is `feat/ui-phase5-task-approval-api`, created from the PR #233 head. The PR #230 and #233 dependency PRs remain draft and unmerged.
+
+Acceptance: every enabled UI control calls a bounded, typed, same-origin API backed by the active profile; durable operations use project-local SQLite and preserve idempotency, audit, authorization, and fail-closed behavior; unsupported capabilities remain explicitly unavailable; all relevant CI gates pass. Browser and Vercel acceptance remain deferred until implementation work is complete.
+
+| Loop ID | Goal and acceptance criteria | Dependencies | Risk | Status | Evidence and exact blocker |
+|---|---|---|---|---|---|
+| UI-COMP-00 | Reconcile script.md, current branch/PR dependency chain, decisions, active roadmap, and scope. | Existing UI PRs. | P1 | passed | Read `context.md`, `AGENTS.md`, `prompt.md`, `docs/STATE.md`, `docs/status.md`, `docs/decisions.md`, `docs/FAILURE-LEDGER.md`, `docs/logs/events.jsonl`, `docs/phases.md`, `docs/BUILD-PLAN.md`, `docs/script.md`, UI roadmap/architecture, policy, task/session/memory sources. PR #230 and #233 are open drafts; PR #233 CI #51991121728 passed all mandatory jobs. |
+| UI-COMP-01 | Durable task store: project-scoped SQLite records, idempotent creation, bounded pagination, legal lifecycle transitions, cancellation race safety, restart recovery. | SQLiteDatabase; active coding profile. | P1 | in progress | No general task store or task HTTP API exists. Orchestrator and AgentLoop exist; session logs are append-only. |
+| UI-COMP-02 | Persistent policy approval inbox: immutable request snapshots, expiry, compare-and-set resolution, actor attribution, append-only audit, restart-safe denial of stale pending work. | UI-COMP-01; PolicyGates. | P1 | pending | Current PolicyGates uses process-local `pendingMap`; no durable approval store or UI decision route exists. Must preserve hard denials and timeout-deny behavior. |
+| UI-COMP-03 | Task and approval API/client/UI: create, list, detail, timeline, cancel, approve/deny, loading/error/empty states. | UI-COMP-01/02. | P1 | pending | Existing Tasks and Approvals pages explicitly report APIs as unavailable. |
+| UI-COMP-04 | Bounded sessions: indexed enumeration, event cursor paging, details, safe resume/fork. | Session-log storage redesign. | P1 | pending | Existing `list()` materializes all IDs; file-backed range reads still scan the file; `fork()` materializes the full source. |
+| UI-COMP-05 | Memory explorer completion: episodes, scoped semantic search only if configured, provenance, compaction state/failures. | Existing episodic API; optional embeddings/vector store. | P2 | pending | Episodic pages exist; semantic search is not configured by the UI profile. |
+| UI-COMP-06 | Projects and governed retrieval/file views. | Bounded project/file service APIs and path policy. | P1 | pending | No project UI API currently exists; do not expose filesystem access directly to the browser. |
+| UI-COMP-07 | Workspace lifecycle and transfer UI only after provider/runtime transfer capabilities are accepted. | D-118 workspace runtime, transfer, conflict-safe apply, policy. | P1 | blocked | No complete byte transfer/result synchronization or live Vercel acceptance. Keep `COMMAND_TOOL` disabled. |
+| UI-COMP-08 | Evaluation run history and provenance-safe scoring; settings for provider, budgets, consent, diagnostics. | EvalRunner read API; existing setup/diagnostic APIs. | P2 | pending | Provider setup and diagnostics exist; evaluation/settings mutations do not. D-109 scoring gates remain binding. |
+| UI-COMP-09 | Final debug, full CI, docs reconciliation, PR review. | All implementation loops. | P1 | pending | GitHub Actions only for repository checks. No host commands. |
+| UI-COMP-10 | Browser, accessibility, responsive and Vercel acceptance. | Implementation and CI complete; owner-authorized environment. | P2 | deferred | Explicitly kept until last. Deployment readiness is not browser acceptance. |
+
+Non-goals and safety: no host command execution, Docker/WSL/Crabbox, no permissive CORS/LAN binding, no arbitrary tool-execution API, no model/sandbox egress consent reuse, no mock success states, no enabling `COMMAND_TOOL`, and no claim of live Vercel acceptance.
+
