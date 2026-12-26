@@ -383,9 +383,9 @@ async function refreshTasks(cursor?: string): Promise<void> {
   } finally {
     taskLoading = false
     render()
-    if (current === 'tasks' && tasks?.some((task) => ['queued', 'running', 'cancel_requested'].includes(task.status))) {
+    if (current === 'tasks') {
       if (taskPollTimer !== undefined) window.clearTimeout(taskPollTimer)
-      taskPollTimer = window.setTimeout(() => { taskPollTimer = undefined; void refreshTasks() }, 1_500)
+      taskPollTimer = window.setTimeout(() => { taskPollTimer = undefined; void refreshTasks() }, 2_000)
     } else if (taskPollTimer !== undefined) { window.clearTimeout(taskPollTimer); taskPollTimer = undefined; }
   }
 }
@@ -473,7 +473,7 @@ async function refreshApprovals(cursor?: string): Promise<void> {
   } finally {
     approvalLoading = false
     render()
-    if (current === 'approvals' && approvals?.length) {
+    if (current === 'approvals') {
       if (approvalPollTimer !== undefined) window.clearTimeout(approvalPollTimer)
       approvalPollTimer = window.setTimeout(() => { approvalPollTimer = undefined; void refreshApprovals() }, 1_500)
     } else if (approvalPollTimer !== undefined) { window.clearTimeout(approvalPollTimer); approvalPollTimer = undefined; }
