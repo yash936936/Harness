@@ -56,8 +56,12 @@ export function createSessionMutationRoutes(ctx: Context, store: SQLiteSessionIn
   const fork = async (sourceId: string, atSeq?: number) => {
     const source = await store.get(projectId, sourceId)
     if (!source) throw new LocalApiRouteError(404, 'not_found', 'source session was not found')
-    const resumed = await ctx.log.resume(sourceId)
-    const cut = atSeq ?? (resumed.nextSeq - 1)
+    const reconciled = await reconcileSessionIndex(ctx, store, projectId, sourceId)
+    const checkpoint = await store.getCheckpoint(projectId, sourceId)
+    if (!checkpoint) throw new LocalApiRouteError(409, 'conflict', 'source session index is not ready for a bounded fork')
+    if (atSeq === undefined && reconciled === 1_000) throw new LocalApiRouteError(409, 'conflict', 'source session index is still catching up; retry after the next indexed page')
+    const cut = atSeq ?? checkpoint.lastSeq
+    if (cut > checkpoint.lastSeq) throw new LocalApiRouteError(409, 'conflict', 'requested fork sequence is not indexed yet')
     try {
       const newSessionId = await ctx.log.fork(sourceId, cut)
       await reconcileSessionIndex(ctx, store, projectId, newSessionId)
