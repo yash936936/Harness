@@ -50,7 +50,7 @@ describe('FileProviderSetupAudit', () => {
     const { path } = await fixture()
     const audit = new FileProviderSetupAudit(path)
     await import('node:fs/promises').then(({ mkdir }) => mkdir(dirname(path), { recursive: true }))
-    await writeFile(path, '{"version":1')
+    await writeFile(path, '{"version":1', { mode: 0o600 })
     await expect(audit.append({ action: 'delete', phase: 'started' })).rejects.toThrow(/incomplete final record/)
     expect(await readFile(path, 'utf8')).toBe('{"version":1')
   })
@@ -67,7 +67,7 @@ describe('FileProviderSetupAudit', () => {
       await expect(audit.append({ action: 'delete', phase: 'started' })).rejects.toThrow()
       await rm(path)
     }
-    await writeFile(path, Buffer.alloc(8 * 1024 * 1024))
+    await writeFile(path, Buffer.alloc(8 * 1024 * 1024), { mode: 0o600 })
     await expect(audit.append({ action: 'delete', phase: 'started' })).rejects.toThrow(/8 MiB limit/)
   })
 })
