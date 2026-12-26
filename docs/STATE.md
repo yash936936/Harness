@@ -244,3 +244,17 @@ Resolved the six inline review findings with source/documentation changes: singl
 ## 2026-12-27 shutdown and retention hardening
 
 Task intake now closes before API teardown; in-flight task creation requests are drained before active workers are aborted and awaited. Session indexing is capped at 1,000 events per session, 20,000 events per project, and 5,000 catalog entries per project. When global retention removes every event for an old session, its empty catalog row is removed. The source JSONL log remains authoritative. Current-head CI remains pending.
+
+## 2026-12-27 script.md execution ledger update
+
+- UI-P5-TASK-APPROVAL: source implementation and focused regression coverage complete; current-head full CI pending.
+- UI-P6-SESSION-INDEX: bounded catalog/event projection and source-sequence fork limits implemented; current-head full CI pending.
+- UI-P6-MEMORY-FILTERS: supported filters, provenance and pagination implemented; current-head full CI pending.
+- UI-P7-PROJECTS: governed file listing/search and explicit response truncation implemented; current-head full CI pending.
+- UI-P7-WORKSPACES: read-only lifecycle/snapshot metadata implemented; provider transfer/restore/apply blocked by D-118 acceptance requirements.
+- UI-P8-EVALUATION: human-label/session readiness implemented; scorer output and durable run history remain unavailable/blocked by D-109 and current EvalRunner persistence capabilities.
+- UI-P8-SETTINGS: read-only runtime/security overview and existing Setup mutations integrated; current-head full CI pending.
+- UI-REVIEW-FIXES: single-instance UI ownership, task intake/drain, bounded session index, polling-page preservation, response truncation, and local API guide corrected. Six review threads resolved. CI pending.
+- UI-BROWSER-ACCEPTANCE: deferred by explicit owner instruction until implementation and CI finish.
+- UI-VERCEL-ACCEPTANCE: deferred until the final stage and owner egress authorization. The observed Vercel status is build-rate-limit failure, not acceptance.
+- Structured docs/logs/events.jsonl updates were not run because the required scripts/events/log-event.mjs cannot be executed in the available authorized environment; no host command runner was used. This documentation limitation remains open for the next authorized remote execution workflow.
