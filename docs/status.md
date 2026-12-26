@@ -1,3 +1,15 @@
+## 2026-12-27 Harness UI Phases 5–8 implementation continuation
+
+- Active branch/PR: `feat/ui-phase5-task-approval-api`, PR #234, stacked on PR #233 (memory) and PR #230 (secure local API). PR #230 and #233 remain drafts and all three PRs remain unmerged.
+- Phase 5 source implementation: durable project-scoped task store, idempotent creation, versioned lifecycle and race-safe cancellation, interrupted recovery, bounded timeline, policy-owned persistent approvals, expiry/CAS/audit, and task/approval screens.
+- Phase 6 source implementation: indexed session catalog, bounded event pages, detail and fork/continue, filtered memory explorer and provenance. Session recovery now uses persisted JSONL byte offsets, newline-boundary validation, and a 1,000-event/4 MiB per-batch ceiling. Unsupported stores and legacy rows without checkpoints fail closed; no full-history fallback is allowed. Existing JSONL sessions are not automatically cataloged.
+- Phase 7 source implementation: governed project metadata, bounded file listing and code search, read-only workspace lifecycle/lease/fencing/snapshot metadata. Transfer, restore, conflict resolution and atomic apply remain blocked on accepted provider capabilities and owner-run evidence.
+- Phase 8 source implementation: evaluation readiness and read-only settings. Scoring remains blocked by D-109/D-117; durable evaluation run history is unavailable in the active EvalRunner profile. Semantic memory search remains unavailable without configured embeddings.
+- Review corrections and documentation updates include strict bounded session recovery, fail-closed range reads, accurate UI roadmap phase statuses, local API/session-log component limits, and current state records.
+- CI run #52006542379 was cancelled when additional source/doc commits superseded its tested SHA. A fresh full CI pass is required on the latest PR head. The Vercel check reports a build-rate-limit failure; it is not live acceptance. Browser, keyboard, screen-reader, responsive/visual, and live Vercel acceptance remain deferred per owner instruction. No host commands or local tests were run.
+
+---
+
 ## 2026-12-26 Harness UI Phases 2 to 4 execution, current
 
 - Main baseline: `01ba55b7d0792e59adf3734d82b45720c1c9cb57`; post-merge main CI run #1780 passed. Work remains on draft PR #230, branch `feat/ui-phases-2-4-secure-api`.
