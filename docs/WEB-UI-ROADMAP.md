@@ -247,3 +247,18 @@ Non-goals and safety: no host command execution, Docker/WSL/Crabbox, no permissi
 
 The current branch adds migrations 9–12 to the canonical per-project SQLite migration ledger. Task, approval, session-index, budget, rate-limit, workspace, and snapshot stores now share the same migration sequence. This is required to avoid a database being advanced by one store and rejected by another.
 
+## 2026-12-27 follow-up UI completion pass
+
+This section supersedes the earlier UI-COMP status table above for the current implementation branch. The earlier table records the pre-implementation audit state and is retained as historical context, not as the current code status.
+
+- UI-COMP-01/02/03 and UI-P5-TASKS/UI-P5-APPROVALS: implemented in source with durable task/approval stores, governed routes, typed clients, task and approval screens, cancellation, history, and bounded timelines. Current-branch CI is required before calling them verified.
+- UI-COMP-04/UI-P6-SESSIONS: indexed session catalog, bounded safe event pages, detail, resume and fork are implemented. Existing JSONL sessions are not automatically backfilled. Fork materialization remains capped at 5,000 events.
+- UI-COMP-05/UI-P6-MEMORY: memory explorer now includes supported filters for session ID, agent ID, task, outcome and date range, preserves provenance, and paginates with the existing bounded cursor. Semantic/vector search is not configured and is not represented as available. Compaction status remains process-local.
+- UI-COMP-06/UI-P7-PROJECTS: current project metadata, bounded file listing and code search use fixed read-only retrieval tools. No arbitrary filesystem or shell route is exposed.
+- UI-COMP-07/UI-P7-WORKSPACES: read-only workspace session, lease/fencing and snapshot metadata views are implemented. Provider transfer, restore, conflict resolution, cleanup and atomic apply remain blocked pending accepted provider capabilities and owner-run evidence.
+- UI-COMP-08/UI-P8-EVAL/UI-P8-SETTINGS: evaluation readiness checks owner labels and genuine session references; scoring and scorer output remain disabled under D-109/D-117. The Settings page is a read-only runtime/security overview and links to the existing Setup flow for provider and consent changes. EvalRunner has no durable run-history store/API in this profile, so run history and score detail are not fabricated.
+- Overview now reports Projects and Workspaces and no longer describes the implemented session/workspace surfaces as unavailable.
+- UI-COMP-09: full current-head CI and documentation reconciliation remain in progress. No host commands were run.
+- UI-COMP-10: browser, keyboard/focus/screen-reader, responsive visual and live Vercel acceptance remain deferred until implementation and full CI finish, per owner instruction. A Vercel commit status reported a build-rate-limit failure; this is not browser acceptance and does not prove the UI is deployed.
+
+Verification added in this pass: typed API-client coverage for memory filter query serialization; existing memory-route tests cover filter parsing, cursor bounds, provenance and invalid date ranges. The current GitHub Actions CI run must be checked against the latest PR head; no result from an earlier commit is transferable.
