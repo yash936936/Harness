@@ -122,7 +122,7 @@ export async function reconcileSessionIndex(
   projectId: string,
   sessionId: string,
   maxEvents = 1_000,
- ): Promise<number> {
+): Promise<number> {
   if (!Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 1_000) throw new RangeError('session index reconciliation batch must be from 1 to 1000')
   const checkpoint = await store.getCheckpoint(projectId, sessionId)
   if (checkpoint && checkpoint.nextByteOffset === undefined) {
