@@ -44,3 +44,5 @@ The `harness ui` CLI command boots the coding profile once, serves the built `di
 
 ---
 **Next:** Return to [`context.md`](../../context.md).
+
+- The UI-instance lock serializes browser UI ownership per project. It does not change the shared SQLite architecture for other Harness process types. Pending approvals remain owner-scoped; startup does not invalidate another live owner's pending decisions, and stale approvals expire through their configured TTL.
