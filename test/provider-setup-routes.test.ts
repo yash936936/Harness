@@ -43,7 +43,7 @@ async function fixture(options: { failSecondCredentialWrite?: boolean } = {}) {
     egress,
     audit,
     createId: () => 't'.repeat(32),
-    createProvider: () => ({ egress: { host: 'api.openai.com', remote: true }, complete: async () => ({}) } as LLMProvider),
+    createProvider: () => ({ egress: { host: 'api.openai.com', remote: true }, complete: async () => ({}) } as unknown as LLMProvider),
     testConnection: async () => connectionResult,
   })
   const server = new LocalApiServer({
