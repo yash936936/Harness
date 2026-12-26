@@ -51,6 +51,41 @@ describe('LocalApiServer', () => {
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: { code: 'conflict', message: 'a provider setup is already saved' } })
   })
+  it('passes bounded query parameters to read routes and rejects duplicate or oversized values', async () => {
+    const { origin } = await start({
+      readRoutes: {
+        '/api/v1/page': ({ request }) => ({ query: request.query ?? {} }),
+      },
+    })
+    const page = await fetch(`${origin}/api/v1/page?limit=25&cursor=abc`)
+    expect(page.status).toBe(200)
+    expect(await page.json()).toEqual({ data: { query: { limit: '25', cursor: 'abc' } } })
+
+    const duplicate = await fetch(`${origin}/api/v1/page?limit=25&limit=50`)
+    expect(duplicate.status).toBe(400)
+    expect(await duplicate.json()).toMatchObject({ error: { code: 'invalid_request' } })
+
+    const oversized = await fetch(`${origin}/api/v1/page?cursor=${'x'.repeat(2_100)}`)
+    expect(oversized.status).toBe(400)
+  })
+
+  it('keeps query parameters disabled on built-in and mutation routes', async () => {
+    const { origin } = await start({
+      readRoutes: { '/api/v1/read': () => ({ ok: true }) },
+      mutationRoutes: { '/api/v1/write': { validate: () => true, handle: () => ({ ok: true }) } },
+    })
+    expect((await fetch(`${origin}/api/v1/health?extra=1`)).status).toBe(400)
+    expect((await fetch(`${origin}/api/v1/read?x=1&x=2`)).status).toBe(400)
+    const session = await fetch(`${origin}/api/v1/session`, { headers: { origin } })
+    const { token } = await session.json() as { token: string }
+    const mutation = await fetch(`${origin}/api/v1/write?x=1`, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json', 'x-harness-session': token },
+      body: '{}',
+    })
+    expect(mutation.status).toBe(400)
+  })
+
   it('binds only to IPv4 loopback and reports health without CORS headers', async () => {
     const { address, origin } = await start()
     expect(address.host).toBe('127.0.0.1')
