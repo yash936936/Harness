@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions } from '../util/sqlite.js'
-import { UI_STATE_MIGRATIONS } from './ui-state-migrations.js'
+import { BUDGET_RESERVATION_MIGRATIONS } from '../bundles/app-core/budgets.js'
 
 export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
 
@@ -59,7 +59,7 @@ export class TaskConflictError extends TaskStoreError {
   override name = 'TaskConflictError'
 }
 
-const TASK_MIGRATIONS = UI_STATE_MIGRATIONS
+const TASK_MIGRATIONS = BUDGET_RESERVATION_MIGRATIONS
 
 const TRANSITIONS: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   queued: ['running', 'cancelled', 'interrupted'],
