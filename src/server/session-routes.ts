@@ -40,7 +40,9 @@ export function createSessionReadRoutes(ctx: Context, store: SQLiteSessionIndexS
       await reconcileSessionIndex(ctx, store, projectId, id)
       const session = await store.get(projectId, id)
       if (!session) throw new LocalApiRouteError(404, 'not_found', 'session was not found')
-      return { session }
+      const source = await ctx.log.resume(id)
+      const sourceLastSeq = source.nextSeq - 1
+      return { session: { ...session, lastSeq: sourceLastSeq, eventCount: sourceLastSeq } }
     },
     '/api/v1/sessions/events': async ({ request }) => {
       const query = eventQuery(request.query)
