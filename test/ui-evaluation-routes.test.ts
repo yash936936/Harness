@@ -34,7 +34,7 @@ describe('evaluation readiness route', () => {
       index % 2 === 0 ? 'good' : 'bad',
     ]))
     const ctx = {
-      tools: { has: (name: string) => name === READ_TOOL, call: async () => ({ ok: true, content: 'labels.json:\\n' + JSON.stringify(labels) }) },
+      tools: { has: (name: string) => name === READ_TOOL, call: async () => ({ ok: true, content: 'labels.json:\n' + JSON.stringify(labels) }) },
       log: { create: () => 'eval-session', readRange: async () => [{ seq: 1 }], resume: async () => ({ sessionId: 'x', nextSeq: 2 }) },
     } as unknown as Context
     const routes = createEvaluationReadRoutes(ctx, { get: async () => undefined } as unknown as SQLiteSessionIndexStore, 'project-a')
