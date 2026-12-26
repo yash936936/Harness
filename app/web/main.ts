@@ -33,8 +33,8 @@ const descriptions: Record<string, string> = {
 
 const proposedEndpoints: Record<string, string> = {
   setup: 'Provider setup and consent controls are available below.',
-  tasks: 'Task API not implemented',
-  approvals: 'Approval decision API not implemented',
+  tasks: 'Task API is not exposed by the active profile',
+  approvals: 'Approval inbox is not exposed by the active profile',
   projects: 'Project API not implemented',
   sessions: 'Session API not implemented',
   memory: 'Memory API not implemented',
@@ -556,7 +556,7 @@ function render(): void {
         <h1 class="sr-only">${escapeHtml(title)}</h1>
         <header class="topbar"><div class="breadcrumb"><span>Harness</span><span aria-hidden="true">/</span><strong>${escapeHtml(title)}</strong></div><div class="top-actions"><span class="connection" role="status" aria-live="polite" aria-atomic="true"><i class="${health}" aria-hidden="true"></i>${statusLabel()}</span></div></header>
         <div class="content">${content}</div>
-        <footer><span>Harness · local-first agent runtime</span><span>Feature integration pending</span></footer>
+        <footer><span>Harness · local-first agent runtime</span><span>Governed task and approval controls</span></footer>
       </main>
     </div>`;
   app!.querySelectorAll<HTMLElement>('[data-route]').forEach((element) => {
