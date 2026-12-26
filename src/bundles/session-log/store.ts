@@ -150,7 +150,7 @@ export class JsonlStore implements SessionStore {
     try {
       fh = await this.openRegular(sessionId, fsConstants.O_RDONLY)
     } catch (error: any) {
-      if (error?.code === 'ENOENT') return 0
+      if (error?.code === 'ENOENT') throw new Error(`session log ${sessionId}: source file is missing`)
       throw error
     }
     try {
