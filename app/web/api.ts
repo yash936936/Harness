@@ -34,6 +34,12 @@ export interface CapabilitySnapshot {
   routes: Record<string, boolean>
 }
 
+export interface IndexedSession { sessionId: string; createdAt: string; updatedAt: string; lastSeq: number; eventCount: number; lastEventType: string }
+export interface SessionPage { items: IndexedSession[]; nextCursor?: string }
+export interface SessionEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
+export interface SessionEventPage { items: SessionEvent[]; nextAfterSeq?: number }
+export interface SessionForkResult { sessionId: string; forkedFrom: string; atSeq: number; session: IndexedSession }
+
 export interface ProviderSnapshot { providers: string[] }
 export interface ToolSummary { name: string; description: string; actionClass: string }
 export interface ToolSnapshot { tools: ToolSummary[] }
