@@ -50,6 +50,16 @@ describe('SQLite session index', () => {
     await expect(store.get('project-a', 'long-session')).resolves.toMatchObject({ eventCount: 3, lastSeq: 1_100 })
   })
 
+  it('persists and validates the JSONL byte checkpoint for each indexed event', async () => {
+    const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
+    const event = { sessionId: 'offset-session', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }
+    await expect(store.append('project-a', event, {}, 321)).resolves.toBe(true)
+    await expect(store.getCheckpoint('project-a', 'offset-session')).resolves.toEqual({ lastSeq: 1, nextByteOffset: 321 })
+    await expect(store.append('project-a', event, {}, 321)).resolves.toBe(false)
+    await expect(store.append('project-a', event, {}, 322)).rejects.toThrow(/conflicting byte checkpoint/)
+    await expect(store.append('project-a', { ...event, seq: 2 }, {}, -1)).rejects.toThrow(/invalid byte checkpoint/)
+  })
+
   it('rejects invalid limits, cursors, session ids, and oversized summaries', async () => {
     const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))
     await expect(store.page('project-a', { limit: 51 })).rejects.toThrow(/limit/)
