@@ -79,7 +79,7 @@ describe('typed task and approval API client', () => {
   })
 
   it('keeps mutation idempotency and actor identity in the server contract', async () => {
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
       if (String(input) === '/api/v1/tasks/create') return json({ data: { task, created: true } })
       if (String(input) === '/api/v1/approvals/resolve') return json({ data: { resolved: true } })
