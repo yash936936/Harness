@@ -2510,3 +2510,17 @@ Consent renewal race handling revoked project egress in both the generation-mism
 After the Content-Length, cross-site metadata, provider race, and quota expectation corrections, the new Ubuntu Node 22.12 run passed 1,595 tests and failed only the unexpected-Host test. Node's Fetch implementation rewrites the Host header to match the request URL, so the test did not send attacker.example to the server. Reused the raw node:http helper for the Host override assertion, ensuring the exact untrusted Host value reaches the HTTP server.
 
 **Validation boundary:** The other new provider audit and route tests passed in this run. The Windows matrix was still running. A fresh full CI run must verify the raw Host test and all platforms. Browser acceptance remains pending.
+
+
+## DBG-189 — bounded memory read surface and Phase 5–6 service ownership — 2026-12-26
+
+**Severity:** P1 phase-gating / P2 API correctness  
+**Status:** Memory read routes and focused tests added on `feat/ui-phases-5-6-memory-current`; full CI verification pending.
+
+The Phase 5–6 source audit confirmed that task creation cannot be safely exposed yet: the coding UI profile has no general durable task record/idempotency store, and `PolicyGates.pending()` is backed by a process-local Map. Workspace-session metadata is not a general task lifecycle record, and approval log events are not a durable compare-and-set inbox. Keep task, cancellation, and approval routes withheld until a policy/task-owned store is integrated with the existing per-project SQLite database.
+
+The Phase 6 audit confirmed that session APIs must remain withheld: `JsonlStore.list()` materializes the full session ID list, file-backed `readRange()` scans from byte zero, and `SessionLog.fork()` reads the complete source session. A crash-consistent catalog and byte-offset event index are required before session list, detail, paging, resume, or fork routes can be exposed.
+
+A safe independent Phase 6 slice was added: bounded read-route query parsing (2 KiB query ceiling, eight parameters, duplicate-key rejection, bounded keys/values), episodic memory pages (maximum 100 records per API response, 25 per UI request, opaque cursor, strict filters, bounded fields, and source session/event-sequence provenance), and process-local automatic-compaction status with no episode text. The UI now configures memory persistence under `.harness/memory`. Semantic search remains unavailable because the UI profile does not configure embeddings/vector storage. Added route and typed-client tests; no production task or session route was added.
+
+**Validation boundary:** No host development commands or local tests were run. The new source and tests have not yet passed GitHub Actions. Browser/keyboard/screen-reader/responsive acceptance and Vercel acceptance remain pending by owner instruction. `COMMAND_TOOL` remains disabled.
