@@ -24,7 +24,7 @@ The `harness ui` CLI command boots the coding profile once, serves the built `di
 - No CORS headers are emitted. Responses are no-store and use `nosniff`.
 - Response objects are depth-, node-, collection-, and string-bounded; sensitive-key names are removed. The active profile's redactor is injected.
 - Read-route query strings are accepted only after a 2 KiB total ceiling, eight-parameter ceiling, duplicate-key rejection, 32-character key ceiling, and 1 KiB per-value ceiling. Built-in health/capability/session routes, mutation routes, and static assets reject query strings. Route handlers validate their own parameter names and values.
-- Tool activity is a 100-entry in-memory snapshot with no inputs/outputs. The memory episode route returns at most 100 indexed episodes per request, with bounded field lengths and source session/event-sequence references. The UI uses 25-item pages. The memory path is project-local at `.harness/memory`; compaction status is explicitly process-local and automatic-only.
+- Tool activity is a 100-entry in-memory snapshot with no inputs/outputs. The memory episode route returns at most 40 indexed episodes per request, with bounded field lengths and source session/event-sequence references. The UI uses 25-item pages. The memory path is project-local at `.harness/memory`; compaction status is explicitly process-local and automatic-only.
 - Session paging is not exposed because the current file-backed `readRange()` scans the session file from the beginning and `SessionLog.list()` materializes all session IDs; a page-size limit alone would not bound I/O.
 - Route handlers remain responsible for service-level authorization, domain validation, policy gates, and bounded pagination.
 
