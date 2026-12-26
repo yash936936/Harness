@@ -31,7 +31,7 @@ Composes the episodic and hot memory tiers behind `ctx.memory`. It records one l
 
 ## Local UI read surface
 
-`harness ui` configures the memory path at the project-local `.harness/memory` directory and exposes a read-only episodic page route. The route uses `EpisodicMemory.page()` with a maximum of 100 entries per response, opaque keyset cursors, bounded filters, and source session/event-sequence references. The UI requests 25 entries at a time. It does not expose semantic search because the UI profile does not configure embeddings/vector storage by default. The compaction endpoint reports only the latest automatic compaction in the current process; it is not a durable compaction history or a manual compaction control.
+`harness ui` configures the memory path at the project-local `.harness/memory` directory and exposes a read-only episodic page route. The route uses `EpisodicMemory.page()` with a maximum of 40 entries per response, opaque keyset cursors, bounded filters, and source session/event-sequence references. The UI requests 25 entries at a time. It does not expose semantic search because the UI profile does not configure embeddings/vector storage by default. The compaction endpoint reports only the latest automatic compaction in the current process; it is not a durable compaction history or a manual compaction control.
 
 ## Known limits
 
