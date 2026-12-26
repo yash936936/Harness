@@ -56,7 +56,7 @@ describe('task API routes', () => {
     expect(response).toMatchObject({ created: true, task: { status: 'queued' } })
     await until(async () => (await store.get('project-a', response.task.id))?.status === 'completed')
     await expect(store.get('project-a', response.task.id)).resolves.toMatchObject({ status: 'completed', result: 'step1: completed' })
-    const reads = createTaskReadRoutes(ctx, store, 'project-a')
+    const reads = createTaskReadRoutes(store, 'project-a')
     await expect(reads['/api/v1/tasks']!({ request: { method: 'GET', path: '/api/v1/tasks', query: { limit: '10' } } }))
       .resolves.toMatchObject({ items: [{ id: response.task.id, status: 'completed' }] })
     await expect(reads['/api/v1/tasks/detail']!({ request: { method: 'GET', path: '/api/v1/tasks/detail', query: { id: response.task.id } } }))
