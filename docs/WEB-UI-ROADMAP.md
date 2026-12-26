@@ -2,7 +2,7 @@
 
 Date: 2026-12-26
 Branch: `feat/ui-phases-2-4-secure-api`
-Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts merged; browser acceptance remains pending. Phase 2 secure transport/API contracts are implemented and automated CI-verified. Phase 3 runtime diagnostics are implemented and verified, while governed tool activity, bounded session discovery/event paging, and sandbox egress remain pending or blocked. Phase 4 OpenAI/OpenRouter setup, model consent, and provider audit are implemented and automated CI-verified; sandbox consent remains blocked on an active-profile sandbox service.
+Status: Phase 0 verified; Phase 1 source-level route/accessibility contracts merged; browser acceptance remains pending. Phase 2 secure transport/API contracts are implemented and automated CI-verified. Phase 3 runtime diagnostics are implemented and verified, while bounded session discovery/event paging and sandbox egress remain pending or blocked; governed tool activity metadata is now implemented on the latest PR #230 head, with fresh CI pending. Phase 4 OpenAI/OpenRouter setup, model consent, and provider audit are implemented and automated CI-verified; sandbox consent remains blocked on an active-profile sandbox service.
 
 ## Execution loop ledger — 2026-12-26
 
@@ -76,7 +76,7 @@ Exit gate: security tests pass and each endpoint has a documented service owner,
 - [x] Configured provider binding inventory without credential disclosure (not a connection test or health claim).
 - [x] Provider setup state and one-off connection test without credential disclosure. It reports configured/active state, not ongoing live health.
 - [x] Registered tool catalog, read-only; no arbitrary tool execution endpoint.
-- [ ] Governed tool activity metadata.
+- [x] Governed tool activity metadata; recent completed calls expose only bounded tool name/class/outcome/error-kind/timestamp metadata, never inputs, outputs, session IDs, or approval payloads.
 - [x] LLM budget usage and configured limits from the active BudgetGate.
 - [x] Local rate-window usage, local in-flight/pending counts, and configured concurrency limits. Shared SQLite window usage across processes is not exposed.
 - [x] Model-provider project egress consent and allowlist status.
@@ -115,10 +115,10 @@ Exit gate: no policy bypass; duplicate submissions are safe; approvals are durab
 ### Phase 6. Sessions and memory
 - [ ] Bounded session listing and event range paging.
 - [ ] Session detail, resume, and fork using existing SessionLog operations.
-- [ ] Memory search and episode views scoped to the authenticated local actor grant.
-- [ ] Provenance and source references for memory results.
-- [ ] Compaction state and failure reporting.
-- [ ] Large-history pagination/virtualization and restart reattachment.
+- [~] Bounded episodic-memory page views for the local single-user owner; semantic search remains unavailable until embeddings/vector storage are configured in the UI profile.
+- [x] Source session IDs and inclusive event-sequence references are returned with each episode.
+- [~] Automatic compaction status and bounded failure details are exposed for the current process only; durable compaction history is not implemented.
+- [~] 25-item cursor pagination is implemented in the UI; virtualized rendering and session restart reattachment remain pending.
 
 Exit gate: no unbounded browser rendering, no actor-scope widening, and restart/refresh preserves correct persisted state.
 
@@ -156,7 +156,7 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 | Area | Status |
 |---|---|
 | Phase 2 transport | Implemented and CI-verified on draft PR #230; browser acceptance remains pending in the separate UI-BROWSER loop |
-| Phase 3 runtime visibility | Diagnostics verified; governed tool activity metadata, bounded session discovery/event paging, and separate sandbox egress remain pending or blocked |
+| Phase 3 runtime visibility | Diagnostics and governed tool activity metadata implemented; bounded session discovery/event paging and separate sandbox egress remain blocked/pending |
 | Phase 4 provider setup and consent | OpenAI/OpenRouter setup, project-scoped credentials, separate model consents, audit, and recovery tests implemented and CI-verified; sandbox consent remains blocked |
 | Browser testing and verification | Pending by owner instruction; no browser or assistive-technology acceptance claimed |
 | UI audit and scope | Complete |
@@ -164,19 +164,46 @@ Exit gate: publish the exact checks run and evidence. CI does not prove live mod
 | Vite CLI root arguments | Corrected, CI pending |
 | Secure local API | Implemented and CI-verified on draft PR #230; browser acceptance remains pending |
 | Runtime capability discovery | Health, capabilities, provider inventory, tools, model egress, budgets, doctor, and local limiter state implemented; governed activity metadata remains pending |
-| Setup/tasks/approvals | Not started |
-| Sessions/memory/projects/workspaces | Not started |
+| Setup/tasks/approvals | Provider setup implemented; task lifecycle and durable approvals blocked on a general task store and policy-owned durable approval inbox |
+| Sessions/memory/projects/workspaces | Episodic memory pages and process-local compaction status implemented on follow-on branch, CI pending; session list/event paging remain blocked; projects/workspaces not started |
 | Browser and accessibility acceptance | Keyboard/focus/reduced-motion/mobile-navigation foundations implemented; real-browser and assistive-technology verification pending |
 | Live Vercel acceptance | Deferred to final phase |
 
 ## Next implementation slice
 
-1. Implement governed tool activity metadata only after a bounded event-read contract is available; do not expose unbounded session history.
-2. Add indexed/offset session event reads with byte and page bounds, then add bounded session discovery without materializing an unbounded ID list; keep event payloads out of the browser API.
-3. Resolve sandbox-provider status/consent through the active profile's real sandbox owner; do not create a parallel consent service or merge it with model egress.
-4. Keep browser keyboard/screen-reader/responsive/visual acceptance pending until explicitly resumed; do not run Vercel acceptance yet.
-5. If further code changes are made, run a fresh full CI matrix. Keep browser testing, screen-reader checks, visual verification, and Vercel acceptance pending until explicitly resumed.
+1. Design the general durable task store and policy-owned approval persistence on the existing per-project SQLite database; add migration, idempotency, expiry, CAS, restart and cross-process tests before task routes.
+2. Design a crash-consistent session catalog and byte-offset event index; preserve JSONL as the authoritative history and test append/index crash windows, restart rebuild and cross-process writers before exposing session routes.
+3. Finish memory-page integration tests and CI verification; keep semantic search unavailable until the UI profile has configured embeddings and vector storage.
+4. Add task and session UI only after their durable service owners and bounded API contracts pass.
+5. Keep browser keyboard/screen-reader/responsive/visual acceptance pending until explicitly resumed; do not run Vercel acceptance yet.
 
 The UI roadmap is subordinate to AGENTS.md, docs/STATE.md, docs/decisions.md, and the active project constraints. Historical roadmap text does not override those sources.
 
-Last reviewed: 2026-12-26. PR #230 implements and CI-verifies the secure local API, active-profile diagnostics, OpenAI/OpenRouter setup, separate model consent, and append-only provider audit. CI run #51986872293 passed the full Ubuntu/Windows Node 20/22 matrix and required checks. Session discovery/event paging remain withheld because current storage APIs do not bound enumeration or I/O. Sandbox consent remains blocked until a sandbox provider and separate consent owner are registered in the active profile. Browser, keyboard, screen-reader, responsive, visual, live-provider, and Vercel acceptance remain pending by owner instruction.
+Last reviewed: 2026-12-26. PR #230 implements the secure local API, active-profile diagnostics, governed tool activity metadata, OpenAI/OpenRouter setup, separate model consent, and append-only provider audit. CI run #51986872293 passed before the latest tool-activity DTO typing follow-up; fresh CI is pending for the latest base head and the Phase 6 memory routes. Session discovery/event paging remain withheld because current storage APIs do not bound enumeration or I/O. Sandbox consent remains blocked until a sandbox provider and separate consent owner are registered in the active profile. Browser, keyboard, screen-reader, responsive, visual, live-provider, and Vercel acceptance remain pending by owner instruction.
+
+
+## Phase 5–6 execution ledger — 2026-12-26
+
+Baseline: follow-on branch `feat/ui-phases-5-6-memory` is based on latest PR #230 head `eab7ada9907b2d902ff9e0ba21ac6bfd40827d87`. PR #230 remains draft and unmerged. The earlier branch `feat/ui-phases-5-6-tasks-sessions-memory` was superseded because it was six commits behind the updated PR #230 base; the active follow-on branch includes the newer governed tool activity changes.
+
+| Loop ID | Goal and acceptance criteria | Status | Evidence / blocker |
+|---|---|---|---|
+| UI-P5-TASK-CONTRACT | Bounded task DTOs, explicit project/provider scope, budget preview, idempotency contract. | Blocked | No general durable task record/idempotency owner exists. Workspace-session rows are not task lifecycle records. Requires a reviewed task-store migration on the existing per-project SQLite database. |
+| UI-P5-TASK-LIFECYCLE | Durable task/session IDs, orchestrator dispatch, ordered plan/subtask/tool/retry/terminal timeline. | Blocked | Orchestrator accepts task/session IDs and emits events, but the UI profile has no durable task owner or active workspace runtime. `COMMAND_TOOL` remains disabled. |
+| UI-P5-CANCEL | Race-safe cancellation and terminal-state CAS. | Blocked | Requires durable task state/version and cancellation ownership; otherwise late completion can overwrite cancellation. |
+| UI-P5-APPROVAL-STORE | Durable versioned inbox backed by immutable policy snapshots and expiry. | Blocked | PolicyGates pending approvals are process-local. Session-log events are audit records, not a durable compare-and-set inbox. |
+| UI-P5-APPROVAL-DECISION | Actor-attributed approve/deny, expiry/stale rejection, CAS and audit. | Blocked | Requires policy-owned durable approval persistence and restart semantics. Hard denials remain non-overridable. |
+| UI-P6-SESSION-INDEX | Bounded session discovery. | Blocked | `JsonlStore.list()` materializes every ID. Requires a crash-consistent catalog and restart/cross-process reconciliation. |
+| UI-P6-EVENT-RANGE | Byte-bounded indexed event paging. | Blocked | File-backed `readRange()` scans from byte zero; a response page limit does not bound cold I/O. |
+| UI-P6-SESSION-OPS | Detail, resume, fork with bounded reads. | Pending | `fork()` currently materializes the complete source session. Keep routes withheld. |
+| UI-P6-MEMORY | Bounded episodic pages and source provenance. | In progress | Added `/api/v1/memory/episodes`, strict filters, 1–100 item cap, opaque cursor, field caps, session/fromSeq/toSeq provenance, typed client, and 25-item UI pagination. `runUi` persists to `.harness/memory`. Semantic search is not configured. CI pending. |
+| UI-P6-COMPACTION | Compaction state and failure reporting. | In progress | Added `/api/v1/memory/compaction` with counts/status and bounded error text only. Explicitly process-local automatic status, not durable history. CI pending. |
+| UI-P5-P6-VERIFY | Focused/integration/cross-process/restart/security/type/lint/docs/full CI. | In progress | Added bounded read-query parser and route/client tests. GitHub Actions verification has not yet completed for this branch. Browser and Vercel acceptance remain deferred. |
+
+### Guardrails
+
+- Keep PR #230 draft and unmerged. The follow-on PR targets the latest PR #230 branch.
+- Do not expose arbitrary tool execution or enable `COMMAND_TOOL`.
+- Do not expose session routes until enumeration, event reads, and fork I/O are bounded.
+- Do not claim task/approval durability until the existing per-project SQLite database and policy owner provide tested persistence/CAS.
+- Browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel acceptance remain pending by owner instruction.
