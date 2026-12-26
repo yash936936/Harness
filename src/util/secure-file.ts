@@ -77,12 +77,14 @@ export const DEFAULT_MAX_TEXT_LINE_BYTES = 1024 * 1024
 /** Stream UTF-8 lines from a verified regular file without following a symlink. */
 export async function* readTextLinesNoFollow(
   path: string,
-  options: { maxLineBytes?: number; startOffset?: number } = {},
+  options: { maxLineBytes?: number; maxBytes?: number; startOffset?: number } = {},
 ): AsyncGenerator<{ line: string; newline: boolean }> {
   const maxLineBytes = options.maxLineBytes ?? DEFAULT_MAX_TEXT_LINE_BYTES
   if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes < 1) {
     throw new RangeError('maxLineBytes must be a positive safe integer')
   }
+  const maxBytes = options.maxBytes ?? Number.MAX_SAFE_INTEGER
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new RangeError('maxBytes must be a positive safe integer')
   const startOffset = options.startOffset ?? 0
   if (!Number.isSafeInteger(startOffset) || startOffset < 0) throw new RangeError('startOffset must be a non-negative safe integer')
   const handle = await openExisting(path)
@@ -97,6 +99,7 @@ export async function* readTextLinesNoFollow(
   const buffer = Buffer.alloc(64 * 1024)
   let pending = ''
   let position = startOffset
+  let yieldedBytes = 0
   try {
     for (;;) {
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, position)
@@ -111,6 +114,9 @@ export async function* readTextLinesNoFollow(
         if (Buffer.byteLength(line, 'utf8') > maxLineBytes) {
           throw new RangeError(`text record in ${path} exceeds the ${maxLineBytes}-byte line limit`)
         }
+        const lineBytes = Buffer.byteLength(line, 'utf8') + 1
+        if (yieldedBytes + lineBytes > maxBytes) return
+        yieldedBytes += lineBytes
         yield { line, newline: true }
         pending = ''
         start = newlineAt + 1
@@ -124,7 +130,10 @@ export async function* readTextLinesNoFollow(
     if (Buffer.byteLength(pending, 'utf8') > maxLineBytes) {
       throw new RangeError(`text record in ${path} exceeds the ${maxLineBytes}-byte line limit`)
     }
-    if (pending.length > 0) yield { line: pending, newline: false }
+    if (pending.length > 0) {
+      const lineBytes = Buffer.byteLength(pending, 'utf8')
+      if (yieldedBytes + lineBytes <= maxBytes) yield { line: pending, newline: false }
+    }
   } finally {
     await handle.close()
   }
