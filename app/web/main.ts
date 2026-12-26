@@ -461,8 +461,16 @@ async function refreshTasks(cursor?: string): Promise<void> {
   if (!tasks) render()
   try {
     const page = await api.getTasks({ limit: 25, ...(cursor ? { cursor } : {}) })
-    tasks = cursor ? [...(tasks ?? []), ...page.items] : page.items
-    taskNextCursor = page.nextCursor
+    if (cursor) {
+      tasks = [...(tasks ?? []), ...page.items]
+      taskNextCursor = page.nextCursor
+    } else {
+      const previous = tasks ?? []
+      const olderPagesLoaded = previous.length > page.items.length
+      const freshIds = new Set(page.items.map((item) => item.id))
+      tasks = [...page.items, ...previous.filter((item) => !freshIds.has(item.id))]
+      if (!olderPagesLoaded) taskNextCursor = page.nextCursor
+    }
     if (taskSelected) {
       const selectedId = taskSelected.id
       taskSelected = await api.getTask(selectedId).catch(() => taskSelected)
@@ -603,10 +611,21 @@ async function refreshApprovals(cursor?: string): Promise<void> {
       api.getApprovals({ limit: 25, ...(cursor ? { cursor } : {}) }),
       api.getApprovalHistory({ limit: 10 }),
     ])
-    approvals = cursor ? [...(approvals ?? []), ...page.items] : page.items
-    approvalNextCursor = page.nextCursor
-    approvalHistory = history.items
-    approvalHistoryNextCursor = history.nextCursor
+    if (cursor) {
+      approvals = [...(approvals ?? []), ...page.items]
+      approvalNextCursor = page.nextCursor
+    } else {
+      const previous = approvals ?? []
+      const olderPagesLoaded = previous.length > page.items.length
+      const freshIds = new Set(page.items.map((item) => item.id))
+      approvals = [...page.items, ...previous.filter((item) => !freshIds.has(item.id))]
+      if (!olderPagesLoaded) approvalNextCursor = page.nextCursor
+    }
+    const previousHistory = approvalHistory ?? []
+    const olderHistoryLoaded = previousHistory.length > history.items.length
+    const freshHistoryIds = new Set(history.items.map((item) => item.id))
+    approvalHistory = [...history.items, ...previousHistory.filter((item) => !freshHistoryIds.has(item.id))]
+    if (!olderHistoryLoaded) approvalHistoryNextCursor = history.nextCursor
   } catch (error) {
     approvalError = error instanceof ApiClientError ? error.message : 'The approval API could not be reached.'
   } finally {
@@ -690,8 +709,16 @@ async function refreshSessions(cursor?: string): Promise<void> {
   if (!sessions) render()
   try {
     const page = await api.getSessions({ limit: 25, ...(cursor ? { cursor } : {}) })
-    sessions = cursor ? [...(sessions ?? []), ...page.items] : page.items
-    sessionNextCursor = page.nextCursor
+    if (cursor) {
+      sessions = [...(sessions ?? []), ...page.items]
+      sessionNextCursor = page.nextCursor
+    } else {
+      const previous = sessions ?? []
+      const olderPagesLoaded = previous.length > page.items.length
+      const freshIds = new Set(page.items.map((item) => item.sessionId))
+      sessions = [...page.items, ...previous.filter((item) => !freshIds.has(item.sessionId))]
+      if (!olderPagesLoaded) sessionNextCursor = page.nextCursor
+    }
     if (sessionSelected) {
       const id = sessionSelected.sessionId
       sessionSelected = await api.getSession(id).catch(() => sessionSelected)
