@@ -571,7 +571,7 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       fencing_token INTEGER NOT NULL CHECK (fencing_token > 0),
       updated_at INTEGER NOT NULL
     );
-  `,,
+  `,
   {
     version: 9,
     id: 'durable-ui-tasks',
