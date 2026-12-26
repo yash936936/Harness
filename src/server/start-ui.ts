@@ -14,7 +14,7 @@ import { createMemoryReadRoutes } from './memory-routes.js'
 import { createApprovalReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
 import { SQLiteTaskStore } from './task-store.js'
 import { SQLiteApprovalStore } from './approval-store.js'
-import { createTaskReadRoutes, createTaskMutationRoutes } from './task-routes.js'
+import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
 
@@ -60,6 +60,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   const taskControllers = new Map<string, AbortController>()
   let ctx: Context | undefined
   let api: LocalApiServer | undefined
+  let disposeTaskTimeline: (() => void) | undefined
   try {
     const credentials = new AutoCredentialStore(
       new KeychainCredentialStore('harness'),
@@ -81,6 +82,10 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
         default: savedProvider.provider,
         egress: { consent: savedProvider.bindingConsent },
       } } : {}),
+    })
+    disposeTaskTimeline = ctx.log.addListener(async (event) => {
+      const summary = summarizeTaskSessionEvent(event)
+      if (summary) await taskStore.appendTimelineEvent(projectId, event, summary)
     })
     const providerSetupAudit = new FileProviderSetupAudit(join(projectRoot, '.harness', 'provider-setup-events.jsonl'))
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
@@ -149,6 +154,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
     io.print('Press Ctrl+C to stop. Browser access is local to this machine.')
     await waitForShutdown()
   } finally {
+    disposeTaskTimeline?.()
     try {
       await api?.stop()
     } finally {
