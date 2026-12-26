@@ -70,6 +70,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
     const savedProvider = await loadSavedProviderConfig(credentials, providerStorageKey)
     const consentStore = new FileConsentStore(join(projectRoot, '.harness', 'consent.json'))
     await taskStore.recoverInterrupted(projectId)
+    await approvalStore.denyOrphaned(projectId, approvalOwnerId)
     ctx = await bootProfileCoding({
       policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId },
       projectId,
