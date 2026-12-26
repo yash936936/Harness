@@ -77,17 +77,21 @@ export const DEFAULT_MAX_TEXT_LINE_BYTES = 1024 * 1024
 /** Stream UTF-8 lines from a verified regular file without following a symlink. */
 export async function* readTextLinesNoFollow(
   path: string,
-  options: { maxLineBytes?: number } = {},
+  options: { maxLineBytes?: number; startOffset?: number } = {},
 ): AsyncGenerator<{ line: string; newline: boolean }> {
   const maxLineBytes = options.maxLineBytes ?? DEFAULT_MAX_TEXT_LINE_BYTES
   if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes < 1) {
     throw new RangeError('maxLineBytes must be a positive safe integer')
   }
+  const startOffset = options.startOffset ?? 0
+  if (!Number.isSafeInteger(startOffset) || startOffset < 0) throw new RangeError('startOffset must be a non-negative safe integer')
   const handle = await openExisting(path)
+  const fileSize = (await handle.stat()).size
+  if (startOffset > fileSize) { await handle.close(); throw new RangeError('startOffset exceeds the file size') }
   const decoder = new StringDecoder('utf8')
   const buffer = Buffer.alloc(64 * 1024)
   let pending = ''
-  let position = 0
+  let position = startOffset
   try {
     for (;;) {
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, position)
