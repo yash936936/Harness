@@ -162,7 +162,15 @@ export class SQLiteTaskStore {
   private async ready(): Promise<void> {
     if (!this.readyPromise) this.readyPromise = (async () => {
       const plan = await this.database.plan()
-      if (plan.pending.length) await this.database.apply(plan)
+      if (plan.pending.length) {
+        try {
+          await this.database.apply(plan)
+        } catch (error) {
+          const current = await this.database.plan()
+          if (current.pending.length) await this.database.apply(current)
+          else if (current.currentVersion < current.targetVersion) throw error
+        }
+      }
       await this.database.verify()
     })()
     await this.readyPromise
