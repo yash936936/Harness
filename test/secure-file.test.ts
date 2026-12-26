@@ -61,6 +61,9 @@ describe('persistent state no-follow helpers', () => {
     const secondPage: string[] = []
     for await (const record of readTextLinesNoFollow(file, { startOffset: 8, maxBytes: 6 })) secondPage.push(record.line)
     expect(secondPage).toEqual(['three'])
+    await expect(async () => {
+      for await (const _record of readTextLinesNoFollow(file, { startOffset: 5, maxBytes: 6 })) { /* consume */ }
+    }).rejects.toThrow(/record boundary/)
   })
 
   it('rejects an oversized record before buffering the rest of the file', async () => {
