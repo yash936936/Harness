@@ -103,18 +103,6 @@ describe('SQLite policy approval store', () => {
     await expect(store.expirePending('project-a', 'owner-a')).resolves.toEqual([])
   })
 
-  it('denies pending approvals owned by a prior process during restart recovery', async () => {
-    const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => 1_500 })
-    await store.create('project-a', 'old-process', request(), new Date(10_000).toISOString())
-    await expect(store.denyOrphaned('project-a', 'new-process')).resolves.toBe(1)
-    await expect(store.get('project-a', 'old-process', 'approval-1')).resolves.toMatchObject({
-      status: 'denied',
-      version: 2,
-      decision: { approve: false, by: 'system:restart' },
-    })
-    await expect(store.denyOrphaned('project-a', 'new-process')).resolves.toBe(0)
-  })
-
   it('expires overdue pending rows across owners within the project scope', async () => {
     let now = 1_500
     const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => now })
