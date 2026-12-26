@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -78,6 +78,8 @@ let taskSubmissionKey = crypto.randomUUID()
 let taskPollTimer: number | undefined
 let approvalPollTimer: number | undefined
 let approvals: ApprovalItem[] | undefined
+let approvalHistory: ApprovalHistoryItem[] | undefined
+let approvalHistoryNextCursor: string | undefined
 let approvalNextCursor: string | undefined
 let approvalLoading = false
 let approvalError = ''
@@ -482,6 +484,7 @@ async function handleTaskCancel(task: TaskRecord): Promise<void> {
 
 function renderApprovals(): string {
   if (capabilities && !capabilities.routes.approvals) return renderUnavailable('approvals')
+  const historyRows = (approvalHistory ?? []).map((item) => `<article class="approval-history-row"><div><strong>${escapeHtml(item.tool)}</strong><span class="pill">${escapeHtml(item.status)}</span></div><p>${escapeHtml(item.reason)}</p><small>${escapeHtml(item.decision?.by ?? 'system')} · ${escapeHtml(item.decision?.decidedAt ? new Date(item.decision.decidedAt).toLocaleString() : item.expiresAt)}</small>${item.decision?.note ? `<p>${escapeHtml(item.decision.note)}</p>` : ''}</article>`).join('')
   const rows = (approvals ?? []).map((approval) => {
     const snapshot = JSON.stringify(approval.input, null, 2).slice(0, 2_000)
     return `
@@ -501,6 +504,10 @@ function renderApprovals(): string {
     <section class="section-heading"><div><p class="eyebrow">01 / WAITING FOR REVIEW</p><h3>Pending decisions</h3></div><span class="subtle">${approvals?.length ?? 0} pending</span></section>
     ${approvalLoading && !approvals ? '<section class="empty-state"><h3>Loading approvals…</h3></section>' : rows || '<section class="empty-state"><h3>No pending approvals</h3><p>Policy holds appear here only while the originating task is waiting for a decision.</p></section>'}
     <div class="memory-pagination">${approvalNextCursor ? '<button class="button button-secondary" type="button" data-approval-next>Load next page</button>' : '<span class="subtle">No further approvals</span>'}</div>
+    <section class="panel approval-history"><div class="section-heading"><div><p class="eyebrow">02 / AUDIT</p><h3>Recent decisions</h3></div><span class="subtle">${approvalHistory?.length ?? 0} records</span></div>
+      ${historyRows || '<p class="muted">No approval decisions have been recorded yet.</p>'}
+      ${approvalHistoryNextCursor ? '<button class="button button-secondary" type="button" data-approval-history-next>Load older decisions</button>' : ''}
+    </section>
     ${approvalError && !approvals ? '<button class="button button-secondary" type="button" data-approval-retry>Retry</button>' : ''}`
 }
 
@@ -509,9 +516,14 @@ async function refreshApprovals(cursor?: string): Promise<void> {
   approvalError = ''
   if (!approvals) render()
   try {
-    const page = await api.getApprovals({ limit: 25, ...(cursor ? { cursor } : {}) })
+    const [page, history] = await Promise.all([
+      api.getApprovals({ limit: 25, ...(cursor ? { cursor } : {}) }),
+      api.getApprovalHistory({ limit: 10 }),
+    ])
     approvals = cursor ? [...(approvals ?? []), ...page.items] : page.items
     approvalNextCursor = page.nextCursor
+    approvalHistory = history.items
+    approvalHistoryNextCursor = history.nextCursor
   } catch (error) {
     approvalError = error instanceof ApiClientError ? error.message : 'The approval API could not be reached.'
   } finally {
@@ -522,6 +534,17 @@ async function refreshApprovals(cursor?: string): Promise<void> {
       approvalPollTimer = window.setTimeout(() => { approvalPollTimer = undefined; void refreshApprovals() }, 1_500)
     } else if (approvalPollTimer !== undefined) { window.clearTimeout(approvalPollTimer); approvalPollTimer = undefined; }
   }
+}
+
+async function loadApprovalHistory(cursor: string): Promise<void> {
+  try {
+    const page = await api.getApprovalHistory({ limit: 10, cursor })
+    approvalHistory = [...(approvalHistory ?? []), ...page.items]
+    approvalHistoryNextCursor = page.nextCursor
+  } catch (error) {
+    approvalError = error instanceof ApiClientError ? error.message : 'Approval history could not be loaded.'
+  }
+  render()
 }
 
 async function handleApprovalDecision(id: string, expectedVersion: number, approve: boolean): Promise<void> {
@@ -601,6 +624,7 @@ function render(): void {
   app!.querySelector<HTMLButtonElement>('[data-task-cancel]')?.addEventListener('click', () => { if (taskSelected) void handleTaskCancel(taskSelected); });
   app!.querySelector<HTMLButtonElement>('[data-task-events-next]')?.addEventListener('click', () => { if (taskSelected && taskEventsNextAfterSeq !== undefined) void loadTaskEvents(taskSelected.id, taskEventsNextAfterSeq); });
   app!.querySelector<HTMLButtonElement>('[data-approval-next]')?.addEventListener('click', () => { if (approvalNextCursor && !approvalLoading) void refreshApprovals(approvalNextCursor); });
+  app!.querySelector<HTMLButtonElement>('[data-approval-history-next]')?.addEventListener('click', () => { if (approvalHistoryNextCursor && !approvalLoading) void loadApprovalHistory(approvalHistoryNextCursor); });
   app!.querySelector<HTMLButtonElement>('[data-approval-retry]')?.addEventListener('click', () => { void refreshApprovals(); });
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
