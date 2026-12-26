@@ -416,3 +416,9 @@ Active follow-on branch: feat/ui-phase5-task-approval-api (open PR #234; based o
 - Fresh full CI on the latest source head is pending. Do not use earlier CI runs to claim the new work passed.
 - Browser/accessibility/responsive and Vercel acceptance remain pending until all implementation and CI work is complete, as requested. COMMAND_TOOL remains disabled.
 
+## 2026-12-27 UI follow-up completion loop
+
+- Extended the Memory page with supported filters for session ID, agent ID, task, outcome and date range. Cursor pagination and source session/event sequence provenance remain intact. Added typed API serialization coverage; existing memory-route tests cover query bounds and invalid filters.
+- Updated Overview to report the implemented Projects and read-only Workspaces surfaces and removed stale messaging that sessions/workspaces were unavailable.
+- Reconciled `docs/WEB-UI-ROADMAP.md` with current Phase 5–8 source implementation and explicitly retained blockers: workspace transfer/restore/conflict-safe apply, evaluation scoring and durable evaluation run history, semantic memory search without embeddings, and browser/accessibility/Vercel acceptance.
+- PR #234 remains open and unmerged. Latest CI must pass on the latest head. The observed Vercel status was a build-rate-limit failure and is not accepted as deployment or browser evidence. No host commands were run.
