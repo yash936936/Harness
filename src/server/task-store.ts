@@ -258,6 +258,10 @@ export class SQLiteTaskStore {
         'INSERT INTO ui_task_events (project_id, task_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [projectId, taskId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
       )
+      db.run(
+        'DELETE FROM ui_task_events WHERE project_id = ? AND task_id = ? AND seq NOT IN (SELECT seq FROM ui_task_events WHERE project_id = ? AND task_id = ? ORDER BY seq DESC LIMIT 500)',
+        [projectId, taskId, projectId, taskId],
+      )
       if (['task.completed', 'task.failed', 'task.cancelled'].includes(event.type)) this.sessionTasks.delete(event.sessionId)
       return true
     })
