@@ -134,6 +134,8 @@ export class PolicyGates extends Service {
     if (d.verdict === 'deny') throw new ToolDeniedError(d.reason)
     if (d.verdict !== 'hold') return
 
+    const egress = (this.ctx as unknown as { egress?: { redactValue(value: unknown): unknown } }).egress
+    const approvalInput = egress ? egress.redactValue(ev.input) : ev.input
     const req: ApprovalRequest = Object.freeze({
       id: `ap-${randomUUID()}`,
       sessionId: sid,
@@ -141,7 +143,7 @@ export class PolicyGates extends Service {
       tool: ev.tool.name,
       class: d.class,
       reason: d.reason,
-      input: immutableSnapshot((this.ctx as unknown as { egress?: { redactValue(value: unknown): unknown } }).egress?.redactValue(ev.input) ?? ev.input),
+      input: immutableSnapshot(approvalInput),
       ...(d.score !== undefined ? { score: d.score } : {}),
       requestedAt: new Date().toISOString(),
     })
