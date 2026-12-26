@@ -105,6 +105,14 @@ describe('typed task and approval API client', () => {
     await expect(api.forkSession('session-a', 1)).resolves.toMatchObject({ sessionId: 'fork-session', atSeq: 1 })
   })
 
+  it('parses task text clipped to the transport ceiling with explicit truncation flags', async () => {
+    const clipped = { ...task, prompt: 'p'.repeat(4_096), promptTruncated: true, result: 'r'.repeat(4_096), resultTruncated: true, errorTruncated: false }
+    const api = createApiClient(async () => json({ data: { task: clipped } }))
+    await expect(api.getTask(task.id)).resolves.toMatchObject({
+      promptTruncated: true, resultTruncated: true, errorTruncated: false,
+    })
+  })
+
   it('parses bounded task pages and task details', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input).startsWith('/api/v1/tasks/detail')) return json({ data: { task } })
