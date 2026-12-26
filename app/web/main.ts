@@ -389,8 +389,9 @@ async function refreshTasks(cursor?: string): Promise<void> {
     tasks = cursor ? [...(tasks ?? []), ...page.items] : page.items
     taskNextCursor = page.nextCursor
     if (taskSelected) {
-      taskSelected = await api.getTask(taskSelected.id).catch(() => taskSelected)
-      const timeline = await api.getTaskEvents(taskSelected.id, { limit: 25 })
+      const selectedId = taskSelected.id
+      taskSelected = await api.getTask(selectedId).catch(() => taskSelected)
+      const timeline = await api.getTaskEvents(selectedId, { limit: 25 })
       taskEvents = timeline.items
       taskEventsNextAfterSeq = timeline.nextAfterSeq
     }
