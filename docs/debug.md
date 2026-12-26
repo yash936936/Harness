@@ -11,7 +11,7 @@ A final source review of the Phase 6 session projection found three concrete iss
 
 The range-read fallback now fails closed when the store does not provide bounded reads. `readTextLinesNoFollow()` accepts a byte ceiling and stops before yielding a partial next record; session-index reconciliation caps each batch at 1,000 events and 4 MiB. Nonzero offsets must point immediately after a newline. The session append checkpoint metadata type remains internal and does not expand the public session-log export surface.
 
-Regression tests cover byte-limited whole-record paging, offset continuation, rejection of mid-record offsets, no unbounded `store.read()` fallback, and checkpoint-based reconciliation. Component docs now describe the supported contract and legacy projection boundary.
+Regression tests cover byte-limited whole-record paging, offset continuation, rejection of mid-record offsets, no unbounded `store.read()` fallback, and checkpoint-based reconciliation. Component docs now describe the supported contract and legacy projection boundary. A follow-up review found that using the number of events returned by one batch to infer source completion was incorrect when the 4 MiB ceiling stopped a batch early. Session detail and default fork now compare the indexed last sequence with the bounded source-log tail cursor; a default fork is refused until they match. Regression tests cover incomplete source catch-up and prevent fork dispatch while the source tail is ahead.
 
 **Verification:** No local command or test was run under D-117. GitHub Actions run #52006542379 was cancelled after follow-up commits superseded its tested SHA. A fresh full CI run is required for the latest PR #234 head. The Vercel build-rate-limit status is not acceptance evidence.
 
