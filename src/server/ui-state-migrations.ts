@@ -50,4 +50,22 @@ export const UI_STATE_MIGRATIONS: readonly SQLiteMigration[] = [
       CREATE INDEX policy_approvals_expiry ON policy_approvals (status, expires_at);
     `,
   },
+  {
+    version: 11,
+    id: 'indexed-ui-task-timeline',
+    sql: `
+      CREATE TABLE ui_task_events (
+        project_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        seq INTEGER NOT NULL CHECK (seq > 0),
+        event_type TEXT NOT NULL,
+        actor TEXT,
+        summary_json TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, session_id, seq)
+      );
+      CREATE INDEX ui_task_events_task_seq ON ui_task_events (project_id, task_id, seq);
+    `,
+  }
 ]
