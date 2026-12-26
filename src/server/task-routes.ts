@@ -1,0 +1,175 @@
+import type { Context } from 'cordis'
+import { LocalApiRouteError, type LocalApiHandler, type LocalApiMutationRoute } from './local-api.js'
+import { TaskConflictError, TaskStoreError, type SQLiteTaskStore, type TaskRecord } from './task-store.js'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function dto(task: TaskRecord): TaskRecord {
+  return task
+}
+
+function mapStoreError(error: unknown): never {
+  if (error instanceof TaskConflictError) throw new LocalApiRouteError(409, 'conflict', error.message)
+  if (error instanceof TaskStoreError && /not found/.test(error.message)) throw new LocalApiRouteError(404, 'not_found', 'task was not found')
+  if (error instanceof TypeError || error instanceof RangeError) throw new LocalApiRouteError(400, 'invalid_request', 'task request is invalid')
+  throw error
+}
+
+function listQuery(query: Readonly<Record<string, string>> | undefined): { limit: number; cursor?: string } {
+  const value = query ?? {}
+  if (Object.keys(value).some((key) => key !== 'limit' && key !== 'cursor')) throw new LocalApiRouteError(400, 'invalid_request', 'task query contains an unsupported field')
+  const limit = value.limit === undefined ? 25 : Number(value.limit)
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new LocalApiRouteError(400, 'invalid_request', 'task page limit must be from 1 to 50')
+  if (value.cursor !== undefined && (value.cursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.cursor))) throw new LocalApiRouteError(400, 'invalid_request', 'task cursor is invalid')
+  return { limit, ...(value.cursor ? { cursor: value.cursor } : {}) }
+}
+
+function taskIdQuery(query: Readonly<Record<string, string>> | undefined): string {
+  const value = query ?? {}
+  if (Object.keys(value).length !== 1 || typeof value.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.id)) {
+    throw new LocalApiRouteError(400, 'invalid_request', 'task detail requires a valid id')
+  }
+  return value.id
+}
+
+export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, projectId: string): Readonly<Record<string, LocalApiHandler>> {
+  return {
+    '/api/v1/tasks': async ({ request }) => {
+      try {
+        const page = await store.page(projectId, listQuery(request.query))
+        return { items: page.items.map(dto), ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) }
+      } catch (error) { return mapStoreError(error) }
+    },
+    '/api/v1/tasks/detail': async ({ request }) => {
+      const id = taskIdQuery(request.query)
+      const task = await store.get(projectId, id)
+      if (!task) throw new LocalApiRouteError(404, 'not_found', 'task was not found')
+      return { task: dto(task) }
+    },
+  }
+}
+
+export function createTaskMutationRoutes(
+  ctx: Context,
+  store: SQLiteTaskStore,
+  projectId: string,
+  controllers: Map<string, AbortController>,
+): Readonly<Record<string, LocalApiMutationRoute>> {
+  const run = async (task: TaskRecord): Promise<void> => {
+    const controller = new AbortController()
+    controllers.set(task.id, controller)
+    try {
+      const queued = await store.get(projectId, task.id)
+      if (!queued || queued.status !== 'queued') return
+      let running: TaskRecord
+      try {
+        running = await store.transition({ projectId, taskId: task.id, expectedVersion: queued.version, to: 'running' })
+      } catch (error) {
+        if (error instanceof TaskConflictError) return
+        throw error
+      }
+      await ctx.log.append(task.sessionId, 'task.started', { taskId: task.id, version: running.version }, 'ui-task')
+      try {
+        const allowedTools = ctx.tools.list().map((tool) => tool.name)
+        const planned = await ctx.orchestrator.plan({
+          sessionId: task.sessionId,
+          taskId: task.id,
+          task: task.prompt,
+          tools: allowedTools,
+          ...(task.provider ? { provider: task.provider } : {}),
+          ...(task.model ? { model: task.model } : {}),
+          signal: controller.signal,
+        })
+        await ctx.log.append(task.sessionId, 'task.plan-ready', { taskId: task.id, subtasks: planned.plan.subtasks.length, attempts: planned.attempts }, 'ui-task')
+        const execution = await ctx.orchestrator.execute(planned.plan, {
+          sessionId: task.sessionId,
+          taskId: task.id,
+          allowedTools,
+          ...(task.provider ? { provider: task.provider } : {}),
+          ...(task.model ? { model: task.model } : {}),
+          signal: controller.signal,
+        })
+        const result = Object.entries(execution.outputs).map(([id, text]) => `${id}: ${text}`).join('\n\n').slice(0, 16_000)
+        const latest = await store.get(projectId, task.id)
+        if (!latest || !['running', 'cancel_requested'].includes(latest.status)) return
+        if (controller.signal.aborted || latest.status === 'cancel_requested') {
+          await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
+          await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
+        } else if (execution.status === 'completed' && execution.audit.complete) {
+          const safeResult = ctx.egress.redactValue(result)
+          await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'completed', result: typeof safeResult === 'string' ? safeResult : String(safeResult) })
+          await ctx.log.append(task.sessionId, 'task.completed', { taskId: task.id, auditComplete: true }, 'ui-task')
+        } else {
+          const reason = execution.audit.complete ? 'one or more subtasks failed' : 'execution audit is incomplete'
+          await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'failed', error: reason })
+          await ctx.log.append(task.sessionId, 'task.failed', { taskId: task.id, reason }, 'ui-task')
+        }
+      } catch (error) {
+        const latest = await store.get(projectId, task.id)
+        if (latest && ['running', 'cancel_requested'].includes(latest.status)) {
+          if (controller.signal.aborted || latest.status === 'cancel_requested') {
+            await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
+            await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
+          } else {
+            const raw = error instanceof Error ? error.message : 'task execution failed'
+            const safe = ctx.egress.redactValue(raw)
+            const message = (typeof safe === 'string' ? safe : 'task execution failed').slice(0, 2_000)
+            await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'failed', error: message })
+            await ctx.log.append(task.sessionId, 'task.failed', { taskId: task.id, error: message }, 'ui-task')
+          }
+        }
+      }
+    } finally {
+      if (controllers.get(task.id) === controller) controllers.delete(task.id)
+    }
+  }
+
+  return {
+    '/api/v1/tasks/create': {
+      validate(body) {
+        return isRecord(body) &&
+          Object.keys(body).every((key) => ['prompt', 'idempotencyKey', 'provider', 'model'].includes(key)) &&
+          typeof body.prompt === 'string' && body.prompt.trim().length > 0 && body.prompt.length <= 16_000 &&
+          typeof body.idempotencyKey === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(body.idempotencyKey) &&
+          (body.provider === undefined || (typeof body.provider === 'string' && body.provider.length <= 128)) &&
+          (body.model === undefined || (typeof body.model === 'string' && body.model.length <= 256))
+      },
+      async handle({ request }) {
+        const body = request.body as { prompt: string; idempotencyKey: string; provider?: string; model?: string }
+        if (body.provider && !ctx.llm.has(body.provider)) throw new LocalApiRouteError(400, 'invalid_request', 'provider is not registered in the active profile')
+        const redacted = ctx.egress.redactValue(body.prompt)
+        if (typeof redacted !== 'string' || !redacted.trim()) throw new LocalApiRouteError(400, 'invalid_request', 'task prompt is invalid after redaction')
+        try {
+          const created = await store.create({
+            projectId,
+            sessionId: ctx.log.create(),
+            idempotencyKey: body.idempotencyKey,
+            prompt: redacted,
+            ...(body.provider ? { provider: body.provider } : {}),
+            ...(body.model ? { model: body.model } : {}),
+          })
+          if (created.created) void run(created.task)
+          return { task: dto(created.task), created: created.created }
+        } catch (error) { return mapStoreError(error) }
+      },
+    },
+    '/api/v1/tasks/cancel': {
+      validate(body) {
+        return isRecord(body) && Object.keys(body).every((key) => ['id', 'expectedVersion'].includes(key)) &&
+          typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id) &&
+          typeof body.expectedVersion === 'number' && Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0
+      },
+      async handle({ request }) {
+        const body = request.body as { id: string; expectedVersion: number }
+        try {
+          const task = await store.requestCancel(projectId, body.id, body.expectedVersion)
+          if (task.status === 'cancel_requested') controllers.get(task.id)?.abort(new Error('task cancellation requested'))
+          await ctx.log.append(task.sessionId, task.status === 'cancelled' ? 'task.cancelled' : 'task.cancel_requested', { taskId: task.id }, 'ui-task')
+          return { task: dto(task) }
+        } catch (error) { return mapStoreError(error) }
+      },
+    },
+  }
+}
