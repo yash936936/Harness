@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type ApprovalItem } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -65,12 +65,26 @@ let memoryNextCursor: string | undefined
 let memoryCompaction: MemoryCompactionSnapshot | undefined
 let memoryLoading = false
 let memoryError = ''
+let tasks: TaskRecord[] | undefined
+let taskNextCursor: string | undefined
+let taskSelected: TaskRecord | undefined
+let taskLoading = false
+let taskError = ''
+let taskMessage = ''
+let taskSubmissionKey = crypto.randomUUID()
+let approvals: ApprovalItem[] | undefined
+let approvalNextCursor: string | undefined
+let approvalLoading = false
+let approvalError = ''
+let approvalMessage = ''
 const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
 const router = createHistoryRouter(nav, history, location, (id) => {
   current = id;
   render();
   if (id === 'memory') void refreshMemory();
+  if (id === 'tasks') void refreshTasks();
+  if (id === 'approvals') void refreshApprovals();
 });
 
 function escapeHtml(value: string): string {
@@ -314,6 +328,8 @@ function render(): void {
   const content = current === 'overview' ? renderOverview()
     : current === 'setup' ? renderSetup()
     : current === 'memory' ? renderMemory()
+    : current === 'tasks' ? renderTasks()
+    : current === 'approvals' ? renderApprovals()
     : current === 'tools' ? renderTools()
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
@@ -351,6 +367,14 @@ function render(): void {
     if (memoryNextCursor && !memoryLoading) void refreshMemory(memoryNextCursor);
   });
   app!.querySelector<HTMLButtonElement>('[data-memory-retry]')?.addEventListener('click', () => { void refreshMemory(); });
+  app!.querySelector<HTMLButtonElement>('[data-task-next]')?.addEventListener('click', () => { if (taskNextCursor && !taskLoading) void refreshTasks(taskNextCursor); });
+  app!.querySelector<HTMLButtonElement>('[data-task-retry]')?.addEventListener('click', () => { void refreshTasks(); });
+  app!.querySelector<HTMLFormElement>('#task-create-form')?.addEventListener('submit', (event) => { void handleTaskCreate(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
+  app!.querySelectorAll<HTMLElement>('[data-task-select]').forEach((element) => element.addEventListener('click', () => { void selectTask(element.dataset.taskSelect ?? ''); }));
+  app!.querySelector<HTMLButtonElement>('[data-task-cancel]')?.addEventListener('click', () => { if (taskSelected) void handleTaskCancel(taskSelected); });
+  app!.querySelector<HTMLButtonElement>('[data-approval-next]')?.addEventListener('click', () => { if (approvalNextCursor && !approvalLoading) void refreshApprovals(approvalNextCursor); });
+  app!.querySelector<HTMLButtonElement>('[data-approval-retry]')?.addEventListener('click', () => { void refreshApprovals(); });
+  app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
     void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
   });
@@ -413,3 +437,5 @@ window.addEventListener('popstate', () => router.syncFromLocation());
 render();
 void checkHealth();
 if (current === 'memory') void refreshMemory();
+if (current === 'tasks') void refreshTasks();
+if (current === 'approvals') void refreshApprovals();
