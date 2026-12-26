@@ -174,6 +174,11 @@ export interface ApiClient {
   getMemoryEpisodes(options?: { limit?: number; cursor?: string }): Promise<MemoryEpisodePage>
   getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
   getTasks(options?: { limit?: number; cursor?: string }): Promise<TaskPage>
+  getSessions(options?: { limit?: number; cursor?: string }): Promise<SessionPage>
+  getSession(sessionId: string): Promise<IndexedSession>
+  getSessionEvents(sessionId: string, options?: { limit?: number; afterSeq?: number }): Promise<SessionEventPage>
+  resumeSession(sessionId: string): Promise<SessionForkResult>
+  forkSession(sessionId: string, atSeq: number): Promise<SessionForkResult>
   getTask(id: string): Promise<TaskRecord>
   getTaskEvents(id: string, options?: { limit?: number; afterSeq?: number }): Promise<TaskTimelinePage>
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string }): Promise<{ task: TaskRecord; created: boolean }>
@@ -189,6 +194,54 @@ export interface ApiClient {
   revokeBindingConsent(): Promise<unknown>
   deleteProvider(): Promise<unknown>
   postJson(path: string, body: unknown, timeoutOverrideMs?: number): Promise<unknown>
+}
+
+function parseIndexedSession(value: unknown): IndexedSession {
+  if (!isRecord(value) || typeof value.sessionId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(value.sessionId) ||
+      typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)) ||
+      typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)) ||
+      typeof value.lastSeq !== 'number' || !Number.isSafeInteger(value.lastSeq) || value.lastSeq < 1 ||
+      typeof value.eventCount !== 'number' || !Number.isSafeInteger(value.eventCount) || value.eventCount < 1 ||
+      typeof value.lastEventType !== 'string' || value.lastEventType.length > 128) {
+    throw new ApiClientError('invalid-response', 'The session endpoint returned an invalid session record.')
+  }
+  return value as unknown as IndexedSession
+}
+function parseSessionPage(value: unknown): SessionPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+    throw new ApiClientError('invalid-response', 'The sessions endpoint returned an invalid page.')
+  }
+  return { items: value.data.items.map(parseIndexedSession), ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+function parseSessionEventPage(value: unknown): SessionEventPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextAfterSeq !== undefined && (typeof value.data.nextAfterSeq !== 'number' || !Number.isSafeInteger(value.data.nextAfterSeq) || value.data.nextAfterSeq < 0))) {
+    throw new ApiClientError('invalid-response', 'The session event endpoint returned an invalid page.')
+  }
+  const items = value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.seq !== 'number' || !Number.isSafeInteger(item.seq) || item.seq < 1 ||
+        typeof item.ts !== 'string' || !Number.isFinite(Date.parse(item.ts)) || typeof item.type !== 'string' ||
+        !isRecord(item.summary) || (item.actor !== undefined && typeof item.actor !== 'string')) {
+      throw new ApiClientError('invalid-response', 'The session event endpoint returned an invalid event.')
+    }
+    const summary: Record<string, string | number | boolean | null> = Object.create(null)
+    for (const [key, field] of Object.entries(item.summary)) {
+      if (key.length > 64 || !(field === null || typeof field === 'string' || typeof field === 'number' && Number.isFinite(field) || typeof field === 'boolean')) {
+        throw new ApiClientError('invalid-response', 'The session event summary is invalid.')
+      }
+      summary[key] = field
+    }
+    return { seq: item.seq, ts: item.ts, type: item.type, ...(typeof item.actor === 'string' ? { actor: item.actor } : {}), summary }
+  })
+  return { items, ...(typeof value.data.nextAfterSeq === 'number' ? { nextAfterSeq: value.data.nextAfterSeq } : {}) }
+}
+function parseSessionForkResult(value: unknown): SessionForkResult {
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.sessionId !== 'string' ||
+      typeof value.data.forkedFrom !== 'string' || typeof value.data.atSeq !== 'number' || !Number.isSafeInteger(value.data.atSeq) || value.data.atSeq < 1) {
+    throw new ApiClientError('invalid-response', 'The session fork endpoint returned an invalid response.')
+  }
+  return { sessionId: value.data.sessionId, forkedFrom: value.data.forkedFrom, atSeq: value.data.atSeq, session: parseIndexedSession(value.data.session) }
 }
 
 function parseTask(value: unknown): TaskRecord {
@@ -526,6 +579,31 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         }
       }
       return data as unknown as MemoryCompactionSnapshot
+    },
+    async getSessions(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      const encoded = params.toString()
+      return parseSessionPage(await request(`/api/v1/sessions${encoded ? `?${encoded}` : ''}`))
+    },
+    async getSession(sessionId) {
+      const params = new URLSearchParams({ sessionId })
+      const value = await request(`/api/v1/sessions/detail?${params.toString()}`)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The session detail endpoint returned an invalid response.')
+      return parseIndexedSession(value.data.session)
+    },
+    async getSessionEvents(sessionId, options = {}) {
+      const params = new URLSearchParams({ sessionId })
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.afterSeq !== undefined) params.set('afterSeq', String(options.afterSeq))
+      return parseSessionEventPage(await request(`/api/v1/sessions/events?${params.toString()}`))
+    },
+    async resumeSession(sessionId) {
+      return parseSessionForkResult(await this.postJson('/api/v1/sessions/resume', { sessionId }))
+    },
+    async forkSession(sessionId, atSeq) {
+      return parseSessionForkResult(await this.postJson('/api/v1/sessions/fork', { sessionId, atSeq }))
     },
     async getTasks(options = {}) {
       const params = new URLSearchParams()
