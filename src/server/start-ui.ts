@@ -21,7 +21,7 @@ import { createWorkspaceReadRoutes } from './workspace-routes.js'
 import { createEvaluationReadRoutes } from './evaluation-routes.js'
 import { createSessionReadRoutes, createSessionMutationRoutes } from './session-routes.js'
 import { createProjectReadRoutes } from './project-routes.js'
-import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent } from './task-routes.js'
+import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent, reconcileSessionIndex } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
 
@@ -94,9 +94,21 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       } } : {}),
     })
     disposeTaskTimeline = ctx.log.addListener(async (event) => {
-      const summary = summarizeTaskSessionEvent(event)
-      await sessionIndexStore.append(projectId, event, summary ?? {})
-      if (summary) await taskStore.appendTimelineEvent(projectId, event, summary)
+      try {
+        let indexed = await sessionIndexStore.get(projectId, event.sessionId)
+        let nextSeq = (indexed?.lastSeq ?? 0) + 1
+        if (event.seq < nextSeq) return
+        const gap = event.seq - nextSeq
+        if (gap > 5_000) return
+        while (nextSeq < event.seq) {
+          await reconcileSessionIndex(ctx!, sessionIndexStore, projectId, event.sessionId, Math.min(1_000, event.seq - nextSeq))
+          indexed = await sessionIndexStore.get(projectId, event.sessionId)
+          nextSeq = (indexed?.lastSeq ?? 0) + 1
+        }
+        await sessionIndexStore.append(projectId, event, summarizeTaskSessionEvent(event) ?? {})
+      } catch {
+        // JSONL is the durable source of truth. The SQLite session index is a rebuildable projection repaired on the next read.
+      }
     })
     const providerSetupAudit = new FileProviderSetupAudit(join(projectRoot, '.harness', 'provider-setup-events.jsonl'))
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
@@ -108,8 +120,8 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
         ...createApprovalReadRoutes(ctx),
-        ...createTaskReadRoutes(taskStore, projectId),
-        ...createSessionReadRoutes(sessionIndexStore, projectId),
+        ...createTaskReadRoutes(ctx, taskStore, projectId, sessionIndexStore),
+        ...createSessionReadRoutes(ctx, sessionIndexStore, projectId),
         ...createProjectReadRoutes(ctx, projectRoot, projectId),
         ...createWorkspaceReadRoutes(workspaceStore, workspaceSnapshotStore, projectId),
         ...createEvaluationReadRoutes(ctx, sessionIndexStore, projectId),
