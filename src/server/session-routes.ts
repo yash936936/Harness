@@ -1,6 +1,7 @@
 import type { Context } from 'cordis'
 import { LocalApiRouteError, type LocalApiHandler, type LocalApiMutationRoute } from './local-api.js'
 import type { SQLiteSessionIndexStore } from './session-index-store.js'
+import { reconcileSessionIndex } from './task-routes.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -29,19 +30,21 @@ function eventQuery(query: Readonly<Record<string, string>> | undefined): { sess
   return { sessionId: id, limit, afterSeq }
 }
 
-export function createSessionReadRoutes(store: SQLiteSessionIndexStore, projectId: string): Readonly<Record<string, LocalApiHandler>> {
+export function createSessionReadRoutes(ctx: Context, store: SQLiteSessionIndexStore, projectId: string): Readonly<Record<string, LocalApiHandler>> {
   return {
     '/api/v1/sessions': async ({ request }) => store.page(projectId, pageQuery(request.query)),
     '/api/v1/sessions/detail': async ({ request }) => {
       const query = request.query ?? {}
       if (Object.keys(query).length !== 1) throw new LocalApiRouteError(400, 'invalid_request', 'session detail requires only sessionId')
       const id = sessionId(query.sessionId)
+      await reconcileSessionIndex(ctx, store, projectId, id)
       const session = await store.get(projectId, id)
       if (!session) throw new LocalApiRouteError(404, 'not_found', 'session was not found')
       return { session }
     },
     '/api/v1/sessions/events': async ({ request }) => {
       const query = eventQuery(request.query)
+      await reconcileSessionIndex(ctx, store, projectId, query.sessionId)
       const session = await store.get(projectId, query.sessionId)
       if (!session) throw new LocalApiRouteError(404, 'not_found', 'session was not found')
       return store.pageEvents(projectId, query.sessionId, { limit: query.limit, afterSeq: query.afterSeq })
@@ -57,6 +60,7 @@ export function createSessionMutationRoutes(ctx: Context, store: SQLiteSessionIn
     const cut = atSeq ?? (resumed.nextSeq - 1)
     try {
       const newSessionId = await ctx.log.fork(sourceId, cut)
+      await reconcileSessionIndex(ctx, store, projectId, newSessionId)
       const session = await store.get(projectId, newSessionId)
       if (!session) throw new Error('forked session was not indexed')
       return { sessionId: newSessionId, forkedFrom: sourceId, atSeq: cut, session }
