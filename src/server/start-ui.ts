@@ -21,7 +21,7 @@ import { createWorkspaceReadRoutes } from './workspace-routes.js'
 import { createEvaluationReadRoutes } from './evaluation-routes.js'
 import { createSessionReadRoutes, createSessionMutationRoutes } from './session-routes.js'
 import { createProjectReadRoutes } from './project-routes.js'
-import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent, reconcileSessionIndex } from './task-routes.js'
+import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent, reconcileSessionIndex, type TaskMutationRuntime } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
 import { LockTimeoutError, withFileLock } from '../util/filelock.js'
@@ -84,6 +84,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
   const approvalOwnerId = randomUUID()
   const taskControllers = new Map<string, AbortController>()
   const activeTaskRuns = new Set<Promise<void>>()
+  const taskRuntime: TaskMutationRuntime = { accepting: true, activeCreations: 0, waiters: new Set() }
   let ctx: Context | undefined
   let api: LocalApiServer | undefined
   let disposeTaskTimeline: (() => void) | undefined
@@ -158,7 +159,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       mutationRoutes: {
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
         ...createApprovalMutationRoutes(ctx),
-        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns),
+        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns, taskRuntime),
         ...createSessionMutationRoutes(ctx, sessionIndexStore, projectId),
       },
       capabilities: () => ({
@@ -204,9 +205,13 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
     io.print('Press Ctrl+C to stop. Browser access is local to this machine.')
     await waitForShutdown()
   } finally {
+    taskRuntime.accepting = false
     try {
       await api?.stop()
     } finally {
+      if (taskRuntime.activeCreations > 0) {
+        await new Promise<void>((resolvePromise) => taskRuntime.waiters.add(resolvePromise))
+      }
       for (const controller of taskControllers.values()) controller.abort(new Error('Harness UI is shutting down'))
       await Promise.allSettled([...activeTaskRuns])
       disposeTaskTimeline?.()
