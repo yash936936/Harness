@@ -7,6 +7,7 @@ import { SessionLog } from '../src/bundles/session-log/index.js'
 import { ToolRegistry } from '../src/bundles/tool-registry/index.js'
 import { PolicyGates } from '../src/bundles/policy-gates/index.js'
 import { SQLiteApprovalStore } from '../src/server/approval-store.js'
+import { createApprovalMutationRoutes, createApprovalReadRoutes } from '../src/server/approval-routes.js'
 
 const dirs: string[] = []
 const temp = () => {
@@ -76,6 +77,22 @@ describe('durable PolicyGates approval integration', () => {
     const page = await store.page('project-a', 'process-a', { status: 'expired' })
     expect(page.items).toHaveLength(1)
     expect(page.items[0]!.status).toBe('expired')
+  })
+
+  it('serves only active approval snapshots and validates compare-and-set mutation DTOs', async () => {
+    const { ctx } = await boot()
+    const pending = ctx.tools.call('write_file', { path: 'src/a.ts', content: 'x', confidence: 0.2 }, { sessionId: 'session-a' })
+    await until(() => ctx.policy.pending().length === 1)
+    const read = createApprovalReadRoutes(ctx)['/api/v1/approvals']!
+    const page = await read({ request: { method: 'GET', path: '/api/v1/approvals', query: { limit: '25' } } }) as { items: Array<Record<string, unknown>> }
+    expect(page.items).toHaveLength(1)
+    const id = String(page.items[0]!.id)
+    const resolve = createApprovalMutationRoutes(ctx)['/api/v1/approvals/resolve']!
+    expect(resolve.validate({ id, expectedVersion: 1, approve: false })).toBe(true)
+    expect(resolve.validate({ id, expectedVersion: '1', approve: false })).toBe(false)
+    expect(resolve.validate({ id, expectedVersion: 1, approve: false, actor: 'spoofed' })).toBe(false)
+    await resolve.handle({ request: { method: 'POST', path: '/api/v1/approvals/resolve', body: { id, expectedVersion: 1, approve: false, note: 'denied' } } })
+    await expect(pending).resolves.toMatchObject({ ok: false, errorKind: 'denied' })
   })
 
   it('does not allow the legacy synchronous resolver to bypass durable persistence', async () => {
