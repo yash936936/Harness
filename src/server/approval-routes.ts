@@ -20,8 +20,38 @@ function queryValues(query: Readonly<Record<string, string>> | undefined): { lim
   return { limit, ...(value.cursor ? { cursor: value.cursor } : {}) }
 }
 
+function historyQuery(query: Readonly<Record<string, string>> | undefined): { limit: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' } {
+  const value = query ?? {}
+  if (Object.keys(value).some((key) => !['limit', 'cursor', 'status'].includes(key))) {
+    throw new LocalApiRouteError(400, 'invalid_request', 'approval history query contains an unsupported field')
+  }
+  const base = queryValues({ limit: value.limit, cursor: value.cursor })
+  if (value.status !== undefined && !['approved', 'denied', 'expired'].includes(value.status)) {
+    throw new LocalApiRouteError(400, 'invalid_request', 'approval history status is invalid')
+  }
+  return { ...base, ...(value.status ? { status: value.status as 'approved' | 'denied' | 'expired' } : {}) }
+}
+
 export function createApprovalReadRoutes(ctx: Context): Readonly<Record<string, LocalApiHandler>> {
   return {
+    '/api/v1/approvals/history': async ({ request }) => {
+      const page = await ctx.policy.approvalHistory(historyQuery(request.query))
+      return {
+        items: page.items.map((record) => ({
+          id: record.request.id,
+          sessionId: record.request.sessionId,
+          tool: record.request.tool,
+          actionClass: record.request.class,
+          reason: record.request.reason,
+          requestedAt: record.request.requestedAt,
+          status: record.status,
+          expiresAt: record.expiresAt,
+          decision: record.decision,
+          version: record.version,
+        })),
+        ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+      }
+    },
     '/api/v1/approvals': async ({ request }) => {
       const page = await ctx.policy.approvalPage(queryValues(request.query))
       return {
