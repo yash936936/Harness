@@ -89,13 +89,13 @@ describe('SQLite policy approval store', () => {
     await expect(store.expirePending('project-a', 'owner-a')).resolves.toEqual([])
   })
 
-  it('expires overdue pending rows in bounded project/owner scope', async () => {
+  it('expires overdue pending rows across owners within the project scope', async () => {
     let now = 1_500
     const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => now })
     await store.create('project-a', 'owner-a', request(), new Date(2_000).toISOString())
     await store.create('project-a', 'owner-b', request('approval-2'), new Date(2_000).toISOString())
     now = 2_001
     await expect(store.expirePending('project-a', 'owner-a')).resolves.toMatchObject([{ status: 'expired', request: { id: 'approval-1' }, version: 2 }])
-    await expect(store.get('project-a', 'owner-b', 'approval-2')).resolves.toMatchObject({ status: 'pending', version: 1 })
+    await expect(store.get('project-a', 'owner-b', 'approval-2')).resolves.toMatchObject({ status: 'expired', version: 2 })
   })
 })
