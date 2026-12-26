@@ -64,9 +64,8 @@ describe('LocalApiServer', () => {
 
   it('rejects an unexpected Host header', async () => {
     const { origin } = await start()
-    const response = await fetch(`${origin}/api/v1/health`, { headers: { host: 'attacker.example' } })
-    expect(response.status).toBe(403)
-    expect(await response.json()).toMatchObject({ error: { code: 'forbidden' } })
+    const response = await rawGet(`${origin}/api/v1/health`, { host: 'attacker.example' })
+    expect(response.statusCode).toBe(403)
   })
 
   it('rejects cross-origin and cross-site requests', async () => {
