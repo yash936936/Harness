@@ -14,11 +14,23 @@ function boundedText(value: string | undefined, name: string, max: number): stri
   return value
 }
 
+function clipUtf8(value: string, maxBytes: number): string {
+  let result = ''
+  let bytes = 0
+  for (const char of value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ')) {
+    const size = Buffer.byteLength(char, 'utf8')
+    if (bytes + size > maxBytes) break
+    result += char
+    bytes += size
+  }
+  return result
+}
+
 function parseLimit(value: string | undefined): number {
   if (value === undefined) return 50
-  if (!/^(?:[1-9][0-9]{0,2})$/.test(value)) invalid('memory episodes: limit must be an integer from 1 to 100')
+  if (!/^(?:[1-9][0-9]{0,2})$/.test(value)) invalid('memory episodes: limit must be an integer from 1 to 40')
   const limit = Number(value)
-  if (limit > 100) invalid('memory episodes: limit must be an integer from 1 to 100')
+  if (limit > 40) invalid('memory episodes: limit must be an integer from 1 to 100')
   return limit
 }
 
@@ -66,11 +78,11 @@ export function createMemoryReadRoutes(ctx: Context): Readonly<Record<string, Lo
           ts: episode.ts,
           sessionId: episode.sessionId,
           agentId: episode.agentId,
-          task: episode.task.slice(0, 1_000),
-          approach: episode.approach.slice(0, 1_000),
-          result: episode.result.slice(0, 2_000),
+          task: clipUtf8(episode.task, 500),
+          approach: clipUtf8(episode.approach, 300),
+          result: clipUtf8(episode.result, 1_000),
           outcome: episode.outcome,
-          lesson: episode.lesson?.slice(0, 1_000) ?? null,
+          lesson: episode.lesson ? clipUtf8(episode.lesson, 500) : null,
           fromSeq: episode.fromSeq,
           toSeq: episode.toSeq,
           steps: episode.steps,
