@@ -181,7 +181,7 @@ export interface ApiClient {
   forkSession(sessionId: string, atSeq: number): Promise<SessionForkResult>
   getTask(id: string): Promise<TaskRecord>
   getTaskEvents(id: string, options?: { limit?: number; afterSeq?: number }): Promise<TaskTimelinePage>
-  createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string }): Promise<{ task: TaskRecord; created: boolean }>
+  createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
   getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
