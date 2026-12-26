@@ -59,7 +59,7 @@ export interface ProjectSearchResult extends ProjectContent { query: string; k: 
 export interface IndexedSession { sessionId: string; createdAt: string; updatedAt: string; lastSeq: number; eventCount: number; lastEventType: string }
 export interface SessionPage { items: IndexedSession[]; nextCursor?: string }
 export interface SessionEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
-export interface SessionEventPage { items: SessionEvent[]; nextAfterSeq?: number }
+export interface SessionEventPage { items: SessionEvent[]; nextAfterSeq?: number; truncatedBeforeSeq?: number }
 export interface SessionForkResult { sessionId: string; forkedFrom: string; atSeq: number; session: IndexedSession }
 
 export interface ProviderSnapshot { providers: string[] }
@@ -349,7 +349,8 @@ function parseSessionEventPage(value: unknown): SessionEventPage {
     }
     return { seq: item.seq, ts: item.ts, type: item.type, ...(typeof item.actor === 'string' ? { actor: item.actor } : {}), summary }
   })
-  return { items, ...(typeof value.data.nextAfterSeq === 'number' ? { nextAfterSeq: value.data.nextAfterSeq } : {}) }
+  if (value.data.truncatedBeforeSeq !== undefined && (typeof value.data.truncatedBeforeSeq !== 'number' || !Number.isSafeInteger(value.data.truncatedBeforeSeq) || value.data.truncatedBeforeSeq < 1)) throw new ApiClientError('invalid-response', 'The session event retention cursor is invalid.')
+  return { items, ...(typeof value.data.nextAfterSeq === 'number' ? { nextAfterSeq: value.data.nextAfterSeq } : {}), ...(typeof value.data.truncatedBeforeSeq === 'number' ? { truncatedBeforeSeq: value.data.truncatedBeforeSeq } : {}) }
 }
 function parseSessionForkResult(value: unknown): SessionForkResult {
   if (!isRecord(value) || !isRecord(value.data) || typeof value.data.sessionId !== 'string' ||
