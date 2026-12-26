@@ -161,7 +161,7 @@ export class JsonlStore implements SessionStore {
       const { bytesRead } = await fh.read(buffer, 0, length, size - length)
       if (bytesRead !== length) throw new Error('session log changed while reading its bounded tail')
       const text = buffer.toString('utf8')
-      const lines = text.split('\\n')
+      const lines = text.split('\n')
       if (length < size) lines.shift()
       for (let index = lines.length - 1; index >= 0; index--) {
         const line = lines[index]!.trim()
