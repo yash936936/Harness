@@ -2,6 +2,23 @@
 
 ---
 
+## DBG-191 — session-index recovery byte bounds and range-read fallback — 2026-12-27
+
+**Severity:** P1 bounded-work correctness / P2 data-integrity guard  
+**Status:** Corrected in PR #234 source; focused regression coverage added; current-head CI pending.
+
+A final source review of the Phase 6 session projection found three concrete issues in the new recovery path. First, `SessionLog.readRange()` fell back to `store.read()` when a store did not implement `readRange`, materializing the complete session history despite the bounded API contract. Second, the offset-based JSONL reader limited the number of returned events but did not cap bytes consumed in a batch. Third, a persisted byte offset was checked against file size but not verified as a newline record boundary, so a malformed/stale checkpoint could start inside a JSONL record.
+
+The range-read fallback now fails closed when the store does not provide bounded reads. `readTextLinesNoFollow()` accepts a byte ceiling and stops before yielding a partial next record; session-index reconciliation caps each batch at 1,000 events and 4 MiB. Nonzero offsets must point immediately after a newline. The session append checkpoint metadata type remains internal and does not expand the public session-log export surface.
+
+Regression tests cover byte-limited whole-record paging, offset continuation, rejection of mid-record offsets, no unbounded `store.read()` fallback, and checkpoint-based reconciliation. Component docs now describe the supported contract and legacy projection boundary.
+
+**Verification:** No local command or test was run under D-117. GitHub Actions run #52006542379 was cancelled after follow-up commits superseded its tested SHA. A fresh full CI run is required for the latest PR #234 head. The Vercel build-rate-limit status is not acceptance evidence.
+
+**Residual limits:** Pre-index JSONL sessions are not automatically cataloged. Existing index rows without byte checkpoints fail closed for catch-up. Browser, assistive-technology, responsive/visual, and live Vercel acceptance remain deferred by owner instruction. Workspace transfer and evaluation scoring remain blocked by their separate provider/provenance gates.
+
+---
+
 ## DBG-190 — bounded metadata-only tool activity feed — 2026-12-26
 
 **Severity:** P2 runtime visibility  
