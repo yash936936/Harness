@@ -10,7 +10,7 @@ Phase 7 source implementation includes current-project metadata, governed bounde
 
 Phase 8 source implementation includes human-label/session-provenance readiness and a read-only settings overview. Scoring and scorer output remain disabled under D-109/D-117. Durable evaluation run history/score details are unavailable because the active EvalRunner profile has no accepted durable run-history API.
 
-The current PR #234 head is `de9f40e15270a2136057fc453a248433f66b4475`. CI run #52006542379 was cancelled after subsequent commits; a fresh full CI run for the latest head is required. The Vercel check reports a build-rate-limit failure and is not acceptance evidence. Browser, keyboard, screen-reader, responsive/visual and live Vercel acceptance remain deferred until implementation and full CI are complete, per owner instruction. No host development commands or local tests were run.
+The current PR #234 head is `d9b14e90ce136884978d6e08044b67abacb241fa`. GitHub Actions CI run #2409 (`52006837180`) is pending; no jobs have reported a result yet. The Vercel check reports a build-rate-limit failure and is not acceptance evidence. Browser, keyboard, screen-reader, responsive/visual and live Vercel acceptance remain deferred until implementation and full CI are complete, per owner instruction. No host development commands or local tests were run.
 
 The implementation and remaining boundaries are tracked in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). See [docs/components/local-api.md](components/local-api.md) and [docs/components/session-log.md](components/session-log.md) for current API and range-read limits.
 
