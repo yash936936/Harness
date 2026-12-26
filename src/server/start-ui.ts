@@ -92,7 +92,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
         ...createApprovalReadRoutes(ctx),
-        ...createTaskReadRoutes(ctx, taskStore, projectId),
+        ...createTaskReadRoutes(taskStore, projectId),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
