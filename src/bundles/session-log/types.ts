@@ -37,4 +37,6 @@ export interface SessionStore {
    */
   withLock?<T>(sessionId: string, fn: () => Promise<T>): Promise<T>
   lastSeq?(sessionId: string): Promise<number>
+  /** Read the last valid sequence from a bounded tail window without repairing or scanning history. */
+  peekLastSeq?(sessionId: string): Promise<number>
 }
