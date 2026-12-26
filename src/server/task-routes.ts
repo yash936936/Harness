@@ -1,6 +1,109 @@
 import type { Context } from 'cordis'
 import { LocalApiRouteError, type LocalApiHandler, type LocalApiMutationRoute } from './local-api.js'
+import type { SessionEvent } from '../bundles/session-log/types.js'
 import { TaskConflictError, TaskStoreError, type SQLiteTaskStore, type TaskRecord } from './task-store.js'
+
+export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<string, string | number | boolean | null>> | undefined {
+  const data = isRecord(event.data) ? event.data : {}
+  const summary: Record<string, string | number | boolean | null> = {}
+  const copyString = (key: string, max = 256) => {
+    const value = data[key]
+    if (typeof value === 'string') summary[key] = value.slice(0, max)
+  }
+  const copyNumber = (key: string) => {
+    const value = data[key]
+    if (typeof value === 'number' && Number.isFinite(value)) summary[key] = value
+  }
+  const copyBoolean = (key: string) => {
+    const value = data[key]
+    if (typeof value === 'boolean') summary[key] = value
+  }
+  switch (event.type) {
+    case 'plan.created': {
+      const plan = isRecord(data.plan) ? data.plan : {}
+      summary.subtaskCount = Array.isArray(plan.subtasks) ? plan.subtasks.length : 0
+      copyNumber('attempts')
+      return summary
+    }
+    case 'plan.rejected': {
+      copyNumber('attempts')
+      summary.errorCount = Array.isArray(data.errors) ? data.errors.length : 0
+      return summary
+    }
+    case 'execute.started': {
+      const plan = isRecord(data.plan) ? data.plan : {}
+      summary.subtaskCount = Array.isArray(plan.subtasks) ? plan.subtasks.length : 0
+      copyString('onFailure', 16)
+      copyNumber('retries')
+      return summary
+    }
+    case 'execute.finished':
+      copyString('status', 32)
+      copyBoolean('aborted')
+      copyBoolean('auditComplete')
+      return summary
+    case 'subtask.started':
+    case 'subtask.completed':
+    case 'subtask.failed':
+    case 'subtask.blocked':
+    case 'subtask.not-run':
+      copyString('id', 128)
+      copyString('status', 32)
+      copyNumber('attempts')
+      copyNumber('steps')
+      copyString('reason', 500)
+      summary.blockedByCount = Array.isArray(data.blockedBy) ? data.blockedBy.length : 0
+      return summary
+    case 'tool.call':
+    case 'tool.result':
+      copyString('name', 128)
+      copyString('actionClass', 32)
+      copyString('outcome', 32)
+      copyString('errorKind', 32)
+      copyBoolean('ok')
+      return summary
+    case 'model.request':
+    case 'model.response':
+    case 'model.error':
+      copyString('provider', 64)
+      copyString('model', 128)
+      copyString('stopReason', 32)
+      copyString('kind', 64)
+      copyNumber('attempt')
+      copyBoolean('retryable')
+      return summary
+    case 'approval.pending':
+      copyString('id', 64)
+      copyString('tool', 128)
+      copyString('class', 32)
+      copyString('reason', 500)
+      copyNumber('score')
+      return summary
+    case 'approval.resolved':
+      copyString('id', 64)
+      copyString('tool', 128)
+      copyString('outcome', 32)
+      copyString('by', 128)
+      copyString('note', 500)
+      return summary
+    case 'task.started':
+    case 'task.plan-ready':
+    case 'task.completed':
+    case 'task.failed':
+    case 'task.cancelled':
+    case 'task.cancel_requested':
+      copyString('taskId', 64)
+      copyNumber('version')
+      copyNumber('subtasks')
+      copyNumber('attempts')
+      copyBoolean('auditComplete')
+      copyString('reason', 500)
+      copyString('error', 500)
+      return summary
+    default:
+      return undefined
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
