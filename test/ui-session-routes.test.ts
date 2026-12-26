@@ -35,7 +35,7 @@ describe('session API routes', () => {
     await store.append('project-a', { sessionId: 'session-a', seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', data: {} }, {})
     const ctx = {
       log: {
-        lastSeq: async () => 1,
+        resume: async (sessionId: string) => ({ sessionId, nextSeq: 2 }),
         fork: async (sourceId: string, atSeq?: number) => {
           const newId = 'fork-session'
           await store.append('project-a', { sessionId: newId, seq: 1, ts: '2026-12-27T10:01:00.000Z', type: 'session.fork', data: { fromSession: sourceId, atSeq } }, { fromSession: sourceId, atSeq: atSeq ?? 1 })
