@@ -1,5 +1,5 @@
 // Harness-owned local browser control room process.
-import { stat } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { basename, join, resolve } from 'node:path'
@@ -24,6 +24,7 @@ import { createProjectReadRoutes } from './project-routes.js'
 import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent, reconcileSessionIndex } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
+import { LockTimeoutError, withFileLock } from '../util/filelock.js'
 
 export interface UiOptions {
   projectRoot?: string
@@ -51,6 +52,20 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
   const projectInfo = await stat(projectRoot).catch(() => undefined)
   if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
+  await mkdir(join(projectRoot, '.harness'), { recursive: true })
+  const lockPath = join(projectRoot, '.harness', 'ui-instance.lock')
+  try {
+    await withFileLock(lockPath, () => runUiLocked(io, { ...options, projectRoot }), { timeoutMs: 0 })
+  } catch (error) {
+    if (error instanceof LockTimeoutError) throw new Error('ui: another Harness UI process already owns this project. Stop it before starting another instance.')
+    throw error
+  }
+}
+
+async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Promise<void> {
+  const projectRoot = resolve(options.projectRoot ?? process.cwd())
+  const projectInfo = await stat(projectRoot).catch(() => undefined)
+  if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
 
   const harnessRoot = fileURLToPath(new URL('../../', import.meta.url))
   const staticRoot = join(harnessRoot, 'dist', 'web')
@@ -68,6 +83,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   const workspaceSnapshotStore = new SQLiteWorkspaceSnapshotStore(statePath)
   const approvalOwnerId = randomUUID()
   const taskControllers = new Map<string, AbortController>()
+  const activeTaskRuns = new Set<Promise<void>>()
   let ctx: Context | undefined
   let api: LocalApiServer | undefined
   let disposeTaskTimeline: (() => void) | undefined
@@ -142,7 +158,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       mutationRoutes: {
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
         ...createApprovalMutationRoutes(ctx),
-        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore),
+        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns),
         ...createSessionMutationRoutes(ctx, sessionIndexStore, projectId),
       },
       capabilities: () => ({
@@ -188,10 +204,12 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
     io.print('Press Ctrl+C to stop. Browser access is local to this machine.')
     await waitForShutdown()
   } finally {
-    disposeTaskTimeline?.()
     try {
       await api?.stop()
+      for (const controller of taskControllers.values()) controller.abort(new Error('Harness UI is shutting down'))
+      await Promise.allSettled([...activeTaskRuns])
     } finally {
+      disposeTaskTimeline?.()
       await (ctx as unknown as { stop?: () => Promise<void> } | undefined)?.stop?.()
     }
   }
