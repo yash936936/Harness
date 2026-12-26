@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -86,6 +86,16 @@ let approvalError = ''
 let approvalMessage = ''
 let approvalSubmittingId: string | undefined
 let taskCancelling = false
+let sessions: IndexedSession[] | undefined
+let sessionNextCursor: string | undefined
+let sessionSelected: IndexedSession | undefined
+let sessionEvents: SessionEvent[] | undefined
+let sessionEventsNextAfterSeq: number | undefined
+let sessionLoading = false
+let sessionError = ''
+let sessionMessage = ''
+let sessionPollTimer: number | undefined
+let taskSessionId: string | undefined
 const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
 const router = createHistoryRouter(nav, history, location, (id) => {
@@ -94,8 +104,10 @@ const router = createHistoryRouter(nav, history, location, (id) => {
   if (id === 'memory') void refreshMemory();
   if (id !== 'tasks' && taskPollTimer !== undefined) { window.clearTimeout(taskPollTimer); taskPollTimer = undefined; }
   if (id !== 'approvals' && approvalPollTimer !== undefined) { window.clearTimeout(approvalPollTimer); approvalPollTimer = undefined; }
+  if (id !== 'sessions' && sessionPollTimer !== undefined) { window.clearTimeout(sessionPollTimer); sessionPollTimer = undefined; }
   if (id === 'tasks') void refreshTasks();
   if (id === 'approvals') void refreshApprovals();
+  if (id === 'sessions') void refreshSessions();
 });
 
 function escapeHtml(value: string): string {
@@ -581,6 +593,7 @@ function render(): void {
     : current === 'memory' ? renderMemory()
     : current === 'tasks' ? renderTasks()
     : current === 'approvals' ? renderApprovals()
+    : current === 'sessions' ? renderSessions()
     : current === 'tools' ? renderTools()
     : current === 'not-found' ? renderNotFound()
     : renderUnavailable(current);
@@ -627,6 +640,12 @@ function render(): void {
   app!.querySelector<HTMLButtonElement>('[data-approval-next]')?.addEventListener('click', () => { if (approvalNextCursor && !approvalLoading) void refreshApprovals(approvalNextCursor); });
   app!.querySelector<HTMLButtonElement>('[data-approval-history-next]')?.addEventListener('click', () => { if (approvalHistoryNextCursor && !approvalLoading) void loadApprovalHistory(approvalHistoryNextCursor); });
   app!.querySelector<HTMLButtonElement>('[data-approval-retry]')?.addEventListener('click', () => { void refreshApprovals(); });
+  app!.querySelector<HTMLButtonElement>('[data-session-next]')?.addEventListener('click', () => { if (sessionNextCursor && !sessionLoading) void refreshSessions(sessionNextCursor); });
+  app!.querySelector<HTMLButtonElement>('[data-session-retry]')?.addEventListener('click', () => { void refreshSessions(); });
+  app!.querySelectorAll<HTMLElement>('[data-session-select]').forEach((element) => element.addEventListener('click', () => { void selectSession(element.dataset.sessionSelect ?? ''); }));
+  app!.querySelector<HTMLButtonElement>('[data-session-resume]')?.addEventListener('click', () => { if (sessionSelected) void forkSessionToTask(sessionSelected.sessionId); });
+  app!.querySelectorAll<HTMLElement>('[data-session-fork-seq]').forEach((element) => element.addEventListener('click', () => { if (sessionSelected) void forkSessionToTask(sessionSelected.sessionId, Number(element.dataset.sessionForkSeq)); }));
+  app!.querySelector<HTMLButtonElement>('[data-session-events-next]')?.addEventListener('click', () => { if (sessionSelected && sessionEventsNextAfterSeq !== undefined) void loadSessionEvents(sessionSelected.sessionId, sessionEventsNextAfterSeq); });
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
     void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
@@ -692,3 +711,4 @@ void checkHealth();
 if (current === 'memory') void refreshMemory();
 if (current === 'tasks') void refreshTasks();
 if (current === 'approvals') void refreshApprovals();
+if (current === 'sessions') void refreshSessions();
