@@ -45,7 +45,7 @@ describe('web API client', () => {
   })
 
   it('fetches a same-origin mutation token once and keeps it in memory', async () => {
-    const fetcher = vi.fn(async (input: string | URL | Request) => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
       return json({ data: { accepted: true } })
     })
