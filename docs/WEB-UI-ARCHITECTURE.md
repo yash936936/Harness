@@ -46,6 +46,9 @@ Implemented read routes:
 - `GET /api/v1/budgets` with refreshed shared budget status.
 - `GET /api/v1/doctor` with active credential backend, egress, provider inventory, budgets, and rate-limit diagnostics.
 - `GET /api/v1/provider-setup` with saved/registered/active state and consent status.
+- `GET /api/v1/tool-activity` with a 100-entry process-local metadata snapshot; it excludes tool inputs, outputs, session IDs, and approval payloads.
+- `GET /api/v1/memory/episodes` with bounded cursor pages (maximum 40 API records; 25 per UI request), strict filters, bounded fields, and source session/event-sequence references.
+- `GET /api/v1/memory/compaction` with current-process automatic-compaction counts/status and bounded error text only; it is not durable history.
 - `GET /api/v1/session` returns the per-process mutation token to the same-origin UI; it is not a session-history API.
 
 Implemented mutations:
@@ -56,9 +59,9 @@ Implemented mutations:
 
 Provider credentials use the existing keychain-first/file-fallback credential store under a key namespaced by the active project identity. The default identity combines a safe directory label with a SHA-256 suffix of the resolved project-root string; an explicit project ID intentionally shares identity. Pending successful one-off test credentials remain in memory for at most five minutes, are capped at five entries, and are cleared on consent revocation or deletion. Failed test keys are not retained. Project egress is revoked before binding-consent writes/deletion; in-flight tests and saves are cancelled when consent changes. Project consent can be renewed only when binding consent remains and the saved host is already on the active allowlist. A new provider binding and its host allowlist become active after restarting the UI process.
 
-The server enforces loopback binding, exact Host checks, same-origin mutation protection, a per-process token, no permissive CORS, bounded bodies/responses/assets, concurrency/rate limits, CSP, no-follow static reads, stable error envelopes, and response redaction. Read routes are exact-path handlers; query strings are rejected. Provider setup request DTOs reject unexpected fields. No duplicate AppCore, BudgetGate, CredentialStore, or EgressPolicy is created.
+The server enforces loopback binding, exact Host checks, same-origin mutation protection, a per-process token, no permissive CORS, bounded bodies/responses/assets, concurrency/rate limits, CSP, no-follow static reads, stable error envelopes, and response redaction. Read routes are exact-path handlers. Query parameters are accepted only for configured read routes and are bounded by a 2 KiB query ceiling, eight-parameter ceiling, duplicate-key rejection, 32-character key limit, and 1 KiB value limit. Built-in health/capability/session routes, mutation routes, and static assets reject query strings. Provider setup request DTOs reject unexpected fields. No duplicate AppCore, BudgetGate, CredentialStore, or EgressPolicy is created.
 
-Phase 3 remains partial. Doctor diagnostics and local rate-limit/concurrency state are exposed; shared SQLite rate-window usage across processes is not reported. Sandbox-provider egress/consent is not exposed because the active coding profile has no registered sandbox provider and separate consent owner. Model egress is not reused for sandbox consent.
+Phase 3 diagnostics and governed tool activity metadata are implemented. The activity snapshot is process-local and metadata-only; shared SQLite rate-window usage across processes is not reported. Sandbox-provider egress/consent is not exposed because the active coding profile has no registered sandbox provider and separate consent owner. Model egress is not reused for sandbox consent.
 
 Session history is deliberately not exposed. File-backed `SessionLog.readRange()` scans from the beginning of the JSONL file to reach a later sequence, so limiting the returned page does not bound I/O. `SessionLog.list()` materializes the complete ID list. Both routes remain withheld until the storage layer provides genuinely bounded reads and enumeration.
 
@@ -66,10 +69,10 @@ The draft branch now includes provider setup HTTP integration tests for invalid 
 
 ## API boundary and remaining implementation
 
-The following subset is implemented on draft PR #230. Keep remaining endpoints feature-gated and add them only when backed by an existing active-profile service and explicit policy/authorization wiring. The original proposed endpoint list follows as a future target:
+The following subset is implemented on draft PR #230 and its Phase 5–6 follow-on branch. Keep remaining endpoints feature-gated and add them only when backed by an existing active-profile service and explicit policy/authorization wiring. The original proposed endpoint list follows as a future target:
 
 - Remaining: bounded session list and event pages only after the storage layer provides bounded enumeration and I/O reads.
-- Remaining: actor-scoped memory endpoints only after an explicit authorization contract exists.
+- Implemented partial local-owner episodic pages and current-process compaction status. Semantic search and sub-agent actor-scoped memory endpoints remain unavailable until the UI profile has configured semantic dependencies and an explicit actor-grant contract.
 - Remaining: workspace status only after the provider is registered in the active profile and accepted.
 
 Mutation endpoints, to be added only with matching policy and audit integration:
@@ -99,7 +102,7 @@ Do not implement an endpoint by reaching around a profile and constructing a wea
 
 ## UI route map
 
-This is the planned navigation map, not a claim that every page is integrated. In this phase Overview and Setup have active API integration; task, approval, project, session, memory, workspace, tool-execution, evaluation, and settings workflows remain unavailable or informational until their service contracts are implemented.
+This is the planned navigation map, not a claim that every page is integrated. Overview, Setup, Tools (read-only catalog/activity), and a partial Memory page (episodic pages and process-local compaction status) have active API integration; task, approval, project, session, workspace, tool-execution, evaluation, semantic-memory search, and settings workflows remain unavailable or informational until their service contracts are implemented.
 
 - `/` Overview: health, active project, capability availability, recent sessions.
 - `/setup` Setup wizard and provider connection.
