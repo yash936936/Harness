@@ -52,7 +52,7 @@ export function createApprovalMutationRoutes(ctx: Context): Readonly<Record<stri
         return isRecord(body) &&
           Object.keys(body).every((key) => ['id', 'expectedVersion', 'approve', 'note'].includes(key)) &&
           typeof body.id === 'string' && /^ap-[0-9a-f-]{36}$/i.test(body.id) &&
-          Number.isSafeInteger(body.expectedVersion) && Number(body.expectedVersion) > 0 &&
+          typeof body.expectedVersion === 'number' && Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0 &&
           typeof body.approve === 'boolean' &&
           (body.note === undefined || (typeof body.note === 'string' && body.note.length <= 2_000))
       },
