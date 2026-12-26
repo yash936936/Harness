@@ -150,3 +150,6 @@ The task/approval/session-index schemas extend the canonical project SQLite migr
 
 Workspace transfer, restore, conflict-safe apply, and provider cleanup remain blocked until the provider capability and owner acceptance gates pass. Existing pre-index JSONL sessions are not backfilled automatically. Browser/accessibility and Vercel acceptance remain deferred until implementation and CI are complete.
 
+## Current implementation note — 2026-12-27
+
+The earlier architecture status above describes the initial phased UI state. The current implementation and exact acceptance boundaries are maintained in `docs/WEB-UI-ROADMAP.md`. PR #234 contains task/approval workflows, indexed sessions, memory filters, governed project retrieval, read-only workspace metadata, evaluation readiness and consolidated settings. The local browser has no arbitrary tool or shell endpoint. Workspace transfer/restore, evaluation scoring/run history, semantic memory search without embeddings, and browser/accessibility/Vercel acceptance remain unavailable or blocked as described in the roadmap.
