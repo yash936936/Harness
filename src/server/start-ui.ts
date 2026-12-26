@@ -18,6 +18,7 @@ import { SQLiteSessionIndexStore } from './session-index-store.js'
 import { SQLiteWorkspaceStore } from '../bundles/app-core/workspaces.js'
 import { SQLiteWorkspaceSnapshotStore } from '../bundles/app-core/workspace-snapshots.js'
 import { createWorkspaceReadRoutes } from './workspace-routes.js'
+import { createEvaluationReadRoutes } from './evaluation-routes.js'
 import { createSessionReadRoutes, createSessionMutationRoutes } from './session-routes.js'
 import { createProjectReadRoutes } from './project-routes.js'
 import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent } from './task-routes.js'
@@ -112,6 +113,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
         ...createSessionReadRoutes(sessionIndexStore, projectId),
         ...createProjectReadRoutes(ctx, projectRoot, projectId),
         ...createWorkspaceReadRoutes(workspaceStore, workspaceSnapshotStore, projectId),
+        ...createEvaluationReadRoutes(ctx, sessionIndexStore, projectId),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -164,6 +166,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           projectSearch: true,
           workspaces: true,
           workspaceSnapshots: true,
+          evaluation: true,
           memoryEpisodes: true,
           memoryCompaction: true,
         },
