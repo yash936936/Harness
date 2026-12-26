@@ -2560,7 +2560,7 @@ Follow-up compile review found the session API DTO types had not been inserted b
 **Severity:** P1 data and resource bounds  
 **Status:** Implemented in source; final CI pending.
 
-Added project-scoped session/event metadata tables and keyset/range pagination. The listener writes safe summaries after SessionLog redaction. Resume creates a new forked session; fork uses readRange rather than materializing the complete transcript and rejects source prefixes over 5,000 events. Existing JSONL sessions are not automatically backfilled into the index; the UI states that only indexed sessions appear.
+Added project-scoped session/event metadata tables and keyset/range pagination. The listener writes safe summaries after SessionLog redaction. Resume creates a new forked session; fork uses readRange rather than materializing the complete transcript and rejects source prefixes over 4,999 source events (the fork-origin event also counts toward the 5,000 total). Existing JSONL sessions are not automatically backfilled into the index; the UI states that only indexed sessions appear.
 
 ## DBG-194 — evaluation provenance gate — 2026-12-27
 
@@ -2599,7 +2599,7 @@ The local UI previously recovered every project task at startup and could tear d
 **Severity:** P2 resource and pagination correctness  
 **Status:** Implemented in source and regression tests; current-head CI pending.
 
-The project SQLite session index previously retained every event and could grow with the full session log. Added retention limits of 1,000 indexed events per session, 20,000 events per project, and 5,000 session catalog rows per project. Empty session catalog rows are removed when global event retention removes their final indexed event. Event pages return the retained-history boundary; the JSONL log remains authoritative and is not deleted. Session detail reads the public SessionLog resume cursor for the actual source sequence so the 5,000-event fork control does not rely on a partially populated index. Tests cover pruning metadata and a source log whose sequence exceeds the index's known prefix.
+The project SQLite session index previously retained every event and could grow with the full session log. Added retention limits of 1,000 indexed events per session, 20,000 events per project, and 5,000 session catalog rows per project. Empty session catalog rows are removed when global event retention removes their final indexed event. Event pages return the retained-history boundary; the JSONL log remains authoritative and is not deleted. Session detail reads the public SessionLog resume cursor for the actual source sequence so the 5,000-total-event fork control (including the origin event) does not rely on a partially populated index. Tests cover pruning metadata and a source log whose sequence exceeds the index's known prefix.
 
 **Validation boundary:** Focused tests are committed; no local test command was run. CI must verify SQLite behavior and cross-platform compatibility.
 
