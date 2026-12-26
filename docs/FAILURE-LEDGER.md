@@ -10,15 +10,17 @@
 | 3 | 0 | 2 | on-hold | S0 | `crabbox: cannot create : directory nonexistent` | 2026-11-08 | 2026-11-08 |  |
 | 4 | 0 | 2 | resolved | CI | `typecheck: duplicate provider setup declarations and fetch mock init tuple typing` | 2026-12-25 | 2026-12-26 | `npm run typecheck (GitHub Actions run 51984053466, job 160727103116)` |
 | 5 | 0 | 1 | resolved | docs-component-sync | `component docs drift: docs/components/README.md stale` | 2026-12-25 | 2026-12-25 | `npm run docs:check (GitHub Actions run 51835515643, job 160254169053)` |
-| 6 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
-| 7 | 0 | 1 | resolved | CI | `local-api: fetch metadata test did not transmit sec-fetch-site with undici fetch` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
-| 8 | 0 | 1 | resolved | CI | `local-api: host override test did not preserve custom Host header with undici fetch` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51985028507, Ubuntu Node 22.12.0)` |
-| 9 | 0 | 1 | resolved | CI | `local-api: numeric Content-Length rejected by escaped digit regex` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
-| 10 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
-| 11 | 0 | 1 | resolved | CI | `profile-coding 5.6 policy-table integration test exceeded 5s Vitest timeout on Ubuntu Node 22.12.0` | 2026-12-01 | 2026-12-01 | `GitHub Actions run #46557532378, job 142336410454, attempt 1` |
-| 12 | 0 | 1 | resolved | CI | `provider-setup: consent renewal race invoked project egress revoke twice` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
-| 13 | 0 | 1 | resolved | CI | `rate-limiter test: remainingToday expected quota before active reservation` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
-| 14 | 0 | 1 | resolved | docs-component-sync | `shell unmatched quote in event-log invocation` | 2026-12-25 | 2026-12-25 | `node scripts/events/log-event.mjs with single-quoted arguments` |
+| 6 | 0 | 1 | resolved | docs-component-sync | `component docs drift: tool-registry generated block omitted ToolActivitySummary export` | 2026-12-26 | 2026-12-26 | `npm run docs:check (GitHub Actions run 51988982378)` |
+| 7 | 0 | 1 | on-hold | S0 | `crabbox doctor: host rsync missing` | 2026-11-08 | 2026-11-08 |  |
+| 8 | 0 | 1 | resolved | CI | `local-api: fetch metadata test did not transmit sec-fetch-site with undici fetch` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
+| 9 | 0 | 1 | resolved | CI | `local-api: host override test did not preserve custom Host header with undici fetch` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51985028507, Ubuntu Node 22.12.0)` |
+| 10 | 0 | 1 | resolved | CI | `local-api: numeric Content-Length rejected by escaped digit regex` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
+| 11 | 0 | 1 | on-hold | S0 | `local-container exited <n> during apt bootstrap` | 2026-11-08 | 2026-11-08 |  |
+| 12 | 0 | 1 | resolved | CI | `profile-coding 5.6 policy-table integration test exceeded 5s Vitest timeout on Ubuntu Node 22.12.0` | 2026-12-01 | 2026-12-01 | `GitHub Actions run #46557532378, job 142336410454, attempt 1` |
+| 13 | 0 | 1 | resolved | CI | `provider-setup: consent renewal race invoked project egress revoke twice` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
+| 14 | 0 | 1 | resolved | CI | `rate-limiter test: remainingToday expected quota before active reservation` | 2026-12-26 | 2026-12-26 | `npm test (GitHub Actions run 51984340353, Ubuntu Node 20.19/22.12)` |
+| 15 | 0 | 1 | resolved | docs-component-sync | `shell unmatched quote in event-log invocation` | 2026-12-25 | 2026-12-25 | `node scripts/events/log-event.mjs with single-quoted arguments` |
+| 16 | 0 | 1 | resolved | CI | `tool-activity DTO parser: inferred outcome widened to string` | 2026-12-26 | 2026-12-26 | `npm run typecheck (GitHub Actions run 51988982378, Ubuntu Node 20.19.0/22.12.0)` |
 
 **HOLD** = the same failure recurred at least the threshold number of times without a resolution. Stop retrying it. See AGENTS.md, "Repeated failure rule". Log a `resolution` event once the part is changed wholesale or put on hold with a decision ID.
 
