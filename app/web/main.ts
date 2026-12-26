@@ -402,6 +402,8 @@ async function refreshTasks(cursor?: string): Promise<void> {
 }
 
 async function selectTask(id: string): Promise<void> {
+  taskEvents = undefined
+  taskEventsNextAfterSeq = undefined
   try {
     taskSelected = await api.getTask(id)
     const timeline = await api.getTaskEvents(id, { limit: 25 })
