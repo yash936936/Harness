@@ -79,6 +79,19 @@ describe('web API client', () => {
     await expect(oversized.getTools()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
+  it('validates bounded metadata-only tool activity entries', async () => {
+    const api = createApiClient(async () => json({ data: { entries: [
+      { timestamp: '2026-12-26T18:00:00.000Z', tool: 'read_file', actionClass: 'read-only', outcome: 'success' },
+      { timestamp: '2026-12-26T18:01:00.000Z', tool: 'write_file', actionClass: 'real-fs-write', outcome: 'failure', errorKind: 'denied' },
+    ] } }))
+    await expect(api.getToolActivity()).resolves.toEqual({ entries: [
+      { timestamp: '2026-12-26T18:00:00.000Z', tool: 'read_file', actionClass: 'read-only', outcome: 'success' },
+      { timestamp: '2026-12-26T18:01:00.000Z', tool: 'write_file', actionClass: 'real-fs-write', outcome: 'failure', errorKind: 'denied' },
+    ] })
+    const malformed = createApiClient(async () => json({ data: { entries: [{ timestamp: 'yesterday', tool: 'x', outcome: 'success' }] } }))
+    await expect(malformed.getToolActivity()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('validates configured and unconfigured budget snapshots', async () => {
     const empty = createApiClient(async () => json({ data: { configured: false } }))
     await expect(empty.getBudgets()).resolves.toEqual({ configured: false })

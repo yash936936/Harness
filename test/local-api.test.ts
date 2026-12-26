@@ -168,6 +168,7 @@ describe('LocalApiServer', () => {
     const paths = [
       '/api/v1/providers',
       '/api/v1/tools',
+      '/api/v1/tool-activity',
       '/api/v1/egress',
       '/api/v1/budgets',
       '/api/v1/provider-setup',
