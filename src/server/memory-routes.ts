@@ -17,20 +17,22 @@ function boundedText(value: string | undefined, name: string, max: number): stri
 function clipUtf8(value: string, maxBytes: number): string {
   let result = ''
   let bytes = 0
-  for (const char of value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ')) {
-    const size = Buffer.byteLength(char, 'utf8')
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0
+    const safeChar = code < 0x20 || code === 0x7f ? ' ' : char
+    const size = Buffer.byteLength(safeChar, 'utf8')
     if (bytes + size > maxBytes) break
-    result += char
+    result += safeChar
     bytes += size
   }
   return result
 }
 
 function parseLimit(value: string | undefined): number {
-  if (value === undefined) return 50
+  if (value === undefined) return 25
   if (!/^(?:[1-9][0-9]{0,2})$/.test(value)) invalid('memory episodes: limit must be an integer from 1 to 40')
   const limit = Number(value)
-  if (limit > 40) invalid('memory episodes: limit must be an integer from 1 to 100')
+  if (limit > 40) invalid('memory episodes: limit must be an integer from 1 to 40')
   return limit
 }
 
@@ -55,6 +57,7 @@ export function createMemoryReadRoutes(ctx: Context): Readonly<Record<string, Lo
       const sessionId = boundedText(query.sessionId, 'sessionId', 128)
       if (sessionId && (!/^[A-Za-z0-9._-]+$/.test(sessionId) || sessionId === '.' || sessionId === '..')) invalid('memory episodes: sessionId is invalid')
       const agentId = boundedText(query.agentId, 'agentId', 128)
+      if (agentId && !/^[A-Za-z0-9:_-]+$/.test(agentId)) invalid('memory episodes: agentId is invalid')
       const task = boundedText(query.task, 'task', 200)
       const outcome = query.outcome
       if (outcome !== undefined && outcome !== 'done' && outcome !== 'max_steps' && outcome !== 'error') invalid('memory episodes: outcome is invalid')
