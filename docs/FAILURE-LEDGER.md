@@ -26,6 +26,7 @@
 | 19 | 0 | 1 | resolved | CI | `tool-activity DTO parser: inferred outcome widened to string` | 2026-12-26 | 2026-12-26 | `npm run typecheck (GitHub Actions run 51988982378, Ubuntu Node 20.19.0/22.12.0)` |
 | 20 | 0 | 0 | resolved | evaluation-provenance | `D-109 human labels and D-117 host-side label helper` | 2026-12-26 | 2026-12-26 |  |
 | 21 | 0 | 0 | resolved | project-sqlite-migrations | `separate UI migration ledger would conflict with existing project state stores` | 2026-12-26 | 2026-12-26 |  |
+| 22 | 0 | 0 | resolved | approval-concurrency | `startup invalidation could cancel another active process's pending approvals` | 2026-12-26 | 2026-12-26 |  |
 
 **HOLD** = the same failure recurred at least the threshold number of times without a resolution. Stop retrying it. See AGENTS.md, "Repeated failure rule". Log a `resolution` event once the part is changed wholesale or put on hold with a decision ID.
 
