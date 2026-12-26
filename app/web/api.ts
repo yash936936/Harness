@@ -34,6 +34,15 @@ export interface CapabilitySnapshot {
   routes: Record<string, boolean>
 }
 
+export interface WorkspaceSession {
+  workspaceId: string; projectId: string; taskId: string; sessionId: string; provider: string; ownerId: string;
+  state: 'creating' | 'ready' | 'transferring' | 'running' | 'closing' | 'closed' | 'failed' | 'unknown';
+  leaseId?: string; fencingToken?: number; createdAt: string; expiresAt: string;
+}
+export interface WorkspaceSnapshotSummary {
+  snapshotId: string; createdAt: string; totalBytes: number; manifestSha256: string; entryCount: number; fileCount: number;
+}
+
 export interface CurrentProject { projectId: string; name: string; profile: string; retrieval: boolean }
 export interface ProjectContent { path: string; content: string; bounded: boolean }
 export interface ProjectSearchResult extends ProjectContent { query: string; k: number }
@@ -184,6 +193,9 @@ export interface ApiClient {
   getMemoryEpisodes(options?: { limit?: number; cursor?: string }): Promise<MemoryEpisodePage>
   getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
   getTasks(options?: { limit?: number; cursor?: string }): Promise<TaskPage>
+  getWorkspaces(): Promise<WorkspaceSession[]>
+  getWorkspace(workspaceId: string): Promise<WorkspaceSession>
+  getWorkspaceSnapshots(workspaceId: string): Promise<WorkspaceSnapshotSummary[]>
   getCurrentProject(): Promise<CurrentProject>
   listProjectFiles(path?: string): Promise<ProjectContent>
   searchProject(query: string, path?: string, k?: number): Promise<ProjectSearchResult>
@@ -207,6 +219,41 @@ export interface ApiClient {
   revokeBindingConsent(): Promise<unknown>
   deleteProvider(): Promise<unknown>
   postJson(path: string, body: unknown, timeoutOverrideMs?: number): Promise<unknown>
+}
+
+function parseWorkspaceSession(value: unknown): WorkspaceSession {
+  const states = ['creating', 'ready', 'transferring', 'running', 'closing', 'closed', 'failed', 'unknown']
+  if (!isRecord(value) || typeof value.workspaceId !== 'string' || typeof value.projectId !== 'string' ||
+      typeof value.taskId !== 'string' || typeof value.sessionId !== 'string' || typeof value.provider !== 'string' ||
+      typeof value.ownerId !== 'string' || !states.includes(String(value.state)) ||
+      typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)) ||
+      typeof value.expiresAt !== 'string' || !Number.isFinite(Date.parse(value.expiresAt)) ||
+      (value.leaseId !== undefined && typeof value.leaseId !== 'string') ||
+      (value.fencingToken !== undefined && (typeof value.fencingToken !== 'number' || !Number.isSafeInteger(value.fencingToken)))) {
+    throw new ApiClientError('invalid-response', 'The workspace endpoint returned an invalid session.')
+  }
+  return value as unknown as WorkspaceSession
+}
+function parseWorkspaceList(value: unknown): WorkspaceSession[] {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50) {
+    throw new ApiClientError('invalid-response', 'The workspace endpoint returned an invalid page.')
+  }
+  return value.data.items.map(parseWorkspaceSession)
+}
+function parseWorkspaceSnapshots(value: unknown): WorkspaceSnapshotSummary[] {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50) {
+    throw new ApiClientError('invalid-response', 'The workspace snapshot endpoint returned an invalid page.')
+  }
+  return value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.snapshotId !== 'string' || typeof item.createdAt !== 'string' ||
+        !Number.isFinite(Date.parse(item.createdAt)) || typeof item.totalBytes !== 'number' || !Number.isSafeInteger(item.totalBytes) ||
+        typeof item.manifestSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.manifestSha256) ||
+        typeof item.entryCount !== 'number' || !Number.isSafeInteger(item.entryCount) ||
+        typeof item.fileCount !== 'number' || !Number.isSafeInteger(item.fileCount)) {
+      throw new ApiClientError('invalid-response', 'The workspace snapshot endpoint returned an invalid record.')
+    }
+    return item as unknown as WorkspaceSnapshotSummary
+  })
 }
 
 function parseCurrentProject(value: unknown): CurrentProject {
@@ -615,6 +662,19 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         }
       }
       return data as unknown as MemoryCompactionSnapshot
+    },
+    async getWorkspaces() {
+      return parseWorkspaceList(await request('/api/v1/workspaces'))
+    },
+    async getWorkspace(workspaceId) {
+      const params = new URLSearchParams({ workspaceId })
+      const value = await request(`/api/v1/workspaces/detail?${params.toString()}`)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The workspace detail endpoint returned an invalid response.')
+      return parseWorkspaceSession(value.data.session)
+    },
+    async getWorkspaceSnapshots(workspaceId) {
+      const params = new URLSearchParams({ workspaceId, limit: '20' })
+      return parseWorkspaceSnapshots(await request(`/api/v1/workspaces/snapshots?${params.toString()}`))
     },
     async getCurrentProject() {
       return parseCurrentProject(await request('/api/v1/projects/current'))
