@@ -2447,3 +2447,14 @@ Extracted the provider mutation route factory so harness ui and HTTP integration
 **Documentation correction:** An earlier DBG-179 entry described metadata-only session event paging as implemented. That claim does not match the current Phase 2–4 branch: start-ui.ts advertises both session routes as unavailable and registers no session list/event route. The current implementation intentionally withholds session browsing because enumeration and range reads are not I/O-bounded. The DBG-179 session-paging claim is superseded by the current source and UI roadmap. The earlier UI-API-002 note that doctor/provider setup were blocked on AppCore ownership is also stale; the current implementation reuses the active profile's ctx.llm, ctx.tools, ctx.egress, and existing credential store without constructing a second AppCore.
 
 **Validation boundary:** No host commands or local tests were run under D-117. The prior CI run exposed duplicate declarations, fetch mock typing, and generated-doc drift; those were corrected before this audit implementation. A fresh full CI run is still required. Browser, keyboard, screen-reader, responsive, live-provider, and Vercel acceptance remain pending.
+
+## DBG-186 — third fetch mock signature remained one-argument — 2026-12-26
+
+**Severity:** P2 CI correctness  
+**Status:** Root cause identified; correction committed, next CI verification pending.
+
+The second PR-head typecheck repeated the fetch mock tuple failure after the first two declarations were updated. The remaining provider-setup client test used a separate `vi.fn(async (input) => ...)` declaration at test/web-api-client.test.ts, while asserting the second argument through mock.calls[1][1].
+
+**New hypothesis after the second occurrence:** the earlier replacement matched only two of the three fetcher declarations. Enumerating every `mock.calls[*][1]` assertion against its exact mock declaration found the missed site. Updated that declaration to accept optional RequestInit. No production API code was implicated.
+
+**Validation boundary:** the second failure is recorded in the failure ledger. A fresh CI run must verify the correction before logging a resolution. Browser testing remains pending by owner instruction.
