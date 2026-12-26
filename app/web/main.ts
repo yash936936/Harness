@@ -1,6 +1,6 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
-import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type ApprovalItem } from './api'
+import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem } from './api'
 
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
@@ -68,6 +68,8 @@ let memoryError = ''
 let tasks: TaskRecord[] | undefined
 let taskNextCursor: string | undefined
 let taskSelected: TaskRecord | undefined
+let taskEvents: TaskTimelineEvent[] | undefined
+let taskEventsNextAfterSeq: number | undefined
 let taskLoading = false
 let taskError = ''
 let taskMessage = ''
@@ -329,6 +331,7 @@ function renderTasks(): string {
       <span class="task-row-main"><strong>${escapeHtml(task.prompt.slice(0, 110))}</strong><small>${escapeHtml(task.id)} · ${escapeHtml(new Date(task.createdAt).toLocaleString())}</small></span>
       <span class="pill">${escapeHtml(task.status.replace('_', ' '))}</span>
     </button>`).join('')
+  const timelineRows = (taskEvents ?? []).map((event) => `<li><div class="task-event-head"><strong>${escapeHtml(event.type.replaceAll('.', ' / '))}</strong><time datetime="${escapeHtml(event.ts)}">${escapeHtml(new Date(event.ts).toLocaleTimeString())}</time></div><p>${escapeHtml(JSON.stringify(event.summary))}</p><small>Sequence ${event.seq}${event.actor ? ` · ${escapeHtml(event.actor)}` : ''}</small></li>`).join('')
   const selected = taskSelected ? `
     <section class="panel task-detail">
       <div class="section-heading"><div><p class="eyebrow">TASK DETAIL</p><h3>${escapeHtml(taskSelected.status.replace('_', ' '))}</h3></div><span class="pill">v${taskSelected.version}</span></div>
@@ -339,6 +342,9 @@ function renderTasks(): string {
       ${taskSelected.result ? `<pre class="task-output">${escapeHtml(taskSelected.result)}</pre>` : ''}
       ${taskSelected.error ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p></div></section>` : ''}
       ${['queued', 'running'].includes(taskSelected.status) ? '<button class="button button-danger" type="button" data-task-cancel>Cancel task</button>' : ''}
+      <div class="section-heading task-timeline-heading"><div><p class="eyebrow">EXECUTION TRACE</p><h3>Timeline</h3></div><span class="subtle">${taskEvents?.length ?? 0} events</span></div>
+      ${timelineRows ? `<ol class="task-timeline">${timelineRows}</ol>` : '<p class="muted">Execution events will appear here as the task runs.</p>'}
+      ${taskEventsNextAfterSeq !== undefined ? '<button class="button button-secondary" type="button" data-task-events-next>Load next events</button>' : ''}
     </section>` : '<section class="empty-state"><h3>Select a task</h3><p>Choose a task to inspect its current state and result.</p></section>'
   const budgetText = budgets?.configured && budgets.status
     ? `Requests today: ${budgets.status.requests.day.used}${budgets.status.requests.day.hard === undefined ? '' : ` / ${budgets.status.requests.day.hard}`}. Tokens today: ${budgets.status.tokens.day.used}${budgets.status.tokens.day.hard === undefined ? '' : ` / ${budgets.status.tokens.day.hard}`}.`
@@ -377,7 +383,12 @@ async function refreshTasks(cursor?: string): Promise<void> {
     const page = await api.getTasks({ limit: 25, ...(cursor ? { cursor } : {}) })
     tasks = cursor ? [...(tasks ?? []), ...page.items] : page.items
     taskNextCursor = page.nextCursor
-    if (taskSelected) taskSelected = await api.getTask(taskSelected.id).catch(() => taskSelected)
+    if (taskSelected) {
+      taskSelected = await api.getTask(taskSelected.id).catch(() => taskSelected)
+      const timeline = await api.getTaskEvents(taskSelected.id, { limit: 25 })
+      taskEvents = timeline.items
+      taskEventsNextAfterSeq = timeline.nextAfterSeq
+    }
   } catch (error) {
     taskError = error instanceof ApiClientError ? error.message : 'The task API could not be reached.'
   } finally {
@@ -393,9 +404,23 @@ async function refreshTasks(cursor?: string): Promise<void> {
 async function selectTask(id: string): Promise<void> {
   try {
     taskSelected = await api.getTask(id)
+    const timeline = await api.getTaskEvents(id, { limit: 25 })
+    taskEvents = timeline.items
+    taskEventsNextAfterSeq = timeline.nextAfterSeq
     taskError = ''
   } catch (error) {
     taskError = error instanceof ApiClientError ? error.message : 'Task details could not be loaded.'
+  }
+  render()
+}
+
+async function loadTaskEvents(id: string, afterSeq: number): Promise<void> {
+  try {
+    const page = await api.getTaskEvents(id, { limit: 25, afterSeq })
+    taskEvents = [...(taskEvents ?? []), ...page.items]
+    taskEventsNextAfterSeq = page.nextAfterSeq
+  } catch (error) {
+    taskError = error instanceof ApiClientError ? error.message : 'The task timeline could not be loaded.'
   }
   render()
 }
@@ -549,6 +574,7 @@ function render(): void {
   app!.querySelector<HTMLFormElement>('#task-create-form')?.addEventListener('submit', (event) => { void handleTaskCreate(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
   app!.querySelectorAll<HTMLElement>('[data-task-select]').forEach((element) => element.addEventListener('click', () => { void selectTask(element.dataset.taskSelect ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-task-cancel]')?.addEventListener('click', () => { if (taskSelected) void handleTaskCancel(taskSelected); });
+  app!.querySelector<HTMLButtonElement>('[data-task-events-next]')?.addEventListener('click', () => { if (taskSelected && taskEventsNextAfterSeq !== undefined) void loadTaskEvents(taskSelected.id, taskEventsNextAfterSeq); });
   app!.querySelector<HTMLButtonElement>('[data-approval-next]')?.addEventListener('click', () => { if (approvalNextCursor && !approvalLoading) void refreshApprovals(approvalNextCursor); });
   app!.querySelector<HTMLButtonElement>('[data-approval-retry]')?.addEventListener('click', () => { void refreshApprovals(); });
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
