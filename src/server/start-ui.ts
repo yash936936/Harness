@@ -46,7 +46,7 @@ export function resolveUiProjectId(projectRoot: string, explicitProjectId?: stri
  * Start the same-origin UI and API in the current Harness process.
  * The UI process boots the coding profile once and exposes active-profile read
  * routes and consent-gated setup mutations with implemented service owners and DTOs.
- * Other feature routes remain absent until their contracts are implemented.
+ * Project-local ownership is single-instance; task workers are drained before profile teardown.
  */
 export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}): Promise<void> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
