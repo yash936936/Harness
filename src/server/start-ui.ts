@@ -110,7 +110,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         egress: { consent: savedProvider.bindingConsent },
       } } : {}),
     })
-    disposeTaskTimeline = ctx.log.addListener(async (event) => {
+    disposeTaskTimeline = ctx.log.addListener(async (event, metadata) => {
       try {
         let indexed = await sessionIndexStore.get(projectId, event.sessionId)
         let nextSeq = (indexed?.lastSeq ?? 0) + 1
@@ -122,7 +122,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
           indexed = await sessionIndexStore.get(projectId, event.sessionId)
           nextSeq = (indexed?.lastSeq ?? 0) + 1
         }
-        await sessionIndexStore.append(projectId, event, summarizeTaskSessionEvent(event) ?? {})
+        await sessionIndexStore.append(projectId, event, summarizeTaskSessionEvent(event), metadata && 'nextByteOffset' in metadata ? metadata.nextByteOffset : undefined)
       } catch {
         // JSONL is the durable source of truth. The SQLite session index is a rebuildable projection repaired on the next read.
       }
