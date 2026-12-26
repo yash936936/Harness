@@ -6,7 +6,7 @@ import { LIST_TOOL, SEARCH_TOOL } from '../bundles/retrieval-tools/index.js'
 import { TaskConflictError, TaskStoreError, type SQLiteTaskStore, type TaskRecord } from './task-store.js'
 import type { SQLiteSessionIndexStore } from './session-index-store.js'
 
-export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<string, string | number | boolean | null>> | undefined {
+export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<string, string | number | boolean | null>> {
   const data = isRecord(event.data) ? event.data : {}
   const summary: Record<string, string | number | boolean | null> = {}
   const copyString = (key: string, max = 256) => {
@@ -108,7 +108,7 @@ export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<
       copyString('error', 500)
       return summary
     default:
-      return undefined
+      return {}
   }
 }
 
