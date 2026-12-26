@@ -55,7 +55,9 @@ export function createEvaluationReadRoutes(ctx: Context, sessions: SQLiteSession
         reason: minimumMet
           ? 'Label count and genuine-session checks pass, but the owner must complete and verify the required provenance commit before scoring.'
           : 'Human evaluation requires at least 10 genuine sessions and both good and bad owner labels. Scoring remains disabled.',
-        labels,
+        labelsReturned: Math.min(labels.length, 100),
+        labelsTruncated: labels.length > 100,
+        labels: labels.slice(0, 100),
       }
     },
   }
