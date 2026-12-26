@@ -312,7 +312,8 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const params = new URLSearchParams()
       if (options.limit !== undefined) params.set('limit', String(options.limit))
       if (options.cursor !== undefined) params.set('cursor', options.cursor)
-      const suffix = params.size ? `?${params.toString()}` : ''
+      const encoded = params.toString()
+      const suffix = encoded ? `?${encoded}` : ''
       const value = await request(`/api/v1/memory/episodes${suffix}`)
       if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 100 || (value.data.nextCursor !== undefined && typeof value.data.nextCursor !== 'string')) {
         throw new ApiClientError('invalid-response', 'The memory episodes endpoint returned an unexpected response.')
