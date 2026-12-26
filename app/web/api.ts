@@ -84,6 +84,28 @@ export interface ProviderTestResponse {
   error?: { kind: string; message: string }
 }
 export interface ProviderSaveResponse { saved: true; provider: 'openai' | 'openrouter'; host: string; model: string; restartRequired: true }
+export interface MemoryEpisodeItem {
+  id: string
+  ts: string
+  sessionId: string
+  agentId: string
+  task: string
+  approach: string
+  result: string
+  outcome: 'done' | 'max_steps' | 'error'
+  lesson: string | null
+  fromSeq: number
+  toSeq: number
+  steps: number
+  toolCalls: number
+}
+export interface MemoryEpisodePage { items: MemoryEpisodeItem[]; nextCursor?: string }
+export interface MemoryCompactionSnapshot {
+  available: boolean
+  scope: string
+  lastRun: null | { ts: string; status: 'completed' | 'failed'; error?: string; examined?: number; promoted?: number; failed?: number; dryRun?: boolean }
+}
+
 export interface BudgetSnapshot {
   configured: boolean
   status?: {
@@ -100,6 +122,8 @@ export interface ApiClient {
   getEgress(): Promise<EgressSnapshot>
   getBudgets(): Promise<BudgetSnapshot>
   getDoctor(): Promise<DoctorSnapshot>
+  getMemoryEpisodes(options?: { limit?: number; cursor?: string }): Promise<MemoryEpisodePage>
+  getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
   getProviderSetup(): Promise<ProviderSetupStatus>
   testProvider(body: { provider: 'openai' | 'openrouter'; model: string; apiKey: string; acknowledgeRemote: true }): Promise<ProviderTestResponse>
   saveProvider(body: { testId: string; bindingConsent: true; projectConsent: true }): Promise<ProviderSaveResponse>
@@ -283,6 +307,42 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         rateLimit = rate as unknown as RateLimitSnapshot
       }
       return { budgets, credentials: { active: data.credentials.active as DoctorSnapshot['credentials']['active'] }, egress, providers: [...data.providers] as string[], rateLimit }
+    },
+    async getMemoryEpisodes(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      const suffix = params.size ? `?${params.toString()}` : ''
+      const value = await request(`/api/v1/memory/episodes${suffix}`)
+      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 100 || (value.data.nextCursor !== undefined && typeof value.data.nextCursor !== 'string')) {
+        throw new ApiClientError('invalid-response', 'The memory episodes endpoint returned an unexpected response.')
+      }
+      const items = value.data.items.map((item) => {
+        if (!isRecord(item) || typeof item.id !== 'string' || typeof item.ts !== 'string' || typeof item.sessionId !== 'string' || typeof item.agentId !== 'string' ||
+            typeof item.task !== 'string' || typeof item.approach !== 'string' || typeof item.result !== 'string' ||
+            !['done', 'max_steps', 'error'].includes(String(item.outcome)) || (item.lesson !== null && typeof item.lesson !== 'string') ||
+            !Number.isSafeInteger(item.fromSeq) || !Number.isSafeInteger(item.toSeq) || !Number.isSafeInteger(item.steps) || !Number.isSafeInteger(item.toolCalls)) {
+          throw new ApiClientError('invalid-response', 'The memory episodes endpoint returned an invalid episode.')
+        }
+        if (item.id.length > 256 || item.ts.length > 40 || item.sessionId.length > 128 || item.agentId.length > 128 ||
+            item.task.length > 1_000 || item.approach.length > 1_000 || item.result.length > 2_000 || (typeof item.lesson === 'string' && item.lesson.length > 1_000)) {
+          throw new ApiClientError('invalid-response', 'The memory episodes endpoint exceeded its field limits.')
+        }
+        return item as unknown as MemoryEpisodeItem
+      })
+      return { items, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+    },
+    async getMemoryCompaction() {
+      const value = await request('/api/v1/memory/compaction')
+      if (!isRecord(value) || !isRecord(value.data) || typeof value.data.available !== 'boolean' || typeof value.data.scope !== 'string' ||
+          (value.data.lastRun !== null && (!isRecord(value.data.lastRun) || typeof value.data.lastRun.ts !== 'string' ||
+            !['completed', 'failed'].includes(String(value.data.lastRun.status)) ||
+            (value.data.lastRun.error !== undefined && typeof value.data.lastRun.error !== 'string') ||
+            ['examined', 'promoted', 'failed'].some((key) => value.data.lastRun && isRecord(value.data.lastRun) && value.data.lastRun[key] !== undefined && !Number.isSafeInteger(value.data.lastRun[key])) ||
+            (value.data.lastRun.dryRun !== undefined && typeof value.data.lastRun.dryRun !== 'boolean')))) {
+        throw new ApiClientError('invalid-response', 'The memory compaction endpoint returned an unexpected response.')
+      }
+      return value.data as unknown as MemoryCompactionSnapshot
     },
     async getProviderSetup() {
       const value = await request('/api/v1/provider-setup')
