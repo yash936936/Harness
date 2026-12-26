@@ -209,3 +209,17 @@ Baseline: PR #230 head `bc1fad195ad458f2f2fcc536038157a24ed9aa27`, based on main
 - Preserve immutable policy approval snapshots, hard denials, budget reservations, actor grants, redaction, and project isolation.
 - Keep browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel acceptance pending.
 
+
+
+### Initial source review — 2026-12-26
+
+The first implementation pass is intentionally gated on service ownership and bounded persistence:
+
+- `src/bundles/session-log/store.ts`: `JsonlStore.list()` calls `readdir()` and materializes all session filenames. `readRange()` streams from the beginning of the selected JSONL file until it reaches the requested range. A response page limit does not bound either operation's cold I/O. `SessionLog.fork()` calls `read()` and materializes the full source session.
+- `src/bundles/policy-gates/index.ts`: pending approvals are held in a process-local `Map`. The session log records pending/resolved events, but the current `pending()` view is not a durable, versioned inbox and cannot safely support restart recovery or compare-and-set decisions.
+- `src/bundles/app-core/workspaces.ts` and `workspace-runtime.ts`: SQLite-backed workspace session/lease metadata and idempotent workspace creation exist. They are not a general task record/approval store and must not be repurposed by assuming a workspace session is a task lifecycle record.
+- `src/bundles/orchestrator/types.ts`: planning and execution already accept explicit session/task IDs, explicit allowed-tool ceilings, abort signals, and bounded retries. The UI must call this existing orchestrator and preserve the no-retry-after-side-effect rule; it must not construct a second executor.
+- `src/bundles/memory/episodic.ts`: episodic page cursors are bounded in result size and use the persistent store's `queryPage` when available. The fallback scans the full episode stream. The route must verify persistent-store support and enforce actor scoping before exposing pages.
+- `src/bundles/memory/compaction.ts`: compaction is a serialized operation with a durable promotion ledger when configured, but the UI-facing status contract still needs to be defined without exposing episode contents or claiming a completed run from a stale in-memory result.
+
+No Phase 5 or Phase 6 production route has been added in this pass. These are confirmed source-level constraints, not live runtime test results. Next safe implementation work is to design the SQLite-owned task and approval records and the session-index/range-read persistence contract, add regression tests, then wire the API and UI to those owners.
