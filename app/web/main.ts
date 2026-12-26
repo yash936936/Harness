@@ -130,9 +130,11 @@ function renderTools(): string {
   }
   const entries = tools.map((tool) => `<article class="tool-card"><div class="tool-card-heading"><h3>${escapeHtml(tool.name)}</h3><span class="pill">${escapeHtml(tool.actionClass)}</span></div><p>${escapeHtml(tool.description)}</p></article>`).join('')
   const activityRows = toolActivity?.map((entry) => `<article class="tool-card"><div class="tool-card-heading"><h3>${escapeHtml(entry.tool)}</h3><span class="pill">${escapeHtml(entry.outcome)}</span></div><p>${escapeHtml(entry.actionClass ?? 'unclassified')} · ${escapeHtml(entry.timestamp)}</p>${entry.errorKind ? `<small>${escapeHtml(entry.errorKind)}</small>` : ''}</article>`).join('') ?? ''
-  const activitySection = !capabilities?.routes.toolActivity
-    ? '<section class="notice"><strong>Recent activity unavailable</strong><p>This active profile does not expose a tool activity route.</p></section>'
-    : toolActivity === undefined
+  const activitySection = !capabilities
+    ? '<section class="notice"><strong>Recent activity status unavailable</strong><p>Active-profile capabilities could not be loaded.</p></section>'
+    : !capabilities.routes.toolActivity
+      ? '<section class="notice"><strong>Recent activity unavailable</strong><p>This active profile does not expose a tool activity route.</p></section>'
+      : toolActivity === undefined
       ? '<section class="notice"><strong>Recent activity unavailable</strong><p>The local API did not return a valid metadata snapshot. Refresh the UI to retry.</p></section>'
       : `<section class="activity-panel"><div class="section-heading"><div><p class="eyebrow">OBSERVE / RECENT</p><h3>Recent tool activity</h3></div><span class="pill">Process-local · metadata only</span></div><p class="muted">Most recent completed calls. Inputs, outputs, session IDs, and approval payloads are not exposed. Refresh to update this snapshot.</p><div class="tool-grid">${activityRows || '<div class="empty-state"><h3>No tool calls recorded</h3><p>Activity appears after a tool call completes in this process.</p></div>'}</div></section>`
   return `<section class="page-intro"><p class="eyebrow">HARNESS / TOOLS</p><h2>Tool catalog</h2><p class="muted">Read-only inventory of ${tools.length} registered tools in the active profile. Tool execution is not exposed by the browser API.</p></section><section class="tool-grid">${entries || '<div class="empty-state"><h3>No tools registered</h3><p>The active profile did not register any tools.</p></div>'}</section>${activitySection}`
