@@ -62,6 +62,7 @@ let providerTest: ProviderTestResponse | undefined
 let providerSetupMessage = ''
 let memoryEpisodes: MemoryEpisodeItem[] | undefined
 let memoryNextCursor: string | undefined
+let memoryFilters: { sessionId?: string; agentId?: string; task?: string; outcome?: 'done' | 'max_steps' | 'error'; from?: string; to?: string } = {}
 let memoryCompaction: MemoryCompactionSnapshot | undefined
 let memoryLoading = false
 let memoryError = ''
@@ -194,19 +195,31 @@ function renderMemory(): string {
       <div class="memory-entry-top"><span class="pill">${escapeHtml(episode.outcome)}</span><time datetime="${escapeHtml(episode.ts)}">${escapeHtml(new Date(episode.ts).toLocaleString())}</time></div>
       <h3>${escapeHtml(episode.task)}</h3>
       <p>${escapeHtml(episode.result)}</p>
-      <div class="memory-provenance"><span>Session <code>${escapeHtml(episode.sessionId)}</code></span><span>Events ${episode.fromSeq}–${episode.toSeq}</span><span>${episode.steps} steps · ${episode.toolCalls} tool calls</span></div>
+      <div class="memory-provenance"><span>Session <code>${escapeHtml(episode.sessionId)}</code></span><span>Agent <code>${escapeHtml(episode.agentId)}</code></span><span>Events ${episode.fromSeq}–${episode.toSeq}</span><span>${episode.steps} steps · ${episode.toolCalls} tool calls</span></div>
+      ${episode.approach ? `<p class="muted">Approach: ${escapeHtml(episode.approach)}</p>` : ''}
       ${episode.lesson ? `<p class="memory-lesson"><strong>Lesson:</strong> ${escapeHtml(episode.lesson)}</p>` : ''}
     </article>`).join('');
   const compaction = memoryCompaction?.lastRun
     ? `Last automatic compaction: ${escapeHtml(memoryCompaction.lastRun.status)} at ${escapeHtml(memoryCompaction.lastRun.ts)}. Examined ${memoryCompaction.lastRun.examined ?? 0}, promoted ${memoryCompaction.lastRun.promoted ?? 0}, failed ${memoryCompaction.lastRun.failed ?? 0}.${memoryCompaction.lastRun.error ? ` Error: ${escapeHtml(memoryCompaction.lastRun.error)}` : ''}`
     : 'No automatic compaction result is recorded in this process.';
   return `
-    <section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory</h2><p class="muted">Persisted episode history with source session and event-sequence provenance. Pages are limited to 25 entries.</p></section>
-    <section class="section-heading"><div><p class="eyebrow">01 / EPISODIC MEMORY</p><h3>Recent episodes</h3></div><span class="subtle">${memoryEpisodes?.length ?? 0} in this page</span></section>
+    <section class="page-intro"><p class="eyebrow">HARNESS / MEMORY</p><h2>Memory explorer</h2><p class="muted">Filter persisted episodes by source session, agent, task, outcome, or date range. Every entry retains its source session and event-sequence provenance. Pages are limited to 25 entries.</p></section>
+    <section class="panel memory-filters"><div class="section-heading"><div><p class="eyebrow">01 / FILTERS</p><h3>Find episodes</h3></div><span class="subtle">${memoryEpisodes?.length ?? 0} loaded</span></div>
+      <form id="memory-filter-form" class="setup-form memory-filter-grid">
+        <label for="memory-filter-session">Session ID</label><input id="memory-filter-session" name="sessionId" maxlength="128" value="${escapeHtml(memoryFilters.sessionId ?? '')}" placeholder="Session identifier">
+        <label for="memory-filter-agent">Agent ID</label><input id="memory-filter-agent" name="agentId" maxlength="128" value="${escapeHtml(memoryFilters.agentId ?? '')}" placeholder="Agent identifier">
+        <label for="memory-filter-task">Task</label><input id="memory-filter-task" name="task" maxlength="200" value="${escapeHtml(memoryFilters.task ?? '')}" placeholder="Task text">
+        <label for="memory-filter-outcome">Outcome</label><select id="memory-filter-outcome" name="outcome"><option value="">Any outcome</option><option value="done" ${memoryFilters.outcome === 'done' ? 'selected' : ''}>Done</option><option value="max_steps" ${memoryFilters.outcome === 'max_steps' ? 'selected' : ''}>Max steps</option><option value="error" ${memoryFilters.outcome === 'error' ? 'selected' : ''}>Error</option></select>
+        <label for="memory-filter-from">From</label><input id="memory-filter-from" name="from" type="datetime-local" value="${escapeHtml(memoryFilters.from ?? '')}">
+        <label for="memory-filter-to">To</label><input id="memory-filter-to" name="to" type="datetime-local" value="${escapeHtml(memoryFilters.to ?? '')}">
+        <div class="memory-filter-actions"><button class="button button-primary" type="submit" ${memoryLoading ? 'disabled' : ''}>Apply filters</button><button class="button button-secondary" type="button" data-memory-clear ${memoryLoading ? 'disabled' : ''}>Clear filters</button></div>
+      </form>
+    </section>
+    <section class="section-heading"><div><p class="eyebrow">02 / EPISODIC MEMORY</p><h3>Episodes</h3></div><span class="subtle">${memoryEpisodes?.length ?? 0} in this page</span></section>
     ${memoryError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Page refresh failed</strong><p>${escapeHtml(memoryError)}</p></div></section>` : ''}
-    ${rows || '<section class="empty-state"><h3>No episodes recorded</h3><p>Episodes appear after an agent turn is recorded by the memory service.</p></section>'}
+    ${rows || '<section class="empty-state"><h3>No matching episodes</h3><p>Change or clear the filters. New episodes appear after an agent turn is recorded.</p></section>'}
     <div class="memory-pagination">${memoryNextCursor ? `<button class="button button-secondary" data-memory-next ${memoryLoading ? 'disabled' : ''}>${memoryLoading ? 'Loading…' : 'Load next page'}</button>` : '<span class="subtle">No further episodes</span>'}</div>
-    <section class="section-heading"><div><p class="eyebrow">02 / COMPACTION</p><h3>Compaction status</h3></div></section>
+    <section class="section-heading"><div><p class="eyebrow">03 / COMPACTION</p><h3>Compaction status</h3></div></section>
     <section class="notice"><span class="notice-mark">i</span><div><strong>Process-local status</strong><p>${compaction} This status covers automatic compaction in the current Harness UI process only and resets on restart.</p></div></section>`;
 }
 
@@ -216,7 +229,7 @@ async function refreshMemory(cursor?: string): Promise<void> {
   if (!memoryEpisodes) render();
   try {
     const [page, compaction] = await Promise.all([
-      api.getMemoryEpisodes({ limit: 25, ...(cursor ? { cursor } : {}) }),
+      api.getMemoryEpisodes({ limit: 25, ...memoryFilters, ...(cursor ? { cursor } : {}) }),
       api.getMemoryCompaction(),
     ]);
     memoryEpisodes = cursor ? [...(memoryEpisodes ?? []), ...page.items] : page.items;
@@ -228,6 +241,30 @@ async function refreshMemory(cursor?: string): Promise<void> {
     memoryLoading = false;
     render();
   }
+}
+
+async function handleMemoryFilter(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault();
+  const data = new FormData(form);
+  const value = (key: string) => String(data.get(key) ?? '').trim();
+  const fromValue = value('from');
+  const toValue = value('to');
+  memoryFilters = {
+    ...(value('sessionId') ? { sessionId: value('sessionId') } : {}),
+    ...(value('agentId') ? { agentId: value('agentId') } : {}),
+    ...(value('task') ? { task: value('task') } : {}),
+    ...(value('outcome') ? { outcome: value('outcome') as 'done' | 'max_steps' | 'error' } : {}),
+    ...(fromValue ? { from: new Date(fromValue).toISOString() } : {}),
+    ...(toValue ? { to: new Date(toValue).toISOString() } : {}),
+  };
+  if (fromValue && toValue && Date.parse(fromValue) >= Date.parse(toValue)) {
+    memoryError = 'The start date must be earlier than the end date.';
+    render();
+    return;
+  }
+  memoryEpisodes = undefined;
+  memoryNextCursor = undefined;
+  await refreshMemory();
 }
 
 function renderTools(): string {
@@ -926,6 +963,8 @@ function render(): void {
       if (target) router.navigate(target);
     });
   });
+  app!.querySelector<HTMLFormElement>('#memory-filter-form')?.addEventListener('submit', (event) => { void handleMemoryFilter(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
+  app!.querySelector<HTMLButtonElement>('[data-memory-clear]')?.addEventListener('click', () => { memoryFilters = {}; memoryEpisodes = undefined; memoryNextCursor = undefined; void refreshMemory(); });
   app!.querySelector<HTMLButtonElement>('[data-memory-next]')?.addEventListener('click', () => {
     if (memoryNextCursor && !memoryLoading) void refreshMemory(memoryNextCursor);
   });
