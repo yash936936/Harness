@@ -2571,3 +2571,10 @@ The evaluation page reads owner labels, verifies that each referenced session ha
 
 **Validation boundary:** No host development commands or local tests were run. GitHub Actions must pass on the final branch head. Browser, assistive-technology, responsive and Vercel acceptance remain pending. COMMAND_TOOL remains disabled.
 
+## DBG-195 — evaluation DTO narrowing and generated failure ledger — 2026-12-27
+
+**Severity:** P1 CI correctness  
+**Status:** Corrections committed; full CI pending on the latest head.
+
+Run #51999584227 found one TypeScript error in evaluation readiness parsing because a property narrowing was not retained inside an array callback. The parser now captures the narrowed data object before validating and mapping label records. The same run found the generated failure ledger stale after the event log was extended; FAILURE-LEDGER.md was regenerated from the repository's event summarizer. The event log now records both failures and their corrections. The next full CI run must verify both fixes.
+
