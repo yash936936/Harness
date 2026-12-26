@@ -81,6 +81,25 @@ describe('task API routes', () => {
       .resolves.toMatchObject({ task: { id: response.task.id } })
   })
 
+  it('accepts task continuation only from an indexed session and keeps one task per session', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    await sessions.append('project-a', {
+      sessionId: 'fork-session', seq: 1, ts: new Date().toISOString(), type: 'session.fork', data: {},
+    }, { fromSession: 'session-source', atSeq: 3 })
+    const { ctx } = fakeContext()
+    const routes = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), sessions)
+    const create = routes['/api/v1/tasks/create']!
+    const body = { prompt: 'Continue the work', idempotencyKey: 'continue-1', sessionId: 'fork-session' }
+    expect(create.validate(body)).toBe(true)
+    const response = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body } }) as { task: { id: string; sessionId: string } }
+    expect(response.task.sessionId).toBe('fork-session')
+    await until(async () => (await store.get('project-a', response.task.id))?.status === 'completed')
+    await expect(create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: { ...body, idempotencyKey: 'continue-2' } } }))
+      .rejects.toThrow(/already assigned/)
+  })
+
   it('aborts a running orchestrator task when the versioned cancellation route is called', async () => {
     const path = join(temp(), 'state.sqlite')
     const store = new SQLiteTaskStore(path)
