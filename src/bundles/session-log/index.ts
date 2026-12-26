@@ -106,12 +106,12 @@ export class SessionLog extends Service {
   }
 
   /** Read an inclusive sequence range without loading the entire session. */
-  async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number): Promise<SessionEvent[]> {
+  async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number, maxBytes?: number): Promise<SessionEvent[]> {
     assertValidSessionId(sessionId)
     if (!Number.isSafeInteger(fromSeq) || !Number.isSafeInteger(toSeq) || fromSeq < 1 || toSeq < fromSeq) {
       throw new Error(`session log ${sessionId}: invalid sequence range ${fromSeq}..${toSeq}`)
     }
-    if (this.store.readRange) return this.store.readRange(sessionId, fromSeq, toSeq, byteOffset)
+    if (this.store.readRange) return this.store.readRange(sessionId, fromSeq, toSeq, byteOffset, maxBytes)
     return (await this.store.read(sessionId)).filter((event) => event.seq >= fromSeq && event.seq <= toSeq)
   }
 
