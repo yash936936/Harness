@@ -34,6 +34,15 @@ export interface CapabilitySnapshot {
   routes: Record<string, boolean>
 }
 
+export interface EvaluationLabel {
+  sessionId: string; label: 'good' | 'bad'; genuineSessionPresent: boolean; eventCount: number; indexed: boolean;
+}
+export interface EvaluationReadiness {
+  status: 'blocked-human' | 'awaiting-owner-provenance-commit'; totalLabels: number; goodLabels: number; badLabels: number;
+  genuineSessions: number; minimumLabels: number; hasBothClasses: boolean; allSessionsPresent: boolean;
+  labelsSha256: string; scoringEnabled: false; reason: string; labels: EvaluationLabel[];
+}
+
 export interface WorkspaceSession {
   workspaceId: string; projectId: string; taskId: string; sessionId: string; provider: string; ownerId: string;
   state: 'creating' | 'ready' | 'transferring' | 'running' | 'closing' | 'closed' | 'failed' | 'unknown';
@@ -193,6 +202,7 @@ export interface ApiClient {
   getMemoryEpisodes(options?: { limit?: number; cursor?: string }): Promise<MemoryEpisodePage>
   getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
   getTasks(options?: { limit?: number; cursor?: string }): Promise<TaskPage>
+  getEvaluationReadiness(): Promise<EvaluationReadiness>
   getWorkspaces(): Promise<WorkspaceSession[]>
   getWorkspace(workspaceId: string): Promise<WorkspaceSession>
   getWorkspaceSnapshots(workspaceId: string): Promise<WorkspaceSnapshotSummary[]>
@@ -219,6 +229,25 @@ export interface ApiClient {
   revokeBindingConsent(): Promise<unknown>
   deleteProvider(): Promise<unknown>
   postJson(path: string, body: unknown, timeoutOverrideMs?: number): Promise<unknown>
+}
+
+function parseEvaluationReadiness(value: unknown): EvaluationReadiness {
+  if (!isRecord(value) || !isRecord(value.data) ||
+      !['blocked-human', 'awaiting-owner-provenance-commit'].includes(String(value.data.status)) ||
+      !['totalLabels', 'goodLabels', 'badLabels', 'genuineSessions', 'minimumLabels'].every((key) => typeof value.data[key] === 'number' && Number.isSafeInteger(value.data[key])) ||
+      typeof value.data.hasBothClasses !== 'boolean' || typeof value.data.allSessionsPresent !== 'boolean' ||
+      typeof value.data.labelsSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.data.labelsSha256) ||
+      value.data.scoringEnabled !== false || typeof value.data.reason !== 'string' || !Array.isArray(value.data.labels) || value.data.labels.length > 1_000) {
+    throw new ApiClientError('invalid-response', 'The evaluation readiness endpoint returned an invalid response.')
+  }
+  const labels = value.data.labels.map((item) => {
+    if (!isRecord(item) || typeof item.sessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(item.sessionId) ||
+        (item.label !== 'good' && item.label !== 'bad') || typeof item.genuineSessionPresent !== 'boolean' ||
+        typeof item.eventCount !== 'number' || !Number.isSafeInteger(item.eventCount) || item.eventCount < 0 ||
+        typeof item.indexed !== 'boolean') throw new ApiClientError('invalid-response', 'An evaluation label record is invalid.')
+    return item as unknown as EvaluationLabel
+  })
+  return { ...value.data, labels } as unknown as EvaluationReadiness
 }
 
 function parseWorkspaceSession(value: unknown): WorkspaceSession {
@@ -662,6 +691,9 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         }
       }
       return data as unknown as MemoryCompactionSnapshot
+    },
+    async getEvaluationReadiness() {
+      return parseEvaluationReadiness(await request('/api/v1/evaluation/readiness'))
     },
     async getWorkspaces() {
       return parseWorkspaceList(await request('/api/v1/workspaces'))
