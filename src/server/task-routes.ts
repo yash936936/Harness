@@ -70,8 +70,8 @@ export function createTaskMutationRoutes(
         if (error instanceof TaskConflictError) return
         throw error
       }
-      await ctx.log.append(task.sessionId, 'task.started', { taskId: task.id, version: running.version }, 'ui-task')
       try {
+        await ctx.log.append(task.sessionId, 'task.started', { taskId: task.id, version: running.version }, 'ui-task')
         const allowedTools = ctx.tools.list().map((tool) => tool.name)
         const planned = await ctx.orchestrator.plan({
           sessionId: task.sessionId,
@@ -121,6 +121,12 @@ export function createTaskMutationRoutes(
           }
         }
       }
+    } catch (error) {
+      const latest = await store.get(projectId, task.id).catch(() => undefined)
+      if (latest && ['running', 'cancel_requested'].includes(latest.status)) {
+        const cancelled = controller.signal.aborted || latest.status === 'cancel_requested'
+        await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: cancelled ? 'cancelled' : 'failed', ...(cancelled ? {} : { error: 'task runtime failed before execution completed' }) }).catch(() => undefined)
+      }
     } finally {
       if (controllers.get(task.id) === controller) controllers.delete(task.id)
     }
@@ -150,7 +156,7 @@ export function createTaskMutationRoutes(
             ...(body.provider ? { provider: body.provider } : {}),
             ...(body.model ? { model: body.model } : {}),
           })
-          if (created.created) void run(created.task)
+          if (created.created) void run(created.task).catch(() => undefined)
           return { task: dto(created.task), created: created.created }
         } catch (error) { return mapStoreError(error) }
       },
