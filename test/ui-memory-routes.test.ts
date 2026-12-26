@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Context } from 'cordis'
 import { createMemoryReadRoutes } from '../src/server/memory-routes.js'
 
-function fixture(lastCompaction?: unknown) {
+function fixture(lastCompaction?: unknown, overrides: Record<string, unknown> = {}) {
   const page = vi.fn(async () => ({
     items: [{
       id: 'session-1:1',
@@ -18,6 +18,7 @@ function fixture(lastCompaction?: unknown) {
       toSeq: 8,
       steps: 2,
       toolCalls: 1,
+      ...overrides,
     }],
     nextCursor: 'eyJ0cyI6IjIwMjYtMTItMjZUMTA6MDA6MDAuMDAwWiJ9',
   }))
@@ -79,6 +80,24 @@ describe('UI memory read routes', () => {
       })).rejects.toMatchObject({ status: 400 })
     }
     expect(page).not.toHaveBeenCalled()
+  })
+
+  it('clips episode text by UTF-8 byte ceilings and removes control characters', async () => {
+    const { routes } = fixture(undefined, {
+      task: '😀'.repeat(300),
+      approach: '😀'.repeat(200),
+      result: '\\u0001'.repeat(2_000),
+      lesson: '😀'.repeat(300),
+    })
+    const result = await routes['/api/v1/memory/episodes']!({
+      request: { method: 'GET', path: '/api/v1/memory/episodes', query: { limit: '1' } },
+    }) as { items: Array<Record<string, unknown>> }
+    const item = result.items[0]!
+    expect(Buffer.byteLength(String(item.task), 'utf8')).toBeLessThanOrEqual(500)
+    expect(Buffer.byteLength(String(item.approach), 'utf8')).toBeLessThanOrEqual(300)
+    expect(Buffer.byteLength(String(item.result), 'utf8')).toBeLessThanOrEqual(1_000)
+    expect(Buffer.byteLength(String(item.lesson), 'utf8')).toBeLessThanOrEqual(500)
+    expect(String(item.result)).not.toContain('\\u0001')
   })
 
   it('exposes only process-local compaction status metadata', async () => {
