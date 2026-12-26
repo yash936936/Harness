@@ -1,7 +1,6 @@
 # Harness Web UI Architecture
 
-Status: phased implementation in progress on draft PR #230, 2026-12-26.
-Target branch: `feat/ui-phases-2-4-secure-api`. Browser acceptance remains pending by owner instruction.
+Status: phased implementation across stacked PRs #230, #233, and #234, 2026-12-27. PR #230 is the Phase 2–4 base, PR #233 adds memory, and PR #234 adds task/approval/session and Phase 7–8 surfaces. The chain is not merged. Browser/accessibility and Vercel acceptance remain pending by owner instruction.
 
 ## Original foundation findings
 
