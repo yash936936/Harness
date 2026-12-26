@@ -36,7 +36,7 @@ The coding profile installs policy hooks before local tools. Tool-registry invok
 | `src/bundles/policy-gates/denylist.ts` | `collectStrings`, `normalizeForMatch`, `normalizePath`, `BUILTIN_DENY_RULES` | **(no header comment)** |
 | `src/bundles/policy-gates/index.ts` | `CONFIDENCE_FIELD`, `confidenceProperty`, `PolicyGates`, `name`, `apply`, `BUILTIN_DENY_RULES`, `collectStrings`, `normalizeForMatch`, `normalizePath`, `BUILTIN_SIGNALS`, `pathCriticality`, `diffSize`, `pathsOf`, `contentLength` | **(no header comment)** |
 | `src/bundles/policy-gates/signals.ts` | `pathsOf`, `contentLength`, `pathCriticality`, `diffSize`, `BUILTIN_SIGNALS` | **(no header comment)** |
-| `src/bundles/policy-gates/types.ts` | `Verdict`, `SignalResult`, `Signal`, `Decision`, `ApprovalRequest`, `ApprovalDecision`, `DenyRule`, `PolicyConfig`, `PolicyError` | **(no header comment)** |
+| `src/bundles/policy-gates/types.ts` | `Verdict`, `SignalResult`, `Signal`, `Decision`, `ApprovalRequest`, `ApprovalDecision`, `DenyRule`, `PolicyConfig`, `PersistedApprovalRecord`, `ApprovalPersistenceStore`, `PolicyError` | **(no header comment)** |
 
 **Imports other areas:** `tool-registry`
 
