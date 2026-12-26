@@ -17,6 +17,21 @@ function json(value: unknown, status = 200): Response {
 }
 
 describe('typed task and approval API client', () => {
+  it('parses current project metadata and bounded retrieval results', async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/v1/projects/current') return json({ data: { projectId: 'project-a', name: 'Harness', profile: 'coding', retrieval: true } })
+      if (path.startsWith('/api/v1/projects/files')) return json({ data: { path: 'src', content: '2 files:\nsrc/a.ts', bounded: true } })
+      return json({ data: { query: 'SQLite', path: 'src', k: 8, content: 'match', bounded: true } })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.getCurrentProject()).resolves.toMatchObject({ projectId: 'project-a', retrieval: true })
+    await expect(api.listProjectFiles('src')).resolves.toMatchObject({ path: 'src', bounded: true })
+    await expect(api.searchProject('SQLite', 'src', 8)).resolves.toMatchObject({ query: 'SQLite', path: 'src', k: 8 })
+    const malformed = createApiClient(async () => json({ data: { path: '.', content: 'unbounded', bounded: false } }))
+    await expect(malformed.listProjectFiles()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('parses indexed session pages, event ranges, and fork responses', async () => {
     const session = { sessionId: 'session-a', createdAt: '2026-12-27T10:00:00.000Z', updatedAt: '2026-12-27T10:01:00.000Z', lastSeq: 2, eventCount: 2, lastEventType: 'tool.call' }
     const event = { seq: 1, ts: '2026-12-27T10:00:00.000Z', type: 'task.started', actor: 'ui-task', summary: { taskId: 'task-a' } }
