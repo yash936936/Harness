@@ -29,12 +29,13 @@ function input(overrides: Partial<Parameters<SQLiteTaskStore['create']>[0]> = {}
 describe('SQLite UI task store', () => {
   it('extends the existing per-project SQLite migration ledger without a second database schema', async () => {
     const path = join(temp(), 'state.sqlite')
-    const shared = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await shared.apply(await shared.plan())
+    const legacy = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS.slice(0, 8))
+    await legacy.apply(await legacy.plan())
     const tasks = new SQLiteTaskStore(path)
     const created = await tasks.create(input())
     expect(created.task.status).toBe('queued')
-    await expect(shared.plan()).resolves.toMatchObject({ currentVersion: 11, targetVersion: 11, pending: [] })
+    const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 11, targetVersion: 11, pending: [] })
   })
   it('creates once for an idempotency key and rejects changed payload reuse', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
