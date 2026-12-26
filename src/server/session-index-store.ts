@@ -96,6 +96,7 @@ export class SQLiteSessionIndexStore {
   async append(projectId: string, event: SessionEvent, summary: Readonly<Record<string, string | number | boolean | null>>, nextByteOffset?: number): Promise<boolean> {
     required('projectId', projectId)
     assertValidSessionId(event.sessionId)
+    if (nextByteOffset !== undefined && (!Number.isSafeInteger(nextByteOffset) || nextByteOffset < 0)) throw new TypeError('session index: invalid byte checkpoint')
     required('event type', event.type, 128)
     if (!Number.isSafeInteger(event.seq) || event.seq < 1 || !Number.isFinite(Date.parse(event.ts))) throw new TypeError('session index: invalid event sequence or timestamp')
     if (event.actor !== undefined) required('actor', event.actor)
