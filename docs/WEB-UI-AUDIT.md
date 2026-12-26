@@ -202,7 +202,7 @@ The first PR #230 CI run failed typecheck and generated-doc drift; those finding
 The earlier audit is historical. The follow-on branch feat/ui-phase5-task-approval-api now adds the following local API/UI surfaces:
 
 - Durable task records, idempotency, lifecycle transitions, race-safe cancellation, interrupted-task recovery, and a bounded execution timeline.
-- Durable policy approval snapshots, expiry, version-checked decisions, restart invalidation, a pending inbox, and terminal decision history.
+- Durable policy approval snapshots, expiry, version-checked decisions, owner-scoped pending approvals with TTL expiry, a pending inbox, and terminal decision history.
 - Indexed session catalog and event pages, safe metadata summaries, and continuation/fork into a new session. Fork materialization is capped at 5,000 source events.
 - Current-project metadata, bounded file listing, and code search through the fixed read-only retrieval tools.
 - Read-only workspace lifecycle, lease/fence, and snapshot-manifest metadata. No provider transfer/restore/apply operation is exposed.
