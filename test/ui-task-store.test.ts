@@ -105,7 +105,7 @@ describe('SQLite UI task store', () => {
     const path = join(temp(), 'state.sqlite')
     const first = new SQLiteTaskStore(path)
     const queued = (await first.create(input())).task
-    const running = (await first.create(input({ idempotencyKey: 'request-two' }))).task
+    const running = (await first.create(input({ idempotencyKey: 'request-two', sessionId: 'session-b' }))).task
     await first.transition({ projectId: running.projectId, taskId: running.id, expectedVersion: running.version, to: 'running' })
     const restarted = new SQLiteTaskStore(path)
     await expect(restarted.recoverInterrupted('project-a')).resolves.toBe(2)
