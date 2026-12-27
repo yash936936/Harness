@@ -34,12 +34,24 @@ describe('web UI route foundation', () => {
 describe('web UI accessibility and responsive contracts', () => {
   const main = readFileSync(new URL('../app/web/main.ts', import.meta.url), 'utf8');
   const styles = readFileSync(new URL('../app/web/style.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../app/web/index.html', import.meta.url), 'utf8');
+  const favicon = readFileSync(new URL('../app/web/public/favicon.svg', import.meta.url), 'utf8');
   it('provides a skip link, a main landmark, and a live health status', () => {
     expect(main).toContain('class="skip-link" href="#main-content"');
     expect(main).toContain('<main id="main-content" class="main" tabindex="-1">');
     expect(main).toContain('role="status" aria-live="polite" aria-atomic="true"');
     expect(main).toContain('<button class="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false">Menu</button>');
-    expect(main).toContain('<nav id="main-navigation" aria-label="Main navigation">');
+    expect(main).toContain('<nav id="main-navigation" data-open="false" aria-label="Main navigation">');
+  });
+  it('uses concise navigation and removes decorative status icons', () => {
+    expect(main).not.toContain('item.icon');
+    expect(main).not.toContain('notice-mark');
+    expect(main).not.toContain('empty-icon');
+  });
+  it('includes a favicon and route-specific page titles', () => {
+    expect(html).toContain('href="/favicon.svg"');
+    expect(favicon).toContain('<svg');
+    expect(main).toContain('document.title = `${title} · Harness`');
   });
   it('keeps the overview focused on one live runtime instead of decorative dashboard cards', () => {
     expect(main).toContain('runtime-summary');
