@@ -38,14 +38,18 @@ describe('web UI accessibility and responsive contracts', () => {
     expect(main).toContain('class="skip-link" href="#main-content"');
     expect(main).toContain('<main id="main-content" class="main" tabindex="-1">');
     expect(main).toContain('role="status" aria-live="polite" aria-atomic="true"');
-    expect(main).toContain('<nav aria-label="Main navigation">');
+    expect(main).toContain('<button class="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false">Menu</button>');
+    expect(main).toContain('<nav id="main-navigation" aria-label="Main navigation">');
   });
   it('keeps visible keyboard focus and reduced-motion support', () => {
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
   });
-  it('keeps the mobile navigation horizontally scrollable', () => {
-    expect(styles).toMatch(/\.sidebar nav\s*\{[^}]*overflow-x:\s*auto/s);
+  it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
+    expect(main).toContain("mobileNavigation.hidden = window.matchMedia('(max-width: 720px)').matches");
+    expect(main).toContain("mobileNavToggle.setAttribute('aria-expanded', String(!expanded))");
+    expect(styles).toContain('.sidebar nav[hidden] { display: none; }');
+    expect(styles).toContain('flex-direction: column');
     expect(styles).toContain('@media (max-width: 720px)');
   });
 });
