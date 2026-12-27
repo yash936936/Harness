@@ -27,5 +27,22 @@ The coding profile installs policy hooks before local tools. Tool-registry invok
 - D-117/D-118 require command execution only through the selected remote cloud sandbox. D-110 still holds Docker/WSL/Crabbox S0 and prohibits host execution.
 - See [STATE.md](../STATE.md).
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/policy-gates/denylist.ts` | `collectStrings`, `normalizeForMatch`, `normalizePath`, `BUILTIN_DENY_RULES` | **(no header comment)** |
+| `src/bundles/policy-gates/index.ts` | `CONFIDENCE_FIELD`, `confidenceProperty`, `PolicyGates`, `name`, `apply`, `BUILTIN_DENY_RULES`, `collectStrings`, `normalizeForMatch`, `normalizePath`, `BUILTIN_SIGNALS`, `pathCriticality`, `diffSize`, `pathsOf`, `contentLength` | **(no header comment)** |
+| `src/bundles/policy-gates/signals.ts` | `pathsOf`, `contentLength`, `pathCriticality`, `diffSize`, `BUILTIN_SIGNALS` | **(no header comment)** |
+| `src/bundles/policy-gates/types.ts` | `Verdict`, `SignalResult`, `Signal`, `Decision`, `ApprovalRequest`, `ApprovalDecision`, `DenyRule`, `PolicyConfig`, `PolicyError` | **(no header comment)** |
+
+**Imports other areas:** `tool-registry`
+
+**Tests:** `test/policy-gates.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [context.md](../../context.md).

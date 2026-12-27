@@ -24,5 +24,19 @@ A host that explicitly installs the Crabbox adapter registers it as the sandbox 
 - The adapter's presence in source is not evidence of a successful real sandbox run.
 - See D-110 and `docs/evidence/S0-ARCH-01-TRANSPORT-INCIDENT-REPORT-2026-11-08.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/sandbox-crabbox/index.ts` | `CrabboxConfig`, `CrabboxProvider` | **(no header comment)** |
+
+**Imports other areas:** `sandbox`, `subprocess`
+
+**Tests:** (none matched by name)
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

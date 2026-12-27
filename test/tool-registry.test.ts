@@ -91,6 +91,40 @@ describe('bundle-tool-registry', () => {
     await expect(boot({ maxOutputChars: Infinity })).rejects.toThrow(ToolRegistrationError)
   })
 
+  it('supports a bounded catalog view without changing the default complete list', async () => {
+    const ctx = await boot()
+    for (let index = 0; index < 150; index++) {
+      ctx.tools.register(tool({ name: `tool-${index}` }))
+    }
+    expect(ctx.tools.list(10)).toHaveLength(10)
+    expect(ctx.tools.list(10).map((entry) => entry.name)).toEqual(Array.from({ length: 10 }, (_, index) => `tool-${index}`))
+    expect(ctx.tools.list()).toHaveLength(150)
+    expect(() => ctx.tools.list(0)).toThrow(/limit must be an integer/)
+    expect(() => ctx.tools.list(1_001)).toThrow(/limit must be an integer/)
+  })
+
+  it('keeps a bounded metadata-only recent activity snapshot', async () => {
+    const ctx = await boot()
+    ctx.tools.register(tool())
+    await ctx.tools.call('echo', { text: 'private-input-secret' }, S)
+    await ctx.tools.call('echo', {}, S)
+    await ctx.tools.call('unknown-tool', {}, S)
+    const recent = ctx.tools.activity()
+    expect(recent).toHaveLength(3)
+    expect(recent[0]).toMatchObject({ tool: 'unknown-tool', outcome: 'failure', errorKind: 'unknown_tool' })
+    expect(recent[1]).toMatchObject({ tool: 'echo', actionClass: 'read-only', outcome: 'failure', errorKind: 'invalid_input' })
+    expect(recent[2]).toMatchObject({ tool: 'echo', actionClass: 'read-only', outcome: 'success' })
+    expect(JSON.stringify(recent)).not.toContain('private-input-secret')
+    expect(recent[0]).not.toHaveProperty('content')
+    expect(recent[0]).not.toHaveProperty('sessionId')
+    expect(ctx.tools.activity(1)).toEqual([recent[0]])
+    expect(() => ctx.tools.activity(0)).toThrow(/activity limit/)
+    expect(() => ctx.tools.activity(101)).toThrow(/activity limit/)
+    for (let index = 0; index < 105; index++) await ctx.tools.call('echo', { text: `payload-${index}` }, S)
+    expect(ctx.tools.activity(100)).toHaveLength(100)
+    expect(ctx.tools.activity(100)[0]?.tool).toBe('echo')
+  })
+
   it('list() output is directly usable as model-adapter ToolSpec[]', async () => {
     const ctx = await boot()
     ctx.tools.register(tool())

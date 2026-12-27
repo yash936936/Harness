@@ -24,5 +24,20 @@ The coding profile installs the grep retriever and registers it as `ctx.retrieva
 - Retrieval results must be revalidated before being treated as current file content.
 - See the retrieval security notes in `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/retrieval-grep/index.ts` | `parseRgJson`, `RetrievalGrep`, `name`, `apply` | **(no header comment)** |
+| `src/bundles/retrieval-grep/types.ts` | `RetrievalGrepConfig`, `SearchOptions`, `SearchMatch`, `SearchResult`, `RetrievalGrepErrorKind`, `RetrievalGrepResult`, `RetrievalGrepConfigError`, `ListFilesOptions`, `ListFilesResult` | **(no header comment)** |
+
+**Imports other areas:** (none)
+
+**Tests:** `test/retrieval-grep.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

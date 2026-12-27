@@ -28,5 +28,21 @@ Persistent store implementations import `withFileLock()` from `src/util/filelock
 - SQLite domain stores for budgets, rate limits, and leases are not integrated yet. This foundation does not establish cross-process budget correctness.
 - See BUG-07 and BUG-09 in the source comments and tests.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/util/filelock.ts` | `LockTimeoutError`, `LockOptions` | **(no header comment)** |
+| `src/util/secure-file.ts` | `assertNoSymlinkParentsSync`, `DEFAULT_MAX_TEXT_LINE_BYTES`, `readTextFileSyncNoFollow`, `readBufferFileSyncNoFollow` | **(no header comment)** |
+| `src/util/sqlite.ts` | `SQLiteValue`, `SQLiteStatement`, `SQLiteConnection`, `SQLiteMigration`, `SQLiteDatabaseOptions`, `SQLiteDatabase` | **(no header comment)** |
+
+**Imports other areas:** `architecture`
+
+**Tests:** (none matched by name)
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

@@ -7,14 +7,14 @@ import { OllamaProvider, type OllamaConfig } from './providers/ollama.js'
 import { OpenAICompatibleProvider, type OpenAICompatibleConfig } from './providers/openai-compatible.js'
 import { Budgets, BudgetExceededError, BudgetReservationStoreError, SQLiteBudgetReservationStore, SQLiteRateLimitStore, type BudgetsConfig } from '../app-core/budgets.js'
 import { BudgetGate, type CallReservation } from './budget-gate.js'
-import { RateLimiter, type RateLimiterConfig } from './rate-limiter.js'
+import { RateLimiter, type RateLimiterConfig, type RateLimiterStatus } from './rate-limiter.js'
 import { LLMError, type CompletionRequest, type CompletionResponse, type EgressInfo, type LLMProvider } from './types.js'
 
 export * from './types.js'
 export { OllamaProvider, recoverTextToolCalls, resolveBaseUrl, type OllamaConfig } from './providers/ollama.js'
 export { OpenAICompatibleProvider, type OpenAICompatibleConfig } from './providers/openai-compatible.js'
 export { MockProvider } from './providers/mock.js'
-export { RateLimiter, type RateLimiterConfig } from './rate-limiter.js'
+export { RateLimiter, type RateLimiterConfig, type RateLimiterStatus } from './rate-limiter.js'
 export { BudgetGate, CallReservation, estimateRequestTokens, DEFAULT_OUTPUT_TOKEN_RESERVE } from './budget-gate.js'
 
 function hasSharedHardBudgetLimits(config: BudgetsConfig | undefined): boolean {
@@ -214,8 +214,23 @@ export class LLMService extends Service {
     }
   }
 
-  list(): string[] {
-    return [...this.providers.keys()]
+  list(limit?: number): string[] {
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000)) throw new RangeError('provider list limit must be an integer from 1 to 1000')
+    const result: string[] = []
+    for (const name of this.providers.keys()) {
+      result.push(name)
+      if (limit !== undefined && result.length >= limit) break
+    }
+    return result
+  }
+
+  has(name: string): boolean {
+    return this.providers.has(name)
+  }
+
+  /** Read-only local limiter diagnostics. Shared-store counters remain process-local here. */
+  rateLimitStatus(): RateLimiterStatus | undefined {
+    return this.limiter?.status()
   }
 
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {

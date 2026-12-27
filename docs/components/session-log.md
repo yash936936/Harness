@@ -21,6 +21,7 @@ Profiles install the service as `ctx.log`. Bundles append events through the ser
 - Redactors are applied before payloads are persisted.
 - Torn trailing records are handled by the file store's recovery logic; malformed interior records remain errors.
 - Forking copies a bounded event prefix into a new session and leaves the source unchanged.
+- `readRange()` avoids materializing unrelated event objects, but the JSONL implementation still scans from the beginning of the file to reach a later sequence. It is not a bounded-I/O paging primitive.
 
 ## Known limits
 
@@ -28,7 +29,24 @@ Profiles install the service as `ctx.log`. Bundles append events through the ser
 - Cross-process safety depends on the local filesystem and lock semantics.
 - The append queue limit is per process and per session. It does not coordinate queue capacity across processes.
 - Redaction only covers registered secrets and configured redactors.
+- Do not expose `readRange()` as a browser pagination endpoint until the store supports bounded offset/index reads or a strict byte-bounded scan with an explicit failure limit.
 - See D-044 and the session-log evidence in `docs/status.md`.
+
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/session-log/index.ts` | `SessionLogConfig`, `SessionLog`, `name`, `apply`, `JsonlStore`, `MemoryStore` | **(no header comment)** |
+| `src/bundles/session-log/store.ts` | `assertValidSessionId`, `MemoryStore`, `JsonlStore` | **(no header comment)** |
+| `src/bundles/session-log/types.ts` | `SessionEvent`, `ForkOrigin`, `SessionStore` | One immutable entry in a session's append-only log. |
+
+**Imports other areas:** (none)
+
+**Tests:** `test/session-log-multiprocess.test.ts`, `test/session-log.test.ts`
+
+<!-- END GENERATED -->
 
 ---
 **Next:** Return to [`context.md`](../../context.md).

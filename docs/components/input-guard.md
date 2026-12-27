@@ -25,5 +25,20 @@ The coding profile installs `InputGuard` with the session log and tool registry.
 - Policy gates and tool grants enforce actions independently of this detector. Never use scan() or a clean scan result as an authorization decision, proof that content is safe, or a substitute for action-level validation.
 - See D-083 and the prompt-injection notes in `docs/status.md`.
 
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/input-guard/index.ts` | `DEFAULT_SKIP`, `InputGuardConfig`, `InputGuard`, `name`, `apply`, `PATTERNS`, `scan` | **(no header comment)** |
+| `src/bundles/input-guard/patterns.ts` | `Pattern`, `PATTERNS`, `scan` | Heuristic detectors for text that tries to give the model orders. DETECT-ONLY and easy to evade (paraphrase, another language, |
+
+**Imports other areas:** `tool-registry`
+
+**Tests:** `test/input-guard.test.ts`
+
+<!-- END GENERATED -->
+
 ---
 **Next:** Return to [`context.md`](../../context.md).

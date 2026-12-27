@@ -5,6 +5,7 @@ import '../session-log/index.js'
 import {
   ToolDeniedError,
   ToolRegistrationError,
+  type ToolActivitySummary,
   type ToolCallEvent,
   type ToolContext,
   type ToolDefinition,
@@ -52,6 +53,8 @@ export class ToolRegistry extends Service {
   static inject = ['log']
 
   private entries = new Map<string, Entry>()
+  private readonly recentActivity: ToolActivitySummary[] = []
+  private readonly maxActivityEntries = 100
   private ajv = new Ajv({ strict: false })
   private maxOutput: number
 
@@ -95,8 +98,24 @@ export class ToolRegistry extends Service {
     return this.entries.has(name)
   }
 
-  list(): ToolInfo[] {
-    return [...this.entries.values()].map((e) => info(e.def))
+  list(limit?: number): ToolInfo[] {
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000)) {
+      throw new RangeError('tool list limit must be an integer from 1 to 1000')
+    }
+    const result: ToolInfo[] = []
+    for (const entry of this.entries.values()) {
+      result.push(info(entry.def))
+      if (limit !== undefined && result.length >= limit) break
+    }
+    return result
+  }
+
+  /** Return newest-first, bounded process-local activity metadata without tool inputs or outputs. */
+  activity(limit = 50): ToolActivitySummary[] {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > this.maxActivityEntries) {
+      throw new RangeError(`tool activity limit must be an integer from 1 to ${this.maxActivityEntries}`)
+    }
+    return this.recentActivity.slice(-limit).reverse().map((entry) => ({ ...entry }))
   }
 
   /**
@@ -112,9 +131,11 @@ export class ToolRegistry extends Service {
     const log = this.ctx.log
 
     await log.append(sessionId, 'tool.call', { name, input }, actor)
+    let actionClass: ToolInfo['actionClass'] | undefined = this.entries.get(name)?.def.actionClass
 
     const finish = async (result: ToolResult): Promise<ToolResult> => {
       await log.append(sessionId, 'tool.result', { name, ...result }, actor)
+      this.recordActivity(name, actionClass, result)
       return result
     }
     const fail = (errorKind: NonNullable<ToolResult['errorKind']>, content: string) => finish({ ok: false, content, errorKind })
@@ -133,6 +154,7 @@ export class ToolRegistry extends Service {
       return fail('unknown_tool', `Unknown tool "${name}". Available tools: ${avail}.`)
     }
 
+    actionClass = entry.def.actionClass
     let normalizedInput = input
     if (entry.def.normalizeInput) {
       try {
@@ -193,6 +215,18 @@ export class ToolRegistry extends Service {
       result = { ok: false, errorKind: 'denied', content: `Tool "${name}" result withheld because a post-execute hook failed: ${e?.message ?? String(e)}` }
     }
     return finish(result)
+  }
+
+  private recordActivity(name: string, actionClass: ToolInfo['actionClass'] | undefined, result: ToolResult): void {
+    const entry: ToolActivitySummary = Object.freeze({
+      timestamp: new Date().toISOString(),
+      tool: name.slice(0, 64),
+      ...(actionClass ? { actionClass } : {}),
+      outcome: result.ok ? 'success' : 'failure',
+      ...(result.errorKind ? { errorKind: result.errorKind } : {}),
+    })
+    this.recentActivity.push(entry)
+    if (this.recentActivity.length > this.maxActivityEntries) this.recentActivity.shift()
   }
 
   private render(out: unknown): string {
