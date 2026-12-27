@@ -6,13 +6,20 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
   headers: { 'content-type': 'application/json; charset=utf-8' },
 })
 
+function createTestApiClient(fetcher: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+  return createApiClient(async (input, init) => {
+    if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
+    return fetcher(input, init)
+  })
+}
+
 describe('web API client', () => {
   it('validates the health and capability contracts', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input).endsWith('/health')) return json({ status: 'ok', apiVersion: 1 })
       return json({ capabilities: { profile: 'coding', projectId: 'demo', services: { egress: true }, routes: { health: true } } })
     })
-    const api = createApiClient(fetcher)
+    const api = createTestApiClient(fetcher)
     await expect(api.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
     await expect(api.getCapabilities()).resolves.toEqual({
       profile: 'coding', projectId: 'demo', services: { egress: true }, routes: { health: true },
@@ -21,24 +28,24 @@ describe('web API client', () => {
   })
 
   it('rejects malformed capability and health payloads', async () => {
-    const api = createApiClient(async () => json({ status: 'healthy', apiVersion: 2 }))
+    const api = createTestApiClient(async () => json({ status: 'healthy', apiVersion: 2 }))
     await expect(api.getHealth()).rejects.toMatchObject({ kind: 'invalid-response' })
-    const badCapabilities = createApiClient(async () => json({ capabilities: { profile: 'coding', projectId: 'demo', services: { egress: 'yes' }, routes: {} } }))
+    const badCapabilities = createTestApiClient(async () => json({ capabilities: { profile: 'coding', projectId: 'demo', services: { egress: 'yes' }, routes: {} } }))
     await expect(badCapabilities.getCapabilities()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
   it('returns typed HTTP errors without exposing response internals', async () => {
-    const api = createApiClient(async () => json({ error: { code: 'forbidden', message: 'same-origin required' } }, 403))
+    const api = createTestApiClient(async () => json({ error: { code: 'forbidden', message: 'same-origin required' } }, 403))
     await expect(api.getHealth()).rejects.toMatchObject({
       kind: 'http', status: 403, code: 'forbidden', message: 'same-origin required',
     })
   })
 
   it('classifies network and timeout failures separately', async () => {
-    const network = createApiClient(async () => { throw new Error('socket details should not escape') })
+    const network = createTestApiClient(async () => { throw new Error('socket details should not escape') })
     await expect(network.getHealth()).rejects.toMatchObject({ kind: 'network', message: 'The local API could not be reached.' })
 
-    const timeout = createApiClient((_input, init) => new Promise((_resolve, reject) => {
+    const timeout = createTestApiClient((_input, init) => new Promise((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
     }), 5)
     await expect(timeout.getHealth()).rejects.toMatchObject({ kind: 'timeout' })
@@ -71,16 +78,16 @@ describe('web API client', () => {
       if (path.endsWith('/tools')) return json({ data: { tools: [{ name: 'read_file', description: 'Read a project file', actionClass: 'read-only' }] } })
       return json({ data: { projectId: 'demo', consented: false, allowedHosts: [] } })
     })
-    const api = createApiClient(fetcher)
+    const api = createTestApiClient(fetcher)
     await expect(api.getProviders()).resolves.toEqual({ providers: ['ollama'] })
     await expect(api.getTools()).resolves.toEqual({ tools: [{ name: 'read_file', description: 'Read a project file', actionClass: 'read-only' }] })
     await expect(api.getEgress()).resolves.toEqual({ projectId: 'demo', consented: false, allowedHosts: [] })
-    const oversized = createApiClient(async () => json({ data: { tools: [{ name: 'n'.repeat(129), description: 'description', actionClass: 'read-only' }] } }))
+    const oversized = createTestApiClient(async () => json({ data: { tools: [{ name: 'n'.repeat(129), description: 'description', actionClass: 'read-only' }] } }))
     await expect(oversized.getTools()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
   it('validates bounded metadata-only tool activity entries', async () => {
-    const api = createApiClient(async () => json({ data: { entries: [
+    const api = createTestApiClient(async () => json({ data: { entries: [
       { timestamp: '2026-12-26T18:00:00.000Z', tool: 'read_file', actionClass: 'read-only', outcome: 'success' },
       { timestamp: '2026-12-26T18:01:00.000Z', tool: 'write_file', actionClass: 'real-fs-write', outcome: 'failure', errorKind: 'denied' },
     ] } }))
@@ -88,17 +95,17 @@ describe('web API client', () => {
       { timestamp: '2026-12-26T18:00:00.000Z', tool: 'read_file', actionClass: 'read-only', outcome: 'success' },
       { timestamp: '2026-12-26T18:01:00.000Z', tool: 'write_file', actionClass: 'real-fs-write', outcome: 'failure', errorKind: 'denied' },
     ] })
-    const malformed = createApiClient(async () => json({ data: { entries: [{ timestamp: 'yesterday', tool: 'x', outcome: 'success' }] } }))
+    const malformed = createTestApiClient(async () => json({ data: { entries: [{ timestamp: 'yesterday', tool: 'x', outcome: 'success' }] } }))
     await expect(malformed.getToolActivity()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
   it('validates configured and unconfigured budget snapshots', async () => {
-    const empty = createApiClient(async () => json({ data: { configured: false } }))
+    const empty = createTestApiClient(async () => json({ data: { configured: false } }))
     await expect(empty.getBudgets()).resolves.toEqual({ configured: false })
     const status = Object.fromEntries(['task', 'session', 'day'].map((scope) => [scope, {
       used: 3, soft: 10, hard: 20, softBreached: false, hardBreached: false,
     }]))
-    const configured = createApiClient(async () => json({ data: { configured: true, status: { requests: status, tokens: status } } }))
+    const configured = createTestApiClient(async () => json({ data: { configured: true, status: { requests: status, tokens: status } } }))
     const snapshot = await configured.getBudgets()
     expect(snapshot.configured).toBe(true)
     expect(snapshot.status?.requests.session.used).toBe(3)
@@ -106,7 +113,7 @@ describe('web API client', () => {
 
 
   it('validates the read-only doctor and local limiter snapshot', async () => {
-    const api = createApiClient(async () => json({ data: {
+    const api = createTestApiClient(async () => json({ data: {
       budgets: { configured: false },
       credentials: { active: 'file' },
       egress: { projectId: 'demo', consented: false, allowedHosts: [] },
@@ -153,7 +160,7 @@ describe('web API client', () => {
       } })
       return json({ data: { available: true, scope: 'current-process automatic compaction only', lastRun: null } })
     })
-    const api = createApiClient(fetcher)
+    const api = createTestApiClient(fetcher)
     await expect(api.getMemoryEpisodes({ limit: 25, cursor: 'prior_cursor' })).resolves.toMatchObject({
       items: [{ sessionId: 'session-1', fromSeq: 1, toSeq: 8, outcome: 'done' }],
       nextCursor: 'abc_123',
@@ -164,16 +171,16 @@ describe('web API client', () => {
   })
 
   it('rejects malformed or oversized memory response records', async () => {
-    const malformed = createApiClient(async () => json({ data: { items: [{ id: 'x', ts: 'now' }] } }))
+    const malformed = createTestApiClient(async () => json({ data: { items: [{ id: 'x', ts: 'now' }] } }))
     await expect(malformed.getMemoryEpisodes()).rejects.toMatchObject({ kind: 'invalid-response' })
-    const oversized = createApiClient(async () => json({ data: { items: Array.from({ length: 41 }, () => ({})) } }))
+    const oversized = createTestApiClient(async () => json({ data: { items: Array.from({ length: 41 }, () => ({})) } }))
     await expect(oversized.getMemoryEpisodes()).rejects.toMatchObject({ kind: 'invalid-response' })
-    const badCompaction = createApiClient(async () => json({ data: { available: true, scope: 'x', lastRun: { ts: 'now', status: 'running' } } }))
+    const badCompaction = createTestApiClient(async () => json({ data: { available: true, scope: 'x', lastRun: { ts: 'now', status: 'running' } } }))
     await expect(badCompaction.getMemoryCompaction()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
   it('rejects mutation paths outside the exact versioned API path shape', async () => {
-    const api = createApiClient(async () => json({ token: 'unused' }))
+    const api = createTestApiClient(async () => json({ token: 'unused' }))
     await expect(api.postJson('https://example.com/api/v1/consent', {})).rejects.toBeInstanceOf(ApiClientError)
     await expect(api.postJson('/api/v1/consent?all=true', {})).rejects.toBeInstanceOf(ApiClientError)
     await expect(api.postJson('/api/v1/../providers/test', {})).rejects.toBeInstanceOf(ApiClientError)
