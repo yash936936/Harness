@@ -35,7 +35,7 @@ describe('SQLite UI task store', () => {
     const created = await tasks.create(input())
     expect(created.task.status).toBe('queued')
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 12, targetVersion: 12, pending: [] })
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 13, targetVersion: 13, pending: [] })
   })
   it('creates once for an idempotency key and rejects changed payload reuse', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
@@ -95,7 +95,7 @@ describe('SQLite UI task store', () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const queued = (await store.create(input())).task
     await expect(store.requestCancel(queued.projectId, queued.id, queued.version)).resolves.toMatchObject({ status: 'cancelled', version: 2 })
-    const running = (await store.create(input({ idempotencyKey: 'request-two' }))).task
+    const running = (await store.create(input({ idempotencyKey: 'request-two', sessionId: 'session-b' }))).task
     await store.transition({ projectId: running.projectId, taskId: running.id, expectedVersion: running.version, to: 'running' })
     await expect(store.requestCancel(running.projectId, running.id, 2)).resolves.toMatchObject({ status: 'cancel_requested', version: 3 })
     await expect(store.requestCancel(running.projectId, running.id, 2)).rejects.toBeInstanceOf(TaskConflictError)
