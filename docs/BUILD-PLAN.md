@@ -11,7 +11,7 @@
 
 The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It tracks Phase 2 transport/API, Phase 3 diagnostics/session/sandbox visibility, Phase 4 provider setup/consent, CI verification, and browser acceptance. Do not duplicate that ledger here.
 
-Current branch: `feat/ui-phases-2-4-secure-api`, draft PR #230, based on main `01ba55b7d0792e59adf3734d82b45720c1c9cb57`. Phase 2 transport/API, Phase 3 diagnostics and bounded process-local tool activity, and Phase 4 provider setup/audit tests passed CI run #51989216996, including the Ubuntu/Windows Node 20.19.0 and 22.12.0 matrix, docs/security/license checks, architecture baseline, and `ci-pass`. Browser and screen-reader acceptance remains pending by owner instruction. Session browsing is withheld because current storage APIs do not bound file I/O or session enumeration. Sandbox egress/consent remains blocked until a separate sandbox provider and consent owner are registered in the active profile.
+Current branch: `feat/ui-phases-2-4-secure-api`, draft PR #230, based on main `01ba55b7d0792e59adf3734d82b45720c1c9cb57`. Phase 2 transport/API, Phase 3 diagnostics and bounded process-local tool activity, and Phase 4 provider setup/audit tests passed CI run #51990619026, including the Ubuntu/Windows Node 20.19.0 and 22.12.0 matrix, docs/security/license checks, architecture baseline, and `ci-pass`. Browser and screen-reader acceptance remains pending by owner instruction. Session browsing is withheld because current storage APIs do not bound file I/O or session enumeration. Sandbox egress/consent remains blocked until a separate sandbox provider and consent owner are registered in the active profile.
 
 # Build plan
 
