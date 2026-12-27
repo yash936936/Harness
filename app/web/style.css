@@ -305,3 +305,10 @@ img, video, canvas, svg { max-width: 100%; }
 .security-list li strong { flex: 0 0 auto; color: #386c50; font: 650 11px var(--font-sans); }
 .security-panel > .muted { max-width: 760px; }
 @media (max-width: 560px) { .security-list li { align-items: flex-start; } }
+
+/* One soft light source, quiet surface depth, and short purposeful interaction. */
+.shell { background: radial-gradient(ellipse 58% 44% at 12% 0%, rgba(255,255,255,.76), transparent 100%), var(--harness-color-canvas); }
+.runtime-summary { border: 1px solid rgba(38, 48, 40, .09); border-radius: 12px; background: rgba(255,255,255,.42); box-shadow: 0 10px 28px rgba(28, 36, 30, .045); }
+.button, .primary-link { transition: transform 120ms ease, background-color 120ms ease, border-color 120ms ease; }
+.button:hover, .primary-link:hover { transform: translateY(-1px); }
+.button:active, .primary-link:active { transform: translateY(0); }
