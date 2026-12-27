@@ -570,7 +570,7 @@ function parseBudgets(value: unknown): BudgetSnapshot {
   return { configured: true, status: parsed }
 }
 
-/** Create an API client whose mutation token stays in memory for this page lifetime only. */
+/** Create an API client whose process token stays in memory for this page lifetime only. */
 export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): ApiClient {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
     throw new RangeError('API timeout must be an integer from 1 to 60000 ms')
