@@ -50,7 +50,6 @@ if (!app) throw new Error('Harness UI root element was not found');
 let health: HealthState = 'checking';
 let healthDetail = 'Checking the local API.'
 let capabilities: CapabilitySnapshot | undefined
-let capabilityDetail = 'Checking active-profile capabilities.'
 let providers: string[] | undefined
 let tools: ToolSummary[] | undefined
 let toolActivity: ToolActivityEntry[] | undefined
@@ -1097,10 +1096,8 @@ async function checkHealth(): Promise<void> {
 
   const capabilityCheck = api.getCapabilities().then((snapshot) => {
     capabilities = snapshot;
-    capabilityDetail = `Active profile: ${snapshot.profile}.`;
   }).catch((error: unknown) => {
     capabilities = undefined;
-    capabilityDetail = error instanceof ApiClientError
       ? error.kind === 'http' ? `Capabilities endpoint returned HTTP ${error.status ?? 'error'}.` : error.message
       : 'Active-profile capabilities are unavailable.';
   });
