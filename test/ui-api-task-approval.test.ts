@@ -31,7 +31,7 @@ describe('typed task and approval API client', () => {
   })
 
   it('passes supported episodic memory filters as bounded query parameters', async () => {
-    const fetcher = vi.fn(async () => json({ data: { items: [], nextCursor: 'next_page' } }))
+    const fetcher = vi.fn(async (_input: RequestInfo | URL) => json({ data: { items: [], nextCursor: 'next_page' } }))
     const api = createApiClient(fetcher)
     await expect(api.getMemoryEpisodes({
       limit: 25, order: 'asc', sessionId: 'session-a', agentId: 'agent-a', task: 'inspect project',
