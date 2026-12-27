@@ -291,7 +291,7 @@ describe('LocalApiServer', () => {
     expect(await asset.text()).toContain('ready')
     const traversal = await fetch(`${origin}/..%2fsecret.txt`)
     expect(traversal.status).toBe(400)
-    const apiMissing = await fetch(`${origin}/api/v1/missing`)
+    const apiMissing = await apiGet(origin, '/api/v1/missing')
     expect(apiMissing.status).toBe(404)
     const hidden = await fetch(`${origin}/.env`)
     expect(hidden.status).toBe(400)
