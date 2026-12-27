@@ -39,6 +39,7 @@ async function start(options: ConstructorParameters<typeof LocalApiServer>[0] = 
 }
 
 afterEach(async () => {
+  tokens.clear()
   await Promise.all(servers.splice(0).map((server) => server.stop()))
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
