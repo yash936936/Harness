@@ -452,7 +452,7 @@ function renderTasks(): string {
 }
 
 async function refreshTasks(cursor?: string): Promise<void> {
-  const before = JSON.stringify({ tasks, taskSelected, taskEventsLength: taskEvents?.length, taskEventsLastSeq: taskEvents?.at(-1)?.seq, taskNextCursor, taskError })
+  const before = JSON.stringify({ tasks, taskSelected, taskEventsLength: taskEvents?.length, taskEventsLastSeq: taskEvents?.[taskEvents.length - 1]?.seq, taskNextCursor, taskError })
   taskLoading = true
   taskError = ''
   if (!tasks && current === 'tasks') render()
@@ -485,7 +485,7 @@ async function refreshTasks(cursor?: string): Promise<void> {
     taskError = error instanceof ApiClientError ? error.message : 'The task API could not be reached.'
   } finally {
     taskLoading = false
-    const after = JSON.stringify({ tasks, taskSelected, taskEventsLength: taskEvents?.length, taskEventsLastSeq: taskEvents?.at(-1)?.seq, taskNextCursor, taskError })
+    const after = JSON.stringify({ tasks, taskSelected, taskEventsLength: taskEvents?.length, taskEventsLastSeq: taskEvents?.[taskEvents.length - 1]?.seq, taskNextCursor, taskError })
     renderIfChanged('tasks', before, after)
     if (current === 'tasks') {
       if (taskPollTimer !== undefined) window.clearTimeout(taskPollTimer)
@@ -705,7 +705,7 @@ function renderSessions(): string {
 }
 
 async function refreshSessions(cursor?: string): Promise<void> {
-  const before = JSON.stringify({ sessions, sessionNextCursor, sessionSelected, sessionEventsLength: sessionEvents?.length, sessionEventsLastSeq: sessionEvents?.at(-1)?.seq, sessionEventsNextAfterSeq, sessionEventsTruncatedBeforeSeq, sessionError, sessionMessage })
+  const before = JSON.stringify({ sessions, sessionNextCursor, sessionSelected, sessionEventsLength: sessionEvents?.length, sessionEventsLastSeq: sessionEvents?.[sessionEvents.length - 1]?.seq, sessionEventsNextAfterSeq, sessionEventsTruncatedBeforeSeq, sessionError, sessionMessage })
   sessionLoading = true
   sessionError = ''
   if (!sessions && current === 'sessions') render()
@@ -740,7 +740,7 @@ async function refreshSessions(cursor?: string): Promise<void> {
     sessionError = error instanceof ApiClientError ? error.message : 'The session API could not be reached.'
   } finally {
     sessionLoading = false
-    const after = JSON.stringify({ sessions, sessionNextCursor, sessionSelected, sessionEventsLength: sessionEvents?.length, sessionEventsLastSeq: sessionEvents?.at(-1)?.seq, sessionEventsNextAfterSeq, sessionEventsTruncatedBeforeSeq, sessionError, sessionMessage })
+    const after = JSON.stringify({ sessions, sessionNextCursor, sessionSelected, sessionEventsLength: sessionEvents?.length, sessionEventsLastSeq: sessionEvents?.[sessionEvents.length - 1]?.seq, sessionEventsNextAfterSeq, sessionEventsTruncatedBeforeSeq, sessionError, sessionMessage })
     renderIfChanged('sessions', before, after)
     if (current === 'sessions') {
       if (sessionPollTimer !== undefined) window.clearTimeout(sessionPollTimer)
