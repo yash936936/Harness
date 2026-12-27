@@ -62,7 +62,7 @@ describe('web UI accessibility and responsive contracts', () => {
   });
   it('shows local security boundaries without claiming hosted account controls', () => {
     expect(main).toContain('Local server protections');
-    expect(main).toContain('Per-process token on every API route; same-origin mutation checks');
+    expect(main).toContain('Same-origin bootstrap and process token on all other API routes; same-origin mutation checks');
     expect(main).toContain('not account authentication or tenant isolation');
     expect(main).toContain('multi-tenant row-level security');
   });
@@ -79,6 +79,21 @@ describe('web UI accessibility and responsive contracts', () => {
   it('keeps visible keyboard focus and reduced-motion support', () => {
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
+  });
+  it('skips unchanged polling renders and ignores background-page refreshes', () => {
+    expect(main).toContain("function renderIfChanged(route: string, before: string, after: string): void");
+    expect(main).toContain("if (current === route && before !== after) render()");
+    for (const route of ['tasks', 'approvals', 'sessions', 'workspaces']) {
+      expect(main).toContain(`renderIfChanged('${route}', before, after)`);
+    }
+    const taskRefresh = main.slice(main.indexOf('async function refreshTasks'), main.indexOf('async function selectTask'));
+    const approvalRefresh = main.slice(main.indexOf('async function refreshApprovals'), main.indexOf('async function loadApprovalHistory'));
+    const sessionRefresh = main.slice(main.indexOf('async function refreshSessions'), main.indexOf('async function selectSession'));
+    const workspaceRefresh = main.slice(main.indexOf('async function refreshWorkspaces'), main.indexOf('async function selectWorkspace'));
+    expect(taskRefresh).not.toContain('taskLoading = false\n    render()');
+    expect(approvalRefresh).not.toContain('approvalLoading = false\n    render()');
+    expect(sessionRefresh).not.toContain('sessionLoading = false\n    render()');
+    expect(workspaceRefresh).not.toContain('finally {\n    render()');
   });
   it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
     expect(main).toContain('mobileNavigation.dataset.open = String(!expanded)');
