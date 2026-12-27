@@ -978,12 +978,13 @@ function renderSettings(): string {
 function renderNotFound(): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ROUTE</p><h2>Page not found</h2><p class="muted">This URL does not match a Harness UI route.</p></section>
-    <section class="empty-state"><div class="empty-icon">?</div><h3>Unknown route</h3><p>The requested path was not silently redirected to Overview.</p><a class="primary-link" href="/" data-route="overview">Go to Overview</a></section>`;
+    <section class="empty-state"><h3>Unknown route</h3><p>The requested path was not silently redirected to Overview.</p><a class="primary-link" href="/" data-route="overview">Go to Overview</a></section>`;
 }
 
 function render(): void {
   const selected = nav.find((item) => item.id === current);
   const title = selected?.label ?? 'Not found';
+  document.title = `${title} · Harness`;
   const content = current === 'overview' ? renderOverview()
     : current === 'setup' ? renderSetup()
     : current === 'memory' ? renderMemory()
