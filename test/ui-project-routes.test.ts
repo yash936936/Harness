@@ -5,7 +5,7 @@ import { createProjectReadRoutes } from '../src/server/project-routes.js'
 
 describe('project retrieval routes', () => {
   it('returns current project metadata and uses only bounded registered read-only retrieval tools', async () => {
-    const call = vi.fn(async (name: string, input: unknown, options: unknown) => ({
+    const call = vi.fn(async (name: string, _input: unknown, _options: unknown) => ({
       ok: true,
       content: name === LIST_TOOL ? '2 files:\nsrc/index.ts\nREADME.md' : '<<<CODE nonce #1 src/index.ts:1-2>>>\n1| export {}\n<<<END nonce>>>',
     }))
