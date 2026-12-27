@@ -61,7 +61,7 @@ async function fixture(options: { failSecondCredentialWrite?: boolean } = {}) {
     headers: { origin: address.url, 'content-type': 'application/json', 'x-harness-session': token },
     body: JSON.stringify(body),
   })
-  const get = async (path: string) => fetch(`${address.url}${path}`, { headers: { origin: address.url } })
+  const get = async (path: string) => fetch(`${address.url}${path}`, { headers: { origin: address.url, 'x-harness-session': token } })
   return {
     post,
     get,
