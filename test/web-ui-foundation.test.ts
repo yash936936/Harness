@@ -71,6 +71,11 @@ describe('web UI accessibility and responsive contracts', () => {
     expect(styles).toContain('.table-scroll { overflow-x: hidden; }');
     expect(styles).not.toContain('.data-table { min-width: 560px; }');
   });
+  it('uses one soft lighting source and short motion with reduced-motion fallback', () => {
+    expect(styles).toContain('radial-gradient(ellipse 58% 44% at 12% 0%');
+    expect(styles).toContain('transition: transform 120ms ease');
+    expect(styles).toContain('animation: none !important');
+  });
   it('keeps visible keyboard focus and reduced-motion support', () => {
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
