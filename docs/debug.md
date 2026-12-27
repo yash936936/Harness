@@ -2,7 +2,7 @@
 
 ---
 
-## DBG-191 — distinguish unknown capabilities from a disabled tool-activity route — 2026-12-26
+## DBG-192 — distinguish unknown capabilities from a disabled tool-activity route — 2026-12-26
 
 **Severity:** P3 UI truthfulness  
 **Status:** Corrected and verified by PR #230 CI run #51990619026.
