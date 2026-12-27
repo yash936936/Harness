@@ -183,7 +183,9 @@ export class SQLiteTaskStore {
     const model = input.model === undefined ? undefined : required('model', input.model, 256)
     const requestHash = createHash('sha256').update(JSON.stringify({ prompt, provider, model }), 'utf8').digest('hex')
     await this.ready()
-    const result = await this.database.transaction((db) => {
+    let result: { task: TaskRecord; created: boolean }
+    try {
+      result = await this.database.transaction((db) => {
       const prior = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND idempotency_key = ?', [projectId, idempotencyKey])[0]
       if (prior) {
         if (String(prior['request_hash']) !== requestHash) throw new TaskConflictError('task store: idempotency key reused with different input')
@@ -198,7 +200,13 @@ export class SQLiteTaskStore {
       const row = rows(db, 'SELECT * FROM ui_tasks WHERE task_id = ?', [id])[0]
       if (!row) throw new TaskStoreError('task store: inserted task could not be read')
       return { task: toTask(row), created: true }
-    })
+      })
+    } catch (error) {
+      if (error instanceof Error && /UNIQUE constraint failed: ui_tasks\\.project_id, ui_tasks\\.session_id/.test(error.message)) {
+        throw new TaskConflictError('task store: session is already assigned to a task')
+      }
+      throw error
+    }
     if (['queued', 'running', 'cancel_requested'].includes(result.task.status)) this.rememberSession(result.task.sessionId, result.task.id)
     return result
   }
