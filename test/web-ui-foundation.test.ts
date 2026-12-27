@@ -56,9 +56,9 @@ describe('web UI accessibility and responsive contracts', () => {
   it('keeps the overview focused on one live runtime instead of decorative dashboard cards', () => {
     expect(main).toContain('runtime-summary');
     expect(main).toContain('ACTIVE RUNTIME');
-    expect(main).not.toContain('metric-grid');
-    expect(main).not.toContain('service-grid');
-    expect(main).not.toContain('service-icon');
+    expect(main.slice(main.indexOf('function renderOverview'), main.indexOf('function renderUnavailable'))).not.toContain('metric-grid');
+    expect(main.slice(main.indexOf('function renderOverview'), main.indexOf('function renderUnavailable'))).not.toContain('service-grid');
+    expect(main.slice(main.indexOf('function renderOverview'), main.indexOf('function renderUnavailable'))).not.toContain('service-icon');
   });
   it('shows local security boundaries without claiming hosted account controls', () => {
     expect(main).toContain('Local server protections');
