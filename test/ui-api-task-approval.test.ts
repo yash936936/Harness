@@ -26,7 +26,7 @@ function createTestApiClient(fetcher: TestFetcher) {
 
 describe('typed task and approval API client', () => {
   it('attaches the in-memory process token to read API requests', async () => {
-    const fetcher = vi.fn(async () => json({ data: { status: 'ready' } }))
+    const fetcher = vi.fn(async () => json({ status: 'ok', apiVersion: 1 }))
     const api = createTestApiClient(fetcher)
     await expect(api.getHealth()).resolves.toBeDefined()
     expect(fetcher.mock.calls).toHaveLength(1)
