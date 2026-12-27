@@ -94,7 +94,7 @@ export class SessionLog extends Service {
       }
       // Fail loudly on non-serialisable payloads instead of silently dropping fields.
       JSON.stringify(event)
-      const metadata = await this.store.append(event)
+      const metadata = (await this.store.append(event)) || undefined
       this.rememberSeq(sessionId, event.seq)
       for (const listener of this.listeners) await listener(structuredClone(event), metadata)
       return event
