@@ -62,7 +62,7 @@ describe('web UI accessibility and responsive contracts', () => {
   });
   it('shows local security boundaries without claiming hosted account controls', () => {
     expect(main).toContain('Local server protections');
-    expect(main).toContain('Same-origin checks and per-process token on mutations');
+    expect(main).toContain('Per-process token on every API route; same-origin mutation checks');
     expect(main).toContain('not account authentication or tenant isolation');
     expect(main).toContain('multi-tenant row-level security');
   });
