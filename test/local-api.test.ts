@@ -7,6 +7,19 @@ import { LocalApiRouteError, LocalApiServer } from '../src/server/local-api.js'
 
 const servers: LocalApiServer[] = []
 const directories: string[] = []
+const tokens = new Map<string, string>()
+async function getToken(origin: string): Promise<string> {
+  const cached = tokens.get(origin)
+  if (cached) return cached
+  const response = await fetch(origin + '/api/v1/session', { headers: { origin } })
+  const body = await response.json() as { token: string }
+  tokens.set(origin, body.token)
+  return body.token
+}
+async function apiGet(origin: string, path: string, headers: Record<string, string> = {}): Promise<Response> {
+  const token = await getToken(origin)
+  return fetch(origin + path, { headers: { ...headers, 'x-harness-session': token } })
+}
 async function rawGet(url: string, headers: Record<string, string>): Promise<{ statusCode?: number }> {
   return new Promise((resolve, reject) => {
     const request = httpRequest(url, { headers }, (response) => {
@@ -57,15 +70,15 @@ describe('LocalApiServer', () => {
         '/api/v1/page': ({ request }) => ({ query: request.query ?? {} }),
       },
     })
-    const page = await fetch(`${origin}/api/v1/page?limit=25&cursor=abc`)
+    const page = await apiGet(origin, '/api/v1/page?limit=25&cursor=abc')
     expect(page.status).toBe(200)
     expect(await page.json()).toEqual({ data: { query: { limit: '25', cursor: 'abc' } } })
 
-    const duplicate = await fetch(`${origin}/api/v1/page?limit=25&limit=50`)
+    const duplicate = await apiGet(origin, '/api/v1/page?limit=25&limit=50')
     expect(duplicate.status).toBe(400)
     expect(await duplicate.json()).toMatchObject({ error: { code: 'invalid_request' } })
 
-    const oversized = await fetch(`${origin}/api/v1/page?cursor=${'x'.repeat(2_100)}`)
+    const oversized = await apiGet(origin, `/api/v1/page?cursor=${'x'.repeat(2_100)}`)
     expect(oversized.status).toBe(400)
   })
 
@@ -74,8 +87,8 @@ describe('LocalApiServer', () => {
       readRoutes: { '/api/v1/read': () => ({ ok: true }) },
       mutationRoutes: { '/api/v1/write': { validate: () => true, handle: () => ({ ok: true }) } },
     })
-    expect((await fetch(`${origin}/api/v1/health?extra=1`)).status).toBe(400)
-    expect((await fetch(`${origin}/api/v1/read?x=1&x=2`)).status).toBe(400)
+    expect((await apiGet(origin, '/api/v1/health?extra=1')).status).toBe(400)
+    expect((await apiGet(origin, '/api/v1/read?x=1&x=2')).status).toBe(400)
     const session = await fetch(`${origin}/api/v1/session`, { headers: { origin } })
     const { token } = await session.json() as { token: string }
     const mutation = await fetch(`${origin}/api/v1/write?x=1`, {
@@ -89,7 +102,7 @@ describe('LocalApiServer', () => {
   it('binds only to IPv4 loopback and reports health without CORS headers', async () => {
     const { address, origin } = await start()
     expect(address.host).toBe('127.0.0.1')
-    const response = await fetch(`${origin}/api/v1/health`)
+    const response = await apiGet(origin, '/api/v1/health')
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ status: 'ok', apiVersion: 1 })
     expect(response.headers.get('access-control-allow-origin')).toBeNull()
@@ -105,9 +118,10 @@ describe('LocalApiServer', () => {
 
   it('rejects cross-origin and cross-site requests', async () => {
     const { origin } = await start()
-    const crossOrigin = await fetch(`${origin}/api/v1/health`, { headers: { origin: 'http://attacker.example' } })
+    const token = await getToken(origin)
+    const crossOrigin = await fetch(`${origin}/api/v1/health`, { headers: { origin: 'http://attacker.example', 'x-harness-session': token } })
     expect(crossOrigin.status).toBe(403)
-    const crossSite = await rawGet(`${origin}/api/v1/health`, { 'sec-fetch-site': 'cross-site' })
+    const crossSite = await rawGet(`${origin}/api/v1/health`, { 'sec-fetch-site': 'cross-site', 'x-harness-session': token })
     expect(crossSite.statusCode).toBe(403)
   })
 
@@ -120,6 +134,16 @@ describe('LocalApiServer', () => {
     expect(await allowed.json()).toMatchObject({ token: expect.any(String) })
     const browserFetch = await fetch(`${origin}/api/v1/session`, { headers: { 'sec-fetch-site': 'same-origin' } })
     expect(browserFetch.status).toBe(200)
+  })
+
+  it('requires the process token for health, capability, and custom read routes', async () => {
+    const { origin } = await start({ readRoutes: { '/api/v1/read': () => ({ ok: true }) } })
+    expect((await fetch(origin + '/api/v1/health')).status).toBe(403)
+    expect((await fetch(origin + '/api/v1/capabilities')).status).toBe(403)
+    expect((await fetch(origin + '/api/v1/read')).status).toBe(403)
+    const token = await getToken(origin)
+    const response = await fetch(origin + '/api/v1/read', { headers: { 'x-harness-session': token } })
+    expect(response.status).toBe(200)
   })
 
   it('requires the process token and same-origin header for every mutation', async () => {
@@ -170,7 +194,7 @@ describe('LocalApiServer', () => {
 
   it('returns stable not-found and method errors without exposing exception details', async () => {
     const { origin } = await start()
-    const missing = await fetch(`${origin}/api/v1/unknown`)
+    const missing = await apiGet(origin, '/api/v1/unknown')
     expect(missing.status).toBe(404)
     expect(await missing.json()).toMatchObject({ error: { code: 'not_found' } })
     const method = await fetch(`${origin}/api/v1/health`, { method: 'DELETE' })
@@ -190,7 +214,7 @@ describe('LocalApiServer', () => {
         detail: 'x'.repeat(5_000),
       }),
     })
-    const response = await fetch(`${origin}/api/v1/capabilities`)
+    const response = await apiGet(origin, '/api/v1/capabilities')
     const body = await response.json() as { capabilities: Record<string, unknown> }
     expect(body.capabilities).not.toHaveProperty('apiKey')
     expect(body.capabilities.nested).toEqual({})
@@ -218,7 +242,7 @@ describe('LocalApiServer', () => {
     const { origin } = await start({ readRoutes, redact })
 
     for (const path of paths) {
-      const response = await fetch(origin + path)
+      const response = await apiGet(origin, path)
       expect(response.status).toBe(200)
       const body = await response.json() as { data: Record<string, unknown> }
       expect(body.data.route).toBe(path)
@@ -234,7 +258,7 @@ describe('LocalApiServer', () => {
       readRoutes: { '/api/v1/large': () => ({ detail: 'x'.repeat(2_000) }) },
       maxResponseBytes: 1_024,
     })
-    const response = await fetch(origin + '/api/v1/large')
+    const response = await apiGet(origin, '/api/v1/large')
     expect(response.status).toBe(500)
     expect(await response.json()).toEqual({
       error: { code: 'internal_error', message: 'response exceeds the configured limit' },
@@ -242,9 +266,9 @@ describe('LocalApiServer', () => {
   })
 
   it('enforces a bounded request rate', async () => {
-    const { origin } = await start({ maxRequestsPerMinute: 1 })
-    expect((await fetch(`${origin}/api/v1/health`)).status).toBe(200)
-    const limited = await fetch(`${origin}/api/v1/health`)
+    const { origin } = await start({ maxRequestsPerMinute: 2 })
+    expect((await apiGet(origin, '/api/v1/health')).status).toBe(200)
+    const limited = await apiGet(origin, '/api/v1/health')
     expect(limited.status).toBe(429)
     expect(await limited.json()).toMatchObject({ error: { code: 'too_many_requests' } })
   })
