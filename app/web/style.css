@@ -275,7 +275,8 @@ img, video, canvas, svg { max-width: 100%; }
   .brand { padding: 0 5px; }
   .mobile-nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
   .sidebar nav { display: flex; grid-column: 1 / -1; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 0 2px; overflow: visible; }
-  .sidebar nav[hidden] { display: none; }
+  .sidebar nav[data-open="false"] { display: none; }
+  .sidebar nav[data-open="true"] { display: flex; }
   .nav-link { min-height: 40px; width: 100%; padding: 0 12px; }
   .metric-grid { grid-template-columns: minmax(0, 1fr); }
   .metric, .metric + .metric, .metric:nth-child(3), .metric:nth-child(4) { padding: 14px 0; border-left: 0; border-top: 1px solid var(--harness-color-hairline); }
