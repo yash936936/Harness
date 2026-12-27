@@ -175,7 +175,7 @@ function renderUnavailable(id: string): string {
   const selected = nav.find((item) => item.id === id);
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ${escapeHtml(id.toUpperCase())}</p><h2>${escapeHtml(selected?.label ?? 'Page')}</h2><p class="muted">${escapeHtml(descriptions[id] ?? '')}</p></section>
-    <section class="empty-state"><div class="empty-icon">⌁</div><h3>This feature is not available yet</h3><p>${escapeHtml(proposedEndpoints[id] ?? 'This route is not part of the Harness UI.')}. The page will become interactive only after its server contract, authorization, service wiring, and tests are complete.</p><span class="pill">Not implemented</span></section>`;
+    <section class="empty-state"><h3>This feature is not available yet</h3><p>${escapeHtml(proposedEndpoints[id] ?? 'This route is not part of the Harness UI.')}. The page will become interactive only after its server contract, authorization, service wiring, and tests are complete.</p><span class="pill">Not implemented</span></section>`;
 }
 
 function toDateTimeLocal(value?: string): string {
@@ -216,11 +216,11 @@ function renderMemory(): string {
       </form>
     </section>
     <section class="section-heading"><div><p class="eyebrow">02 / EPISODIC MEMORY</p><h3>Episodes</h3></div><span class="subtle">${memoryEpisodes?.length ?? 0} in this page</span></section>
-    ${memoryError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Page refresh failed</strong><p>${escapeHtml(memoryError)}</p></div></section>` : ''}
+    ${memoryError ? `<section class="notice"><div><strong>Page refresh failed</strong><p>${escapeHtml(memoryError)}</p></div></section>` : ''}
     ${rows || '<section class="empty-state"><h3>No matching episodes</h3><p>Change or clear the filters. New episodes appear after an agent turn is recorded.</p></section>'}
     <div class="memory-pagination">${memoryNextCursor ? `<button class="button button-secondary" data-memory-next ${memoryLoading ? 'disabled' : ''}>${memoryLoading ? 'Loading…' : 'Load next page'}</button>` : '<span class="subtle">No further episodes</span>'}</div>
     <section class="section-heading"><div><p class="eyebrow">03 / COMPACTION</p><h3>Compaction status</h3></div></section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>Process-local status</strong><p>${compaction} This status covers automatic compaction in the current Harness UI process only and resets on restart.</p></div></section>`;
+    <section class="notice"><div><strong>Process-local status</strong><p>${compaction} This status covers automatic compaction in the current Harness UI process only and resets on restart.</p></div></section>`;
 }
 
 async function refreshMemory(cursor?: string): Promise<void> {
@@ -321,7 +321,7 @@ function renderSetup(): string {
       ${providerSetupMessage ? `<p class="setup-message" role="status" aria-live="polite">${escapeHtml(providerSetupMessage)}</p>` : ''}
       ${controls}
     </section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>Separate consent controls</strong><p>Provider binding consent and project model-egress consent are stored separately. Revoking project consent blocks remote model calls immediately. Revoking binding consent also revokes project egress and requires a restart to unload the provider.</p></div></section>`;
+    <section class="notice"><div><strong>Separate consent controls</strong><p>Provider binding consent and project model-egress consent are stored separately. Revoking project consent blocks remote model calls immediately. Revoking binding consent also revokes project egress and requires a restart to unload the provider.</p></div></section>`;
 }
 
 async function handleProviderTest(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
@@ -415,7 +415,7 @@ function renderTasks(): string {
       ${taskSelected.provider ? `<p class="muted">Provider: ${escapeHtml(taskSelected.provider)} ${taskSelected.model ? `· ${escapeHtml(taskSelected.model)}` : ''}</p>` : ''}
       ${taskSelected.result ? `<pre class="task-output">${escapeHtml(taskSelected.result)}</pre>` : ''}
       ${taskSelected.resultTruncated ? '<p class="muted">The stored result exceeds the response preview limit and is shown partially.</p>' : ''}
-      ${taskSelected.error ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p>${taskSelected.errorTruncated ? '<p>The error detail was clipped at the API response limit.</p>' : ''}</div></section>` : ''}
+      ${taskSelected.error ? `<section class="notice"><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p>${taskSelected.errorTruncated ? '<p>The error detail was clipped at the API response limit.</p>' : ''}</div></section>` : ''}
       ${['queued', 'running'].includes(taskSelected.status) ? `<button class="button button-danger" type="button" data-task-cancel ${taskCancelling ? 'disabled' : ''}>${taskCancelling ? 'Cancelling…' : 'Cancel task'}</button>` : ''}
       <div class="section-heading task-timeline-heading"><div><p class="eyebrow">EXECUTION TRACE</p><h3>Timeline</h3></div><span class="subtle">${taskEvents?.length ?? 0} events</span></div>
       ${timelineRows ? `<ol class="task-timeline">${timelineRows}</ol>` : '<p class="muted">Execution events will appear here as the task runs.</p>'}
@@ -427,9 +427,9 @@ function renderTasks(): string {
   const providerOptions = (providers ?? []).map((provider) => `<option value="${escapeHtml(provider)}">${escapeHtml(provider)}</option>`).join('')
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / TASKS</p><h2>Tasks</h2><p class="muted">Submit a governed task to the active coding profile. Each submission receives a durable task ID and session record. Tool policy and approvals remain enforced during execution.</p></section>
-    ${taskError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Task service unavailable</strong><p>${escapeHtml(taskError)}</p></div></section>` : ''}
-    ${taskMessage ? `<section class="notice"><span class="notice-mark">i</span><div><p>${escapeHtml(taskMessage)}</p></div></section>` : ''}
-    ${taskSessionId ? `<section class="notice"><span class="notice-mark">↳</span><div><strong>Continuing from a forked session</strong><p><code>${escapeHtml(taskSessionId)}</code></p></div></section>` : ''}
+    ${taskError ? `<section class="notice"><div><strong>Task service unavailable</strong><p>${escapeHtml(taskError)}</p></div></section>` : ''}
+    ${taskMessage ? `<section class="notice"><div><p>${escapeHtml(taskMessage)}</p></div></section>` : ''}
+    ${taskSessionId ? `<section class="notice"><div><strong>Continuing from a forked session</strong><p><code>${escapeHtml(taskSessionId)}</code></p></div></section>` : ''}
     <section class="panel task-create">
       <div class="section-heading"><div><p class="eyebrow">01 / NEW TASK</p><h3>What should Harness do?</h3></div></div>
       <form id="task-create-form" class="setup-form">
@@ -586,8 +586,8 @@ function renderApprovals(): string {
   }).join('')
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / APPROVALS</p><h2>Approval inbox</h2><p class="muted">Review immutable policy snapshots for the active Harness process. Decisions are version-checked, expire automatically, and are recorded in the session audit log.</p></section>
-    ${approvalError ? `<section class="notice"><span class="notice-mark">!</span><div><strong>Approval inbox unavailable</strong><p>${escapeHtml(approvalError)}</p></div></section>` : ''}
-    ${approvalMessage ? `<section class="notice"><span class="notice-mark">i</span><div><p>${escapeHtml(approvalMessage)}</p></div></section>` : ''}
+    ${approvalError ? `<section class="notice"><div><strong>Approval inbox unavailable</strong><p>${escapeHtml(approvalError)}</p></div></section>` : ''}
+    ${approvalMessage ? `<section class="notice"><div><p>${escapeHtml(approvalMessage)}</p></div></section>` : ''}
     <section class="section-heading"><div><p class="eyebrow">01 / WAITING FOR REVIEW</p><h3>Pending decisions</h3></div><span class="subtle">${approvals?.length ?? 0} pending</span></section>
     ${approvalLoading && !approvals ? '<section class="empty-state"><h3>Loading approvals…</h3></section>' : rows || '<section class="empty-state"><h3>No pending approvals</h3><p>Policy holds appear here only while the originating task is waiting for a decision.</p></section>'}
     <div class="memory-pagination">${approvalNextCursor ? '<button class="button button-secondary" type="button" data-approval-next>Load next page</button>' : '<span class="subtle">No further approvals</span>'}</div>
@@ -691,8 +691,8 @@ function renderSessions(): string {
       '</section>'
     : '<section class="empty-state"><h3>Select a session</h3><p>Inspect its indexed event history, then continue from a bounded copy.</p></section>'
   return '<section class="page-intro"><p class="eyebrow">HARNESS / SESSIONS</p><h2>Sessions</h2><p class="muted">Browse the project-local indexed session catalog. Event pages contain safe metadata summaries, not raw prompts, tool inputs, outputs, or credentials. Continue and fork create a new session copy.</p></section>' +
-    (sessionError ? '<section class="notice"><span class="notice-mark">!</span><div><strong>Session catalog unavailable</strong><p>' + escapeHtml(sessionError) + '</p></div></section>' : '') +
-    (sessionMessage ? '<section class="notice"><span class="notice-mark">i</span><div><p>' + escapeHtml(sessionMessage) + '</p></div></section>' : '') +
+    (sessionError ? '<section class="notice"><div><strong>Session catalog unavailable</strong><p>' + escapeHtml(sessionError) + '</p></div></section>' : '') +
+    (sessionMessage ? '<section class="notice"><div><p>' + escapeHtml(sessionMessage) + '</p></div></section>' : '') +
     '<section class="task-layout"><section class="panel task-list"><div class="section-heading"><div><p class="eyebrow">01 / CATALOG</p><h3>Recent sessions</h3></div><span class="subtle">' + (sessions?.length ?? 0) + ' loaded</span></div>' +
     (sessionLoading && !sessions ? '<p class="muted">Loading sessions…</p>' : (rows || '<div class="empty-state"><h3>No indexed sessions yet</h3><p>Sessions created through the active UI profile will appear here after their first event.</p></div>')) +
     '<div class="memory-pagination">' + (sessionNextCursor ? '<button class="button button-secondary" type="button" data-session-next>Load next page</button>' : '<span class="subtle">End of session catalog</span>') + '</div>' +
@@ -788,7 +788,7 @@ async function forkSessionToTask(sessionId: string, atSeq?: number): Promise<voi
 function renderProjects(): string {
   if (capabilities && !capabilities.routes.projects) return renderUnavailable('projects')
   return '<section class="page-intro"><p class="eyebrow">HARNESS / PROJECTS</p><h2>Project explorer</h2><p class="muted">Browse the active project through the registered, read-only retrieval tools. Paths are confined to the project root and secret, Git-internal, dependency, and out-of-root files remain excluded by the retrieval service.</p></section>' +
-    (projectError ? '<section class="notice"><span class="notice-mark">!</span><div><strong>Project request failed</strong><p>' + escapeHtml(projectError) + '</p></div></section>' : '') +
+    (projectError ? '<section class="notice"><div><strong>Project request failed</strong><p>' + escapeHtml(projectError) + '</p></div></section>' : '') +
     '<section class="panel project-overview"><div class="section-heading"><div><p class="eyebrow">01 / CURRENT PROJECT</p><h3>' + escapeHtml(currentProject?.name ?? 'Loading project…') + '</h3></div><span class="pill">' + escapeHtml(currentProject?.profile ?? 'coding') + '</span></div>' +
     '<div class="memory-provenance"><span>Project ID <code>' + escapeHtml(currentProject?.projectId ?? '…') + '</code></span><span>Retrieval ' + (currentProject?.retrieval ? 'available' : 'unavailable') + '</span></div></section>' +
     '<section class="task-layout"><section class="panel project-tool"><div class="section-heading"><div><p class="eyebrow">02 / FILE CATALOG</p><h3>List project files</h3></div></div>' +
@@ -876,7 +876,7 @@ function renderWorkspaces(): string {
       '<p class="muted">This view is read-only. Provider transfer, restore, conflict resolution, and atomic apply remain unavailable until a workspace provider advertises and passes those capabilities.</p></section>'
     : '<section class="empty-state"><h3>Select a workspace</h3><p>Inspect lifecycle state, lease fencing, and persisted snapshot metadata.</p></section>'
   return '<section class="page-intro"><p class="eyebrow">HARNESS / WORKSPACES</p><h2>Workspace control</h2><p class="muted">Read-only view of durable workspace sessions and validated snapshot manifests. No remote transfer or restore action is implied by stored metadata.</p></section>' +
-    (workspaceError ? '<section class="notice"><span class="notice-mark">!</span><div><strong>Workspace data unavailable</strong><p>' + escapeHtml(workspaceError) + '</p></div></section>' : '') +
+    (workspaceError ? '<section class="notice"><div><strong>Workspace data unavailable</strong><p>' + escapeHtml(workspaceError) + '</p></div></section>' : '') +
     '<section class="task-layout"><section class="panel task-list"><div class="section-heading"><div><p class="eyebrow">01 / SESSIONS</p><h3>Workspace sessions</h3></div><span class="subtle">' + (workspaces?.length ?? 0) + ' loaded</span></div>' +
     (rows || '<div class="empty-state"><h3>No workspace sessions</h3><p>The active profile has no persisted workspace sessions. Transfer actions remain disabled.</p></div>') +
     '</section>' + detail + '</section>'
@@ -920,7 +920,7 @@ function renderEvaluation(): string {
     '<tr><td><code>' + escapeHtml(item.sessionId) + '</code></td><td><span class="pill">' + escapeHtml(item.label) + '</span></td><td>' + (item.genuineSessionPresent ? 'Present' : 'Missing') + '</td><td>' + item.eventCount + '</td><td>' + (item.indexed ? 'Indexed' : 'Not indexed') + '</td></tr>'
   ).join('') ?? ''
   return '<section class="page-intro"><p class="eyebrow">HARNESS / EVALUATION</p><h2>Evaluation readiness</h2><p class="muted">Human-label provenance is a hard gate. This page reads owner labels and checks their session references; it never runs scorers or reveals scores.</p></section>' +
-    (evaluationError ? '<section class="notice"><span class="notice-mark">!</span><div><strong>Evaluation readiness unavailable</strong><p>' + escapeHtml(evaluationError) + '</p></div></section>' : '') +
+    (evaluationError ? '<section class="notice"><div><strong>Evaluation readiness unavailable</strong><p>' + escapeHtml(evaluationError) + '</p></div></section>' : '') +
     (readiness ? '<section class="panel evaluation-readiness"><div class="section-heading"><div><p class="eyebrow">01 / HUMAN EVIDENCE</p><h3>' + escapeHtml(readiness.status) + '</h3></div><span class="pill">' + (readiness.scoringEnabled ? 'Scoring enabled' : 'Scoring disabled') + '</span></div>' +
       '<div class="metric-grid"><article class="metric"><span class="metric-label">Owner labels</span><strong>' + readiness.totalLabels + ' / ' + readiness.minimumLabels + '</strong><small>Minimum required</small></article>' +
       '<article class="metric"><span class="metric-label">Good</span><strong>' + readiness.goodLabels + '</strong><small>Owner-labelled sessions</small></article>' +
@@ -931,7 +931,7 @@ function renderEvaluation(): string {
       '<div class="table-scroll"><table class="data-table"><thead><tr><th>Session</th><th>Owner label</th><th>Log</th><th>Events</th><th>Index</th></tr></thead><tbody>' + (labels || '<tr><td colspan="5">No owner labels recorded.</td></tr>') + '</tbody></table></div>' +
       '</section>' : '<section class="empty-state"><h3>Loading evaluation readiness</h3><p>Checking owner-authored labels and genuine session references.</p></section>') +
     '<section class="panel evaluation-readiness"><div class="section-heading"><div><p class="eyebrow">02 / RUN HISTORY</p><h3>Durable evaluation runs</h3></div><span class="pill">Unavailable</span></div><div class="empty-state"><h3>No persisted run records</h3><p>The active EvalRunner profile does not provide a durable run-history store or score-detail API. Harness will not infer runs from session events or display fabricated scores. This panel remains unavailable until a provenance-bound run store is implemented and accepted.</p></div></section>' +
-    '<section class="notice"><span class="notice-mark">!</span><div><strong>03 / Scoring is intentionally unavailable</strong><p>The tracked evaluation label set is currently human-incomplete. Do not run or inspect scorer output until the owner has completed the D-109 label and provenance workflow. The host-side commit helper is disabled under D-117.</p></div></section>'
+    '<section class="notice"><div><strong>03 / Scoring is intentionally unavailable</strong><p>The tracked evaluation label set is currently human-incomplete. Do not run or inspect scorer output until the owner has completed the D-109 label and provenance workflow. The host-side commit helper is disabled under D-117.</p></div></section>'
 }
 
 async function refreshEvaluation(): Promise<void> {
