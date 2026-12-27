@@ -17,8 +17,8 @@ async function boot(config: PolicyConfig = {}, o: { scope?: boolean } = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionLog, { memory: true })
   await ctx.plugin(ToolRegistry)
+  await ctx.plugin(EgressPolicy, { projectId: 't' })
   if (o.scope) {
-    await ctx.plugin(EgressPolicy, { projectId: 't' })
     await ctx.plugin(LLMService, {})
     ctx.llm.register('mock', new MockProvider(() => ({ text: 'ok', stopReason: 'end_turn' as const })), { default: true })
     await ctx.plugin(AgentLoop, {})
