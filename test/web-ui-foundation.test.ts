@@ -41,6 +41,13 @@ describe('web UI accessibility and responsive contracts', () => {
     expect(main).toContain('<button class="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false">Menu</button>');
     expect(main).toContain('<nav id="main-navigation" aria-label="Main navigation">');
   });
+  it('keeps the overview focused on one live runtime instead of decorative dashboard cards', () => {
+    expect(main).toContain('runtime-summary');
+    expect(main).toContain('ACTIVE RUNTIME');
+    expect(main).not.toContain('metric-grid');
+    expect(main).not.toContain('service-grid');
+    expect(main).not.toContain('service-icon');
+  });
   it('keeps visible keyboard focus and reduced-motion support', () => {
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
