@@ -1,8 +1,8 @@
 # Harness UI implementation roadmap
 
-Date: 2026-12-27
-Branch: `feat/ui-phase5-task-approval-api`
-Status: Phases 0–4 are implemented; earlier CI evidence applies only to their recorded commits. Phase 5 task lifecycle, durable approvals, task UI, and approval history are implemented. Phase 6 indexed session discovery, bounded event paging, catch-up, continuation/fork, and the filtered memory explorer are implemented. Phase 7 governed project retrieval and read-only workspace metadata are implemented. Phase 8 evaluation readiness and read-only settings are implemented. Semantic memory search, workspace transfer/restore, and evaluation scoring/run history remain unavailable for documented backend/provenance reasons. A fresh full CI run is required for the latest PR #234 head; earlier runs were cancelled as follow-up correctness fixes and documentation updates landed. Check the current PR checks rather than relying on a prior SHA. Browser/accessibility and live Vercel acceptance remain pending by owner instruction.
+Date: 2026-12-28
+Branch: `main`
+Status: Phases 0–4 are implemented; earlier CI evidence applies only to their recorded commits. Phase 5 task lifecycle, durable approvals, task UI, and approval history are implemented. Phase 6 indexed session discovery, bounded event paging, catch-up, continuation/fork, and the filtered memory explorer are implemented. Phase 7 governed project retrieval and read-only workspace metadata are implemented. Phase 8 evaluation readiness and read-only settings are implemented. Semantic memory search, workspace transfer/restore, and evaluation scoring/run history remain unavailable for documented backend/provenance reasons. Post-merge main CI run #2477 passed on commit `5ccf7233f598c893c085596db17b26990350d46f`, including Ubuntu/Windows Node 20.19.0 and 22.12.0, architecture baseline, docs drift, dependency/security, license inventory, and ci-pass. PR #234 and dependencies #230/#233 are merged. Browser/accessibility acceptance remains pending; live Vercel acceptance is last.
 
 ## Execution loop ledger — 2026-12-26
 
@@ -270,3 +270,15 @@ Verification added in this pass: typed API-client coverage for memory filter que
 The PR review findings on local API documentation, concurrent UI startup, worker shutdown, session-index growth, timeline polling and silent response truncation have been addressed in source. A project-scoped `.harness/ui-instance.lock` prevents a second UI process from recovering another process's active tasks or approvals. Shutdown stops new task intake, waits for in-flight task creation requests, closes the API, aborts task controllers, awaits tracked workers, then disposes the session projection and profile. The session projection retains at most 1,000 indexed events per session, 20,000 events and 5,000 session catalog entries per project, and reports the retained-history boundary. Task and project text DTOs are clipped to the transport's 4,096-character string ceiling with explicit flags; evaluation returns at most 100 label details with complete aggregate counts. Polling preserves previously loaded task, session, and approval pages. The hand-maintained local API guide now lists the implemented routes and limitations.
 
 Regression coverage added/updated for worker tracking and task truncation, session-index pruning metadata, evaluation label sampling, project retrieval truncation, and memory filter query serialization. Review threads for these six findings were resolved after the corresponding code/documentation changes. Full CI on the latest PR head remains pending; these changes are not yet CI-verified.
+
+
+## 2026-12-28 merge and CI update
+
+- [x] Merge PR #230, #233, #234, #225 and #226 after required checks passed.
+- [x] Close PR #209, #213 and #219 as superseded according to their reconciliation notes; none were merged.
+- [x] Confirm no open pull requests remain.
+- [x] Verify post-merge main CI run #2477 on `5ccf7233f598c893c085596db17b26990350d46f`; all required jobs passed.
+- [ ] UI-BROWSER: real-browser smoke, routes/direct refresh, keyboard/focus, screen reader, responsive overflow, reduced motion, task/approval/session workflows, multi-tab and restart checks.
+- [ ] UI-VERCEL: live Vercel acceptance last, after browser checks and with required owner authorization/credentials.
+
+Security checklist boundary: local loopback and same-origin controls are implemented, but do not constitute user accounts, tenant auth, or RLS. This app has no public registration, password reset, payment, webhook, user-upload, cloud object-storage, or public form surfaces; MFA, CAPTCHA, payment checks, signed webhooks, private buckets, and public-form protections are therefore not product requirements. See Settings > Security for the concise local protections and explicit limits.
