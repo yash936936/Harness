@@ -64,9 +64,10 @@ describe('web UI accessibility and responsive contracts', () => {
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
   });
   it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
-    expect(main).toContain("mobileNavigation.hidden = window.matchMedia('(max-width: 720px)').matches");
+    expect(main).toContain('mobileNavigation.dataset.open = String(!expanded)');
     expect(main).toContain("mobileNavToggle.setAttribute('aria-expanded', String(!expanded))");
-    expect(styles).toContain('.sidebar nav[hidden] { display: none; }');
+    expect(styles).toContain('.sidebar nav[data-open="false"] { display: none; }');
+    expect(styles).toContain('.sidebar nav[data-open="true"] { display: flex; }');
     expect(styles).toContain('flex-direction: column');
     expect(styles).toContain('@media (max-width: 720px)');
   });
