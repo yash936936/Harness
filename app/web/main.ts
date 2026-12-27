@@ -961,7 +961,7 @@ function renderSettings(): string {
     '<div class="memory-provenance"><span>Credential source ' + escapeHtml(doctor?.credentials.active ?? 'unresolved') + '</span><span>Providers ' + (doctor?.providers.length ?? 0) + '</span></div>' +
     '<div class="memory-provenance"><span>Rate limit ' + (rate ? rate.perMinute + '/minute' : 'unavailable') + '</span><span>Concurrent ' + (rate?.maxConcurrent ?? '—') + '</span><span>Pending ' + (rate?.pending ?? '—') + '</span></div>' +
     '<p class="muted">' + escapeHtml(healthDetail) + '</p><button class="button button-primary" type="button" data-settings-setup>Open provider and consent setup</button></section>' +
-    '<section class="panel settings-panel security-panel"><div class="section-heading"><div><p class="eyebrow">05 / SECURITY</p><h3>Local server protections</h3></div><span class="pill">Implemented</span></div>' +
+    '<section class="panel settings-panel security-panel"><div class="section-heading"><div><p class="eyebrow">05 / SECURITY</p><h3>Local server protections</h3></div><span class="pill">Local only</span></div>' +
     '<ul class="security-list">' +
     '<li><span>Loopback-only binding and exact Host validation</span><strong>On</strong></li>' +
     '<li><span>Same-origin checks and per-process token on mutations</span><strong>On</strong></li>' +
@@ -971,9 +971,9 @@ function renderSettings(): string {
     '<li><span>Secret redaction before API serialization</span><strong>On</strong></li>' +
     '<li><span>Content Security Policy, frame denial, no-store, and nosniff headers</span><strong>On</strong></li>' +
     '<li><span>Path traversal checks and symlink-safe file access</span><strong>On</strong></li>' +
-    '<li><span>Parameterized SQLite queries and project-scoped task/approval records</span><strong>On</strong></li>' +
+    '<li><span>Task and approval stores use parameterized SQL with project and owner scope</span><strong>On</strong></li>' +
     '<li><span>Mutation token kept in memory, not browser storage</span><strong>On</strong></li>' +
-    '<li><span>Provider requests restricted by explicit host allowlist</span><strong>On</strong></li>' +
+    '<li><span>Remote model egress restricted by an explicit host allowlist</span><strong>On</strong></li>' +
     '</ul><p class="muted">This is a single-user local application. Loopback and same-origin controls are not account authentication or tenant isolation. HTTPS, account MFA, password reset, CAPTCHA, payment security, webhook signatures, private object buckets, and multi-tenant row-level security are outside the current product boundary. Do not expose this server as a hosted or LAN service without a separate security design.</p></section>'
 }
 
