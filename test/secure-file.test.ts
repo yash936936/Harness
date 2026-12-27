@@ -54,7 +54,7 @@ describe('persistent state no-follow helpers', () => {
   it('bounds streamed range reads by bytes and preserves whole-record offsets', async () => {
     const dir = temp()
     const file = join(dir, 'bounded.jsonl')
-    writeFileSync(file, 'one\\ntwo\\nthree\\n')
+    writeFileSync(file, 'one\ntwo\nthree\n')
     const firstPage: string[] = []
     for await (const record of readTextLinesNoFollow(file, { maxBytes: 8 })) firstPage.push(record.line)
     expect(firstPage).toEqual(['one', 'two'])
