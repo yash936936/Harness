@@ -578,6 +578,13 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
   let sessionToken: string | undefined
 
   async function request(path: string, init: RequestInit = {}, timeoutOverrideMs = timeoutMs): Promise<unknown> {
+    if (path !== '/api/v1/session' && !sessionToken) {
+      const session = await request('/api/v1/session', {}, timeoutOverrideMs)
+      if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
+        throw new ApiClientError('invalid-response', 'The local API did not provide an API session.')
+      }
+      sessionToken = session.token
+    }
     const controller = new AbortController()
     const timeout = globalThis.setTimeout(() => controller.abort(), timeoutOverrideMs)
     try {
@@ -585,7 +592,7 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         ...init,
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: { Accept: 'application/json', ...init.headers },
+        headers: { Accept: 'application/json', ...(path !== '/api/v1/session' && sessionToken ? { 'X-Harness-Session': sessionToken } : {}), ...init.headers },
         signal: controller.signal,
       })
       let value: unknown
@@ -854,16 +861,9 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       if (!/^\/api\/v1\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/.test(path)) {
         throw new ApiClientError('invalid-response', 'Mutation paths must be exact versioned API paths.')
       }
-      if (!sessionToken) {
-        const session = await request('/api/v1/session')
-        if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
-          throw new ApiClientError('invalid-response', 'The local API did not provide a mutation session.')
-        }
-        sessionToken = session.token
-      }
       return request(path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Harness-Session': sessionToken },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       }, timeoutOverrideMs)
     },
