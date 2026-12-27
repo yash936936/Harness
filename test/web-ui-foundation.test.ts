@@ -80,6 +80,21 @@ describe('web UI accessibility and responsive contracts', () => {
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
   });
+  it('skips unchanged polling renders and ignores background-page refreshes', () => {
+    expect(main).toContain("function renderIfChanged(route: string, before: string, after: string): void");
+    expect(main).toContain("if (current === route && before !== after) render()");
+    for (const route of ['tasks', 'approvals', 'sessions', 'workspaces']) {
+      expect(main).toContain(`renderIfChanged('${route}', before, after)`);
+    }
+    const taskRefresh = main.slice(main.indexOf('async function refreshTasks'), main.indexOf('async function selectTask'));
+    const approvalRefresh = main.slice(main.indexOf('async function refreshApprovals'), main.indexOf('async function loadApprovalHistory'));
+    const sessionRefresh = main.slice(main.indexOf('async function refreshSessions'), main.indexOf('async function selectSession'));
+    const workspaceRefresh = main.slice(main.indexOf('async function refreshWorkspaces'), main.indexOf('async function selectWorkspace'));
+    expect(taskRefresh).not.toMatch(/finally\\s*{\\s*taskLoading = false\\s*render\\(\\)/);
+    expect(approvalRefresh).not.toMatch(/finally\\s*{\\s*approvalLoading = false\\s*render\\(\\)/);
+    expect(sessionRefresh).not.toMatch(/finally\\s*{\\s*sessionLoading = false\\s*render\\(\\)/);
+    expect(workspaceRefresh).not.toMatch(/finally\\s*{\\s*render\\(\\)/);
+  });
   it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
     expect(main).toContain('mobileNavigation.dataset.open = String(!expanded)');
     expect(main).toContain("mobileNavToggle.setAttribute('aria-expanded', String(!expanded))");
