@@ -6,6 +6,8 @@ import type { ForkOrigin, SessionEvent, SessionStore } from './types.js'
 export * from './types.js'
 export { JsonlStore, MemoryStore } from './store.js'
 
+type SessionAppendMetadata = { readonly byteOffset: number; readonly nextByteOffset: number }
+
 export interface SessionLogConfig {
   /** Directory for JSONL files. Omit (or set `memory`) to keep the log in memory. */
   path?: string
@@ -36,6 +38,7 @@ export class SessionLog extends Service {
   private queues = new Map<string, { tail: Promise<unknown>; pending: number }>()
   private readonly maxPendingAppends: number
   private redactors = new Set<<T>(value: T) => T>()
+  private listeners = new Set<(event: SessionEvent, metadata?: SessionAppendMetadata) => void | Promise<void>>()
 
   constructor(ctx: Context, config: SessionLogConfig = {}) {
     super(ctx, 'log')
@@ -54,6 +57,12 @@ export class SessionLog extends Service {
   addRedactor(fn: <T>(value: T) => T): () => void {
     this.redactors.add(fn)
     return () => void this.redactors.delete(fn)
+  }
+
+  /** Observe committed, redacted events. Listener failures fail the append so required audit projections cannot silently drift. */
+  addListener(listener: (event: SessionEvent, metadata?: SessionAppendMetadata) => void | Promise<void>): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   /** Start a new session and return its id. */
@@ -85,8 +94,9 @@ export class SessionLog extends Service {
       }
       // Fail loudly on non-serialisable payloads instead of silently dropping fields.
       JSON.stringify(event)
-      await this.store.append(event)
+      const metadata = (await this.store.append(event)) || undefined
       this.rememberSeq(sessionId, event.seq)
+      for (const listener of this.listeners) await listener(structuredClone(event), metadata)
       return event
     }
     return this.enqueue(sessionId, () => (store.withLock ? store.withLock(sessionId, job) : job()))
@@ -98,13 +108,13 @@ export class SessionLog extends Service {
   }
 
   /** Read an inclusive sequence range without loading the entire session. */
-  async readRange(sessionId: string, fromSeq: number, toSeq: number): Promise<SessionEvent[]> {
+  async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number, maxBytes?: number): Promise<SessionEvent[]> {
     assertValidSessionId(sessionId)
     if (!Number.isSafeInteger(fromSeq) || !Number.isSafeInteger(toSeq) || fromSeq < 1 || toSeq < fromSeq) {
       throw new Error(`session log ${sessionId}: invalid sequence range ${fromSeq}..${toSeq}`)
     }
-    if (this.store.readRange) return this.store.readRange(sessionId, fromSeq, toSeq)
-    return (await this.store.read(sessionId)).filter((event) => event.seq >= fromSeq && event.seq <= toSeq)
+    if (!this.store.readRange) throw new Error('session store does not provide bounded range reads')
+    return this.store.readRange(sessionId, fromSeq, toSeq, byteOffset, maxBytes)
   }
 
   /** Async-iterate events in order (replay). */
@@ -128,18 +138,28 @@ export class SessionLog extends Service {
    */
   async fork(sessionId: string, atSeq?: number, newId: string = randomUUID()): Promise<string> {
     assertValidSessionId(newId)
-    const source = await this.read(sessionId)
-    if (!source.length) throw new Error(`Cannot fork unknown or empty session: ${sessionId}`)
-    const cut = atSeq ?? source[source.length - 1]!.seq
-    if (!source.some((e) => e.seq === cut)) throw new Error(`Session ${sessionId} has no seq ${cut}`)
+    const last = await this.lastSeq(sessionId)
+    if (last < 1) throw new Error(`Cannot fork unknown or empty session: ${sessionId}`)
+    const cut = atSeq ?? last
+    if (!Number.isSafeInteger(cut) || cut < 1 || cut > last) throw new Error(`Session ${sessionId} has no seq ${cut}`)
+    // Forking materializes a copy. Keep that copy bounded even when the source
+    // JSONL file is very large; callers must choose a smaller prefix first.
+    const maxForkEvents = 5_000
+    if (cut + 1 > maxForkEvents) throw new Error(`Session ${sessionId} exceeds the 5,000-event fork limit`)
+    const source = await this.readRange(sessionId, 1, cut)
+    if (source.length !== cut || source[source.length - 1]?.seq !== cut) throw new Error(`Session ${sessionId} has an incomplete event range through ${cut}`)
     if ((await this.lastSeq(newId)) > 0) throw new Error(`Session ${newId} already exists`)
     const origin: ForkOrigin = { fromSession: sessionId, atSeq: cut }
     await this.append(newId, 'session.fork', origin)
-    for (const e of source) {
-      if (e.seq > cut) break
-      await this.append(newId, e.type, e.data, e.actor)
-    }
+    for (const event of source) await this.append(newId, event.type, event.data, event.actor)
     return newId
+  }
+
+  async peekLastSeq(sessionId: string): Promise<number> {
+    assertValidSessionId(sessionId)
+    if (!this.store.peekLastSeq) throw new Error('session store does not provide bounded tail reads')
+    const read = () => this.store.peekLastSeq!(sessionId)
+    return this.store.withLock ? this.store.withLock(sessionId, read) : read()
   }
 
   private async lastSeq(sessionId: string): Promise<number> {

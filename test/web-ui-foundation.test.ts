@@ -34,18 +34,58 @@ describe('web UI route foundation', () => {
 describe('web UI accessibility and responsive contracts', () => {
   const main = readFileSync(new URL('../app/web/main.ts', import.meta.url), 'utf8');
   const styles = readFileSync(new URL('../app/web/style.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../app/web/index.html', import.meta.url), 'utf8');
+  const favicon = readFileSync(new URL('../app/web/public/favicon.svg', import.meta.url), 'utf8');
   it('provides a skip link, a main landmark, and a live health status', () => {
     expect(main).toContain('class="skip-link" href="#main-content"');
     expect(main).toContain('<main id="main-content" class="main" tabindex="-1">');
     expect(main).toContain('role="status" aria-live="polite" aria-atomic="true"');
-    expect(main).toContain('<nav aria-label="Main navigation">');
+    expect(main).toContain('<button class="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false">Menu</button>');
+    expect(main).toContain('<nav id="main-navigation" data-open="false" aria-label="Main navigation">');
+  });
+  it('uses concise navigation and removes decorative status icons', () => {
+    expect(main).not.toContain('item.icon');
+    expect(main).not.toContain('notice-mark');
+    expect(main).not.toContain('empty-icon');
+  });
+  it('includes a favicon and route-specific page titles', () => {
+    expect(html).toContain('href="/favicon.svg"');
+    expect(favicon).toContain('<svg');
+    expect(main).toContain('document.title = `${title} · Harness`');
+  });
+  it('keeps the overview focused on one live runtime instead of decorative dashboard cards', () => {
+    expect(main).toContain('runtime-summary');
+    expect(main).toContain('ACTIVE RUNTIME');
+    expect(main.slice(main.indexOf('function renderOverview'), main.indexOf('function renderUnavailable'))).not.toContain('metric-grid');
+    expect(main.slice(main.indexOf('function renderOverview'), main.indexOf('function renderUnavailable'))).not.toContain('service-grid');
+    expect(main.slice(main.indexOf('function renderOverview'), main.indexOf('function renderUnavailable'))).not.toContain('service-icon');
+  });
+  it('shows local security boundaries without claiming hosted account controls', () => {
+    expect(main).toContain('Local server protections');
+    expect(main).toContain('Same-origin checks and per-process token on mutations');
+    expect(main).toContain('not account authentication or tenant isolation');
+    expect(main).toContain('multi-tenant row-level security');
+  });
+  it('keeps tables within the viewport on narrow screens', () => {
+    expect(styles).toContain('.data-table { width: 100%; min-width: 0; table-layout: fixed; }');
+    expect(styles).toContain('.table-scroll { overflow-x: hidden; }');
+    expect(styles).not.toContain('.data-table { min-width: 560px; }');
+  });
+  it('uses one soft lighting source and short motion with reduced-motion fallback', () => {
+    expect(styles).toContain('radial-gradient(ellipse 58% 44% at 12% 0%');
+    expect(styles).toContain('transition: transform 120ms ease');
+    expect(styles).toContain('animation: none !important');
   });
   it('keeps visible keyboard focus and reduced-motion support', () => {
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
   });
-  it('keeps the mobile navigation horizontally scrollable', () => {
-    expect(styles).toMatch(/\.sidebar nav\s*\{[^}]*overflow-x:\s*auto/s);
+  it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
+    expect(main).toContain('mobileNavigation.dataset.open = String(!expanded)');
+    expect(main).toContain("mobileNavToggle.setAttribute('aria-expanded', String(!expanded))");
+    expect(styles).toContain('.sidebar nav[data-open="false"] { display: none; }');
+    expect(styles).toContain('.sidebar nav[data-open="true"] { display: flex; }');
+    expect(styles).toContain('flex-direction: column');
     expect(styles).toContain('@media (max-width: 720px)');
   });
 });

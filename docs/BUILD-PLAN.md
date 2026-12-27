@@ -7,11 +7,11 @@
 | WS-MANIFEST | Add snapshot manifests, content hashes, secret exclusion and quotas | Pending | Must bind metadata to the active task/session/fencing scope |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | Pending | Must compare base hashes and apply no paths on any conflict |
 
-## 2026-12-25 web UI Phases 2–4
+## 2026-12-27 web UI Phases 2–8
 
-The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It tracks Phase 2 transport/API, Phase 3 diagnostics/session/sandbox visibility, Phase 4 provider setup/consent, CI verification, and browser acceptance. Do not duplicate that ledger here.
+The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It records Phases 0–8, CI verification, capability blockers, and browser acceptance. Do not duplicate that ledger here.
 
-Current branch: `feat/ui-phases-2-4-secure-api`, draft PR #230, based on main `01ba55b7d0792e59adf3734d82b45720c1c9cb57`. Phase 2 transport/API, Phase 3 diagnostics and bounded process-local tool activity, and Phase 4 provider setup/audit tests passed CI run #51990619026, including the Ubuntu/Windows Node 20.19.0 and 22.12.0 matrix, docs/security/license checks, architecture baseline, and `ci-pass`. Browser and screen-reader acceptance remains pending by owner instruction. Session browsing is withheld because current storage APIs do not bound file I/O or session enumeration. Sandbox egress/consent remains blocked until a separate sandbox provider and consent owner are registered in the active profile.
+Current branch: `feat/ui-phase5-task-approval-api`, PR #234, stacked on draft PR #233 (memory) and draft PR #230 (secure API). Phases 5–8 are implemented in source: durable tasks/approvals and UI; indexed sessions with bounded byte-offset recovery; memory explorer; governed project retrieval; read-only workspace metadata; evaluation readiness; and read-only settings. Current-head full CI is required. Workspace transfer/restore/apply, semantic search without embeddings, evaluation scoring/run history, browser/accessibility acceptance, and live Vercel acceptance remain blocked or deferred as documented in the UI roadmap. Do not merge the follow-on ahead of its dependencies.
 
 # Build plan
 
@@ -45,11 +45,25 @@ Updated 2026-11-21 against main `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #
 Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
 
 
-## 2026-12-26 web UI Phase 5–6 follow-on
+## 2026-12-26 web UI Phase 5–6 follow-on (historical baseline)
 
-Active follow-on branch: `feat/ui-phases-5-6-memory-current`, based on latest draft PR #230 head `16e191c8be966658050823fd3645697189703e90`. PR #230 remains draft and unmerged.
+Superseded by the 2026-12-27 implementation loop below. At this point the memory follow-on was still blocked on task/session foundations.
 
 - Phase 6 partial: bounded episodic-memory API/UI pages and current-process automatic-compaction metadata; focused route/client tests added; CI pending.
 - Phase 6 blocked: session discovery/event paging/detail/resume/fork until a crash-consistent catalog and byte-offset index bound cold I/O and restart recovery.
 - Phase 5 blocked: durable task records/idempotency and policy-owned persistent approval inbox/CAS must be implemented on the existing per-project SQLite database before task/approval routes.
 - Browser/accessibility, live-provider, and Vercel acceptance remain deferred by owner instruction. `COMMAND_TOOL` remains disabled.
+
+## 2026-12-27 web UI implementation loop
+
+Active branch: feat/ui-phase5-task-approval-api, PR #234, based on PR #233's feat/ui-phases-5-6-memory-current branch. PR #233 is a draft based on PR #230's feat/ui-phases-2-4-secure-api; PR #230 is a draft against main. The dependency chain is intentionally stacked and PR #234 must not be merged to main until its dependencies are accepted. Main at the last inspected point was a909067f4be12f6ed7fa5b9e40a3cda79c0783cd; the PR #233 base was two commits behind main and requires rebase/reconciliation before merge. Phase 5 task/approval persistence/UI, Phase 6 indexed session UI with persisted byte-offset checkpoints and bounded on-demand reconciliation, project retrieval, read-only workspace metadata, evaluation readiness, and consolidated settings are implemented in source. Fresh full CI on the latest PR #234 head is pending; code is not marked verified.
+
+Next implementation/verification order:
+1. Fix any full-CI findings on the current head and update the generated docs/state ledger.
+2. Complete remaining backend/UI gaps only where the active profile exposes an accepted service. Do not add workspace transfer or restore controls before provider lifecycle and cleanup acceptance.
+3. Keep evaluation scorer access disabled until the owner completes D-109 and verifies the provenance commit; do not run scorers from the UI.
+4. Finish browser keyboard/focus/screen-reader/reduced-motion/responsive checks after implementation and CI.
+5. Run Vercel acceptance last, only with the required owner authorization and separate sandbox/model egress controls.
+
+The task, approval, task-timeline, and session-index schemas are migrations 9–12 of the canonical project SQLite ledger shared with budgets, rate limits, workspaces, and snapshots. No second migration ledger is permitted.
+

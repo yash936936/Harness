@@ -1,4 +1,5 @@
 import { Context, Service } from 'cordis'
+import { randomUUID } from 'node:crypto'
 import '../session-log/index.js'
 import '../tool-registry/index.js'
 import { ToolDeniedError, type ToolCallEvent } from '../tool-registry/index.js'
@@ -33,6 +34,7 @@ function immutableSnapshot<T>(value: T): T {
 
 interface Pending {
   req: ApprovalRequest
+  version: number
   settle(d: ApprovalDecision, outcome: 'approved' | 'denied' | 'timeout'): void
 }
 
@@ -50,7 +52,7 @@ interface Pending {
  * scope would refuse is refused before anyone is asked to approve it.
  */
 export class PolicyGates extends Service {
-  static inject = ['log', 'tools']
+  static inject = ['log', 'tools', 'egress']
 
   private readonly root: string
   private readonly threshold: number
@@ -58,7 +60,6 @@ export class PolicyGates extends Service {
   private readonly signals: Signal[]
   private readonly rules: DenyRule[]
   private readonly pendingMap = new Map<string, Pending>()
-  private seq = 0
 
   constructor(ctx: Context, private readonly config: PolicyConfig = {}) {
     super(ctx, 'policy')
@@ -69,6 +70,9 @@ export class PolicyGates extends Service {
     if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs < 1 || this.timeoutMs > 2_147_483_647) throw new PolicyError('policy: approvalTimeoutMs must be from 1 to 2147483647 milliseconds')
     this.signals = [...BUILTIN_SIGNALS, ...(config.signals ?? [])]
     this.rules = [...BUILTIN_DENY_RULES, ...(config.extraDenyRules ?? [])]
+    if (config.approvalStore && (!config.approvalProjectId?.trim() || !config.approvalOwnerId?.trim())) {
+      throw new PolicyError('policy: durable approval storage requires approvalProjectId and approvalOwnerId')
+    }
     ctx.on('tools/pre-execute', (ev: ToolCallEvent) => this.gate(ev))
   }
 
@@ -130,20 +134,33 @@ export class PolicyGates extends Service {
     if (d.verdict === 'deny') throw new ToolDeniedError(d.reason)
     if (d.verdict !== 'hold') return
 
+    const egress = (this.ctx as unknown as { egress?: { redactValue(value: unknown): unknown } }).egress
+    const approvalInput = egress ? egress.redactValue(ev.input) : ev.input
     const req: ApprovalRequest = Object.freeze({
-      id: `ap-${Date.now().toString(36)}-${++this.seq}`,
+      id: `ap-${randomUUID()}`,
       sessionId: sid,
       ...(ev.actor ? { actor: ev.actor } : {}),
       tool: ev.tool.name,
       class: d.class,
       reason: d.reason,
-      input: immutableSnapshot(ev.input),
+      input: immutableSnapshot(approvalInput),
       ...(d.score !== undefined ? { score: d.score } : {}),
       requestedAt: new Date().toISOString(),
     })
+    const expiresAt = new Date(Date.parse(req.requestedAt) + this.timeoutMs).toISOString()
+    const persisted = this.config.approvalStore
+      ? await this.config.approvalStore.create(this.config.approvalProjectId!, this.config.approvalOwnerId!, req, expiresAt)
+      : undefined
     const answer = new Promise<{ d: ApprovalDecision; outcome: 'approved' | 'denied' | 'timeout' }>((resolveAnswer) => {
       let done = false
-      const timer = setTimeout(() => finish({ approve: false, note: `no answer within ${this.timeoutMs} ms` }, 'timeout'), this.timeoutMs)
+      const timer = setTimeout(() => {
+        void (async () => {
+          if (this.config.approvalStore) {
+            try { await this.config.approvalStore.expirePending(this.config.approvalProjectId!, this.config.approvalOwnerId!) } catch {}
+          }
+          this.pendingMap.get(req.id)?.settle({ approve: false, note: `no answer within ${this.timeoutMs} ms` }, 'timeout')
+        })()
+      }, this.timeoutMs)
       timer.unref?.()
       const finish = (dec: ApprovalDecision, outcome: 'approved' | 'denied' | 'timeout') => {
         if (done) return
@@ -153,8 +170,10 @@ export class PolicyGates extends Service {
         ev.signal?.removeEventListener('abort', onAbort)
         resolveAnswer({ d: dec, outcome })
       }
-      const onAbort = () => finish({ approve: false, note: 'tool call was cancelled' }, 'denied')
-      this.pendingMap.set(req.id, { req, settle: finish })
+      const onAbort = () => {
+        void this.settleExternal(req.id, { approve: false, by: 'system:cancel', note: 'tool call was cancelled' })
+      }
+      this.pendingMap.set(req.id, { req, version: persisted?.version ?? 1, settle: finish })
       ev.signal?.addEventListener('abort', onAbort, { once: true })
       if (ev.signal?.aborted) onAbort()
     })
@@ -162,7 +181,7 @@ export class PolicyGates extends Service {
     try {
       await this.ctx.log.append(sid, 'approval.pending', { ...req }, ev.actor)
     } catch (e) {
-      this.pendingMap.get(req.id)?.settle({ approve: false, note: 'could not log the request' }, 'denied')
+      await this.settleExternal(req.id, { approve: false, by: 'system:audit-failure', note: 'could not log the request' })
       throw e
     }
     if (this.config.approver) {
@@ -178,12 +197,26 @@ export class PolicyGates extends Service {
     if (outcome !== 'approved') throw new ToolDeniedError(`approval ${outcome === 'timeout' ? 'timed out' : 'denied'}${dec.note ? `: ${dec.note}` : ''}`)
   }
 
-  private settleExternal(id: string, dec: ApprovalDecision): void {
+  private async settleExternal(id: string, dec: ApprovalDecision): Promise<void> {
     const valid = dec && typeof dec.approve === 'boolean' &&
       (dec.by === undefined || (typeof dec.by === 'string' && dec.by.length <= 256)) &&
       (dec.note === undefined || (typeof dec.note === 'string' && dec.note.length <= 2000))
     const safe: ApprovalDecision = valid ? dec : { approve: false, note: 'approver gave an invalid answer' }
-    this.pendingMap.get(id)?.settle(safe, safe.approve ? 'approved' : 'denied')
+    const pending = this.pendingMap.get(id)
+    if (!pending) return
+    if (this.config.approvalStore) {
+      try {
+        await this.config.approvalStore.resolve(this.config.approvalProjectId!, this.config.approvalOwnerId!, id, pending.version, {
+          approve: safe.approve,
+          by: safe.by ?? 'configured-approver',
+          ...(safe.note ? { note: safe.note } : {}),
+        })
+      } catch {
+        pending.settle({ approve: false, note: 'could not persist approval decision' }, 'denied')
+        return
+      }
+    }
+    pending.settle(safe, safe.approve ? 'approved' : 'denied')
   }
 
   /** Holds waiting for an answer. */
@@ -192,7 +225,38 @@ export class PolicyGates extends Service {
   }
 
   /** Answer a hold. Throws if there is no such pending hold (already answered, timed out, or unknown). */
+  async approvalPage(options: { limit?: number; cursor?: string } = {}) {
+    if (!this.config.approvalStore) return { items: [] as const, nextCursor: undefined }
+    await this.config.approvalStore.expirePending(this.config.approvalProjectId!, this.config.approvalOwnerId!)
+    const page = await this.config.approvalStore.page(this.config.approvalProjectId!, this.config.approvalOwnerId!, { ...options, status: 'pending' })
+    return { ...page, items: page.items.filter((item) => this.pendingMap.has(item.request.id)) }
+  }
+
+  async approvalHistory(options: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' } = {}) {
+    if (!this.config.approvalStore) return { items: [] as const, nextCursor: undefined }
+    return this.config.approvalStore.history(this.config.approvalProjectId!, options)
+  }
+
+  async resolvePersisted(id: string, expectedVersion: number, decision: ApprovalDecision): Promise<void> {
+    if (!this.config.approvalStore) throw new PolicyError('policy: durable approval storage is not configured')
+    const p = this.pendingMap.get(id)
+    if (!p) throw new PolicyError(`policy: no active pending approval "${id}"`)
+    if (p.version !== expectedVersion) throw new PolicyError('policy: stale approval version')
+    if (!decision || typeof decision.approve !== 'boolean' ||
+        (decision.by !== undefined && (typeof decision.by !== 'string' || decision.by.length > 256)) ||
+        (decision.note !== undefined && (typeof decision.note !== 'string' || decision.note.length > 2000))) {
+      throw new PolicyError('policy: approval decision must contain a boolean approve and bounded optional by/note strings')
+    }
+    await this.config.approvalStore.resolve(this.config.approvalProjectId!, this.config.approvalOwnerId!, id, expectedVersion, {
+      approve: decision.approve,
+      by: decision.by ?? 'local-user',
+      ...(decision.note ? { note: decision.note } : {}),
+    })
+    p.settle(decision, decision.approve ? 'approved' : 'denied')
+  }
+
   resolve(id: string, decision: ApprovalDecision): void {
+    if (this.config.approvalStore) throw new PolicyError('policy: use resolvePersisted() when durable approval storage is configured')
     const p = this.pendingMap.get(id)
     if (!p) throw new PolicyError(`policy: no pending approval "${id}"`)
     if (!decision || typeof decision.approve !== 'boolean' ||

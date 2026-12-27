@@ -1,3 +1,21 @@
+## 2026-12-27 Web UI Phases 5–8 follow-on, current
+
+PR #234 (`feat/ui-phase5-task-approval-api`) is the active UI implementation branch, stacked on PR #233 (memory) and PR #230 (secure local API). All three PRs remain open and unmerged; #230 and #233 remain drafts. Do not merge #234 directly to main before reconciling the dependency chain.
+
+Phase 5 source implementation now includes project-scoped SQLite task records, idempotent task creation, versioned lifecycle/cancellation, recovery, bounded timelines, durable policy-owned approval snapshots/decisions, expiry, inbox/history, and task/approval UI.
+
+Phase 6 source implementation includes indexed session discovery, event metadata paging, session detail, continuation/fork, and the filtered episodic-memory explorer. The JSONL log remains authoritative. Session projection catch-up uses persisted byte-offset checkpoints, validates newline boundaries, and caps each batch at 1,000 events and 4 MiB. Session detail/fork gating compares the indexed sequence with a read-only source-tail cursor that reads at most one maximum-sized JSONL record. Stores without bounded range reads and legacy rows without checkpoints fail closed rather than falling back to a full-history read. Existing historical JSONL sessions are not automatically cataloged. Semantic/vector search remains unavailable without configured embeddings.
+
+Phase 7 source implementation includes current-project metadata, governed bounded file listing/code search, and read-only workspace lifecycle/lease/fencing/snapshot metadata. Workspace transfer, restore, conflict resolution, and atomic apply remain blocked on accepted provider capabilities and owner-run evidence. `COMMAND_TOOL` remains disabled.
+
+Phase 8 source implementation includes human-label/session-provenance readiness and a read-only settings overview. Scoring and scorer output remain disabled under D-109/D-117. Durable evaluation run history/score details are unavailable because the active EvalRunner profile has no accepted durable run-history API.
+
+Additional bounded-tail and missing-source fixes landed after the earlier CI attempts, cancelling those runs. A fresh full CI pass is required on the current PR #234 head; do not treat prior pending/cancelled runs as verification. The Vercel check reports a build-rate-limit failure and is not acceptance evidence. Browser, keyboard, screen-reader, responsive/visual and live Vercel acceptance remain deferred until implementation and full CI are complete, per owner instruction. No host development commands or local tests were run.
+
+The implementation and remaining boundaries are tracked in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). See [docs/components/local-api.md](components/local-api.md) and [docs/components/session-log.md](components/session-log.md) for current API and range-read limits.
+
+---
+
 ## 2026-12-26 Web UI implementation status
 
 Phase 0 is verified and Phase 1 source-level route/accessibility foundations are merged. Browser testing, keyboard testing, screen-reader verification, responsive/visual checks, and browser acceptance remain pending by explicit owner instruction.
@@ -208,3 +226,53 @@ Phase 5 task creation/execution/cancellation and durable approvals remain blocke
 Phase 6 session discovery, event paging, detail/resume/fork remain withheld. `JsonlStore.list()` materializes all session IDs, `readRange()` scans from the beginning of the JSONL file, and `fork()` materializes the source session. A crash-consistent catalog and byte-offset index are required before routes can be exposed.
 
 Browser, keyboard, screen-reader, responsive/visual, live-provider, and Vercel acceptance remain pending by owner instruction. `COMMAND_TOOL` remains disabled. No host development commands were run.
+
+## 2026-12-27 Web UI implementation state — supersedes the 2026-12-26 blocked Phase 5–6 note
+
+Working branch: feat/ui-phase5-task-approval-api. Follow-on to the current memory/UI branch and open PR #234. No PR has been merged by this work.
+
+**Implemented in source; final CI pending:**
+- Phase 5: canonical per-project SQLite migrations for durable tasks and approvals; idempotent task creation; versioned lifecycle transitions; race-safe cancellation; interrupted-task recovery; bounded task timeline; approval snapshots; expiry; compare-and-set decisions; owner-scoped pending approvals; stale records expire by the configured TTL; pending inbox and decision history.
+- Phase 5 UI: task create/list/detail/timeline/cancel and approval inbox/approve/deny/history.
+- Phase 6: SQLite session catalog and event index; bounded event pages; session detail; resume/fork into a new session with a 5,000-source-event cap. Event summaries are allowlisted metadata only.
+- Phase 6 memory: existing episodic page and compaction status UI remain; semantic search is unavailable without embeddings.
+- Phase 7: project metadata, bounded file listing and code search through fixed read-only retrieval tools; read-only workspace lifecycle, lease/fence and snapshot metadata.
+- Phase 8: evaluation readiness checks owner labels and genuine session references without invoking scorers; settings page summarizes provider, consent, budget, credential and diagnostic state.
+
+**Remaining gates and limitations:**
+- Fresh full GitHub Actions verification for the current branch head is pending. Earlier CI runs apply only to earlier commits.
+- Existing JSONL sessions are not automatically backfilled into the indexed session catalog.
+- Workspace transfer, restore, conflict-safe apply, provider lifecycle and cleanup remain blocked on accepted provider capabilities and owner-run evidence. No such actions are exposed in the UI.
+- Evaluation scoring remains disabled. The tracked labels file does not satisfy D-109; the D-117 host-side label commit helper is disabled. No score output is fabricated or exposed.
+- Browser keyboard/focus/screen-reader/reduced-motion/responsive verification and Vercel acceptance remain pending by owner instruction.
+- COMMAND_TOOL remains disabled. No host development commands were run.
+
+The task, approval, timeline, and session-index tables are migrations 9–12 in the canonical project SQLite migration ledger. Budget, rate-limit, workspace, snapshot, task, approval and session-index stores all use this same migration sequence; do not introduce a second competing ledger.
+
+## 2026-12-27 UI follow-up
+
+The current UI roadmap's pre-implementation blocker table is historical; use the latest section in `docs/WEB-UI-ROADMAP.md` for current loop status. The memory explorer now exposes supported session, agent, task, outcome and date filters with bounded pagination and source provenance. The overview dashboard reports the implemented project and read-only workspace surfaces accurately. Projects use fixed read-only retrieval tools. Workspaces remain metadata-only until provider transfer/restore capabilities are accepted. Evaluation readiness is exposed, but scorer access and run/score output remain disabled under D-109/D-117; no durable EvalRunner run-history store/API is present. Settings summarizes read-only runtime state and routes provider/consent changes through Setup.
+
+Current PR #234 remains open and unmerged. Latest verification must be read from the current PR head only. The latest observed GitHub Actions run before this documentation update was pending; a Vercel status showed a build-rate-limit failure, not a successful deployment or browser acceptance. Browser, accessibility, responsive and Vercel acceptance remain intentionally last.
+
+## 2026-12-27 PR #234 review corrections
+
+Resolved the six inline review findings with source/documentation changes: single-instance project UI lock before recovery; tracked task worker abort/drain before context teardown; per-session (1,000) and per-project (20,000) event-index retention with truncation boundary; polling preserves loaded task/session/approval pages; task/project text and evaluation label samples now disclose response clipping; and the local API operator guide describes the current routes. Added regression coverage for task worker tracking/truncation, session retention, evaluation sample bounds, project retrieval clipping and memory filters. PR #234 remains open/unmerged. Latest full CI is pending; Vercel reports a build-rate-limit failure and is not browser acceptance.
+
+## 2026-12-27 shutdown and retention hardening
+
+Task intake now closes before API teardown; in-flight task creation requests are drained before active workers are aborted and awaited. Session indexing is capped at 1,000 events per session, 20,000 events per project, and 5,000 catalog entries per project. When global retention removes every event for an old session, its empty catalog row is removed. The source JSONL log remains authoritative. Current-head CI remains pending.
+
+## 2026-12-27 script.md execution ledger update
+
+- UI-P5-TASK-APPROVAL: source implementation and focused regression coverage complete; current-head full CI pending.
+- UI-P6-SESSION-INDEX: bounded catalog/event projection, persisted byte-offset recovery, source catch-up gating and fork limits implemented; current-head full CI pending.
+- UI-P6-MEMORY-FILTERS: supported filters, provenance and pagination implemented; current-head full CI pending.
+- UI-P7-PROJECTS: governed file listing/search and explicit response truncation implemented; current-head full CI pending.
+- UI-P7-WORKSPACES: read-only lifecycle/snapshot metadata implemented; provider transfer/restore/apply blocked by D-118 acceptance requirements.
+- UI-P8-EVALUATION: human-label/session readiness implemented; scorer output and durable run history remain unavailable/blocked by D-109 and current EvalRunner persistence capabilities.
+- UI-P8-SETTINGS: read-only runtime/security overview and existing Setup mutations integrated; current-head full CI pending.
+- UI-REVIEW-FIXES: single-instance UI ownership, task intake/drain, bounded session index, polling-page preservation, response truncation, and local API guide corrected. Six review threads resolved. CI pending.
+- UI-BROWSER-ACCEPTANCE: deferred by explicit owner instruction until implementation and CI finish.
+- UI-VERCEL-ACCEPTANCE: deferred until the final stage and owner egress authorization. The observed Vercel status is build-rate-limit failure, not acceptance.
+- Structured docs/logs/events.jsonl updates were not run because the required scripts/events/log-event.mjs cannot be executed in the available authorized environment; no host command runner was used. This documentation limitation remains open for the next authorized remote execution workflow.

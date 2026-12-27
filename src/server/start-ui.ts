@@ -1,6 +1,6 @@
 // Harness-owned local browser control room process.
-import { stat } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { mkdir, stat } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { basename, join, resolve } from 'node:path'
 import type { Context } from 'cordis'
@@ -11,8 +11,20 @@ import { LocalApiServer } from './local-api.js'
 import { createProviderSetupMutationRoutes } from './provider-setup-routes.js'
 import { FileProviderSetupAudit } from './provider-setup-audit.js'
 import { createMemoryReadRoutes } from './memory-routes.js'
+import { createApprovalReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
+import { SQLiteTaskStore } from './task-store.js'
+import { SQLiteApprovalStore } from './approval-store.js'
+import { SQLiteSessionIndexStore } from './session-index-store.js'
+import { SQLiteWorkspaceStore } from '../bundles/app-core/workspaces.js'
+import { SQLiteWorkspaceSnapshotStore } from '../bundles/app-core/workspace-snapshots.js'
+import { createWorkspaceReadRoutes } from './workspace-routes.js'
+import { createEvaluationReadRoutes } from './evaluation-routes.js'
+import { createSessionReadRoutes, createSessionMutationRoutes } from './session-routes.js'
+import { createProjectReadRoutes } from './project-routes.js'
+import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent, reconcileSessionIndex, type TaskMutationRuntime } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
 import type { WizardIO } from '../cli/io.js'
+import { LockTimeoutError, withFileLock } from '../util/filelock.js'
 
 export interface UiOptions {
   projectRoot?: string
@@ -34,9 +46,23 @@ export function resolveUiProjectId(projectRoot: string, explicitProjectId?: stri
  * Start the same-origin UI and API in the current Harness process.
  * The UI process boots the coding profile once and exposes active-profile read
  * routes and consent-gated setup mutations with implemented service owners and DTOs.
- * Other feature routes remain absent until their contracts are implemented.
+ * Project-local ownership is single-instance; task workers are drained before profile teardown.
  */
 export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}): Promise<void> {
+  const projectRoot = resolve(options.projectRoot ?? process.cwd())
+  const projectInfo = await stat(projectRoot).catch(() => undefined)
+  if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
+  await mkdir(join(projectRoot, '.harness'), { recursive: true })
+  const lockPath = join(projectRoot, '.harness', 'ui-instance.lock')
+  try {
+    await withFileLock(lockPath, () => runUiLocked(io, { ...options, projectRoot }), { timeoutMs: 0 })
+  } catch (error) {
+    if (error instanceof LockTimeoutError) throw new Error('ui: another Harness UI process already owns this project. Stop it before starting another instance.')
+    throw error
+  }
+}
+
+async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Promise<void> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
   const projectInfo = await stat(projectRoot).catch(() => undefined)
   if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
@@ -49,8 +75,19 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   }
 
   const projectId = resolveUiProjectId(projectRoot, options.projectId)
+  const statePath = join(projectRoot, '.harness', 'state.sqlite')
+  const taskStore = new SQLiteTaskStore(statePath)
+  const approvalStore = new SQLiteApprovalStore(statePath)
+  const sessionIndexStore = new SQLiteSessionIndexStore(statePath)
+  const workspaceStore = new SQLiteWorkspaceStore(statePath)
+  const workspaceSnapshotStore = new SQLiteWorkspaceSnapshotStore(statePath)
+  const approvalOwnerId = randomUUID()
+  const taskControllers = new Map<string, AbortController>()
+  const activeTaskRuns = new Set<Promise<void>>()
+  const taskRuntime: TaskMutationRuntime = { accepting: true, activeCreations: 0, waiters: new Set() }
   let ctx: Context | undefined
   let api: LocalApiServer | undefined
+  let disposeTaskTimeline: (() => void) | undefined
   try {
     const credentials = new AutoCredentialStore(
       new KeychainCredentialStore('harness'),
@@ -59,7 +96,9 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
     const providerStorageKey = providerSetupStorageKey(projectId)
     const savedProvider = await loadSavedProviderConfig(credentials, providerStorageKey)
     const consentStore = new FileConsentStore(join(projectRoot, '.harness', 'consent.json'))
+    await taskStore.recoverInterrupted(projectId)
     ctx = await bootProfileCoding({
+      policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId },
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
@@ -71,6 +110,25 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
         egress: { consent: savedProvider.bindingConsent },
       } } : {}),
     })
+    disposeTaskTimeline = ctx.log.addListener(async (event, metadata) => {
+      try {
+        let indexed = await sessionIndexStore.get(projectId, event.sessionId)
+        let nextSeq = (indexed?.lastSeq ?? 0) + 1
+        if (event.seq < nextSeq) return
+        const gap = event.seq - nextSeq
+        if (gap > 5_000) return
+        while (nextSeq < event.seq) {
+          const previousSeq = indexed?.lastSeq ?? 0
+          await reconcileSessionIndex(ctx!, sessionIndexStore, projectId, event.sessionId, Math.min(1_000, event.seq - nextSeq))
+          indexed = await sessionIndexStore.get(projectId, event.sessionId)
+          if ((indexed?.lastSeq ?? 0) <= previousSeq) throw new Error('session index reconciliation made no progress')
+          nextSeq = (indexed?.lastSeq ?? 0) + 1
+        }
+        await sessionIndexStore.append(projectId, event, summarizeTaskSessionEvent(event), metadata && 'nextByteOffset' in metadata ? metadata.nextByteOffset : undefined)
+      } catch {
+        // JSONL is the durable source of truth. The SQLite session index is a rebuildable projection repaired on the next read.
+      }
+    })
     const providerSetupAudit = new FileProviderSetupAudit(join(projectRoot, '.harness', 'provider-setup-events.jsonl'))
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
     const activeRemoteProviders = () => Object.keys(SUPPORTED_REMOTE_PROVIDERS).filter((name) => ctx!.llm.has(name))
@@ -80,6 +138,12 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
       redact: (value) => ctx!.egress.redactValue(value),
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
+        ...createApprovalReadRoutes(ctx),
+        ...createTaskReadRoutes(ctx, taskStore, projectId, sessionIndexStore),
+        ...createSessionReadRoutes(ctx, sessionIndexStore, projectId),
+        ...createProjectReadRoutes(ctx, projectRoot, projectId),
+        ...createWorkspaceReadRoutes(workspaceStore, workspaceSnapshotStore, projectId),
+        ...createEvaluationReadRoutes(ctx, sessionIndexStore, projectId),
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -94,7 +158,12 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           rateLimit: ctx!.llm.rateLimitStatus() ?? null,
         }),
       },
-      mutationRoutes: createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
+      mutationRoutes: {
+        ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
+        ...createApprovalMutationRoutes(ctx),
+        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns, taskRuntime),
+        ...createSessionMutationRoutes(ctx, sessionIndexStore, projectId),
+      },
       capabilities: () => ({
         profile: 'coding',
         projectId,
@@ -118,8 +187,16 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
           toolActivity: true,
           budgets: true,
           egress: true,
-          sessions: false,
-          sessionEvents: false,
+          tasks: true,
+          approvals: true,
+          sessions: true,
+          sessionEvents: true,
+          projects: true,
+          projectFiles: true,
+          projectSearch: true,
+          workspaces: true,
+          workspaceSnapshots: true,
+          evaluation: true,
           memoryEpisodes: true,
           memoryCompaction: true,
         },
@@ -130,9 +207,16 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
     io.print('Press Ctrl+C to stop. Browser access is local to this machine.')
     await waitForShutdown()
   } finally {
+    taskRuntime.accepting = false
     try {
       await api?.stop()
     } finally {
+      if (taskRuntime.activeCreations > 0) {
+        await new Promise<void>((resolvePromise) => taskRuntime.waiters.add(resolvePromise))
+      }
+      for (const controller of taskControllers.values()) controller.abort(new Error('Harness UI is shutting down'))
+      await Promise.allSettled([...activeTaskRuns])
+      disposeTaskTimeline?.()
       await (ctx as unknown as { stop?: () => Promise<void> } | undefined)?.stop?.()
     }
   }

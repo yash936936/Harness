@@ -25,10 +25,10 @@ export interface ForkOrigin {
 
 /** Storage backend. Implementations must be append-only. */
 export interface SessionStore {
-  append(event: SessionEvent): Promise<void>
+  append(event: SessionEvent): Promise<void | { readonly byteOffset: number; readonly nextByteOffset: number }>
   read(sessionId: string): Promise<SessionEvent[]>
   /** Read an inclusive sequence range without materialising unrelated history. */
-  readRange?(sessionId: string, fromSeq: number, toSeq: number): Promise<SessionEvent[]>
+  readRange?(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number, maxBytes?: number): Promise<SessionEvent[]>
   list(): Promise<string[]>
   /**
    * Stores shared between processes provide both of these (BUG-07): `withLock` excludes other processes for the duration of `fn`, and
@@ -37,4 +37,6 @@ export interface SessionStore {
    */
   withLock?<T>(sessionId: string, fn: () => Promise<T>): Promise<T>
   lastSeq?(sessionId: string): Promise<number>
+  /** Read the last valid sequence from a bounded tail window without repairing or scanning history. */
+  peekLastSeq?(sessionId: string): Promise<number>
 }

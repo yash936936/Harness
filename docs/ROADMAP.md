@@ -250,3 +250,10 @@ This remains separate from architecture CI and must follow D-117/D-118:
 ## Definition of done
 
 The audit is closed only when all P1 findings are fixed and verified, the remaining file inventory is actually reviewed, supported CI is green, and every P2 item is fixed or explicitly deferred with a reason and acceptance test. Architecture phases advance only on their exit evidence. Never describe CI, fake-provider tests, or a design document as live sandbox acceptance or production readiness.
+
+## Web UI delivery update — 2026-12-27
+
+The browser control-room implementation is tracked separately in docs/WEB-UI-ROADMAP.md. Phase 5 task/approval workflows and Phase 6 session catalog/event paging now have source implementations on feat/ui-phase5-task-approval-api; project retrieval, read-only workspace metadata, evaluation readiness, and consolidated settings surfaces are also implemented. Fresh full CI for the final head remains pending.
+
+This UI work does not close the underlying cloud-workspace acceptance phase. Provider-backed transfer, restore, conflict-safe apply, lifecycle audit, and verified cleanup remain open under D-117/D-118. Evaluation scoring remains blocked until D-109 owner labels and provenance are completed and verified. Browser/accessibility and Vercel acceptance are separate final gates and remain pending.
+

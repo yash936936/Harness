@@ -196,3 +196,20 @@ The current consent store records state and decision timestamps. A separate appe
 Phase 3 is partial: doctor diagnostics and local rate-limit/concurrency state are available; shared-store rate-window usage is not exposed. Sandbox-provider egress/consent remains blocked until a sandbox provider and separate consent owner are registered in the active profile. Model egress is not reused for sandbox consent.
 
 The first PR #230 CI run failed typecheck and generated-doc drift; those findings were corrected. Provider setup route integration and audit persistence tests have since been added. A fresh full CI run is required. Browser route/keyboard/focus/reduced-motion/responsive checks, screen-reader verification, live provider tests, and Vercel acceptance remain pending. This is not a live end-to-end acceptance result.
+
+## 2026-12-27 implementation follow-up
+
+The earlier audit is historical. The follow-on branch feat/ui-phase5-task-approval-api now adds the following local API/UI surfaces:
+
+- Durable task records, idempotency, lifecycle transitions, race-safe cancellation, interrupted-task recovery, and a bounded execution timeline.
+- Durable policy approval snapshots, expiry, version-checked decisions, owner-scoped pending approvals with TTL expiry, a pending inbox, and terminal decision history.
+- Indexed session catalog and event pages, safe metadata summaries, and continuation/fork into a new session. Fork materialization is capped at 4,999 source events plus one fork-origin event (5,000 total).
+- Current-project metadata, bounded file listing, and code search through the fixed read-only retrieval tools.
+- Read-only workspace lifecycle, lease/fence, and snapshot-manifest metadata. No provider transfer/restore/apply operation is exposed.
+- Evaluation readiness checks for owner labels and genuine session references. Scoring remains disabled until the D-109 human-label/provenance workflow is completed and verified.
+- Consolidated settings for provider binding, model egress consent, budgets, credentials, rate limits, and diagnostics. Mutations remain in Setup.
+
+Task, approval, timeline, and session-index tables are migrations 9–12 in the canonical per-project SQLite migration ledger shared with budget, rate-limit, workspace, and snapshot stores. Session event indexes store allowlisted metadata only, never raw prompts, tool inputs, tool outputs, or credentials.
+
+**Remaining implementation/acceptance boundaries:** existing JSONL sessions are not automatically backfilled into the new session catalog; semantic memory search is unavailable without embeddings; workspace transfer/restore/conflict-safe apply remain blocked on provider acceptance; evaluation scoring remains blocked by D-109/D-117; browser, keyboard, screen-reader, responsive, and Vercel acceptance have not been run. COMMAND_TOOL remains disabled.
+

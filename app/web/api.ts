@@ -34,6 +34,34 @@ export interface CapabilitySnapshot {
   routes: Record<string, boolean>
 }
 
+export interface EvaluationLabel {
+  sessionId: string; label: 'good' | 'bad'; genuineSessionPresent: boolean; eventCount: number; indexed: boolean;
+}
+export interface EvaluationReadiness {
+  status: 'blocked-human' | 'awaiting-owner-provenance-commit'; totalLabels: number; goodLabels: number; badLabels: number;
+  genuineSessions: number; minimumLabels: number; hasBothClasses: boolean; allSessionsPresent: boolean;
+  labelsSha256: string; scoringEnabled: false; reason: string; labelsReturned: number; labelsTruncated: boolean; labels: EvaluationLabel[];
+}
+
+export interface WorkspaceSession {
+  workspaceId: string; projectId: string; taskId: string; sessionId: string; provider: string; ownerId: string;
+  state: 'creating' | 'ready' | 'transferring' | 'running' | 'closing' | 'closed' | 'failed' | 'unknown';
+  leaseId?: string; fencingToken?: number; createdAt: string; expiresAt: string;
+}
+export interface WorkspaceSnapshotSummary {
+  snapshotId: string; createdAt: string; totalBytes: number; manifestSha256: string; entryCount: number; fileCount: number;
+}
+
+export interface CurrentProject { projectId: string; name: string; profile: string; retrieval: boolean }
+export interface ProjectContent { path: string; content: string; truncated: boolean; bounded: true }
+export interface ProjectSearchResult extends ProjectContent { query: string; k: number }
+
+export interface IndexedSession { sessionId: string; createdAt: string; updatedAt: string; lastSeq: number; eventCount: number; lastEventType: string; sourceComplete?: boolean }
+export interface SessionPage { items: IndexedSession[]; nextCursor?: string }
+export interface SessionEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
+export interface SessionEventPage { items: SessionEvent[]; nextAfterSeq?: number; truncatedBeforeSeq?: number }
+export interface SessionForkResult { sessionId: string; forkedFrom: string; atSeq: number; session: IndexedSession }
+
 export interface ProviderSnapshot { providers: string[] }
 export interface ToolSummary { name: string; description: string; actionClass: string }
 export interface ToolSnapshot { tools: ToolSummary[] }
@@ -122,6 +150,49 @@ export interface BudgetSnapshot {
   }
 }
 
+export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
+export interface TaskRecord {
+  id: string
+  projectId: string
+  sessionId: string
+  status: TaskStatus
+  prompt: string
+  promptTruncated?: boolean
+  resultTruncated?: boolean
+  errorTruncated?: boolean
+  provider?: string
+  model?: string
+  result?: string
+  error?: string
+  createdAt: string
+  updatedAt: string
+  version: number
+}
+export interface TaskPage { items: TaskRecord[]; nextCursor?: string }
+export interface TaskTimelineEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
+export interface TaskTimelinePage { items: TaskTimelineEvent[]; nextAfterSeq?: number }
+export interface ApprovalItem {
+  id: string
+  sessionId: string
+  actor?: string
+  tool: string
+  actionClass: string
+  reason: string
+  input: unknown
+  score?: number
+  requestedAt: string
+  status: 'pending'
+  expiresAt: string
+  version: number
+}
+export interface ApprovalPage { items: ApprovalItem[]; nextCursor?: string }
+export interface ApprovalHistoryItem {
+  id: string; sessionId: string; tool: string; actionClass: string; reason: string; requestedAt: string;
+  status: 'approved' | 'denied' | 'expired'; expiresAt: string; version: number;
+  decision?: { approve: boolean; by: string; note?: string; decidedAt: string }
+}
+export interface ApprovalHistoryPage { items: ApprovalHistoryItem[]; nextCursor?: string }
+
 export interface ApiClient {
   getHealth(): Promise<HealthResponse>
   getCapabilities(): Promise<CapabilitySnapshot>
@@ -131,8 +202,28 @@ export interface ApiClient {
   getEgress(): Promise<EgressSnapshot>
   getBudgets(): Promise<BudgetSnapshot>
   getDoctor(): Promise<DoctorSnapshot>
-  getMemoryEpisodes(options?: { limit?: number; cursor?: string }): Promise<MemoryEpisodePage>
+  getMemoryEpisodes(options?: { limit?: number; cursor?: string; order?: 'asc' | 'desc'; sessionId?: string; agentId?: string; task?: string; outcome?: 'done' | 'max_steps' | 'error'; from?: string; to?: string }): Promise<MemoryEpisodePage>
   getMemoryCompaction(): Promise<MemoryCompactionSnapshot>
+  getTasks(options?: { limit?: number; cursor?: string }): Promise<TaskPage>
+  getEvaluationReadiness(): Promise<EvaluationReadiness>
+  getWorkspaces(): Promise<WorkspaceSession[]>
+  getWorkspace(workspaceId: string): Promise<WorkspaceSession>
+  getWorkspaceSnapshots(workspaceId: string): Promise<WorkspaceSnapshotSummary[]>
+  getCurrentProject(): Promise<CurrentProject>
+  listProjectFiles(path?: string): Promise<ProjectContent>
+  searchProject(query: string, path?: string, k?: number): Promise<ProjectSearchResult>
+  getSessions(options?: { limit?: number; cursor?: string }): Promise<SessionPage>
+  getSession(sessionId: string): Promise<IndexedSession>
+  getSessionEvents(sessionId: string, options?: { limit?: number; afterSeq?: number }): Promise<SessionEventPage>
+  resumeSession(sessionId: string): Promise<SessionForkResult>
+  forkSession(sessionId: string, atSeq: number): Promise<SessionForkResult>
+  getTask(id: string): Promise<TaskRecord>
+  getTaskEvents(id: string, options?: { limit?: number; afterSeq?: number }): Promise<TaskTimelinePage>
+  createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
+  cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
+  getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
+  getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
+  resolveApproval(body: { id: string; expectedVersion: number; approve: boolean; note?: string }): Promise<void>
   getProviderSetup(): Promise<ProviderSetupStatus>
   testProvider(body: { provider: 'openai' | 'openrouter'; model: string; apiKey: string; acknowledgeRemote: true }): Promise<ProviderTestResponse>
   saveProvider(body: { testId: string; bindingConsent: true; projectConsent: true }): Promise<ProviderSaveResponse>
@@ -141,6 +232,237 @@ export interface ApiClient {
   revokeBindingConsent(): Promise<unknown>
   deleteProvider(): Promise<unknown>
   postJson(path: string, body: unknown, timeoutOverrideMs?: number): Promise<unknown>
+}
+
+function parseEvaluationReadiness(value: unknown): EvaluationReadiness {
+  if (!isRecord(value) || !isRecord(value.data)) {
+    throw new ApiClientError('invalid-response', 'The evaluation readiness endpoint returned an invalid response.')
+  }
+  const data = value.data
+  if (!['blocked-human', 'awaiting-owner-provenance-commit'].includes(String(data.status)) ||
+      !['totalLabels', 'goodLabels', 'badLabels', 'genuineSessions', 'minimumLabels'].every((key) => typeof data[key] === 'number' && Number.isSafeInteger(data[key])) ||
+      typeof data.hasBothClasses !== 'boolean' || typeof data.allSessionsPresent !== 'boolean' ||
+      typeof data.labelsSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.labelsSha256) ||
+      data.scoringEnabled !== false || typeof data.reason !== 'string' || typeof data.labelsReturned !== 'number' || !Number.isSafeInteger(data.labelsReturned) || data.labelsReturned < 0 || data.labelsReturned > 100 || typeof data.labelsTruncated !== 'boolean' || !Array.isArray(data.labels) || data.labels.length > 100 || data.labelsReturned !== data.labels.length || data.labelsTruncated !== ((data.totalLabels as number) > data.labelsReturned)) {
+    throw new ApiClientError('invalid-response', 'The evaluation readiness endpoint returned an invalid response.')
+  }
+  const labels = data.labels.map((item) => {
+    if (!isRecord(item) || typeof item.sessionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(item.sessionId) ||
+        (item.label !== 'good' && item.label !== 'bad') || typeof item.genuineSessionPresent !== 'boolean' ||
+        typeof item.eventCount !== 'number' || !Number.isSafeInteger(item.eventCount) || item.eventCount < 0 ||
+        typeof item.indexed !== 'boolean') throw new ApiClientError('invalid-response', 'An evaluation label record is invalid.')
+    return item as unknown as EvaluationLabel
+  })
+  return { ...data, labels } as unknown as EvaluationReadiness
+}
+
+function parseWorkspaceSession(value: unknown): WorkspaceSession {
+  const states = ['creating', 'ready', 'transferring', 'running', 'closing', 'closed', 'failed', 'unknown']
+  if (!isRecord(value) || typeof value.workspaceId !== 'string' || typeof value.projectId !== 'string' ||
+      typeof value.taskId !== 'string' || typeof value.sessionId !== 'string' || typeof value.provider !== 'string' ||
+      typeof value.ownerId !== 'string' || !states.includes(String(value.state)) ||
+      typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)) ||
+      typeof value.expiresAt !== 'string' || !Number.isFinite(Date.parse(value.expiresAt)) ||
+      (value.leaseId !== undefined && typeof value.leaseId !== 'string') ||
+      (value.fencingToken !== undefined && (typeof value.fencingToken !== 'number' || !Number.isSafeInteger(value.fencingToken)))) {
+    throw new ApiClientError('invalid-response', 'The workspace endpoint returned an invalid session.')
+  }
+  return value as unknown as WorkspaceSession
+}
+function parseWorkspaceList(value: unknown): WorkspaceSession[] {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50) {
+    throw new ApiClientError('invalid-response', 'The workspace endpoint returned an invalid page.')
+  }
+  return value.data.items.map(parseWorkspaceSession)
+}
+function parseWorkspaceSnapshots(value: unknown): WorkspaceSnapshotSummary[] {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50) {
+    throw new ApiClientError('invalid-response', 'The workspace snapshot endpoint returned an invalid page.')
+  }
+  return value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.snapshotId !== 'string' || typeof item.createdAt !== 'string' ||
+        !Number.isFinite(Date.parse(item.createdAt)) || typeof item.totalBytes !== 'number' || !Number.isSafeInteger(item.totalBytes) ||
+        typeof item.manifestSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.manifestSha256) ||
+        typeof item.entryCount !== 'number' || !Number.isSafeInteger(item.entryCount) ||
+        typeof item.fileCount !== 'number' || !Number.isSafeInteger(item.fileCount)) {
+      throw new ApiClientError('invalid-response', 'The workspace snapshot endpoint returned an invalid record.')
+    }
+    return item as unknown as WorkspaceSnapshotSummary
+  })
+}
+
+function parseCurrentProject(value: unknown): CurrentProject {
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.projectId !== 'string' ||
+      typeof value.data.name !== 'string' || typeof value.data.profile !== 'string' || typeof value.data.retrieval !== 'boolean') {
+    throw new ApiClientError('invalid-response', 'The current project endpoint returned an invalid response.')
+  }
+  return { projectId: value.data.projectId, name: value.data.name, profile: value.data.profile, retrieval: value.data.retrieval }
+}
+function parseProjectContent(value: unknown): ProjectContent {
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.path !== 'string' ||
+      typeof value.data.content !== 'string' || value.data.content.length > 4_096 || typeof value.data.truncated !== 'boolean' || value.data.bounded !== true) {
+    throw new ApiClientError('invalid-response', 'The project retrieval endpoint returned an invalid response.')
+  }
+  return { path: value.data.path, content: value.data.content, truncated: value.data.truncated, bounded: true }
+}
+function parseProjectSearch(value: unknown): ProjectSearchResult {
+  const content = parseProjectContent(value)
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.query !== 'string' ||
+      typeof value.data.k !== 'number' || !Number.isSafeInteger(value.data.k) || value.data.k < 1 || value.data.k > 20) {
+    throw new ApiClientError('invalid-response', 'The project search endpoint returned an invalid response.')
+  }
+  return { ...content, query: value.data.query, k: value.data.k }
+}
+
+function parseIndexedSession(value: unknown): IndexedSession {
+  if (!isRecord(value) || typeof value.sessionId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(value.sessionId) ||
+      typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)) ||
+      typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)) ||
+      typeof value.lastSeq !== 'number' || !Number.isSafeInteger(value.lastSeq) || value.lastSeq < 1 ||
+      typeof value.eventCount !== 'number' || !Number.isSafeInteger(value.eventCount) || value.eventCount < 1 ||
+      typeof value.lastEventType !== 'string' ||
+      (value.sourceComplete !== undefined && typeof value.sourceComplete !== 'boolean') || value.lastEventType.length > 128) {
+    throw new ApiClientError('invalid-response', 'The session endpoint returned an invalid session record.')
+  }
+  return value as unknown as IndexedSession
+}
+function parseSessionPage(value: unknown): SessionPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+    throw new ApiClientError('invalid-response', 'The sessions endpoint returned an invalid page.')
+  }
+  return { items: value.data.items.map(parseIndexedSession), ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+function parseSessionEventPage(value: unknown): SessionEventPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextAfterSeq !== undefined && (typeof value.data.nextAfterSeq !== 'number' || !Number.isSafeInteger(value.data.nextAfterSeq) || value.data.nextAfterSeq < 0))) {
+    throw new ApiClientError('invalid-response', 'The session event endpoint returned an invalid page.')
+  }
+  const items = value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.seq !== 'number' || !Number.isSafeInteger(item.seq) || item.seq < 1 ||
+        typeof item.ts !== 'string' || !Number.isFinite(Date.parse(item.ts)) || typeof item.type !== 'string' ||
+        !isRecord(item.summary) || (item.actor !== undefined && typeof item.actor !== 'string')) {
+      throw new ApiClientError('invalid-response', 'The session event endpoint returned an invalid event.')
+    }
+    const summary: Record<string, string | number | boolean | null> = Object.create(null)
+    for (const [key, field] of Object.entries(item.summary)) {
+      if (key.length > 64 || !(field === null || typeof field === 'string' || typeof field === 'number' && Number.isFinite(field) || typeof field === 'boolean')) {
+        throw new ApiClientError('invalid-response', 'The session event summary is invalid.')
+      }
+      summary[key] = field
+    }
+    return { seq: item.seq, ts: item.ts, type: item.type, ...(typeof item.actor === 'string' ? { actor: item.actor } : {}), summary }
+  })
+  if (value.data.truncatedBeforeSeq !== undefined && (typeof value.data.truncatedBeforeSeq !== 'number' || !Number.isSafeInteger(value.data.truncatedBeforeSeq) || value.data.truncatedBeforeSeq < 1)) throw new ApiClientError('invalid-response', 'The session event retention cursor is invalid.')
+  return { items, ...(typeof value.data.nextAfterSeq === 'number' ? { nextAfterSeq: value.data.nextAfterSeq } : {}), ...(typeof value.data.truncatedBeforeSeq === 'number' ? { truncatedBeforeSeq: value.data.truncatedBeforeSeq } : {}) }
+}
+function parseSessionForkResult(value: unknown): SessionForkResult {
+  if (!isRecord(value) || !isRecord(value.data) || typeof value.data.sessionId !== 'string' ||
+      typeof value.data.forkedFrom !== 'string' || typeof value.data.atSeq !== 'number' || !Number.isSafeInteger(value.data.atSeq) || value.data.atSeq < 1) {
+    throw new ApiClientError('invalid-response', 'The session fork endpoint returned an invalid response.')
+  }
+  return { sessionId: value.data.sessionId, forkedFrom: value.data.forkedFrom, atSeq: value.data.atSeq, session: parseIndexedSession(value.data.session) }
+}
+
+function parseTask(value: unknown): TaskRecord {
+  if (!isRecord(value) || typeof value.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.id) ||
+      typeof value.projectId !== 'string' || typeof value.sessionId !== 'string' ||
+      !['queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'].includes(String(value.status)) ||
+      typeof value.prompt !== 'string' || value.prompt.length > 16_000 ||
+      typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)) ||
+      typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)) ||
+      typeof value.version !== 'number' || !Number.isSafeInteger(value.version) || value.version < 1 ||
+      (value.provider !== undefined && typeof value.provider !== 'string') ||
+      (value.model !== undefined && typeof value.model !== 'string') ||
+      (value.result !== undefined && (typeof value.result !== 'string' || value.result.length > 16_000)) ||
+      (value.error !== undefined && (typeof value.error !== 'string' || value.error.length > 4_096)) ||
+      (value.promptTruncated !== undefined && typeof value.promptTruncated !== 'boolean') ||
+      (value.resultTruncated !== undefined && typeof value.resultTruncated !== 'boolean') ||
+      (value.errorTruncated !== undefined && typeof value.errorTruncated !== 'boolean')) {
+    throw new ApiClientError('invalid-response', 'The task endpoint returned an invalid task record.')
+  }
+  return value as unknown as TaskRecord
+}
+
+function parseTaskPage(value: unknown): TaskPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+    throw new ApiClientError('invalid-response', 'The tasks endpoint returned an invalid page.')
+  }
+  return { items: value.data.items.map(parseTask), ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseTaskTimelinePage(value: unknown): TaskTimelinePage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextAfterSeq !== undefined && (typeof value.data.nextAfterSeq !== 'number' || !Number.isSafeInteger(value.data.nextAfterSeq) || value.data.nextAfterSeq < 0))) {
+    throw new ApiClientError('invalid-response', 'The task timeline endpoint returned an invalid page.')
+  }
+  const items = value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.seq !== 'number' || !Number.isSafeInteger(item.seq) || item.seq < 1 ||
+        typeof item.ts !== 'string' || !Number.isFinite(Date.parse(item.ts)) || typeof item.type !== 'string' || item.type.length > 128 ||
+        !isRecord(item.summary) || (item.actor !== undefined && typeof item.actor !== 'string')) {
+      throw new ApiClientError('invalid-response', 'The task timeline endpoint returned an invalid event.')
+    }
+    const summary: Record<string, string | number | boolean | null> = Object.create(null)
+    for (const [key, field] of Object.entries(item.summary)) {
+      if (key.length > 64 || !(field === null || typeof field === 'string' || typeof field === 'number' && Number.isFinite(field) || typeof field === 'boolean')) {
+        throw new ApiClientError('invalid-response', 'The task timeline endpoint returned an invalid summary.')
+      }
+      summary[key] = field
+    }
+    return { seq: item.seq, ts: item.ts, type: item.type, ...(typeof item.actor === 'string' ? { actor: item.actor } : {}), summary }
+  })
+  return { items, ...(typeof value.data.nextAfterSeq === 'number' ? { nextAfterSeq: value.data.nextAfterSeq } : {}) }
+}
+
+function parseApprovalPage(value: unknown): ApprovalPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+    throw new ApiClientError('invalid-response', 'The approvals endpoint returned an invalid page.')
+  }
+  const items = value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(item.id) ||
+        typeof item.sessionId !== 'string' || typeof item.tool !== 'string' || typeof item.actionClass !== 'string' ||
+        typeof item.reason !== 'string' || item.reason.length > 2_000 || typeof item.requestedAt !== 'string' || !Number.isFinite(Date.parse(item.requestedAt)) ||
+        item.status !== 'pending' || typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)) ||
+        typeof item.version !== 'number' || !Number.isSafeInteger(item.version) || item.version < 1 ||
+        (item.actor !== undefined && typeof item.actor !== 'string') ||
+        (item.score !== undefined && (typeof item.score !== 'number' || !Number.isFinite(item.score) || item.score < 0 || item.score > 1))) {
+      throw new ApiClientError('invalid-response', 'The approvals endpoint returned an invalid approval.')
+    }
+    return item as unknown as ApprovalItem
+  })
+  return { items, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseApprovalHistoryPage(value: unknown): ApprovalHistoryPage {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
+    throw new ApiClientError('invalid-response', 'The approval history endpoint returned an invalid page.')
+  }
+  const items = value.data.items.map((item) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(item.id) ||
+        typeof item.sessionId !== 'string' || typeof item.tool !== 'string' || typeof item.actionClass !== 'string' ||
+        typeof item.reason !== 'string' || typeof item.requestedAt !== 'string' || !Number.isFinite(Date.parse(item.requestedAt)) ||
+        !['approved', 'denied', 'expired'].includes(String(item.status)) ||
+        typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)) ||
+        typeof item.version !== 'number' || !Number.isSafeInteger(item.version) || item.version < 1) {
+      throw new ApiClientError('invalid-response', 'The approval history endpoint returned an invalid record.')
+    }
+    let decision: ApprovalHistoryItem['decision']
+    if (item.decision !== undefined) {
+      if (!isRecord(item.decision) || typeof item.decision.approve !== 'boolean' || typeof item.decision.by !== 'string' ||
+          typeof item.decision.decidedAt !== 'string' || !Number.isFinite(Date.parse(item.decision.decidedAt)) ||
+          (item.decision.note !== undefined && typeof item.decision.note !== 'string')) {
+        throw new ApiClientError('invalid-response', 'The approval history decision is invalid.')
+      }
+      decision = item.decision as ApprovalHistoryItem['decision']
+    }
+    return { id: item.id, sessionId: item.sessionId, tool: item.tool, actionClass: item.actionClass, reason: item.reason,
+      requestedAt: item.requestedAt, status: item.status as ApprovalHistoryItem['status'], expiresAt: item.expiresAt,
+      version: item.version, ...(decision ? { decision } : {}) }
+  })
+  return { items, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
 }
 
 type Fetcher = typeof fetch
@@ -339,6 +661,13 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const params = new URLSearchParams()
       if (options.limit !== undefined) params.set('limit', String(options.limit))
       if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      if (options.order !== undefined) params.set('order', options.order)
+      if (options.sessionId !== undefined) params.set('sessionId', options.sessionId)
+      if (options.agentId !== undefined) params.set('agentId', options.agentId)
+      if (options.task !== undefined) params.set('task', options.task)
+      if (options.outcome !== undefined) params.set('outcome', options.outcome)
+      if (options.from !== undefined) params.set('from', options.from)
+      if (options.to !== undefined) params.set('to', options.to)
       const encoded = params.toString()
       const suffix = encoded ? `?${encoded}` : ''
       const value = await request(`/api/v1/memory/episodes${suffix}`)
@@ -380,6 +709,111 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         }
       }
       return data as unknown as MemoryCompactionSnapshot
+    },
+    async getEvaluationReadiness() {
+      return parseEvaluationReadiness(await request('/api/v1/evaluation/readiness'))
+    },
+    async getWorkspaces() {
+      return parseWorkspaceList(await request('/api/v1/workspaces'))
+    },
+    async getWorkspace(workspaceId) {
+      const params = new URLSearchParams({ workspaceId })
+      const value = await request(`/api/v1/workspaces/detail?${params.toString()}`)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The workspace detail endpoint returned an invalid response.')
+      return parseWorkspaceSession(value.data.session)
+    },
+    async getWorkspaceSnapshots(workspaceId) {
+      const params = new URLSearchParams({ workspaceId, limit: '20' })
+      return parseWorkspaceSnapshots(await request(`/api/v1/workspaces/snapshots?${params.toString()}`))
+    },
+    async getCurrentProject() {
+      return parseCurrentProject(await request('/api/v1/projects/current'))
+    },
+    async listProjectFiles(path) {
+      const params = new URLSearchParams()
+      if (path !== undefined) params.set('path', path)
+      const encoded = params.toString()
+      return parseProjectContent(await request(`/api/v1/projects/files${encoded ? `?${encoded}` : ''}`))
+    },
+    async searchProject(query, path, k = 8) {
+      const params = new URLSearchParams({ query, k: String(k) })
+      if (path !== undefined) params.set('path', path)
+      return parseProjectSearch(await request(`/api/v1/projects/search?${params.toString()}`))
+    },
+    async getSessions(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      const encoded = params.toString()
+      return parseSessionPage(await request(`/api/v1/sessions${encoded ? `?${encoded}` : ''}`))
+    },
+    async getSession(sessionId) {
+      const params = new URLSearchParams({ sessionId })
+      const value = await request(`/api/v1/sessions/detail?${params.toString()}`)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The session detail endpoint returned an invalid response.')
+      return parseIndexedSession(value.data.session)
+    },
+    async getSessionEvents(sessionId, options = {}) {
+      const params = new URLSearchParams({ sessionId })
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.afterSeq !== undefined) params.set('afterSeq', String(options.afterSeq))
+      return parseSessionEventPage(await request(`/api/v1/sessions/events?${params.toString()}`))
+    },
+    async resumeSession(sessionId) {
+      return parseSessionForkResult(await this.postJson('/api/v1/sessions/resume', { sessionId }))
+    },
+    async forkSession(sessionId, atSeq) {
+      return parseSessionForkResult(await this.postJson('/api/v1/sessions/fork', { sessionId, atSeq }))
+    },
+    async getTasks(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      const encoded = params.toString()
+      const suffix = encoded ? `?${encoded}` : ''
+      return parseTaskPage(await request(`/api/v1/tasks${suffix}`))
+    },
+    async getTask(id) {
+      const params = new URLSearchParams({ id })
+      const value = await request(`/api/v1/tasks/detail?${params.toString()}`)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task detail endpoint returned an invalid response.')
+      return parseTask(value.data.task)
+    },
+    async getTaskEvents(id, options = {}) {
+      const params = new URLSearchParams({ taskId: id })
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.afterSeq !== undefined) params.set('afterSeq', String(options.afterSeq))
+      return parseTaskTimelinePage(await request(`/api/v1/tasks/events?${params.toString()}`))
+    },
+    async createTask(body) {
+      const value = await this.postJson('/api/v1/tasks/create', body)
+      if (!isRecord(value) || !isRecord(value.data) || typeof value.data.created !== 'boolean') throw new ApiClientError('invalid-response', 'The task creation endpoint returned an invalid response.')
+      return { task: parseTask(value.data.task), created: value.data.created }
+    },
+    async cancelTask(body) {
+      const value = await this.postJson('/api/v1/tasks/cancel', body)
+      if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task cancellation endpoint returned an invalid response.')
+      return parseTask(value.data.task)
+    },
+    async getApprovals(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      const encoded = params.toString()
+      const suffix = encoded ? `?${encoded}` : ''
+      return parseApprovalPage(await request(`/api/v1/approvals${suffix}`))
+    },
+    async getApprovalHistory(options = {}) {
+      const params = new URLSearchParams()
+      if (options.limit !== undefined) params.set('limit', String(options.limit))
+      if (options.cursor !== undefined) params.set('cursor', options.cursor)
+      if (options.status !== undefined) params.set('status', options.status)
+      const encoded = params.toString()
+      const suffix = encoded ? `?${encoded}` : ''
+      return parseApprovalHistoryPage(await request(`/api/v1/approvals/history${suffix}`))
+    },
+    async resolveApproval(body) {
+      await this.postJson('/api/v1/approvals/resolve', body)
     },
     async getProviderSetup() {
       const value = await request('/api/v1/provider-setup')

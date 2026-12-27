@@ -1,9 +1,11 @@
 import { constants as fsConstants } from 'node:fs'
 import { lstat, mkdir, open, readdir } from 'node:fs/promises'
 import { withFileLock } from '../../util/filelock.js'
-import { assertNoSymlinkParents, readTextLinesNoFollow } from '../../util/secure-file.js'
+import { assertNoSymlinkParents, DEFAULT_MAX_TEXT_LINE_BYTES, readTextLinesNoFollow } from '../../util/secure-file.js'
 import { join } from 'node:path'
 import type { SessionEvent, SessionStore } from './types.js'
+
+interface SessionAppendMetadata { readonly byteOffset: number; readonly nextByteOffset: number }
 
 const ID_RE = /^[A-Za-z0-9._-]+$/
 
@@ -32,6 +34,11 @@ export class MemoryStore implements SessionStore {
   }
   async readRange(sessionId: string, fromSeq: number, toSeq: number) {
     return structuredClone((this.sessions.get(sessionId) ?? []).filter((event) => event.seq >= fromSeq && event.seq <= toSeq))
+  }
+
+  async peekLastSeq(sessionId: string) {
+    const events = this.sessions.get(sessionId) ?? []
+    return events.length ? events[events.length - 1]!.seq : 0
   }
 
   async list() {
@@ -138,6 +145,40 @@ export class JsonlStore implements SessionStore {
     }
   }
 
+  async peekLastSeq(sessionId: string): Promise<number> {
+    let fh
+    try {
+      fh = await this.openRegular(sessionId, fsConstants.O_RDONLY)
+    } catch (error: any) {
+      if (error?.code === 'ENOENT') throw new Error(`session log ${sessionId}: source file is missing`)
+      throw error
+    }
+    try {
+      const size = (await fh.stat()).size
+      if (size === 0) return 0
+      const length = Math.min(size, DEFAULT_MAX_TEXT_LINE_BYTES + 1)
+      const buffer = Buffer.alloc(length)
+      const { bytesRead } = await fh.read(buffer, 0, length, size - length)
+      if (bytesRead !== length) throw new Error('session log changed while reading its bounded tail')
+      const text = buffer.toString('utf8')
+      const lines = text.split('\n')
+      if (length < size) lines.shift()
+      for (let index = lines.length - 1; index >= 0; index--) {
+        const line = lines[index]!.trim()
+        if (!line) continue
+        try {
+          const event = JSON.parse(line) as { seq?: unknown }
+          if (typeof event.seq === 'number' && Number.isSafeInteger(event.seq) && event.seq >= 0) return event.seq
+        } catch {
+          if (index !== lines.length - 1) throw new Error('session log contains corruption in its bounded tail')
+        }
+      }
+      throw new Error('session log has no valid event in its bounded tail window')
+    } finally {
+      await fh.close()
+    }
+  }
+
   async lastSeq(sessionId: string): Promise<number> {
     const cached = this.tailCursors.get(sessionId)
     if (cached && await this.cursorMatches(sessionId, cached)) {
@@ -224,7 +265,7 @@ export class JsonlStore implements SessionStore {
     }
   }
 
-  async append(event: SessionEvent) {
+  async append(event: SessionEvent): Promise<SessionAppendMetadata> {
     const file = this.file(event.sessionId)
     const cached = this.tailCursors.get(event.sessionId)
     const cacheValid = cached ? await this.cursorMatches(event.sessionId, cached) : false
@@ -232,16 +273,21 @@ export class JsonlStore implements SessionStore {
     await mkdir(this.dir, { recursive: true })
     await assertNoSymlinkParents(file)
     const fh = await this.openRegular(event.sessionId, fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT, 0o600)
+    let byteOffset = 0
+    let nextByteOffset = 0
     try {
+      byteOffset = (await fh.stat()).size
       await fh.appendFile(JSON.stringify(event) + '\n', 'utf8')
+      nextByteOffset = (await fh.stat()).size
     } finally {
       await fh.close()
     }
     if (cacheValid) await this.rememberTail(event.sessionId, event.seq)
     else this.tailCursors.delete(event.sessionId)
+    return { byteOffset, nextByteOffset }
   }
 
-  async readRange(sessionId: string, fromSeq: number, toSeq: number): Promise<SessionEvent[]> {
+  async readRange(sessionId: string, fromSeq: number, toSeq: number, byteOffset?: number, maxBytes?: number): Promise<SessionEvent[]> {
     if (!Number.isSafeInteger(fromSeq) || !Number.isSafeInteger(toSeq) || fromSeq < 1 || toSeq < fromSeq) {
       throw new Error(`session log ${sessionId}: invalid sequence range ${fromSeq}..${toSeq}`)
     }
@@ -249,7 +295,7 @@ export class JsonlStore implements SessionStore {
     let pending: { line: string; lineNumber: number } | undefined
     let lineNumber = 0
     try {
-      for await (const item of readTextLinesNoFollow(this.file(sessionId))) {
+      for await (const item of readTextLinesNoFollow(this.file(sessionId), { ...(byteOffset === undefined ? {} : { startOffset: byteOffset }), ...(maxBytes === undefined ? {} : { maxBytes }) })) {
         lineNumber++
         if (!item.line.trim()) continue
         if (pending) {

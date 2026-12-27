@@ -342,6 +342,7 @@ export class Budgets {
 
 /* ---------------------------------------------------------------- shared SQLite reservations */
 
+/** Canonical project-local SQLite schema ledger. The historical export name is retained for existing app-core stores. */
 export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
   version: 1,
   id: 'budget-reservations',
@@ -571,7 +572,108 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       updated_at INTEGER NOT NULL
     );
   `,
-}]
+  },
+  {
+    version: 9,
+    id: 'durable-ui-tasks',
+    sql: `
+      CREATE TABLE ui_tasks (
+        task_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('queued','running','cancel_requested','completed','failed','cancelled','interrupted')),
+        prompt TEXT NOT NULL,
+        provider TEXT,
+        model TEXT,
+        result TEXT,
+        error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        version INTEGER NOT NULL CHECK (version > 0),
+        UNIQUE (project_id, idempotency_key)
+      );
+      CREATE INDEX ui_tasks_project_created ON ui_tasks (project_id, created_at DESC, task_id DESC);
+      CREATE INDEX ui_tasks_active ON ui_tasks (project_id, status, updated_at);
+      CREATE UNIQUE INDEX ui_tasks_project_session ON ui_tasks (project_id, session_id);
+    `,
+  },
+  {
+    version: 10,
+    id: 'durable-policy-approval-inbox',
+    sql: `
+      CREATE TABLE policy_approvals (
+        approval_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','approved','denied','expired')),
+        expires_at INTEGER NOT NULL,
+        decision_json TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        version INTEGER NOT NULL CHECK (version > 0)
+      );
+      CREATE INDEX policy_approvals_inbox ON policy_approvals (project_id, owner_id, status, created_at DESC, approval_id DESC);
+      CREATE INDEX policy_approvals_expiry ON policy_approvals (status, expires_at);
+    `,
+  },
+  {
+    version: 11,
+    id: 'indexed-ui-task-timeline',
+    sql: `
+      CREATE TABLE ui_task_events (
+        project_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        seq INTEGER NOT NULL CHECK (seq > 0),
+        event_type TEXT NOT NULL,
+        actor TEXT,
+        summary_json TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, session_id, seq)
+      );
+      CREATE INDEX ui_task_events_task_seq ON ui_task_events (project_id, task_id, seq);
+    `,
+  },
+  {
+    version: 12,
+    id: 'indexed-ui-session-catalog',
+    sql: `
+      CREATE TABLE ui_sessions (
+        project_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_seq INTEGER NOT NULL CHECK (last_seq > 0),
+        event_count INTEGER NOT NULL CHECK (event_count > 0),
+        last_event_type TEXT NOT NULL,
+        PRIMARY KEY (project_id, session_id)
+      );
+      CREATE INDEX ui_sessions_recent ON ui_sessions (project_id, updated_at DESC, session_id DESC);
+      CREATE TABLE ui_session_events (
+        project_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        seq INTEGER NOT NULL CHECK (seq > 0),
+        event_type TEXT NOT NULL,
+        actor TEXT,
+        summary_json TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, session_id, seq)
+      );
+      CREATE INDEX ui_session_events_range ON ui_session_events (project_id, session_id, seq);
+    `,
+  },
+  {
+    version: 13,
+    id: 'session-event-byte-offset-checkpoints',
+    sql: `
+      ALTER TABLE ui_session_events ADD COLUMN next_byte_offset INTEGER;
+    `,
+  }
+]
 
 /**
  * Explicitly migrate the current legacy Budgets.statePath snapshot into a

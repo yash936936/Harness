@@ -1,0 +1,116 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SQLiteTaskStore, TaskConflictError } from '../src/server/task-store.js'
+import { BUDGET_RESERVATION_MIGRATIONS } from '../src/bundles/app-core/budgets.js'
+import { SQLiteDatabase } from '../src/util/sqlite.js'
+
+const dirs: string[] = []
+const temp = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'harness-ui-tasks-'))
+  dirs.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+function input(overrides: Partial<Parameters<SQLiteTaskStore['create']>[0]> = {}) {
+  return {
+    projectId: 'project-a',
+    sessionId: 'session-a',
+    idempotencyKey: 'request-one',
+    prompt: 'Inspect the application',
+    ...overrides,
+  }
+}
+
+describe('SQLite UI task store', () => {
+  it('extends the existing per-project SQLite migration ledger without a second database schema', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const legacy = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS.slice(0, 8))
+    await legacy.apply(await legacy.plan())
+    const tasks = new SQLiteTaskStore(path)
+    const created = await tasks.create(input())
+    expect(created.task.status).toBe('queued')
+    const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 13, targetVersion: 13, pending: [] })
+  })
+  it('creates once for an idempotency key and rejects changed payload reuse', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const request = input()
+    const first = await store.create(request)
+    const replay = await store.create({ ...request, sessionId: 'a-new-generated-session' })
+    expect(first.created).toBe(true)
+    expect(replay).toEqual({ task: first.task, created: false })
+    await expect(store.create({ ...request, prompt: 'Different request' })).rejects.toBeInstanceOf(TaskConflictError)
+  })
+
+  it('isolates tasks by project and returns bounded keyset pages', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'), { now: () => 1000 })
+    const a = await store.create(input({ idempotencyKey: 'a' }))
+    const b = await store.create(input({ idempotencyKey: 'b', sessionId: 'session-b' }))
+    await store.create(input({ projectId: 'project-b', idempotencyKey: 'other-project' }))
+    await expect(store.get('project-b', a.task.id)).resolves.toBeUndefined()
+    const page = await store.page('project-a', { limit: 1 })
+    expect(page.items).toHaveLength(1)
+    expect(page.nextCursor).toBeTruthy()
+    const next = await store.page('project-a', { limit: 1, cursor: page.nextCursor })
+    expect(next.items).toHaveLength(1)
+    expect(new Set([page.items[0]!.id, next.items[0]!.id])).toEqual(new Set([a.task.id, b.task.id]))
+    await expect(store.page('project-a', { limit: 51 })).rejects.toThrow(/limit/)
+    await expect(store.page('project-a', { cursor: 'not a cursor' })).rejects.toThrow(/cursor/)
+  })
+
+  it('stores redacted timeline summaries and pages them by session sequence', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { task } = await store.create(input())
+    const first = { sessionId: task.sessionId, seq: 1, ts: task.createdAt, type: 'plan.created', actor: 'orchestrator' }
+    await expect(store.appendTimelineEvent(task.projectId, first, { subtaskCount: 2 })).resolves.toBe(true)
+    await expect(store.appendTimelineEvent(task.projectId, first, { subtaskCount: 2 })).resolves.toBe(false)
+    await store.appendTimelineEvent(task.projectId, { ...first, seq: 2, type: 'tool.call' }, { name: 'write_file' })
+    await store.appendTimelineEvent(task.projectId, { ...first, seq: 3, type: 'task.completed' }, { taskId: task.id })
+    const page = await store.pageTimeline(task.projectId, task.id, { limit: 2 })
+    expect(page).toMatchObject({ items: [{ seq: 1, type: 'plan.created', summary: { subtaskCount: 2 } }, { seq: 2, type: 'tool.call' }], nextAfterSeq: 2 })
+    await expect(store.pageTimeline(task.projectId, task.id, { limit: 2, afterSeq: page.nextAfterSeq }))
+      .resolves.toMatchObject({ items: [{ seq: 3, type: 'task.completed' }] })
+    await expect(store.appendTimelineEvent(task.projectId, { ...first, seq: 4, type: 'task.failed' }, { error: 'no' })).resolves.toBe(false)
+  })
+
+  it('uses versioned compare-and-set transitions and refuses illegal terminal changes', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { task } = await store.create(input())
+    const running = await store.transition({ projectId: task.projectId, taskId: task.id, expectedVersion: 1, to: 'running' })
+    expect(running).toMatchObject({ status: 'running', version: 2 })
+    await expect(store.transition({ projectId: task.projectId, taskId: task.id, expectedVersion: 1, to: 'failed' }))
+      .rejects.toBeInstanceOf(TaskConflictError)
+    const complete = await store.transition({ projectId: task.projectId, taskId: task.id, expectedVersion: 2, to: 'completed', result: 'Finished' })
+    expect(complete).toMatchObject({ status: 'completed', result: 'Finished', version: 3 })
+    await expect(store.transition({ projectId: task.projectId, taskId: task.id, expectedVersion: 3, to: 'running' }))
+      .rejects.toBeInstanceOf(TaskConflictError)
+  })
+
+  it('cancels queued tasks immediately and requests cancellation for running tasks', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const queued = (await store.create(input())).task
+    await expect(store.requestCancel(queued.projectId, queued.id, queued.version)).resolves.toMatchObject({ status: 'cancelled', version: 2 })
+    const running = (await store.create(input({ idempotencyKey: 'request-two', sessionId: 'session-b' }))).task
+    await store.transition({ projectId: running.projectId, taskId: running.id, expectedVersion: running.version, to: 'running' })
+    await expect(store.requestCancel(running.projectId, running.id, 2)).resolves.toMatchObject({ status: 'cancel_requested', version: 3 })
+    await expect(store.requestCancel(running.projectId, running.id, 2)).rejects.toBeInstanceOf(TaskConflictError)
+  })
+
+  it('marks non-terminal work interrupted on restart instead of replaying side effects', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const first = new SQLiteTaskStore(path)
+    const queued = (await first.create(input())).task
+    const running = (await first.create(input({ idempotencyKey: 'request-two', sessionId: 'session-b' }))).task
+    await first.transition({ projectId: running.projectId, taskId: running.id, expectedVersion: running.version, to: 'running' })
+    const restarted = new SQLiteTaskStore(path)
+    await expect(restarted.recoverInterrupted('project-a')).resolves.toBe(2)
+    await expect(restarted.get('project-a', queued.id)).resolves.toMatchObject({ status: 'interrupted', version: 2 })
+    await expect(restarted.get('project-a', running.id)).resolves.toMatchObject({ status: 'interrupted', version: 3 })
+    await expect(restarted.recoverInterrupted('project-a')).resolves.toBe(0)
+  })
+})

@@ -17,8 +17,8 @@ async function boot(config: PolicyConfig = {}, o: { scope?: boolean } = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionLog, { memory: true })
   await ctx.plugin(ToolRegistry)
+  await ctx.plugin(EgressPolicy, { projectId: 't' })
   if (o.scope) {
-    await ctx.plugin(EgressPolicy, { projectId: 't' })
     await ctx.plugin(LLMService, {})
     ctx.llm.register('mock', new MockProvider(() => ({ text: 'ok', stopReason: 'end_turn' as const })), { default: true })
     await ctx.plugin(AgentLoop, {})
@@ -236,7 +236,7 @@ describe('evaluate: confidence scoring for real-fs-write (5.4)', () => {
     expect(d).toMatchObject({ verdict: 'hold', score: 0.2 })
     expect(d.reason).toMatch(/no-tests/)
     const ctx = new Context()
-    await ctx.plugin(SessionLog, { memory: true }); await ctx.plugin(ToolRegistry)
+    await ctx.plugin(SessionLog, { memory: true }); await ctx.plugin(ToolRegistry); await ctx.plugin(EgressPolicy, { projectId: 't' })
     await expect(ctx.plugin(PolicyGates, { confidenceThreshold: 2 })).rejects.toThrow(/between 0 and 1/)
     await expect(ctx.plugin(PolicyGates, { approvalTimeoutMs: 2_147_483_648 })).rejects.toThrow(/approvalTimeoutMs/)
   })

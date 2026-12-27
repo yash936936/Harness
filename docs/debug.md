@@ -2,16 +2,20 @@
 
 ---
 
-## DBG-192 — distinguish unknown capabilities from a disabled tool-activity route — 2026-12-26
+## DBG-191 — session-index recovery byte bounds and range-read fallback — 2026-12-27
 
-**Severity:** P3 UI truthfulness  
-**Status:** Corrected and verified by PR #230 CI run #51990619026.
+**Severity:** P1 bounded-work correctness / P2 data-integrity guard  
+**Status:** Corrected in PR #234 source; focused regression coverage added; current-head CI pending.
 
-Review found that the Tools page used optional chaining in a negative condition. When the capabilities request failed, an undefined capability snapshot was treated as `toolActivity: false`, incorrectly claiming that the active profile did not expose the route. Split the state handling: unavailable capabilities now produce an unavailable-status message; only an explicit false route flag reports that the route is not exposed. This keeps unavailable and disabled states distinct.
+A final source review of the Phase 6 session projection found three concrete issues in the new recovery path. First, `SessionLog.readRange()` fell back to `store.read()` when a store did not implement `readRange`, materializing the complete session history despite the bounded API contract. Second, the offset-based JSONL reader limited the number of returned events but did not cap bytes consumed in a batch. Third, a persisted byte offset was checked against file size but not verified as a newline record boundary, so a malformed/stale checkpoint could start inside a JSONL record.
 
-**Verification:** PR #230 head commit `0f770fa3a7cd7b2ce6ce1425b6ff8976523b0341`; CI run #51990619026 passed typecheck, UI build, lint, full tests on Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, secrets/dependencies, license inventory, architecture baseline, and `ci-pass`.
+The range-read fallback now fails closed when the store does not provide bounded reads. `readTextLinesNoFollow()` accepts a byte ceiling and stops before yielding a partial next record; session-index reconciliation caps each batch at 1,000 events and 4 MiB. Nonzero offsets must point immediately after a newline. The session append checkpoint metadata type remains internal and does not expand the public session-log export surface. The bounded tail cursor also fails closed when an indexed session's source file is missing; it does not report a missing source as an empty session.
 
-**Residual limits:** Browser and screen-reader acceptance remain pending by owner instruction. This is source-level state handling, not browser acceptance.
+Regression tests cover byte-limited whole-record paging, offset continuation, rejection of mid-record offsets, no unbounded `store.read()` fallback, and checkpoint-based reconciliation. Component docs now describe the supported contract and legacy projection boundary. A follow-up review found that using the number of events returned by one batch to infer source completion was incorrect when the 4 MiB ceiling stopped a batch early. Session detail and default fork now compare the indexed last sequence with `SessionLog.peekLastSeq()`, a read-only tail cursor capped at one maximum JSONL record plus its delimiter; this avoids the existing `resume()` recovery path, whose torn-tail repair validates the complete source file. A default fork is refused unless the indexed sequence exactly matches the source tail, including when the source file has been truncated behind the index. Regression tests cover incomplete source catch-up and prevent fork dispatch while the source tail is ahead.
+
+**Verification:** No local command or test was run under D-117. GitHub Actions run #52006542379 was cancelled after follow-up commits superseded its tested SHA. A fresh full CI run is required for the latest PR #234 head. The Vercel build-rate-limit status is not acceptance evidence.
+
+**Residual limits:** Pre-index JSONL sessions are not automatically cataloged. Existing index rows without byte checkpoints fail closed for catch-up. Browser, assistive-technology, responsive/visual, and live Vercel acceptance remain deferred by owner instruction. Workspace transfer and evaluation scoring remain blocked by their separate provider/provenance gates.
 
 ---
 
@@ -2549,3 +2553,78 @@ The first PR #233 typecheck found two compile errors in the new memory slice. In
 The same review also tightened the episodic response ceiling: API page size is now at most 40, text fields are clipped by UTF-8 byte count with control characters replaced, and the UI requests 25 items. This keeps the worst-case serialized response within the local API's 256 KiB default response limit more safely than the earlier 100-item/character-only cap.
 
 **Validation boundary:** The first typecheck failure is fixed in source and regression tests. No local commands were run. A fresh GitHub Actions run for the corrected head is pending; do not claim the correction passes until that run completes. Browser and Vercel acceptance remain pending.
+
+## DBG-191 — durable task, approval, and session UI integration — 2026-12-27
+
+**Severity:** P1 architecture and UI integration  
+**Status:** Implemented in source; final CI pending.
+
+Added SQLite task records with idempotent create, versioned lifecycle transitions, cancellation, interrupted recovery, one task per session, and bounded event timeline pages. Added durable approval snapshots, expiry, compare-and-set decisions, owner-scoped pending approvals with TTL expiry, inbox and terminal history. Task timeline and session indexes persist allowlisted metadata only; raw tool inputs, outputs, prompts and credentials are not copied into UI event tables.
+
+**Important migration correction:** the first design used a separate UI migration ledger. Review found that budget, rate-limit, workspace and snapshot stores share the same project SQLite file and would reject a database advanced by a second ledger. Replaced the duplicate ledger with migrations 9–12 in the canonical BUDGET_RESERVATION_MIGRATIONS sequence. All project state stores now use that same ordered migration list. Added legacy-v8 upgrade tests.
+
+## DBG-192 — task/approval UI CI type and generated-doc findings — 2026-12-27
+
+**Severity:** P1 CI correctness  
+**Status:** Corrections committed; latest full CI pending.
+
+Initial full CI run #51996088820 reported TypeScript narrowing issues in task refresh and approval history query parsing, an inconsistent empty approval-page return shape, a fetch-mock signature mismatch, and generated policy-gates component export drift. Corrected the task identity narrowing, omitted undefined query fields, made empty pages return a stable cursor shape, typed the fetch mock's optional RequestInit, and updated the generated policy-gates export list in source declaration order.
+
+Follow-up compile review found the session API DTO types had not been inserted because the expected anchor did not exist, and the session route/test attempted to access the private SessionLog.lastSeq method. Added the DTO declarations and switched the route to the public resume cursor. A missing session-index argument in one task-route test fixture was also corrected.
+
+## DBG-193 — indexed session and bounded fork implementation — 2026-12-27
+
+**Severity:** P1 data and resource bounds  
+**Status:** Implemented in source; final CI pending.
+
+Added project-scoped session/event metadata tables and keyset/range pagination. The listener writes safe summaries after SessionLog redaction. Resume creates a new forked session; fork uses readRange rather than materializing the complete transcript and rejects source prefixes over 4,999 source events (the fork-origin event also counts toward the 5,000 total). Existing JSONL sessions are not automatically backfilled into the index; the UI states that only indexed sessions appear.
+
+## DBG-194 — evaluation provenance gate — 2026-12-27
+
+**Severity:** P1 research integrity  
+**Status:** Readiness UI implemented; scorer access intentionally withheld.
+
+The evaluation page reads owner labels, verifies that each referenced session has a real log, and reports class counts and a local SHA-256 observation. It never invokes EvalRunner or exposes scores. The tracked label set remains below D-109 requirements, and the D-117 host-side label commit helper is disabled. Scoring remains blocked pending owner-run label/provenance completion.
+
+**Validation boundary:** No host development commands or local tests were run. GitHub Actions must pass on the final branch head. Browser, assistive-technology, responsive and Vercel acceptance remain pending. COMMAND_TOOL remains disabled.
+
+## DBG-195 — evaluation DTO narrowing and generated failure ledger — 2026-12-27
+
+**Severity:** P1 CI correctness  
+**Status:** Corrections committed; full CI pending on the latest head.
+
+Run #51999584227 found one TypeScript error in evaluation readiness parsing because a property narrowing was not retained inside an array callback. The parser now captures the narrowed data object before validating and mapping label records. The same run found the generated failure ledger stale after the event log was extended; FAILURE-LEDGER.md was regenerated from the repository's event summarizer. The event log now records both failures and their corrections. The next full CI run must verify both fixes.
+
+## DBG-196 — approval restart recovery must not invalidate another live process — 2026-12-27
+
+**Severity:** P1 concurrency safety  
+**Status:** Corrected in source; CI pending.
+
+Review found that startup-time denial of every approval owned by a different process could invalidate a still-active Harness UI process sharing the same project database. Removed that cross-process invalidation method and its startup call. Pending approval inbox reads remain owner-scoped, so a new process cannot act on an old process's waiter. The durable expiry sweep expires stale rows when their configured approval TTL elapses, after which they appear in terminal history. This avoids cross-process interference without allowing a new process to approve an orphaned waiter.
+
+## DBG-197 — project UI ownership and task worker shutdown — 2026-12-27
+
+**Severity:** P1 concurrency and lifecycle safety  
+**Status:** Implemented in source and regression tests; current-head CI pending.
+
+The local UI previously recovered every project task at startup and could tear down its session projection/profile while a task worker still ran. Added a project-scoped advisory UI-instance lock before recovery, using the existing cross-process file-lock primitive. This limits the browser UI to one active instance per project while leaving other Harness process types unchanged. Task intake now closes before API teardown; in-flight creation requests are drained, active task controllers are aborted, and tracked workers are awaited before the event listener and profile are disposed. The task mutation route has a shutdown intake guard and regression coverage. Approval ownership remains process-scoped; no startup sweep invalidates another live owner's pending decisions. Existing pending approvals continue to expire through their configured TTL, preserving DBG-196.
+
+**Validation boundary:** Source and tests are committed on PR #234. No host commands were run. GitHub Actions on the current PR head must pass before this finding is verified. Cross-process UI lock behavior still requires CI/system test evidence.
+
+## DBG-198 — bound the indexed session projection and use source sequence for fork limits — 2026-12-27
+
+**Severity:** P2 resource and pagination correctness  
+**Status:** Implemented in source and regression tests; current-head CI pending.
+
+The project SQLite session index previously retained every event and could grow with the full session log. Added retention limits of 1,000 indexed events per session, 20,000 events per project, and 5,000 session catalog rows per project. Empty session catalog rows are removed when global event retention removes their final indexed event. Event pages return the retained-history boundary; the JSONL log remains authoritative and is not deleted. Session detail reads the public SessionLog resume cursor for the actual source sequence so the 5,000-total-event fork control (including the origin event) does not rely on a partially populated index. Tests cover pruning metadata, persisted byte offsets, bounded recovery from a checkpoint, source catch-up state, and a source sequence that exceeds the current indexed prefix.
+
+**Validation boundary:** Focused tests are committed; no local test command was run. CI must verify SQLite behavior and cross-platform compatibility.
+
+## DBG-199 — preserve loaded pages and disclose response clipping — 2026-12-27
+
+**Severity:** P2 UI state and API integrity  
+**Status:** Implemented in source and regression tests; current-head CI pending.
+
+Background polling previously replaced loaded task/session timeline pages with page one and could discard older list/history pages. Polling now merges fresh first-page records with already loaded pages, preserves continuation cursors, and only polls timeline tails once older pages have been exhausted. A locally resolved approval is removed from the pending inbox. The local API sanitizer caps strings at 4,096 characters and arrays at 100 entries; task and project text DTOs now return explicit truncation flags, while evaluation readiness returns 100 label details plus complete aggregate counts and an explicit sample-truncated flag. Memory explorer filters now cover the supported session, agent, task, outcome, and date dimensions.
+
+**Validation boundary:** Added API/client and route regression coverage for task/project clipping, evaluation label sample bounds, and memory filter serialization. Browser interaction and accessibility acceptance remain deferred. Full CI is pending.
