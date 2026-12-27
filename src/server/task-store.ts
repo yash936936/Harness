@@ -202,7 +202,7 @@ export class SQLiteTaskStore {
       return { task: toTask(row), created: true }
       })
     } catch (error) {
-      if (error instanceof Error && /UNIQUE constraint failed: ui_tasks\\.project_id, ui_tasks\\.session_id/.test(error.message)) {
+      if (error instanceof Error && /UNIQUE constraint failed: ui_tasks\.project_id, ui_tasks\.session_id/.test(error.message)) {
         throw new TaskConflictError('task store: session is already assigned to a task')
       }
       throw error
