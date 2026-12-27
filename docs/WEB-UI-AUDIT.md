@@ -213,3 +213,19 @@ Task, approval, timeline, and session-index tables are migrations 9–12 in the 
 
 **Remaining implementation/acceptance boundaries:** existing JSONL sessions are not automatically backfilled into the new session catalog; semantic memory search is unavailable without embeddings; workspace transfer/restore/conflict-safe apply remain blocked on provider acceptance; evaluation scoring remains blocked by D-109/D-117; browser, keyboard, screen-reader, responsive, and Vercel acceptance have not been run. COMMAND_TOOL remains disabled.
 
+
+
+## 2026-12-28 source security and UI follow-up audit
+
+The original 2026-12-25 findings above are historical and superseded by the implementation updates below. Source review of `src/server/local-api.ts`, `src/server/start-ui.ts`, task/approval/project/provider routes, `app/web/main.ts`, `app/web/style.css`, `app/web/index.html`, and focused tests found:
+
+- Loopback binding, exact Host validation, fetch-site checks, same-origin mutation checks, process-local mutation token, no CORS, bounded concurrency/rate/body/query/static-asset/response handling, stable errors, route validation, and response sanitization/redaction are implemented.
+- Security headers include CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cache-Control no-store, and Cross-Origin-Resource-Policy. The local server uses HTTP on loopback by design; it is not a public HTTPS service.
+- Read APIs are loopback-scoped and may omit Origin; they do not have account authentication. The product is explicitly single-user local. The per-process token protects mutations, not tenant identity. Do not claim full user authentication, multi-tenant RLS, or hosted security.
+- Task and approval stores use parameterized SQLite operations with server-bound project/owner scope. Frontend-supplied project/owner identity is not the authority. Project retrieval uses fixed registered read-only tools and validates path/query bounds.
+- Browser-side provider credentials are transient request inputs only; they are not written to localStorage/sessionStorage or returned by the API. Provider egress is HTTPS-host-allowlisted and consent-gated. Sandbox egress is a separate blocked capability.
+- No public user-upload, registration, password, payment, webhook, waitlist, or contact-form endpoints exist. MIME/upload validation, JWT secret rotation, password hashing/reset, MFA, CAPTCHA, payment integrity, webhook signatures, private cloud buckets, and public form spam controls are not applicable to this local control-room scope. Reassess before adding any such feature.
+- The UI uses a single sans family in its active stylesheet, removes decorative nav icons, has a focused live-runtime overview, route-specific titles, a description meta tag, favicon, custom not-found rendering, a collapsible mobile menu, keyboard focus styling, reduced-motion fallback, and workflow loading/error/empty/success states. Source tests assert these contracts.
+- No third-party analytics, cookies, tracking consent, fake reviews, marketing FAQs, waitlist, contact page, or payment thank-you page were added. These would add unrelated data collection or fake product surfaces to a local-first control room.
+
+Automated evidence: post-merge CI run #2477 passed on main commit `5ccf7233f598c893c085596db17b26990350d46f`. This is not browser acceptance. Broken links, mobile viewport overflow, direct refresh/back/forward, keyboard-only operation, focus restoration, screen-reader announcements, reduced-motion behavior, and real task/approval/session interactions remain to be checked in a browser. Vercel acceptance remains last.
