@@ -1098,10 +1098,8 @@ async function checkHealth(): Promise<void> {
 
   const capabilityCheck = api.getCapabilities().then((snapshot) => {
     capabilities = snapshot;
-  }).catch((error: unknown) => {
+  }).catch(() => {
     capabilities = undefined;
-      ? error.kind === 'http' ? `Capabilities endpoint returned HTTP ${error.status ?? 'error'}.` : error.message
-      : 'Active-profile capabilities are unavailable.';
   });
 
   const providerCheck = api.getProviders().then((snapshot) => { providers = snapshot.providers; }).catch(() => { providers = undefined; });
