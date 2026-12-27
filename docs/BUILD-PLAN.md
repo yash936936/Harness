@@ -11,7 +11,7 @@
 
 The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It records Phases 0–8, CI verification, capability blockers, and browser acceptance. Do not duplicate that ledger here.
 
-Current branch: `feat/ui-phase5-task-approval-api`, PR #234, stacked on draft PR #233 (memory) and draft PR #230 (secure API). Phases 5–8 are implemented in source: durable tasks/approvals and UI; indexed sessions with bounded byte-offset recovery; memory explorer; governed project retrieval; read-only workspace metadata; evaluation readiness; and read-only settings. Current-head full CI is required. Workspace transfer/restore/apply, semantic search without embeddings, evaluation scoring/run history, browser/accessibility acceptance, and live Vercel acceptance remain blocked or deferred as documented in the UI roadmap. Do not merge the follow-on ahead of its dependencies.
+Current branch: `main`, commit `5ccf7233f598c893c085596db17b26990350d46f`. PR #230, #233, #234, #225 and #226 are merged; superseded PRs #209, #213 and #219 are closed without merging. Post-merge main CI #2477 passed all required jobs on Ubuntu/Windows Node 20.19.0 and 22.12.0. Remaining UI work is browser/accessibility/responsive acceptance followed by live Vercel acceptance last. Workspace transfer/restore/apply, semantic search without embeddings, and evaluation scoring/run history remain blocked as documented in the UI roadmap.
 
 # Build plan
 
