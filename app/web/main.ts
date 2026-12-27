@@ -5,17 +5,17 @@ import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySn
 type HealthState = 'checking' | 'reachable' | 'offline' | 'http-error' | 'invalid-response';
 
 const nav = [
-  { id: 'overview', label: 'Overview', icon: '◫', path: '/' },
-  { id: 'setup', label: 'Setup', icon: '⚙', path: '/setup' },
-  { id: 'tasks', label: 'Tasks', icon: '⌘', path: '/tasks' },
-  { id: 'approvals', label: 'Approvals', icon: '◷', path: '/approvals' },
-  { id: 'projects', label: 'Projects', icon: '▤', path: '/projects' },
-  { id: 'sessions', label: 'Sessions', icon: '≋', path: '/sessions' },
-  { id: 'memory', label: 'Memory', icon: '◇', path: '/memory' },
-  { id: 'workspaces', label: 'Workspaces', icon: '▦', path: '/workspaces' },
-  { id: 'tools', label: 'Tools', icon: '⌁', path: '/tools' },
-  { id: 'evaluation', label: 'Evaluation', icon: '⌗', path: '/evaluation' },
-  { id: 'settings', label: 'Settings', icon: '⚑', path: '/settings' },
+  { id: 'overview', label: 'Overview', path: '/' },
+  { id: 'setup', label: 'Setup', path: '/setup' },
+  { id: 'tasks', label: 'Tasks', path: '/tasks' },
+  { id: 'approvals', label: 'Approvals', path: '/approvals' },
+  { id: 'projects', label: 'Projects', path: '/projects' },
+  { id: 'sessions', label: 'Sessions', path: '/sessions' },
+  { id: 'memory', label: 'Memory', path: '/memory' },
+  { id: 'workspaces', label: 'Workspaces', path: '/workspaces' },
+  { id: 'tools', label: 'Tools', path: '/tools' },
+  { id: 'evaluation', label: 'Evaluation', path: '/evaluation' },
+  { id: 'settings', label: 'Settings', path: '/settings' },
 ] as const;
 
 const descriptions: Record<string, string> = {
@@ -1002,13 +1002,9 @@ function render(): void {
     <div class="shell">
       <aside class="sidebar">
         <a class="brand" href="/" data-route="overview"><span class="brand-mark">H</span><span>Harness<small>LOCAL AGENT PLATFORM</small></span></a>
-        <nav aria-label="Main navigation">
-          <p class="nav-caption">BUILD</p>
-          ${nav.slice(0, 5).map((item) => navLink(item)).join('')}
-          <p class="nav-caption">OBSERVE</p>
-          ${nav.slice(5, 10).map((item) => navLink(item)).join('')}
-          <p class="nav-caption">CONFIGURE</p>
-          ${nav.slice(10).map((item) => navLink(item)).join('')}
+        <button class="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false">Menu</button>
+        <nav id="main-navigation" aria-label="Main navigation">
+          ${nav.map((item) => navLink(item)).join('')}
         </nav>
         <div class="sidebar-bottom"><div class="runtime-card"><span class="runtime-indicator ${health}"></span><div><strong>Local runtime</strong><small>${statusLabel()}</small></div></div></div>
       </aside>
@@ -1019,6 +1015,15 @@ function render(): void {
         <footer><span>Harness · local-first agent runtime</span><span>Governed task and approval controls</span></footer>
       </main>
     </div>`;
+  const mobileNavToggle = app!.querySelector<HTMLButtonElement>('.mobile-nav-toggle')
+  const mobileNavigation = app!.querySelector<HTMLElement>('#main-navigation')
+  mobileNavToggle?.addEventListener('click', () => {
+    const expanded = mobileNavToggle.getAttribute('aria-expanded') === 'true'
+    mobileNavToggle.setAttribute('aria-expanded', String(!expanded))
+    if (mobileNavigation) mobileNavigation.hidden = expanded
+  })
+  if (mobileNavigation) mobileNavigation.hidden = window.matchMedia('(max-width: 720px)').matches
+
   app!.querySelectorAll<HTMLElement>('[data-route]').forEach((element) => {
     element.addEventListener('click', (event) => {
       if (event instanceof MouseEvent && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) return;
@@ -1067,7 +1072,7 @@ function render(): void {
 
 function navLink(item: typeof nav[number]): string {
   const active = current === item.id;
-  return `<a class="nav-link ${active ? 'active' : ''}" href="${item.path}" data-route="${item.id}"${active ? ' aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">${item.icon}</span><span>${item.label}</span></a>`;
+  return `<a class="nav-link ${active ? 'active' : ''}" href="${item.path}" data-route="${item.id}"${active ? ' aria-current="page"' : ''}>${item.label}</a>`;
 }
 
 async function checkHealth(): Promise<void> {
