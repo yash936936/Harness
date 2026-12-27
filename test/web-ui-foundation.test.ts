@@ -48,6 +48,12 @@ describe('web UI accessibility and responsive contracts', () => {
     expect(main).not.toContain('service-grid');
     expect(main).not.toContain('service-icon');
   });
+  it('shows local security boundaries without claiming hosted account controls', () => {
+    expect(main).toContain('Local server protections');
+    expect(main).toContain('Same-origin checks and per-process token on mutations');
+    expect(main).toContain('not account authentication or tenant isolation');
+    expect(main).toContain('multi-tenant row-level security');
+  });
   it('keeps visible keyboard focus and reduced-motion support', () => {
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
