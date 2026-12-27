@@ -75,7 +75,7 @@ const LOOPBACK_HOST = '127.0.0.1'
 /**
  * A deliberately small, same-origin API server. It binds only to IPv4 loopback,
  * has no CORS support, rejects unexpected Host/Origin values, and requires a
- * process-local token for every mutation route.
+ * process-local token for every API route except the same-origin bootstrap endpoint.
  *
  * Route handlers must still enforce their domain service's authorization and
  * policy. This transport layer never creates replacement service instances.
@@ -196,6 +196,7 @@ export class LocalApiServer {
 
     if (method === 'GET') {
       this.assertOptionalSameOrigin(request, port)
+      if (url.pathname !== '/api/v1/session' && url.pathname.startsWith('/api/')) this.assertSessionToken(request)
       if (url.pathname === '/api/v1/health') {
         if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
         this.sendJson(response, 200, { status: 'ok', apiVersion: 1 })
@@ -228,7 +229,7 @@ export class LocalApiServer {
 
     if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
     this.assertSameOrigin(request, port)
-    this.assertMutationToken(request)
+    this.assertSessionToken(request)
     const route = this.options.mutationRoutes?.[url.pathname]
     if (!route) throw new ApiError(404, 'not_found', 'route not found')
     const body = await this.readJsonBody(request)
@@ -278,7 +279,7 @@ export class LocalApiServer {
     }
   }
 
-  private assertMutationToken(request: IncomingMessage): void {
+  private assertSessionToken(request: IncomingMessage): void {
     const supplied = request.headers['x-harness-session']
     if (typeof supplied !== 'string') throw new ApiError(403, 'forbidden', 'mutation session token required')
     const actual = Buffer.from(supplied, 'base64url')
