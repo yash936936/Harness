@@ -1,14 +1,19 @@
-## 2026-12-27 Harness UI Phases 5–8 implementation continuation
+## 2026-12-28 Harness UI merge and verification status
 
-- Active branch/PR: `feat/ui-phase5-task-approval-api`, PR #234, stacked on PR #233 (memory) and PR #230 (secure local API). PR #230 and #233 remain drafts and all three PRs remain unmerged.
-- Phase 5 source implementation: durable project-scoped task store, idempotent creation, versioned lifecycle and race-safe cancellation, interrupted recovery, bounded timeline, policy-owned persistent approvals, expiry/CAS/audit, and task/approval screens.
-- Phase 6 source implementation: indexed session catalog, bounded event pages, detail and fork/continue, filtered memory explorer and provenance. Session recovery now uses persisted JSONL byte offsets, newline-boundary validation, and a 1,000-event/4 MiB per-batch ceiling. Unsupported stores and legacy rows without checkpoints fail closed; no full-history fallback is allowed. Existing JSONL sessions are not automatically cataloged.
-- Phase 7 source implementation: governed project metadata, bounded file listing and code search, read-only workspace lifecycle/lease/fencing/snapshot metadata. Transfer, restore, conflict resolution and atomic apply remain blocked on accepted provider capabilities and owner-run evidence.
-- Phase 8 source implementation: evaluation readiness and read-only settings. Scoring remains blocked by D-109/D-117; durable evaluation run history is unavailable in the active EvalRunner profile. Semantic memory search remains unavailable without configured embeddings.
-- Review corrections and documentation updates include strict bounded session recovery, fail-closed range reads, accurate UI roadmap phase statuses, local API/session-log component limits, and current state records.
-- CI run #52006542379 was cancelled when additional source/doc commits superseded its tested SHA. A fresh full CI pass is required on the latest PR head. The Vercel check reports a build-rate-limit failure; it is not live acceptance. Browser, keyboard, screen-reader, responsive/visual, and live Vercel acceptance remain deferred per owner instruction. No host commands or local tests were run.
+Main commit: `5ccf7233f598c893c085596db17b26990350d46f`. Post-merge GitHub Actions run #2477 passed: Ubuntu and Windows on Node 20.19.0 and 22.12.0, architecture performance baseline, docs/component drift, dependency/security checks, license inventory, and ci-pass.
+
+Merged PRs: #230 (secure local API and provider setup), #233 (episodic memory), #234 (durable tasks, approvals, sessions and control-room UI), #225 (append-only event-history reconciliation), and #226 (memory performance/reindex profiling). Superseded PRs #209, #213, and #219 were closed without merging, following their own reconciliation notes. No open PRs remain.
+
+The UI implementation is source- and CI-verified. Browser behavior, keyboard/screen-reader accessibility, responsive visual acceptance, multi-tab/restart workflows, and live Vercel acceptance have not yet been verified. Vercel acceptance remains last. Keep `COMMAND_TOOL` disabled; workspace transfer/restore/conflict-safe apply remain blocked by D-117/D-118 provider acceptance. Semantic memory search remains unavailable without embeddings/vector storage. Evaluation scoring/history remains unavailable under D-109 and the current EvalRunner API.
+
+Security boundary: Harness is a single-user local application. The server binds to IPv4 loopback, validates Host and fetch-site/origin boundaries, rejects CORS, requires a process token for mutations, rate/concurrency/body/query/response bounds requests, validates DTOs server-side, sanitizes/redacts responses, applies CSP/frame/nosniff/referrer/cache headers, and uses project/owner-scoped parameterized SQLite stores. Read routes are not account-authenticated; loopback/same-origin is not tenant isolation. Do not expose the server to a LAN or hosted users without a separate identity/authorization design. HTTPS/HSTS, MFA, password reset, CAPTCHA, payment security, signed webhooks, private cloud buckets, public waitlist/contact forms, and multi-tenant RLS are not applicable to the current local-only product boundary.
+
+UI source audit: simple sans-serif typography is enforced, decorative nav/status icons were removed, the overview is focused on the active runtime, unknown routes have a custom not-found view, route titles/meta description/favicon are present, responsive menu and reduced-motion styles exist, and success/error/loading/empty states are implemented for supported workflows. Source-level assertions and CI are not browser acceptance. Broken links, actual mobile overflow, keyboard/focus behavior, screen-reader announcements, image optimization/alt text, and interaction regressions remain pending real-browser verification. Analytics/cookie consent and marketing surfaces (FAQs, reviews, contact, waitlist, payment thank-you page) are intentionally not added to this local-first control room.
+
+The task's structured event-log append was not executed because the repository requires `scripts/events/log-event.mjs` and host command execution is prohibited by D-117; no event-log line was hand-written. Record the event through the approved remote execution workflow when available.
 
 ---
+
 
 ## 2026-12-26 Harness UI Phases 2 to 4 execution, current
 
