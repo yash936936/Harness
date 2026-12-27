@@ -125,7 +125,7 @@ describe('LocalApiServer', () => {
     expect(crossSite.statusCode).toBe(403)
   })
 
-  it('requires an exact same-origin browser request to reveal the process mutation token', async () => {
+  it('requires an exact same-origin browser request to reveal the process API token', async () => {
     const { origin } = await start()
     const denied = await fetch(`${origin}/api/v1/session`)
     expect(denied.status).toBe(403)
