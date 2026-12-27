@@ -258,3 +258,29 @@ footer span:last-child { color: var(--harness-color-ink-faint); }
 .memory-filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 @media (max-width: 640px) { .memory-filter-grid { grid-template-columns: minmax(0, 1fr); } .memory-filter-actions { grid-column: 1; } }
 
+
+/* Minimal single-family type and bounded mobile navigation. */
+:root, body, button, input, select, textarea { font-family: var(--font-sans); }
+:root { --font-serif: var(--font-sans); --harness-font-display-serif: var(--font-sans); --harness-font-statement-serif: var(--font-sans); --harness-font-lead-serif: var(--font-sans); --harness-font-body-serif: var(--font-sans); }
+.statement-copy, .hero-description { font-family: var(--font-sans); }
+.statement-copy { font-weight: 600; letter-spacing: -1.65px; }
+.hero-description { font-size: 14px; line-height: 1.6; }
+.nav-link { gap: 0; border-radius: 7px; transition: none; }
+.mobile-nav-toggle { display: none; min-height: 36px; padding: 7px 12px; border: 1px solid var(--harness-color-hairline-strong); border-radius: 7px; background: transparent; color: var(--harness-color-ink); font: 600 12px var(--font-sans); cursor: pointer; }
+html, body { max-width: 100%; overflow-x: hidden; }
+img, video, canvas, svg { max-width: 100%; }
+.content, .main, .panel, .task-layout, .task-create, .task-list, .task-detail { min-width: 0; }
+@media (max-width: 720px) {
+  .sidebar { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
+  .brand { padding: 0 5px; }
+  .mobile-nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
+  .sidebar nav { display: flex; grid-column: 1 / -1; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 0 2px; overflow: visible; }
+  .sidebar nav[hidden] { display: none; }
+  .nav-link { min-height: 40px; width: 100%; padding: 0 12px; }
+  .metric-grid { grid-template-columns: minmax(0, 1fr); }
+  .metric, .metric + .metric, .metric:nth-child(3), .metric:nth-child(4) { padding: 14px 0; border-left: 0; border-top: 1px solid var(--harness-color-hairline); }
+  .metric:first-child { border-top: 0; }
+  .content { width: 100%; }
+  .data-table { min-width: 560px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
