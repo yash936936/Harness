@@ -2,6 +2,19 @@
 
 ---
 
+## DBG-191 — distinguish unknown capabilities from a disabled tool-activity route — 2026-12-26
+
+**Severity:** P3 UI truthfulness  
+**Status:** Corrected and verified by PR #230 CI run #51990619026.
+
+Review found that the Tools page used optional chaining in a negative condition. When the capabilities request failed, an undefined capability snapshot was treated as `toolActivity: false`, incorrectly claiming that the active profile did not expose the route. Split the state handling: unavailable capabilities now produce an unavailable-status message; only an explicit false route flag reports that the route is not exposed. This keeps unavailable and disabled states distinct.
+
+**Verification:** PR #230 head commit `0f770fa3a7cd7b2ce6ce1425b6ff8976523b0341`; CI run #51990619026 passed typecheck, UI build, lint, full tests on Ubuntu/Windows Node 20.19.0 and 22.12.0, docs/component drift, secrets/dependencies, license inventory, architecture baseline, and `ci-pass`.
+
+**Residual limits:** Browser and screen-reader acceptance remain pending by owner instruction. This is source-level state handling, not browser acceptance.
+
+---
+
 ## DBG-190 — bounded metadata-only tool activity feed — 2026-12-26
 
 **Severity:** P2 runtime visibility  
