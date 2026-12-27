@@ -6,11 +6,11 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
   headers: { 'content-type': 'application/json; charset=utf-8' },
 })
 
-function createTestApiClient(fetcher: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+function createTestApiClient(fetcher: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>, timeoutMs = 5_000) {
   return createApiClient(async (input, init) => {
     if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
     return fetcher(input, init)
-  })
+  }, timeoutMs)
 }
 
 describe('web API client', () => {
