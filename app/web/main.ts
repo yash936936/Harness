@@ -1004,7 +1004,7 @@ function render(): void {
       <aside class="sidebar">
         <a class="brand" href="/" data-route="overview"><span class="brand-mark">H</span><span>Harness<small>LOCAL AGENT PLATFORM</small></span></a>
         <button class="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false">Menu</button>
-        <nav id="main-navigation" aria-label="Main navigation">
+        <nav id="main-navigation" data-open="false" aria-label="Main navigation">
           ${nav.map((item) => navLink(item)).join('')}
         </nav>
         <div class="sidebar-bottom"><div class="runtime-card"><span class="runtime-indicator ${health}"></span><div><strong>Local runtime</strong><small>${statusLabel()}</small></div></div></div>
@@ -1021,9 +1021,8 @@ function render(): void {
   mobileNavToggle?.addEventListener('click', () => {
     const expanded = mobileNavToggle.getAttribute('aria-expanded') === 'true'
     mobileNavToggle.setAttribute('aria-expanded', String(!expanded))
-    if (mobileNavigation) mobileNavigation.hidden = expanded
+    if (mobileNavigation) mobileNavigation.dataset.open = String(!expanded)
   })
-  if (mobileNavigation) mobileNavigation.hidden = window.matchMedia('(max-width: 720px)').matches
 
   app!.querySelectorAll<HTMLElement>('[data-route]').forEach((element) => {
     element.addEventListener('click', (event) => {
