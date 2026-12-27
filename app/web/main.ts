@@ -146,43 +146,30 @@ function statusLabel(): string {
 }
 
 function renderOverview(): string {
-  const items: Array<[string, string, string]> = [
-    ['Runtime endpoint', 'Confirms only that the local health endpoint responds.', 'health'],
-    ['Capabilities', capabilities ? `Active profile: ${capabilities.profile}.` : capabilityDetail, 'capabilities'],
-    ['Configured providers', providers ? (providers.length ? `Configured: ${providers.join(', ')}.` : 'No provider binding is configured.') : 'Provider bindings are unavailable.', 'providers'],
-    ['Tool catalog', tools ? `${tools.length} registered tools. Catalog only, no execution endpoint.` : 'Tool catalog is unavailable.', 'tools'],
-    ['Model egress', egress ? (egress.consented ? `Consent granted. Allowed hosts: ${egress.allowedHosts.join(', ') || 'none'}.` : 'No project model egress consent is recorded.') : 'Model egress status is unavailable.', 'egress'],
-    ['Budget usage', budgets ? (budgets.configured ? `Requests today: ${budgets.status!.requests.day.used}${budgets.status!.requests.day.hard === undefined ? '' : ` / ${budgets.status!.requests.day.hard}`}.` : 'No model budget gate is configured.') : 'Budget status is unavailable.', 'budgets'],
-    ['Diagnostics', doctor ? `Credential store: ${doctor.credentials.active}. ${doctor.rateLimit ? `Local limiter: ${doctor.rateLimit.requestsInWindow === undefined ? 'shared-window usage unavailable' : `${doctor.rateLimit.requestsInWindow}/${doctor.rateLimit.perMinute} requests in 60 seconds`}, ${doctor.rateLimit.inFlight}/${doctor.rateLimit.maxConcurrent} in flight, ${doctor.rateLimit.pending}/${doctor.rateLimit.maxPending} waiting${doctor.rateLimit.shared ? '; shared-store counts are not included' : ''}.` : 'No model rate limiter is configured.'}` : 'Doctor diagnostics are unavailable.', 'doctor'],
-    ['Tasks', capabilities?.routes.tasks ? 'Durable task creation, execution, and cancellation are available.' : 'Task API is not exposed.', 'tasks'],
-    ['Approvals', capabilities?.routes.approvals ? 'Policy-owned approval inbox and compare-and-set decisions are available.' : 'Approval API is not exposed.', 'approvals'],
-    ['Session history', capabilities?.routes.sessions ? 'Indexed session discovery, event pages, and bounded forks are available.' : 'Session history route is not exposed.', 'sessions'],
-    ['Project explorer', capabilities?.routes.projects ? 'Project metadata, bounded file catalog, and governed code search are available.' : 'Project retrieval is not exposed.', 'projects'],
-    ['Workspace metadata', capabilities?.routes.workspaces ? 'Read-only lifecycle, lease, fencing, and snapshot metadata are available.' : 'Workspace metadata is not exposed.', 'workspaces'],
-    ['Evaluation readiness', capabilities?.routes.evaluation ? 'Owner-label and session provenance checks are available; scoring stays disabled.' : 'Evaluation readiness is not exposed.', 'evaluation'],
-    ['Memory episodes', capabilities?.routes.memoryEpisodes ? 'Persisted episode pages and source references are available.' : 'Memory episode route is not exposed.', 'memoryEpisodes'],
-  ];
+  const apiStatus = health === 'reachable' ? 'Responding' : health === 'checking' ? 'Checking' : 'Unavailable'
+  const profile = capabilities?.profile ?? 'Not available'
+  const taskAction = capabilities?.routes.tasks
+    ? '<a class="button button-primary" href="/tasks" data-route="tasks">Open tasks</a>'
+    : '<span class="muted">Task API is not exposed by the active profile.</span>'
   return `
-    <section class="welcome hero-statement">
-      <div><p class="eyebrow">HARNESS / LOCAL AGENT PLATFORM</p><h2><span class="statement-lead">A governed workspace</span> <span class="statement-copy">for building with agents.</span></h2><p class="hero-description">A local view of the active Harness process. Inspect runtime status and integration boundaries without simulated service data.</p></div>
-      <span class="hero-index">01 <i>/</i> 14</span>
+    <section class="page-intro runtime-intro">
+      <p class="eyebrow">HARNESS / LOCAL RUNTIME</p>
+      <h2>Build with agents. Keep control.</h2>
+      <p class="muted">A local control surface for governed agent work. Tasks, approvals, project access, and provider consent stay inside the Harness process.</p>
     </section>
-    <section class="metric-grid">
-      <article class="metric"><span class="metric-label">Local API</span><strong>${health === 'reachable' ? 'Responding' : health === 'checking' ? 'Checking' : 'Unavailable'}</strong><small>${escapeHtml(healthDetail)}</small></article>
-      <article class="metric"><span class="metric-label">Tasks</span><strong>${capabilities?.routes.tasks ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.tasks ? 'Durable task records and governed execution' : 'Task API is not exposed'}</small></article>
-      <article class="metric"><span class="metric-label">Approvals</span><strong>${capabilities?.routes.approvals ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.approvals ? 'Durable policy snapshots and decisions' : 'Approval API is not exposed'}</small></article>
-      <article class="metric"><span class="metric-label">Sessions</span><strong>${capabilities?.routes.sessions ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.sessions ? 'Indexed event history and bounded forks' : 'Session catalog is not exposed'}</small></article>
-      <article class="metric"><span class="metric-label">Projects</span><strong>${capabilities?.routes.projects ? 'Connected' : 'Unavailable'}</strong><small>${capabilities?.routes.projects ? 'Governed read-only retrieval' : 'Project retrieval is not exposed'}</small></article>
-      <article class="metric"><span class="metric-label">Workspaces</span><strong>${capabilities?.routes.workspaces ? 'Read only' : 'Unavailable'}</strong><small>${capabilities?.routes.workspaces ? 'Lifecycle and snapshot metadata' : 'Workspace metadata is not exposed'}</small></article>
-    </section>
-    <section class="section-heading"><div><p class="eyebrow">01 / INTEGRATION STATUS</p><h3>Runtime surfaces</h3></div><span class="subtle">No simulated service data</span></section>
-    <section class="service-grid">
-      ${items.map(([name, detail, endpoint]) => {
-        const available = endpoint === 'health' ? health === 'reachable' : endpoint === 'capabilities' ? !!capabilities : !!capabilities?.routes[endpoint];
-        return `<article class="service-card"><div class="service-top"><span class="service-icon">◇</span><span class="service-state">${available ? 'Available' : 'Not exposed'}</span></div><h4>${name}</h4><p>${escapeHtml(detail)}</p><code>GET /api/v1/${endpoint === 'memoryEpisodes' ? 'memory/episodes' : endpoint}</code></article>`;
-      }).join('')}
-    </section>
-    <section class="notice"><span class="notice-mark">i</span><div><strong>Runtime and governance status</strong><p>Health confirms only that the local API responds. Provider inventory, tool summaries, model egress, budgets, project retrieval, workspace metadata, and evaluation readiness are read-only snapshots. Task submission, policy approvals, and bounded session continuation are available through governed workflows. Workspace transfer and restore remain unavailable pending provider acceptance. Memory exposes filtered episodic pages and process-local automatic-compaction status; semantic search is not configured. Evaluation scoring remains disabled pending owner provenance requirements.</p></div></section>`;
+    <section class="runtime-summary" aria-labelledby="runtime-heading">
+      <div class="runtime-summary-head">
+        <div><p class="eyebrow">ACTIVE RUNTIME</p><h3 id="runtime-heading">Harness</h3></div>
+        <span class="pill">${escapeHtml(apiStatus)}</span>
+      </div>
+      <p class="runtime-summary-detail">${escapeHtml(healthDetail)}</p>
+      <dl class="runtime-facts">
+        <div><dt>Profile</dt><dd>${escapeHtml(profile)}</dd></div>
+        <div><dt>Provider</dt><dd>${escapeHtml(providerSetup?.provider ?? 'Not configured')}</dd></div>
+        <div><dt>Task execution</dt><dd>${capabilities?.routes.tasks ? 'Available' : 'Not exposed'}</dd></div>
+      </dl>
+      <div class="runtime-actions">${taskAction}<a class="button button-secondary" href="/setup" data-route="setup">Provider setup</a></div>
+    </section>`
 }
 
 function renderUnavailable(id: string): string {
