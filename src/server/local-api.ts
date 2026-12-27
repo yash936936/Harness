@@ -196,6 +196,7 @@ export class LocalApiServer {
 
     if (method === 'GET') {
       this.assertOptionalSameOrigin(request, port)
+      if (url.pathname !== '/api/v1/session' && url.pathname.startsWith('/api/')) this.assertMutationToken(request)
       if (url.pathname === '/api/v1/health') {
         if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
         this.sendJson(response, 200, { status: 'ok', apiVersion: 1 })
