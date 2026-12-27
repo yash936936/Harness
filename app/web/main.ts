@@ -972,7 +972,7 @@ function renderSettings(): string {
     '<section class="panel settings-panel security-panel"><div class="section-heading"><div><p class="eyebrow">05 / SECURITY</p><h3>Local server protections</h3></div><span class="pill">Local only</span></div>' +
     '<ul class="security-list">' +
     '<li><span>Loopback-only binding and exact Host validation</span><strong>On</strong></li>' +
-    '<li><span>Per-process token on every API route; same-origin mutation checks</span><strong>On</strong></li>' +
+    '<li><span>Same-origin bootstrap and process token on all other API routes; same-origin mutation checks</span><strong>On</strong></li>' +
     '<li><span>No CORS support</span><strong>On</strong></li>' +
     '<li><span>Request rate, concurrency, body, query, and response limits</span><strong>On</strong></li>' +
     '<li><span>Server-side input validation and bounded response sanitization</span><strong>On</strong></li>' +
