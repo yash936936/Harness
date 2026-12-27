@@ -203,6 +203,7 @@ describe('typed task and approval API client', () => {
     const mutation = fetcher.mock.calls.find(([input]) => String(input) === '/api/v1/approvals/resolve')
     expect(mutation).toBeTruthy()
     expect(JSON.parse(String(mutation?.[1]?.body))).toMatchObject({ approve: true, expectedVersion: 1 })
+    expect(mutation?.[1]?.headers).toMatchObject({ 'X-Harness-Session': 'process-token' })
     expect(fetcher.mock.calls.filter(([input]) => String(input) === '/api/v1/session')).toHaveLength(1)
   })
 
