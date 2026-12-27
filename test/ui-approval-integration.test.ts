@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { Context } from 'cordis'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SessionLog } from '../src/bundles/session-log/index.js'
+import { EgressPolicy } from '../src/bundles/egress/index.js'
 import { ToolRegistry } from '../src/bundles/tool-registry/index.js'
 import { PolicyGates } from '../src/bundles/policy-gates/index.js'
 import { SQLiteApprovalStore } from '../src/server/approval-store.js'
@@ -23,6 +24,7 @@ async function boot(timeoutMs = 2_000) {
   const dir = temp()
   const ctx = new Context()
   await ctx.plugin(SessionLog, { memory: true })
+  await ctx.plugin(EgressPolicy, { projectId: 'project-a' })
   await ctx.plugin(ToolRegistry)
   ctx.tools.register({
     name: 'write_file',
