@@ -54,6 +54,11 @@ describe('web UI accessibility and responsive contracts', () => {
     expect(main).toContain('not account authentication or tenant isolation');
     expect(main).toContain('multi-tenant row-level security');
   });
+  it('keeps tables within the viewport on narrow screens', () => {
+    expect(styles).toContain('.data-table { width: 100%; min-width: 0; table-layout: fixed; }');
+    expect(styles).toContain('.table-scroll { overflow-x: hidden; }');
+    expect(styles).not.toContain('.data-table { min-width: 560px; }');
+  });
   it('keeps visible keyboard focus and reduced-motion support', () => {
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
