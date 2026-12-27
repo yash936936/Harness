@@ -11,7 +11,7 @@
 
 The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It tracks Phase 2 transport/API, Phase 3 diagnostics/session/sandbox visibility, Phase 4 provider setup/consent, CI verification, and browser acceptance. Do not duplicate that ledger here.
 
-Current branch: `feat/ui-phases-2-4-secure-api`, draft PR #230, based on main `01ba55b7d0792e59adf3734d82b45720c1c9cb57`. Phase 2 transport/API, Phase 3 diagnostics and bounded process-local tool activity, and Phase 4 provider setup/audit tests passed CI run #51990619026, including the Ubuntu/Windows Node 20.19.0 and 22.12.0 matrix, docs/security/license checks, architecture baseline, and `ci-pass`. The Tools page also distinguishes unavailable capabilities from an explicitly disabled activity route. Browser and screen-reader acceptance remains pending by owner instruction. Session browsing is withheld because current storage APIs do not bound file I/O or session enumeration. Sandbox egress/consent remains blocked until a separate sandbox provider and consent owner are registered in the active profile.
+Current branch: `feat/ui-phases-2-4-secure-api`, draft PR #230, based on main `01ba55b7d0792e59adf3734d82b45720c1c9cb57`. Phase 2 transport/API, Phase 3 diagnostics and bounded process-local tool activity, and Phase 4 provider setup/audit tests passed CI run #51990619026, including the Ubuntu/Windows Node 20.19.0 and 22.12.0 matrix, docs/security/license checks, architecture baseline, and `ci-pass`. Browser and screen-reader acceptance remains pending by owner instruction. Session browsing is withheld because current storage APIs do not bound file I/O or session enumeration. Sandbox egress/consent remains blocked until a separate sandbox provider and consent owner are registered in the active profile.
 
 # Build plan
 
@@ -43,3 +43,13 @@ Updated 2026-11-21 against main `d0c2639a834841e70002a3e32f1b5068ac15d2ef` (PR #
 ## Completion reporting
 
 Report implementation, unit tests, CI, live smoke, and owner acceptance separately. A green CI run or fake-client test is not live cloud acceptance.
+
+
+## 2026-12-26 web UI Phase 5–6 follow-on
+
+Active follow-on branch: `feat/ui-phases-5-6-memory-current`, based on latest draft PR #230 head `16e191c8be966658050823fd3645697189703e90`. PR #230 remains draft and unmerged.
+
+- Phase 6 partial: bounded episodic-memory API/UI pages and current-process automatic-compaction metadata; focused route/client tests added; CI pending.
+- Phase 6 blocked: session discovery/event paging/detail/resume/fork until a crash-consistent catalog and byte-offset index bound cold I/O and restart recovery.
+- Phase 5 blocked: durable task records/idempotency and policy-owned persistent approval inbox/CAS must be implemented on the existing per-project SQLite database before task/approval routes.
+- Browser/accessibility, live-provider, and Vercel acceptance remain deferred by owner instruction. `COMMAND_TOOL` remains disabled.
