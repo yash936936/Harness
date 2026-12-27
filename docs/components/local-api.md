@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Provides a small HTTP transport for a local browser client. It binds only to IPv4 loopback, rejects unexpected Host and Origin values, disables CORS, and protects configured mutations with a process-local token. It does not create or replace Harness services.
+Provides a small HTTP transport for a local browser client. It binds only to IPv4 loopback, rejects unexpected Host and Origin values, disables CORS, and requires a process-local token for every API route except the same-origin session bootstrap endpoint; mutations additionally require exact same-origin validation. It does not create or replace Harness services.
 
 ## Route
 
@@ -20,7 +20,8 @@ The `harness ui` CLI command boots the coding profile once, serves the built `di
 - The listener binds to `127.0.0.1`; it does not accept a configurable network interface.
 - Host must exactly match the bound loopback address and port.
 - A supplied Origin must exactly match the loopback origin. Mutation routes always require it.
-- Mutation routes require `x-harness-session`, compared with a per-process random token using constant-time comparison.
+- Every API route except `GET /api/v1/session` requires `x-harness-session`, compared with a per-process random token using constant-time comparison. The session bootstrap route itself requires a same-origin browser request. The token remains in browser memory only.
+- Mutation routes additionally require an exact same-origin Origin header. Read routes are loopback-only and token-protected; this is process-local access control, not user identity or tenant authentication.
 - No CORS headers are emitted. Responses are no-store and use `nosniff`.
 - Response objects are depth-, node-, collection-, and string-bounded; sensitive-key names are removed. The active profile's redactor is injected. The sanitizer caps strings at 4,096 characters and arrays/objects at 100 entries. Task and project DTOs expose explicit text-truncation flags; evaluation readiness returns at most 100 label details plus full aggregate counts.
 - Read-route query strings are accepted only after a 2 KiB total ceiling, eight-parameter ceiling, duplicate-key rejection, 32-character key ceiling, and 1 KiB per-value ceiling. Built-in health/capability/session routes, mutation routes, and static assets reject query strings. Route handlers validate their own parameter names and values.
