@@ -257,3 +257,7 @@ The browser control-room implementation is tracked separately in docs/WEB-UI-ROA
 
 This UI work does not close the underlying cloud-workspace acceptance phase. Provider-backed transfer, restore, conflict-safe apply, lifecycle audit, and verified cleanup remain open under D-117/D-118. Evaluation scoring remains blocked until D-109 owner labels and provenance are completed and verified. Browser/accessibility and Vercel acceptance are separate final gates and remain pending.
 
+
+## 2026-12-28 UI merge and verification update
+
+The UI delivery branch and its prerequisites are merged into main. PRs #230, #233, #234, #225, and #226 merged; superseded PRs #209, #213, and #219 were closed without merging. Main commit `5ccf7233f598c893c085596db17b26990350d46f` passed full CI run #2477 on Ubuntu/Windows with Node 20.19.0 and 22.12.0, architecture performance baseline, docs drift, security/dependency checks, license inventory, and ci-pass. Browser/accessibility acceptance remains pending. Vercel acceptance remains the final gate. Workspace transfer and evaluation scoring remain blocked by D-118 and D-109 respectively.
