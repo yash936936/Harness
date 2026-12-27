@@ -452,9 +452,10 @@ function renderTasks(): string {
 }
 
 async function refreshTasks(cursor?: string): Promise<void> {
+  const before = JSON.stringify({ tasks, taskSelected, taskEventsLength: taskEvents?.length, taskEventsLastSeq: taskEvents?.at(-1)?.seq, taskNextCursor, taskError })
   taskLoading = true
   taskError = ''
-  if (!tasks) render()
+  if (!tasks && current === 'tasks') render()
   try {
     const page = await api.getTasks({ limit: 25, ...(cursor ? { cursor } : {}) })
     if (cursor) {
@@ -484,7 +485,8 @@ async function refreshTasks(cursor?: string): Promise<void> {
     taskError = error instanceof ApiClientError ? error.message : 'The task API could not be reached.'
   } finally {
     taskLoading = false
-    render()
+    const after = JSON.stringify({ tasks, taskSelected, taskEventsLength: taskEvents?.length, taskEventsLastSeq: taskEvents?.at(-1)?.seq, taskNextCursor, taskError })
+    renderIfChanged('tasks', before, after)
     if (current === 'tasks') {
       if (taskPollTimer !== undefined) window.clearTimeout(taskPollTimer)
       taskPollTimer = window.setTimeout(() => { taskPollTimer = undefined; void refreshTasks() }, 2_000)
@@ -599,9 +601,10 @@ function renderApprovals(): string {
 }
 
 async function refreshApprovals(cursor?: string): Promise<void> {
+  const before = JSON.stringify({ approvals, approvalNextCursor, approvalHistory, approvalHistoryNextCursor, approvalError, approvalMessage, approvalSubmittingId })
   approvalLoading = true
   approvalError = ''
-  if (!approvals) render()
+  if (!approvals && current === 'approvals') render()
   try {
     const [page, history] = await Promise.all([
       api.getApprovals({ limit: 25, ...(cursor ? { cursor } : {}) }),
@@ -626,7 +629,8 @@ async function refreshApprovals(cursor?: string): Promise<void> {
     approvalError = error instanceof ApiClientError ? error.message : 'The approval API could not be reached.'
   } finally {
     approvalLoading = false
-    render()
+    const after = JSON.stringify({ approvals, approvalNextCursor, approvalHistory, approvalHistoryNextCursor, approvalError, approvalMessage, approvalSubmittingId })
+    renderIfChanged('approvals', before, after)
     if (current === 'approvals') {
       if (approvalPollTimer !== undefined) window.clearTimeout(approvalPollTimer)
       approvalPollTimer = window.setTimeout(() => { approvalPollTimer = undefined; void refreshApprovals() }, 1_500)
@@ -701,9 +705,10 @@ function renderSessions(): string {
 }
 
 async function refreshSessions(cursor?: string): Promise<void> {
+  const before = JSON.stringify({ sessions, sessionNextCursor, sessionSelected, sessionEventsLength: sessionEvents?.length, sessionEventsLastSeq: sessionEvents?.at(-1)?.seq, sessionEventsNextAfterSeq, sessionEventsTruncatedBeforeSeq, sessionError, sessionMessage })
   sessionLoading = true
   sessionError = ''
-  if (!sessions) render()
+  if (!sessions && current === 'sessions') render()
   try {
     const page = await api.getSessions({ limit: 25, ...(cursor ? { cursor } : {}) })
     if (cursor) {
@@ -735,7 +740,8 @@ async function refreshSessions(cursor?: string): Promise<void> {
     sessionError = error instanceof ApiClientError ? error.message : 'The session API could not be reached.'
   } finally {
     sessionLoading = false
-    render()
+    const after = JSON.stringify({ sessions, sessionNextCursor, sessionSelected, sessionEventsLength: sessionEvents?.length, sessionEventsLastSeq: sessionEvents?.at(-1)?.seq, sessionEventsNextAfterSeq, sessionEventsTruncatedBeforeSeq, sessionError, sessionMessage })
+    renderIfChanged('sessions', before, after)
     if (current === 'sessions') {
       if (sessionPollTimer !== undefined) window.clearTimeout(sessionPollTimer)
       sessionPollTimer = window.setTimeout(() => { sessionPollTimer = undefined; void refreshSessions() }, 3_000)
@@ -883,6 +889,7 @@ function renderWorkspaces(): string {
 }
 
 async function refreshWorkspaces(): Promise<void> {
+  const before = JSON.stringify({ workspaces, workspaceSelected, workspaceSnapshots, workspaceError })
   workspaceError = ''
   try {
     workspaces = await api.getWorkspaces()
@@ -894,7 +901,8 @@ async function refreshWorkspaces(): Promise<void> {
   } catch (error) {
     workspaceError = error instanceof ApiClientError ? error.message : 'The workspace API could not be reached.'
   } finally {
-    render()
+    const after = JSON.stringify({ workspaces, workspaceSelected, workspaceSnapshots, workspaceError })
+    renderIfChanged('workspaces', before, after)
     if (current === 'workspaces') {
       if (workspacePollTimer !== undefined) window.clearTimeout(workspacePollTimer)
       workspacePollTimer = window.setTimeout(() => { workspacePollTimer = undefined; void refreshWorkspaces() }, 5_000)
@@ -981,6 +989,10 @@ function renderNotFound(): string {
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / ROUTE</p><h2>Page not found</h2><p class="muted">This URL does not match a Harness UI route.</p></section>
     <section class="empty-state"><h3>Unknown route</h3><p>The requested path was not silently redirected to Overview.</p><a class="primary-link" href="/" data-route="overview">Go to Overview</a></section>`;
+}
+
+function renderIfChanged(route: string, before: string, after: string): void {
+  if (current === route && before !== after) render()
 }
 
 function render(): void {
