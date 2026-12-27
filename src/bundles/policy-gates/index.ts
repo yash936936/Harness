@@ -52,7 +52,7 @@ interface Pending {
  * scope would refuse is refused before anyone is asked to approve it.
  */
 export class PolicyGates extends Service {
-  static inject = ['log', 'tools']
+  static inject = ['log', 'tools', 'egress']
 
   private readonly root: string
   private readonly threshold: number
