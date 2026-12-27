@@ -75,7 +75,7 @@ const LOOPBACK_HOST = '127.0.0.1'
 /**
  * A deliberately small, same-origin API server. It binds only to IPv4 loopback,
  * has no CORS support, rejects unexpected Host/Origin values, and requires a
- * process-local token for every mutation route.
+ * process-local token for every API route except the same-origin bootstrap endpoint.
  *
  * Route handlers must still enforce their domain service's authorization and
  * policy. This transport layer never creates replacement service instances.
