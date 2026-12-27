@@ -93,19 +93,16 @@ button { font: inherit; }
 .service-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--harness-color-hairline); border-left: 1px solid var(--harness-color-hairline); }
 .service-card { min-height: 176px; padding: 18px 17px; border-right: 1px solid var(--harness-color-hairline); border-bottom: 1px solid var(--harness-color-hairline); background: transparent; }
 .service-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.service-icon { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 7px; background: var(--harness-color-surface-strong); color: var(--harness-color-charcoal); font-size: 14px; }
 .service-state { color: var(--harness-color-ink-subtle); font: 10px var(--font-sans); }
 .service-card h4 { margin: 18px 0 6px; font: 650 13px var(--font-sans); }
 .service-card p { min-height: 36px; margin: 0 0 13px; color: var(--harness-color-ink-muted); font: 12px/1.55 var(--font-sans); }
 .service-card code, .empty-state code { padding: 4px 6px; border-radius: 4px; background: var(--harness-color-surface-card); color: var(--harness-color-charcoal); font: 10px var(--font-mono); }
 .notice { display: flex; gap: 13px; padding: 17px 18px; margin-top: 24px; background: var(--harness-color-surface-card); border-radius: 12px; }
-.notice-mark { display: grid; place-items: center; width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; background: var(--harness-color-surface-strong); color: var(--harness-color-charcoal); font: 600 11px var(--font-sans); }
 .notice strong { font: 650 12px var(--font-sans); }
 .notice p { margin: 5px 0 0; color: var(--harness-color-ink-muted); font: 12px/1.6 var(--font-sans); }
 .page-intro { margin: 7px 0 32px; }
 .page-intro h2 { margin-bottom: 9px; font-size: 36px; }
 .empty-state { min-height: 310px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 35px 24px; border-top: 1px solid var(--harness-color-hairline); border-bottom: 1px solid var(--harness-color-hairline); text-align: center; }
-.empty-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 17px; border-radius: 10px; background: var(--harness-color-surface-strong); color: var(--harness-color-charcoal); font: 22px var(--font-serif); }
 .empty-state h3 { margin: 0 0 9px; font: 650 17px var(--font-sans); }
 .empty-state p { max-width: 490px; margin: 0 0 17px; color: var(--harness-color-ink-muted); font: 13px/1.7 var(--font-sans); }
 .pill { margin-top: 8px; padding: 6px 11px; border-radius: 999px; background: var(--harness-color-surface-strong); color: var(--harness-color-charcoal); font: 11px var(--font-sans); }
