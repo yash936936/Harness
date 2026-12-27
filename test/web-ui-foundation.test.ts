@@ -90,10 +90,10 @@ describe('web UI accessibility and responsive contracts', () => {
     const approvalRefresh = main.slice(main.indexOf('async function refreshApprovals'), main.indexOf('async function loadApprovalHistory'));
     const sessionRefresh = main.slice(main.indexOf('async function refreshSessions'), main.indexOf('async function selectSession'));
     const workspaceRefresh = main.slice(main.indexOf('async function refreshWorkspaces'), main.indexOf('async function selectWorkspace'));
-    expect(taskRefresh).not.toMatch(/finally\\s*{\\s*taskLoading = false\\s*render\\(\\)/);
-    expect(approvalRefresh).not.toMatch(/finally\\s*{\\s*approvalLoading = false\\s*render\\(\\)/);
-    expect(sessionRefresh).not.toMatch(/finally\\s*{\\s*sessionLoading = false\\s*render\\(\\)/);
-    expect(workspaceRefresh).not.toMatch(/finally\\s*{\\s*render\\(\\)/);
+    expect(taskRefresh).not.toContain('taskLoading = false\n    render()');
+    expect(approvalRefresh).not.toContain('approvalLoading = false\n    render()');
+    expect(sessionRefresh).not.toContain('sessionLoading = false\n    render()');
+    expect(workspaceRefresh).not.toContain('finally {\n    render()');
   });
   it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
     expect(main).toContain('mobileNavigation.dataset.open = String(!expanded)');
