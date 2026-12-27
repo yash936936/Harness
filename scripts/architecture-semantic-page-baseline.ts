@@ -1,12 +1,19 @@
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { SemanticFactStore } from '../src/bundles/memory/semantic-store.js'
 import type { SemanticFact } from '../src/bundles/memory/types.js'
 
+if (process.env.CI !== 'true') throw new Error('semantic page baseline is CI-only')
+
 const FACTS = 100_000
-const DELETIONS = 25_000
+const CHURN_CYCLES = 5
+const DELETIONS = FACTS * CHURN_CYCLES + 1
+const REINSERTIONS = DELETIONS
 const SAMPLES = 3
 const PAGE_SIZE = 50
 const CURSORS = [49_999, 89_999, 99_899]
@@ -39,17 +46,35 @@ function fact(id: number, revision = 0): SemanticFact {
 async function runSample(root: string, sample: number) {
   const dir = join(root, `sample-${sample}`)
   await mkdir(dir, { recursive: true })
-  const source = [
-    ...Array.from({ length: FACTS }, (_, id) => JSON.stringify({ op: 'put', fact: fact(id) })),
-    ...Array.from({ length: DELETIONS }, (_, id) => JSON.stringify({ op: 'delete', id: fact(id).id })),
-    JSON.stringify({ op: 'put', fact: fact(0, 1) }),
-  ].join('\n') + '\n'
-  await writeFile(join(dir, 'semantic.events.jsonl'), source, { encoding: 'utf8', mode: 0o600 })
+  const sourcePath = join(dir, 'semantic.events.jsonl')
+  async function* eventLines(): AsyncGenerator<string> {
+    for (let id = 0; id < FACTS; id++) yield JSON.stringify({ op: 'put', fact: fact(id) }) + '\n'
+    for (let cycle = 1; cycle <= CHURN_CYCLES; cycle++) {
+      for (let id = 0; id < FACTS; id++) yield JSON.stringify({ op: 'delete', id: fact(id).id }) + '\n'
+      for (let id = 0; id < FACTS; id++) yield JSON.stringify({ op: 'put', fact: fact(id, cycle) }) + '\n'
+    }
+    // One final delete/reinsert proves insertion order moves a changed fact to the tail.
+    yield JSON.stringify({ op: 'delete', id: fact(0).id }) + '\n'
+    yield JSON.stringify({ op: 'put', fact: fact(0, CHURN_CYCLES + 1) }) + '\n'
+  }
+  await pipeline(Readable.from(eventLines()), createWriteStream(sourcePath, { encoding: 'utf8', mode: 0o600 }))
   const sourceBytes = (await stat(join(dir, 'semantic.events.jsonl'))).size
   const store = new SemanticFactStore(dir)
-  const rssBefore = process.memoryUsage().rss
-  let peakRss = rssBefore
-  const monitor = setInterval(() => { peakRss = Math.max(peakRss, process.memoryUsage().rss) }, 5)
+  const baselineMemory = process.memoryUsage()
+  const peakMemory = {
+    rss: baselineMemory.rss,
+    heapUsed: baselineMemory.heapUsed,
+    external: baselineMemory.external,
+    arrayBuffers: baselineMemory.arrayBuffers,
+  }
+  const observeMemory = () => {
+    const current = process.memoryUsage()
+    peakMemory.rss = Math.max(peakMemory.rss, current.rss)
+    peakMemory.heapUsed = Math.max(peakMemory.heapUsed, current.heapUsed)
+    peakMemory.external = Math.max(peakMemory.external, current.external)
+    peakMemory.arrayBuffers = Math.max(peakMemory.arrayBuffers, current.arrayBuffers)
+  }
+  const monitor = setInterval(observeMemory, 5)
   try {
     const buildStarted = performance.now()
     const last = await store.get(fact(FACTS - 1).id)
@@ -57,7 +82,7 @@ async function runSample(root: string, sample: number) {
     if (!last) throw new Error('index build failed to recover the final semantic fact')
     const revision = await store.revision()
     const liveCount = await store.count()
-    if (liveCount !== FACTS - DELETIONS + 1) throw new Error(`expected ${FACTS - DELETIONS + 1} live facts, got ${liveCount}`)
+    if (liveCount !== FACTS) throw new Error(`expected ${FACTS} live facts, got ${liveCount}`)
 
     const pageResults: Record<string, { timings: number[]; firstId: string; lastId: string }> = {}
     for (const cursor of CURSORS) {
@@ -76,11 +101,12 @@ async function runSample(root: string, sample: number) {
       pageResults[String(cursor)] = { timings, firstId, lastId }
     }
     const tail = await store.page(fact(FACTS - 1).id, 1, revision)
-    if (tail.items[0]?.id !== fact(0, 1).id) throw new Error('deleted-and-reinserted fact was not moved to the end')
+    if (tail.items[0]?.id !== fact(0, CHURN_CYCLES + 1).id) throw new Error('deleted-and-reinserted fact was not moved to the end')
 
     return {
       sample,
-      factsWritten: FACTS + DELETIONS + 1,
+      eventsWritten: FACTS + DELETIONS + REINSERTIONS,
+      factsWritten: FACTS + REINSERTIONS,
       factsDeleted: DELETIONS,
       liveFacts: liveCount,
       sourceBytes,
@@ -92,9 +118,14 @@ async function runSample(root: string, sample: number) {
         firstId: value.firstId,
         lastId: value.lastId,
       }])),
-      rssBeforeBytes: rssBefore,
-      peakRssBytes: peakRss,
-      peakRssDeltaBytes: Math.max(0, peakRss - rssBefore),
+      baselineMemoryBytes: baselineMemory,
+      peakMemoryBytes: peakMemory,
+      peakMemoryDeltaBytes: {
+        rss: Math.max(0, peakMemory.rss - baselineMemory.rss),
+        heapUsed: Math.max(0, peakMemory.heapUsed - baselineMemory.heapUsed),
+        external: Math.max(0, peakMemory.external - baselineMemory.external),
+        arrayBuffers: Math.max(0, peakMemory.arrayBuffers - baselineMemory.arrayBuffers),
+      },
     }
   } finally {
     clearInterval(monitor)
@@ -123,27 +154,35 @@ try {
       cpus: (await import('node:os')).cpus().length,
     },
     workload: {
-      factsWritten: FACTS,
+      eventsWritten: FACTS + DELETIONS + REINSERTIONS,
+      factsWritten: FACTS + REINSERTIONS,
       deletes: DELETIONS,
-      reinsertions: 1,
-      liveFacts: FACTS - DELETIONS + 1,
+      reinsertions: REINSERTIONS,
+      liveFacts: FACTS,
+      activeFactTarget: FACTS,
+      churnCycles: CHURN_CYCLES,
       pageSize: PAGE_SIZE,
       cursorPositions: CURSORS,
       tailCursorPosition: FACTS - 1,
       samples: SAMPLES,
       warmPageRepeatsPerCursorPerSample: 5,
-      memory: 'process RSS sampled every 5 ms during index build and warm page reads; process-wide and may miss short-lived peaks',
+      memory: 'process RSS, V8 heapUsed, external and arrayBuffers sampled every 5 ms during index build and warm page reads; process-wide and may miss short-lived peaks',
       timing: 'index build includes sidecar rebuild on a prewritten event log; warm page timings exclude fixture creation and index build',
     },
     results: {
       indexBuildMs: stats(samples.map((sample) => sample.indexBuildMs)),
-      peakRssDeltaBytes: stats(samples.map((sample) => sample.peakRssDeltaBytes)),
+      peakMemoryDeltaBytes: {
+        rss: stats(samples.map((sample) => sample.peakMemoryDeltaBytes.rss)),
+        heapUsed: stats(samples.map((sample) => sample.peakMemoryDeltaBytes.heapUsed)),
+        external: stats(samples.map((sample) => sample.peakMemoryDeltaBytes.external)),
+        arrayBuffers: stats(samples.map((sample) => sample.peakMemoryDeltaBytes.arrayBuffers)),
+      },
       warmPageMsByCursor: pageStats,
       sourceBytes: samples.map((sample) => sample.sourceBytes),
       indexBytes: samples.map((sample) => sample.indexBytes),
       samples,
     },
-    interpretation: 'This measures persistent semantic index rebuild and indexed warm keyset pages on a 100k-event store with 25k deletes and one delete/reinsert. Warm pages use a cursor near the beginning, middle, and end. RSS is process-wide and sampled; three samples are not a stable tail estimate. It does not measure embedding quality or claim constant-memory identity indexing.',
+    interpretation: 'This measures persistent semantic index rebuild and indexed warm keyset pages on a 1.1m-event store with 100k live facts after five full delete/reinsert cycles plus a final single-fact reinsertion. Warm pages use a cursor near the beginning, middle, and end. RSS is process-wide and sampled; three samples are not a stable tail estimate. It does not measure embedding quality or claim constant-memory identity indexing.',
   }
   const output = JSON.stringify(report, null, 2)
   console.log(output)
