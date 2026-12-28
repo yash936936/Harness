@@ -68,16 +68,18 @@ export class ModelPoolBudgetLedger {
 
   constructor(private readonly now: () => number = Date.now, private readonly maxTrackedTasks = 10_000) {}
 
-  reserve(entry: ModelPoolEntryConfig, context: ModelPoolExecutionContext, requestId: string): Reservation {
+  reserve(entry: ModelPoolEntryConfig, context: ModelPoolExecutionContext): Reservation {
     const inputTokens = validTokens(context.estimatedInputTokens, 'estimatedInputTokens')
     const outputTokens = validTokens(context.estimatedOutputTokens, 'estimatedOutputTokens')
+    const estimatedTokens = inputTokens + outputTokens
+    if (!Number.isSafeInteger(estimatedTokens)) throw new RangeError('modelPool: estimated token total exceeds safe integer range')
     const estimated: UsageTotals = {
-      tokens: inputTokens + outputTokens,
+      tokens: estimatedTokens,
       costUsd: costUsd(entry, { inputTokens, outputTokens }),
     }
     const hasTaskBudget = entry.maxTokensPerTask !== undefined || entry.maxCostUsdPerTask !== undefined
     if (hasTaskBudget && !context.taskId) throw new ModelPoolBudgetError('modelPool: taskId is required for per-task model budgets')
-    const taskKey = hasTaskBudget ? `${entry.id}: ${context.taskId}` : undefined
+    const taskKey = hasTaskBudget ? `${entry.id}:${context.taskId}` : undefined
     const day = new Date(this.now()).toISOString().slice(0, 10)
     if (day !== this.dayKey) {
       this.dayKey = day
@@ -185,7 +187,7 @@ export class ModelPoolAccounting {
     const startedAt = this.now()
     let reservation: Reservation
     try {
-      reservation = this.budgets.reserve(entry, context, requestId)
+      reservation = this.budgets.reserve(entry, context)
     } catch (error) {
       await this.audit({
         requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
