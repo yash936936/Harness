@@ -130,6 +130,7 @@ export interface ModelPoolAttempt {
   readonly reason?: string
   readonly inputTokens?: number
   readonly outputTokens?: number
+  readonly costUsd?: number
   readonly latencyMs: number
   readonly createdAt: string
 }
