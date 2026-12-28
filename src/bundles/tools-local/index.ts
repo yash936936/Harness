@@ -298,7 +298,7 @@ export class LocalTools extends Service {
 
   private assertRetrievalRoot(): void {
     const current = statSync(this.realRoot)
-    if (!current.isDirectory() || (process.platform !== 'win32' && this.rootIdentity.ino !== 0 &&
+    if (!current.isDirectory() || (this.rootIdentity.ino !== 0 &&
         (current.ino !== this.rootIdentity.ino || current.dev !== this.rootIdentity.dev))) {
       throw new Error('project root changed; refusing retrieval')
     }
