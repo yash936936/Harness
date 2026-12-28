@@ -34,6 +34,7 @@ function historyQuery(query: Readonly<Record<string, string>> | undefined): { li
 }
 
 export function createApprovalReadRoutes(ctx: Context): Readonly<Record<string, LocalApiHandler>> {
+  return {
     '/api/v1/approvals/history': async ({ request }) => {
       const page = await ctx.policy.approvalHistory(historyQuery(request.query))
       return {
