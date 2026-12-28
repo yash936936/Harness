@@ -4,11 +4,11 @@
 
 ## Purpose
 
-Composes Cordis service stacks. `profile-minimal` provides session logging, model access, tools, and the agent loop. `profile-coding` adds project file tools, bounded in-process project search/list, syntax parsing, semantic memory, skills, policy gates, input guard, orchestration, and evaluation. The coding profile deliberately does not register the host `Subprocess` service under D-117.
+Composes a small number of coherent runtime bundles into named, tested startup profiles. A profile is an explicit service graph, not an automatic capability detector.
 
 ## Route
 
-Callers use `bootProfileMinimal(config)` or `bootProfileCoding(config)`. The governed CLI and tests use `bootProfileCoding`; integrations may use the profile APIs directly. Each profile validates required services before returning.
+The coding profile composes session logging, egress, model adapter, tool registry, agent loop, subagent scope, policy gates, input guard, local file tools, syntax parsing, memory, skills, orchestrator, router, sandbox, and evaluation. It pins the project root and project ID, and validates required services after startup.
 
 ## Config and invariants
 
@@ -18,14 +18,15 @@ Callers use `bootProfileMinimal(config)` or `bootProfileCoding(config)`. The gov
 - Tool registration occurs after policy hooks are installed.
 - Optional skills and semantic memory load only when explicitly configured.
 - The profile's self-test verifies service wiring and policy enforcement.
+- The coding profile registers search_code and list_code_files through LocalTools using bounded in-process traversal; it does not load the legacy subprocess-backed retrieval adapter.
 
 ## Known limits
 
-- The coding profile registers `search_code` and `list_code_files` through `LocalTools` using bounded in-process traversal; it does not load the legacy subprocess-backed retrieval adapter.\n- The coding profile does not currently register the Vercel provider or enable `COMMAND_TOOL`.
+- The coding profile does not currently register the Vercel provider or enable COMMAND_TOOL.
 - D-117 allows commands only in an explicitly selected remote cloud sandbox. D-118 selects Vercel, but workspace transfer, result sync, audit, and live acceptance are incomplete.
 - D-110 permanently holds Docker/WSL/Crabbox S0 and prohibits host fallback.
 - A profile self-test and fake provider test are not live cloud acceptance.
-- See [STATE.md](../STATE.md).
+- See STATE.md.
 
 <!-- BEGIN GENERATED: do not edit between markers -->
 
