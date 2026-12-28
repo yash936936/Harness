@@ -37,7 +37,7 @@ Callers that explicitly install the legacy RetrievalTools adapter must also inst
 
 **Imports other areas:** `retrieval-rank`, `tool-registry`
 
-**Tests:** `test/retrieval-tools.test.ts`
+**Tests:** `test/retrieval-tools-in-process.test.ts`, `test/retrieval-tools.test.ts`
 
 <!-- END GENERATED -->
 

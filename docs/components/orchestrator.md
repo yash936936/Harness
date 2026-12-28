@@ -39,7 +39,7 @@ The planner receives the current task, available tool names, and optional bounde
 | `src/bundles/orchestrator/execute.ts` | `ExecutorDeps`, `boundedAgentId` | **(no header comment)** |
 | `src/bundles/orchestrator/index.ts` | `Orchestrator`, `name`, `apply`, `validatePlan`, `extractJson` | **(no header comment)** |
 | `src/bundles/orchestrator/plan.ts` | `DEFAULT_LIMITS`, `extractJson`, `validatePlan`, `normalizeExplicitToolPlan`, `normalizePlan`, `planSchema`, `plannerSystem` | **(no header comment)** |
-| `src/bundles/orchestrator/prompt.ts` | `subtaskPrompt` | Prompt formatting for orchestrator sub-agent execution. |
+| `src/bundles/orchestrator/prompt.ts` | `subtaskPrompt` | **(no header comment)** |
 | `src/bundles/orchestrator/types.ts` | `Subtask`, `Plan`, `PlannerLimits`, `PlanOptions`, `PlanResult`, `OrchestratorConfig`, `SubtaskStatus`, `ExecuteOptions`, `SubtaskResult`, `ExecutionResult`, `OrchestratorError`, `PlanError` | **(no header comment)** |
 
 **Imports other areas:** `agent-loop`, `memory`, `model-adapter`, `subagent-scope`
