@@ -83,6 +83,13 @@ describe('model pool configuration', () => {
     })).toThrow(/at least two tiers/)
   })
 
+  it('validates per-entry token and cost budgets', () => {
+    const config = validateModelPoolConfig({ entries: [entry({ maxTokensPerTask: 50_000, maxTokensPerDay: 1_000_000, maxCostUsdPerTask: 2.5, maxCostUsdPerDay: 25 })] })
+    expect(config.entries[0]).toMatchObject({ maxTokensPerTask: 50_000, maxTokensPerDay: 1_000_000, maxCostUsdPerTask: 2.5, maxCostUsdPerDay: 25 })
+    expect(() => validateModelPoolConfig({ entries: [entry({ maxTokensPerTask: 0 })] })).toThrow(/maxTokensPerTask/)
+    expect(() => validateModelPoolConfig({ entries: [entry({ maxCostUsdPerTask: Number.NaN })] })).toThrow(/maxCostUsdPerTask/)
+  })
+
   it('rejects out-of-range rate and wait limits', () => {
     expect(() => validateModelPoolConfig({ entries: [entry({ perMinute: 0 })] })).toThrow(/perMinute/)
     expect(() => validateModelPoolConfig({ maxWaitMs: 60_001 })).toThrow(/maxWaitMs/)
