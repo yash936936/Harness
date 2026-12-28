@@ -37,7 +37,6 @@ describe('model pool configuration', () => {
       enabled: false, defaultTier: 'medium', configuredEntries: 0, enabledEntries: 0,
       failoverEnabled: false, escalationEnabled: false,
     })
-    await ctx.dispose()
   })
 
   it('normalizes an explicit remote model entry without granting consent', () => {
