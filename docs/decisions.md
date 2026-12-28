@@ -16,7 +16,7 @@ Routine work is event-driven and queue-based, with bounded backlog, concurrency,
 
 D-117 remains binding: no automatic local-model selection or local fallback. Local inference is outside this proposal and requires a separate owner decision. Model-provider egress consent remains separate from sandbox-provider egress consent. See `docs/specs/model-pool.md` for routing, roles, safety invariants, work items M1-M8 and T4 acceptance.
 
-Owner action required before B4/B5 implementation: approve this proposal or request changes.
+Owner action: approved 2026-12-29. B4/B5 implementation may proceed under this decision. This approval does not authorize live provider egress or local inference; provider/project consent remains separate and D-117's local-inference restriction remains binding.
 
 ## D-120 — Build first, then test feature by feature — 2026-12-28
 
