@@ -299,9 +299,9 @@ export class SQLiteApprovalStore {
     return this.database.read((db) => {
       const filters = ['project_id = ?', 'owner_id = ?']
       const values: SQLiteValue[] = [projectId, ownerId]
-      if (options.status) { filters.push('status = ?'); values.push(options.status) }
+      if (options.status) { filters.push('pa.status = ?'); values.push(options.status) }
       if (cursor) {
-        filters.push('(created_at < ? OR (created_at = ? AND approval_id < ?))')
+        filters.push('(pa.created_at < ? OR (pa.created_at = ? AND pa.approval_id < ?))')
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
@@ -350,23 +350,24 @@ export class SQLiteApprovalStore {
     })
   }
 
-  async history(projectId: string, options: { limit?: number; cursor?: string; status?: Exclude<ApprovalStatus, 'pending'> } = {}): Promise<ApprovalPage> {
+  async history(projectId: string, ownerId: string, options: { limit?: number; cursor?: string; status?: Exclude<ApprovalStatus, 'pending'> } = {}): Promise<ApprovalPage> {
     required('projectId', projectId, 256)
+    required('ownerId', ownerId, 256)
     const limit = options.limit ?? 25
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('approval store: page limit must be from 1 to 50')
     if (options.status !== undefined && !['approved', 'denied', 'expired'].includes(options.status)) throw new TypeError('approval store: history status must be terminal')
     const cursor = options.cursor === undefined ? undefined : decodeCursor(options.cursor)
     await this.ready()
     return this.database.read((db) => {
-      const filters = ['project_id = ?', "status IN ('approved','denied','expired')"]
-      const values: SQLiteValue[] = [projectId]
+      const filters = ['pa.project_id = ?', 'pa.owner_id = ?', "pa.status IN ('approved','denied','expired')"]
+      const values: SQLiteValue[] = [projectId, ownerId]
       if (options.status) { filters.push('status = ?'); values.push(options.status) }
       if (cursor) {
         filters.push('(created_at < ? OR (created_at = ? AND approval_id < ?))')
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
-      const found = rows(db, `SELECT pa.*, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ${filters.map((filter) => filter.replaceAll('project_id', 'pa.project_id').replaceAll('status', 'pa.status').replaceAll('created_at', 'pa.created_at').replaceAll('approval_id', 'pa.approval_id')).join(' AND ')} ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?`, values)
+      const found = rows(db, `SELECT pa.*, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ${filters.join(' AND ')} ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?`, values)
       const more = found.length > limit
       const selected = found.slice(0, limit)
       const last = selected[selected.length - 1]
