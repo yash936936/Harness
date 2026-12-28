@@ -189,7 +189,7 @@ describe('typed task and approval API client', () => {
 
   it('parses bounded approval snapshot content pages and rejects invalid cursors', async () => {
     const id = 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc'
-    const fetcher = vi.fn(async () => json({ data: {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL) => json({ data: {
       id, offsetBytes: 0, totalBytes: 5, sha256: 'a'.repeat(64), chunks: ['hello'],
     } }))
     const api = createTestApiClient(fetcher)
