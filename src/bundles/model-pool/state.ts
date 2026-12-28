@@ -1,5 +1,5 @@
 /** Injected-clock provider health state machine for bounded model-pool retries. */
-import type { ModelPoolEntryHealth, ModelPoolFailureKind } from './types.js'
+import type { ModelPoolEntryHealth, ModelPoolFailure, ModelPoolFailureKind } from './types.js'
 
 export class ModelPoolStateError extends Error {
   override name = 'ModelPoolStateError'
@@ -14,12 +14,6 @@ export interface ModelPoolStateOptions {
   readonly baseBackoffMs?: number
   readonly maxBackoffMs?: number
   readonly maxRetryAfterMs?: number
-}
-
-export interface ModelPoolFailure {
-  readonly kind: ModelPoolFailureKind
-  readonly retryAfterMs?: number
-  readonly quotaResetAt?: string | number
 }
 
 export type ModelPoolFailureDisposition = 'retry-entry' | 'stop-request' | 'skip-entry'
