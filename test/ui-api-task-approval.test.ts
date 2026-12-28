@@ -175,6 +175,20 @@ describe('typed task and approval API client', () => {
     await expect(missingCount.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
+  it('parses bounded approval snapshot content pages and rejects invalid cursors', async () => {
+    const id = 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc'
+    const fetcher = vi.fn(async () => json({ data: {
+      id, offsetBytes: 0, totalBytes: 5, sha256: 'a'.repeat(64), chunks: ['hello'],
+    } }))
+    const api = createTestApiClient(fetcher)
+    await expect(api.getApprovalContent(id)).resolves.toMatchObject({ id, offsetBytes: 0, totalBytes: 5, chunks: ['hello'] })
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain('/api/v1/approvals/content?')
+    const malformed = createTestApiClient(async () => json({ data: {
+      id, offsetBytes: 0, totalBytes: 5, sha256: 'a'.repeat(64), chunks: ['hello'], nextOffsetBytes: 4,
+    } }))
+    await expect(malformed.getApprovalContent(id)).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('parses terminal approval decision history with actor and timestamp', async () => {
     const item = {
       id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc',
