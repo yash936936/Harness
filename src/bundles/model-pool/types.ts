@@ -16,7 +16,8 @@ export const MODEL_POOL_TASK_CATEGORIES = [
 export type ModelPoolTaskCategory = typeof MODEL_POOL_TASK_CATEGORIES[number]
 
 export type ModelPoolRisk = 'low' | 'medium' | 'high' | 'critical'
-export type ModelPoolDataClass = 'public' | 'internal' | 'confidential'
+export const MODEL_POOL_DATA_CLASSES = ['public', 'internal', 'confidential'] as const
+export type ModelPoolDataClass = typeof MODEL_POOL_DATA_CLASSES[number]
 
 export interface ModelPoolEntryConfig {
   readonly id: string
