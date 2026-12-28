@@ -1,14 +1,18 @@
 /** Disabled-by-default Cordis service exposing the validated model-pool registry. */
 import { Service, type Context } from 'cordis'
 import { DEFAULT_MODEL_POOL_CONFIG, validateModelPoolConfig } from './config.js'
-import type { ModelPoolConfig, ModelPoolEntryConfig } from './types.js'
+import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure } from './types.js'
+import { ModelPoolStateMachine } from './state.js'
 
 export class ModelPoolService extends Service {
   readonly config: ModelPoolConfig
+  readonly state: ModelPoolStateMachine
 
   constructor(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG) {
     super(ctx, 'modelPool')
     this.config = validateModelPoolConfig(config)
+    this.state = new ModelPoolStateMachine()
+    for (const entry of this.config.entries) this.state.register(entry.id, this.config.enabled && entry.enabled)
   }
 
   get enabled(): boolean {
@@ -17,6 +21,22 @@ export class ModelPoolService extends Service {
 
   get entries(): readonly ModelPoolEntryConfig[] {
     return this.config.entries
+  }
+
+  getEntryHealth(entryId: string) {
+    return this.state.get(entryId)
+  }
+
+  recordEntrySuccess(entryId: string, latencyMs: number) {
+    return this.state.recordSuccess(entryId, latencyMs)
+  }
+
+  recordEntryFailure(entryId: string, failure: ModelPoolFailure) {
+    return this.state.recordFailure(entryId, failure)
+  }
+
+  resetEntry(entryId: string) {
+    return this.state.reset(entryId)
   }
 
   get status(): Readonly<{
@@ -37,7 +57,7 @@ export class ModelPoolService extends Service {
       minimumTier: this.config.minimumTier,
       maximumTier: this.config.maximumTier,
       configuredEntries: this.config.entries.length,
-      enabledEntries: this.config.entries.filter((entry) => entry.enabled).length,
+      enabledEntries: this.config.enabled ? this.config.entries.filter((entry) => entry.enabled).length : 0,
       failoverEnabled: this.config.failover.enabled,
       escalationEnabled: this.config.escalation.enabled,
     })
@@ -57,4 +77,5 @@ export function apply(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG)
 }
 
 export * from './types.js'
+export * from './state.js'
 export { DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig } from './config.js'
