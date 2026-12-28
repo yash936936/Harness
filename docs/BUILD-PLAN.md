@@ -4,7 +4,7 @@ Status values: todo, built, tested. "Built" means code exists and existing CI is
 
 | Batch | Items | Main files | Status |
 |---|---|---|---|
-| B1 Unblock | C1 to C6 | `src/server/local-api.ts`, `src/bundles/memory/episodic.ts`, `app/web/main.ts`, `app/web/api.ts` | todo |
+| B1 Unblock | C1 to C6 | `src/server/local-api.ts`, `src/bundles/memory/store.ts`, `app/web/main.ts`, `app/web/api.ts` | built |
 | B2 Agent can work | C7, C8 | `src/bundles/retrieval-tools/`, `src/profiles/profile-coding.ts`, `src/server/task-routes.ts` | todo |
 | B3 Review changes | C9 to C11 | `src/bundles/policy-gates/`, `src/server/approval-store.ts`, `app/web/main.ts` | todo |
 | B4 Pool core | M1 to M5 | new `src/bundles/model-pool/`, `src/bundles/model-adapter/` | todo |

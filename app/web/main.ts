@@ -70,6 +70,9 @@ let taskNextCursor: string | undefined
 let taskSelected: TaskRecord | undefined
 let taskEvents: TaskTimelineEvent[] | undefined
 let taskEventsNextAfterSeq: number | undefined
+let taskEventsTaskId: string | undefined
+let taskPromptDraft = ''
+let taskProviderDraft = ''
 let taskLoading = false
 let taskSubmitting = false
 let taskError = ''
@@ -111,7 +114,7 @@ let evaluationReadiness: EvaluationReadiness | undefined
 let evaluationError = ''
 const api = createApiClient();
 let current = routeFromPath(location.pathname, nav);
-const router = createHistoryRouter(nav, history, location, (id) => {
+function enterRoute(id: string): void {
   current = id;
   render();
   if (id === 'memory') void refreshMemory();
@@ -126,7 +129,8 @@ const router = createHistoryRouter(nav, history, location, (id) => {
   if (id === 'workspaces') void refreshWorkspaces();
   if (id === 'evaluation') void refreshEvaluation();
   if (id === 'settings') void checkHealth();
-});
+}
+const router = createHistoryRouter(nav, history, location, enterRoute);
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -424,7 +428,7 @@ function renderTasks(): string {
   const budgetText = budgets?.configured && budgets.status
     ? `Requests today: ${budgets.status.requests.day.used}${budgets.status.requests.day.hard === undefined ? '' : ` / ${budgets.status.requests.day.hard}`}. Tokens today: ${budgets.status.tokens.day.used}${budgets.status.tokens.day.hard === undefined ? '' : ` / ${budgets.status.tokens.day.hard}`}.`
     : 'No active budget limit is reported by the current profile.'
-  const providerOptions = (providers ?? []).map((provider) => `<option value="${escapeHtml(provider)}">${escapeHtml(provider)}</option>`).join('')
+  const providerOptions = (providers ?? []).map((provider) => `<option value="${escapeHtml(provider)}" ${taskProviderDraft === provider ? 'selected' : ''}>${escapeHtml(provider)}</option>`).join('')
   return `
     <section class="page-intro"><p class="eyebrow">HARNESS / TASKS</p><h2>Tasks</h2><p class="muted">Submit a governed task to the active coding profile. Each submission receives a durable task ID and session record. Tool policy and approvals remain enforced during execution.</p></section>
     ${taskError ? `<section class="notice"><div><strong>Task service unavailable</strong><p>${escapeHtml(taskError)}</p></div></section>` : ''}
@@ -434,8 +438,8 @@ function renderTasks(): string {
       <div class="section-heading"><div><p class="eyebrow">01 / NEW TASK</p><h3>What should Harness do?</h3></div></div>
       <form id="task-create-form" class="setup-form">
         <label for="task-prompt">Task instructions</label>
-        <textarea id="task-prompt" name="prompt" rows="4" maxlength="16000" required placeholder="Describe the change, constraints, and expected result."></textarea>
-        ${providerOptions ? `<label for="task-provider">Provider</label><select id="task-provider" name="provider"><option value="">Use active default</option>${providerOptions}</select>` : '<p class="muted">No configured provider was returned. Configure a provider in Setup before submitting work.</p>'}
+        <textarea id="task-prompt" name="prompt" rows="4" maxlength="16000" required placeholder="Describe the change, constraints, and expected result.">${escapeHtml(taskPromptDraft)}</textarea>
+        ${providerOptions ? `<label for="task-provider">Provider</label><select id="task-provider" name="provider"><option value="" ${taskProviderDraft ? '' : 'selected'}>Use active default</option>${providerOptions}</select>` : '<p class="muted">No configured provider was returned. Configure a provider in Setup before submitting work.</p>'}
         <p class="muted">Budget preview: ${escapeHtml(budgetText)}</p>
         <button class="button button-primary" type="submit" ${taskSubmitting || (providers?.length === 0) ? 'disabled' : ''}>${taskSubmitting ? 'Submitting…' : 'Create task'}</button>
       </form>
@@ -454,7 +458,6 @@ function renderTasks(): string {
 async function refreshTasks(cursor?: string): Promise<void> {
   const before = JSON.stringify({ tasks, taskSelected, taskEventsLength: taskEvents?.length, taskEventsLastSeq: taskEvents?.[taskEvents.length - 1]?.seq, taskNextCursor, taskError })
   taskLoading = true
-  taskError = ''
   if (!tasks && current === 'tasks') render()
   try {
     const page = await api.getTasks({ limit: 25, ...(cursor ? { cursor } : {}) })
@@ -471,11 +474,16 @@ async function refreshTasks(cursor?: string): Promise<void> {
     if (taskSelected) {
       const selectedId = taskSelected.id
       taskSelected = await api.getTask(selectedId).catch(() => taskSelected)
-      if (!taskEvents) {
+      if (taskEventsTaskId !== selectedId) {
+        taskEvents = undefined
+        taskEventsNextAfterSeq = undefined
+        taskEventsTaskId = selectedId
+      }
+      if (!taskEvents?.length) {
         const timeline = await api.getTaskEvents(selectedId, { limit: 25 })
         taskEvents = timeline.items
         taskEventsNextAfterSeq = timeline.nextAfterSeq
-      } else if (taskEventsNextAfterSeq === undefined && taskEvents.length) {
+      } else if (taskEventsNextAfterSeq === undefined) {
         const timeline = await api.getTaskEvents(selectedId, { limit: 25, afterSeq: taskEvents[taskEvents.length - 1]!.seq })
         taskEvents = [...taskEvents, ...timeline.items]
         taskEventsNextAfterSeq = timeline.nextAfterSeq
@@ -497,6 +505,8 @@ async function refreshTasks(cursor?: string): Promise<void> {
 async function selectTask(id: string): Promise<void> {
   taskEvents = undefined
   taskEventsNextAfterSeq = undefined
+  taskEventsTaskId = id
+  taskError = ''
   try {
     taskSelected = await api.getTask(id)
     const timeline = await api.getTaskEvents(id, { limit: 25 })
@@ -510,6 +520,7 @@ async function selectTask(id: string): Promise<void> {
 }
 
 async function loadTaskEvents(id: string, afterSeq: number): Promise<void> {
+  taskError = ''
   try {
     const page = await api.getTaskEvents(id, { limit: 25, afterSeq })
     taskEvents = [...(taskEvents ?? []), ...page.items]
@@ -533,6 +544,11 @@ async function handleTaskCreate(event: SubmitEvent, form: HTMLFormElement): Prom
   try {
     const created = await api.createTask({ prompt, idempotencyKey: taskSubmissionKey, ...(provider ? { provider } : {}), ...(taskSessionId ? { sessionId: taskSessionId } : {}) })
     taskSelected = created.task
+    taskEvents = undefined
+    taskEventsNextAfterSeq = undefined
+    taskEventsTaskId = undefined
+    taskPromptDraft = ''
+    taskProviderDraft = ''
     taskSubmissionKey = crypto.randomUUID()
     taskSessionId = undefined
     taskMessage = created.created ? 'Task accepted and queued. Execution is handled by the active profile.' : 'This request was already submitted. Showing the existing task.'
@@ -543,12 +559,6 @@ async function handleTaskCreate(event: SubmitEvent, form: HTMLFormElement): Prom
   } finally {
     taskSubmitting = false
     render()
-    if (taskError) {
-      const promptField = app!.querySelector<HTMLTextAreaElement>('#task-prompt')
-      const providerField = app!.querySelector<HTMLSelectElement>('#task-provider')
-      if (promptField) promptField.value = prompt
-      if (providerField) providerField.value = provider
-    }
   }
 }
 
@@ -1053,7 +1063,9 @@ function render(): void {
   });
   app!.querySelector<HTMLButtonElement>('[data-memory-retry]')?.addEventListener('click', () => { void refreshMemory(); });
   app!.querySelector<HTMLButtonElement>('[data-task-next]')?.addEventListener('click', () => { if (taskNextCursor && !taskLoading) void refreshTasks(taskNextCursor); });
-  app!.querySelector<HTMLButtonElement>('[data-task-retry]')?.addEventListener('click', () => { void refreshTasks(); });
+  app!.querySelector<HTMLButtonElement>('[data-task-retry]')?.addEventListener('click', () => { taskError = ''; void refreshTasks(); });
+  app!.querySelector<HTMLTextAreaElement>('#task-prompt')?.addEventListener('input', (event) => { taskPromptDraft = (event.currentTarget as HTMLTextAreaElement).value; });
+  app!.querySelector<HTMLSelectElement>('#task-provider')?.addEventListener('change', (event) => { taskProviderDraft = (event.currentTarget as HTMLSelectElement).value; });
   app!.querySelector<HTMLFormElement>('#task-create-form')?.addEventListener('submit', (event) => { void handleTaskCreate(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
   app!.querySelectorAll<HTMLElement>('[data-task-select]').forEach((element) => element.addEventListener('click', () => { void selectTask(element.dataset.taskSelect ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-task-cancel]')?.addEventListener('click', () => { if (taskSelected) void handleTaskCancel(taskSelected); });
@@ -1127,9 +1139,5 @@ async function checkHealth(): Promise<void> {
 
 window.addEventListener('popstate', () => router.syncFromLocation());
 
-render();
-void checkHealth();
-if (current === 'memory') void refreshMemory();
-if (current === 'tasks') void refreshTasks();
-if (current === 'approvals') void refreshApprovals();
-if (current === 'sessions') void refreshSessions();
+enterRoute(current);
+if (current !== 'settings') void checkHealth();

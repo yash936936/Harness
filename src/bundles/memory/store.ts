@@ -282,6 +282,9 @@ export class JsonlEpisodeStore implements EpisodeStore {
   }
 
   async queryPage(query: Omit<EpisodeQuery, 'limit'>, cursor: EpisodePageCursor | undefined, limit: number): Promise<{ items: Episode[]; hasMore: boolean }> {
+    await assertNoSymlinkParents(this.file)
+    await mkdir(this.dir, { recursive: true })
+    await assertNoSymlinkParents(this.file)
     return withFileLock(`${this.file}.lock`, async () => {
       const entries = await this.ensureIndex()
       const descending = query.order === 'desc'

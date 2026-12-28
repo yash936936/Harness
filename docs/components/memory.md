@@ -25,6 +25,7 @@ Composes the episodic and hot memory tiers behind `ctx.memory`. It records one l
 - `injectHot` defaults to true. The hot tier is added as a system section at order 10.
 - `compaction.everyTurns`, when set, must be a positive safe integer. Compaction errors are recorded in `lastCompaction` and do not fail the user's turn.
 - Episodic writes are idempotent by `sessionId:fromSeq`; records are linked to their source log sequence range and registered secrets are redacted before storage and return.
+- The first paged read creates the project-local memory directory before acquiring the episodic file lock, so a fresh project returns an empty page instead of failing on a missing lock parent.
 - Persistent episodic storage keeps `episodic.jsonl` authoritative and maintains a rebuildable `episodic.index.jsonl` identity sidecar plus a size manifest. Duplicate detection and `findById` use the sidecar during normal operation; missing, malformed, or size-stale index data is rebuilt under the episode file lock. The index can be deleted safely because it is a projection, not source data. The sidecar also stores query metadata; warm paginated reads select matching index entries and read only page-sized source ranges. A missing, corrupt, or stale index still requires one full source-log rebuild.
 - Scoped actors with no live memory grant fail closed. Their episode queries are forced to their own actor ID.
 - `MemoryAccess.grant` accepts only `subagent:<id>` actors with a 1-64 character `[A-Za-z0-9_-]` identifier. Malformed actor names cannot be granted memory visibility.

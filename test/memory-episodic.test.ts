@@ -210,6 +210,13 @@ describe('memory: JSONL tail recovery', () => {
     await store.add({ ...episode, id: 'next', task: 'next' })
     expect((await store.all()).map((entry) => entry.id)).toEqual(['good', 'next'])
   })
+  it('creates the episodic directory before taking a first-page read lock', async () => {
+    const root = await tmp()
+    const dir = join(root, 'fresh-project', '.harness', 'memory')
+    const store = new JsonlEpisodeStore(dir)
+    await expect(store.queryPage!({}, undefined, 25)).resolves.toEqual({ items: [], hasMore: false })
+  })
+
 })
 
 describe('memory: episodic tier (3.1)', () => {

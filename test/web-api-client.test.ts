@@ -71,6 +71,28 @@ describe('web API client', () => {
     })
   })
 
+  it('refreshes a stale process token once after a token-specific 403', async () => {
+    let sessionRequests = 0
+    const protectedTokens: string[] = []
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/v1/session') {
+        sessionRequests++
+        return json({ token: sessionRequests === 1 ? 'old-token' : 'new-token' })
+      }
+      const token = new Headers(init?.headers).get('X-Harness-Session') ?? ''
+      protectedTokens.push(token)
+      if (token === 'old-token') {
+        return json({ error: { code: 'forbidden', message: 'invalid mutation session token' } }, 403)
+      }
+      return json({ status: 'ok', apiVersion: 1 })
+    })
+    const api = createApiClient(fetcher)
+    await expect(api.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
+    expect(sessionRequests).toBe(2)
+    expect(protectedTokens).toEqual(['old-token', 'new-token'])
+    expect(fetcher).toHaveBeenCalledTimes(4)
+  })
+
   it('validates provider, tool catalog, and model-egress DTOs', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const path = String(input)
