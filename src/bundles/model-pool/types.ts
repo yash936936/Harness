@@ -40,6 +40,10 @@ export interface ModelPoolEntryConfig {
   readonly maxPending?: number
   readonly maxContextTokens?: number
   readonly maxOutputTokens?: number
+  readonly maxTokensPerTask?: number
+  readonly maxTokensPerDay?: number
+  readonly maxCostUsdPerTask?: number
+  readonly maxCostUsdPerDay?: number
 }
 
 export interface ModelPoolConfig {
