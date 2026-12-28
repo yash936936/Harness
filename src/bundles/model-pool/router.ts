@@ -1,5 +1,7 @@
 /** Deterministic, consent-aware model selection. It never performs provider I/O. */
 import {
+  MODEL_POOL_CAPABILITIES,
+  MODEL_POOL_ROLES,
   MODEL_POOL_TASK_CATEGORIES,
   MODEL_POOL_TIERS,
   type ModelPoolCapability,
@@ -39,10 +41,10 @@ function requiredTier(input: ModelRoutingInput, defaultTier: ModelPoolTier): Mod
 function validInput(input: ModelRoutingInput): void {
   if (!input || typeof input !== 'object' ||
       !MODEL_POOL_TASK_CATEGORIES.includes(input.taskCategory) ||
-      typeof input.role !== 'string' || !/^[a-z-]{2,32}$/.test(input.role) ||
+      !MODEL_POOL_ROLES.includes(input.role) ||
       !['low', 'medium', 'high'].includes(input.complexity) ||
       !Number.isSafeInteger(input.contextTokens) || input.contextTokens < 0 ||
-      !Array.isArray(input.requiredCapabilities) ||
+      !Array.isArray(input.requiredCapabilities) || input.requiredCapabilities.some((item) => !MODEL_POOL_CAPABILITIES.includes(item)) ||
       !['low', 'medium', 'high', 'critical'].includes(input.risk) ||
       !['public', 'internal', 'confidential', 'restricted'].includes(input.dataSensitivity)) {
     throw new TypeError('modelPool: routing input is invalid')
@@ -101,17 +103,10 @@ export class ModelPoolRouter {
         contextMismatch = true
         continue
       }
-      const outputTokens = entry.maxOutputTokens ?? 0
-      if (input.budgetRemainingTokens !== undefined && input.budgetRemainingTokens < input.contextTokens + outputTokens) {
+      const estimatedTokens = input.contextTokens + (entry.maxOutputTokens ?? 0)
+      if ((entry.maxTokensPerTask !== undefined && estimatedTokens > entry.maxTokensPerTask) ||
+          (input.budgetRemainingTokens !== undefined && input.budgetRemainingTokens < estimatedTokens)) {
         budgetMismatch = true
-        continue
-      }
-      if (entry.maxTokensPerTask !== undefined && input.budgetRemainingTokens !== undefined && input.budgetRemainingTokens < Math.min(entry.maxTokensPerTask, input.contextTokens + outputTokens)) {
-        budgetMismatch = true
-        continue
-      }
-      if (entry.maxLatencyMs !== undefined && input.maxLatencyMs !== undefined && entry.maxLatencyMs > input.maxLatencyMs) {
-        latencyMismatch = true
         continue
       }
       if (!environment.registeredProviders.has(entry.provider)) {
@@ -128,6 +123,10 @@ export class ModelPoolRouter {
         continue
       }
       const health = this.state.get(entry.id)
+      if (input.maxLatencyMs !== undefined && health.averageLatencyMs !== undefined && health.averageLatencyMs > input.maxLatencyMs) {
+        latencyMismatch = true
+        continue
+      }
       if (health.state === 'ready') {
         eligible.push({ id: entry.id, tier: entry.tier, priority: entry.priority, latency: health.averageLatencyMs ?? Number.MAX_SAFE_INTEGER, state: health.state })
       } else if (health.state === 'cooling' || health.state === 'exhausted') {
