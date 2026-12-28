@@ -175,6 +175,18 @@ describe('typed task and approval API client', () => {
     await expect(missingCount.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
+  it('accepts multiple approval inbox items within the page limit', async () => {
+    const approval = {
+      id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc',
+      sessionId: 'session-a', tool: 'write_file', actionClass: 'real-fs-write',
+      reason: 'low confidence', inputBytes: 18, requestedAt: '2026-12-27T10:00:00.000Z',
+      status: 'pending', expiresAt: '2026-12-27T10:02:00.000Z', version: 1,
+    }
+    const second = { ...approval, id: 'ap-3e4b9f03-a2c4-4d5e-8f90-123456789abc' }
+    const api = createTestApiClient(async () => json({ data: { items: [approval, second], pendingCount: 2 } }))
+    await expect(api.getApprovals()).resolves.toMatchObject({ items: [{ id: approval.id }, { id: second.id }], pendingCount: 2 })
+  })
+
   it('parses bounded approval snapshot content pages and rejects invalid cursors', async () => {
     const id = 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc'
     const fetcher = vi.fn(async () => json({ data: {
