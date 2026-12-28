@@ -471,7 +471,7 @@ describe('write_file', () => {
 
   it('records bounded before/after hashes and diffs for successful file changes', async () => {
     const b = await boot()
-    expect((await b.call('write_file', { path: 'src/change.ts', content: 'const value = 1\\n' })).ok).toBe(true)
+    expect((await b.call('write_file', { path: 'src/change.ts', content: 'const value = 1\n' })).ok).toBe(true)
     expect((await b.call('edit_file', { path: 'src/change.ts', old_string: 'value = 1', new_string: 'value = 2' })).ok).toBe(true)
     const events = await b.events('file.change')
     expect(events).toHaveLength(2)
