@@ -116,17 +116,19 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       } } : {}),
     })
     disposeTaskTimeline = ctx.log.addListener(async (event, metadata) => {
+      const eventData = event.data && typeof event.data === 'object' && !Array.isArray(event.data) ? event.data as Record<string, unknown> : undefined
+      const diffContent = event.type === 'file.change' && typeof eventData?.['diff'] === 'string' ? eventData['diff'] : undefined
       let indexed: Awaited<ReturnType<SQLiteSessionIndexStore['get']>> | undefined
       try { indexed = await sessionIndexStore.get(projectId, event.sessionId) } catch { /* keep durable task history independent of the catalog */ }
       let nextSeq = (indexed?.lastSeq ?? 0) + 1
       if (event.seq < nextSeq) {
         // Repair task history even when the session catalog already has this event.
-        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event), diffContent)
         return
       }
       const gap = event.seq - nextSeq
       if (gap > 5_000) {
-        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event), diffContent)
         return
       }
       try {
@@ -141,7 +143,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         // JSONL is the durable source of truth. The session catalog can be rebuilt on the next read.
       }
       // Task history is required for continuation and must not be silently dropped.
-      await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+      await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event), diffContent)
       try {
         await sessionIndexStore.append(projectId, event, summarizeTaskSessionEvent(event), metadata && 'nextByteOffset' in metadata ? metadata.nextByteOffset : undefined)
       } catch {
