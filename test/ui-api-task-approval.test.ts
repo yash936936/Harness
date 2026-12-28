@@ -237,6 +237,22 @@ describe('typed task and approval API client', () => {
     expect(fetcher.mock.calls.filter(([input]) => String(input) === '/api/v1/session')).toHaveLength(1)
   })
 
+  it('parses chunked task diff pages and rejects incomplete cursors', async () => {
+    const diff = 'x'.repeat(5_000)
+    const fetcher = vi.fn(async () => json({ data: {
+      taskId: task.id, seq: 7, offsetBytes: 0, totalBytes: 5_000, sha256: 'a'.repeat(64),
+      chunks: ['x'.repeat(3_000), 'x'.repeat(2_000)],
+    } }))
+    const api = createTestApiClient(fetcher)
+    await expect(api.getTaskDiff(task.id, 7)).resolves.toMatchObject({ taskId: task.id, seq: 7, content: diff, totalBytes: 5_000 })
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain('/api/v1/tasks/diff?')
+    const malformed = createTestApiClient(async () => json({ data: {
+      taskId: task.id, seq: 7, offsetBytes: 0, totalBytes: 5_000, sha256: 'a'.repeat(64),
+      chunks: ['x'.repeat(3_000), 'x'.repeat(2_000)], nextOffsetBytes: 4_999,
+    } }))
+    await expect(malformed.getTaskDiff(task.id, 7)).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
   it('rejects malformed task pages and oversized records', async () => {
     const malformed = createTestApiClient(async () => json({ data: { items: [{ ...task, status: 'running-away' }] } }))
     await expect(malformed.getTasks()).rejects.toBeInstanceOf(ApiClientError)
