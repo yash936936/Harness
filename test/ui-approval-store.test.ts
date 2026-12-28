@@ -39,7 +39,7 @@ describe('SQLite policy approval store', () => {
     const created = await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
     expect(created).toMatchObject({ status: 'pending', version: 1, ownerId: 'owner-a' })
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 14, targetVersion: 14, pending: [] })
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 15, targetVersion: 15, pending: [] })
   })
 
   it('stores an immutable bounded snapshot and isolates inbox pages by project and owner', async () => {
@@ -61,6 +61,43 @@ describe('SQLite policy approval store', () => {
     await expect(store.page('project-a', 'owner-b')).resolves.toMatchObject({ items: [{ request: { id: 'approval-3' } }] })
     await expect(store.page('project-b', 'owner-a')).resolves.toMatchObject({ items: [{ request: { id: 'approval-4' } }] })
     await expect(store.page('project-a', 'owner-a', { limit: 51 })).rejects.toThrow(/limit/)
+  })
+
+  it('stores and approves a 90 KB write with content separated and SHA-256 bound', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteApprovalStore(path, { now: () => 1_500 })
+    const content = 'x'.repeat(90_000)
+    const created = await store.create('project-a', 'owner-a', {
+      ...request(),
+      input: { path: 'src/large.ts', content },
+    }, new Date(10_000).toISOString())
+    expect((created.request.input as { content: string }).content).toBe(content)
+    const db = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
+    await expect(db.read((connection) => {
+      const statement = connection.prepare('SELECT length(input_json) AS size, input_sha256, input_bytes FROM policy_approval_content WHERE approval_id = ?')
+      try {
+        statement.bind(['approval-1'])
+        expect(statement.step()).toBe(true)
+        const row = statement.getAsObject() as { size: number; input_sha256: string; input_bytes: number }
+        expect(row.size).toBeGreaterThan(90_000)
+        expect(row.input_bytes).toBeGreaterThan(90_000)
+        expect(row.input_sha256).toMatch(/^[a-f0-9]{64}$/)
+      } finally { statement.free() }
+    })).resolves.toBeUndefined()
+    await expect(store.resolve('project-a', 'owner-a', 'approval-1', 1, { approve: true, by: 'reviewer' }))
+      .resolves.toMatchObject({ status: 'approved', request: { input: { path: 'src/large.ts', content } } })
+  })
+
+  it('refuses approval when the separately stored content no longer matches its hash', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteApprovalStore(path, { now: () => 1_500 })
+    await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
+    const db = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
+    await db.transaction((connection) => {
+      connection.run("UPDATE policy_approval_content SET input_json = ? WHERE approval_id = ?", ['{"path":"tampered"}', 'approval-1'])
+    })
+    await expect(store.resolve('project-a', 'owner-a', 'approval-1', 1, { approve: true, by: 'reviewer' }))
+      .rejects.toThrow(/content hash mismatch/)
   })
 
   it('resolves once with actor attribution and rejects stale or repeated decisions', async () => {
