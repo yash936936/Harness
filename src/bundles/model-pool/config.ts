@@ -54,6 +54,13 @@ function integer(value: unknown, name: string, fallback: number, min: number, ma
   return value as number
 }
 
+function nonNegativeDecimal(value: unknown, name: string, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max) {
+    throw new ModelPoolConfigError(`modelPool: ${name} must be a finite number from 0 to ${max}`)
+  }
+  return value
+}
+
 function decimal(value: unknown, name: string, max: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > max) {
     throw new ModelPoolConfigError(`modelPool: ${name} must be a positive finite number no greater than ${max}`)
@@ -105,7 +112,7 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
   exactKeys(item, [
     'id', 'label', 'provider', 'model', 'tier', 'roles', 'capabilities', 'dataClasses', 'priority', 'enabled',
     'baseUrl', 'keyRef', 'hostAllowlist', 'bindingConsent', 'perMinute', 'perDay', 'maxConcurrent',
-    'maxPending', 'maxContextTokens', 'maxOutputTokens', 'maxTokensPerTask', 'maxTokensPerDay', 'maxCostUsdPerTask', 'maxCostUsdPerDay',
+    'maxPending', 'maxContextTokens', 'maxOutputTokens', 'maxTokensPerTask', 'maxTokensPerDay', 'maxCostUsdPerTask', 'maxCostUsdPerDay', 'inputCostUsdPerMillionTokens', 'outputCostUsdPerMillionTokens',
   ], `entries[${index}]`)
   const id = text(item.id, `entries[${index}].id`, 64, /^[a-z0-9][a-z0-9._-]*$/)
   const provider = text(item.provider, `entries[${index}].provider`, 64, /^[a-z][a-z0-9._-]*$/)
@@ -138,6 +145,10 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
   if (item.maxCostUsdPerTask !== undefined && item.maxCostUsdPerDay !== undefined && Number(item.maxCostUsdPerTask) > Number(item.maxCostUsdPerDay)) {
     throw new ModelPoolConfigError(`modelPool: entries[${index}].maxCostUsdPerTask cannot exceed maxCostUsdPerDay`)
   }
+  if ((item.maxCostUsdPerTask !== undefined || item.maxCostUsdPerDay !== undefined) &&
+      (item.inputCostUsdPerMillionTokens === undefined || item.outputCostUsdPerMillionTokens === undefined)) {
+    throw new ModelPoolConfigError(`modelPool: entries[${index}] cost budgets require input and output token prices`)
+  }
   if (item.maxOutputTokens !== undefined && item.maxContextTokens !== undefined && Number(item.maxOutputTokens) > Number(item.maxContextTokens)) {
     throw new ModelPoolConfigError(`modelPool: entries[${index}].maxOutputTokens cannot exceed maxContextTokens`)
   }
@@ -167,6 +178,8 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
     ...(item.maxTokensPerDay !== undefined ? { maxTokensPerDay: integer(item.maxTokensPerDay, `entries[${index}].maxTokensPerDay`, 1, 1, 1_000_000_000) } : {}),
     ...(item.maxCostUsdPerTask !== undefined ? { maxCostUsdPerTask: decimal(item.maxCostUsdPerTask, `entries[${index}].maxCostUsdPerTask`, 100_000) } : {}),
     ...(item.maxCostUsdPerDay !== undefined ? { maxCostUsdPerDay: decimal(item.maxCostUsdPerDay, `entries[${index}].maxCostUsdPerDay`, 1_000_000) } : {}),
+    ...(item.inputCostUsdPerMillionTokens !== undefined ? { inputCostUsdPerMillionTokens: nonNegativeDecimal(item.inputCostUsdPerMillionTokens, `entries[${index}].inputCostUsdPerMillionTokens`, 1_000_000) } : {}),
+    ...(item.outputCostUsdPerMillionTokens !== undefined ? { outputCostUsdPerMillionTokens: nonNegativeDecimal(item.outputCostUsdPerMillionTokens, `entries[${index}].outputCostUsdPerMillionTokens`, 1_000_000) } : {}),
   })
 }
 
