@@ -1,0 +1,128 @@
+/** Executes model inference attempts with bounded, provider-aware failover. */
+import type {
+  ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRoutingInput, ModelRouteDecision,
+} from './types.js'
+import { ModelPoolRouter } from './router.js'
+import { ModelPoolStateMachine } from './state.js'
+
+export class ModelPoolProviderAttemptError extends Error {
+  override name = 'ModelPoolProviderAttemptError'
+  constructor(readonly failure: ModelPoolFailure, message = `modelPool provider attempt failed: ${failure.kind}`, options?: ErrorOptions) {
+    super(message, options)
+  }
+}
+
+export class ModelPoolRoutingError extends Error {
+  override name = 'ModelPoolRoutingError'
+  constructor(readonly decision: ModelRouteDecision) {
+    super(`modelPool routing failed: ${decision.reason}`)
+  }
+}
+
+export interface ModelPoolAttemptRunResult<T> {
+  readonly value: T
+  readonly entryId: string
+  readonly tier: ModelPoolEntryConfig['tier']
+  readonly failoverCount: number
+  readonly attemptedEntryIds: readonly string[]
+  readonly waitedMs: number
+  readonly latencyMs: number
+}
+
+export interface ModelPoolAttemptRunnerOptions {
+  readonly now?: () => number
+  readonly wait?: (ms: number, signal?: AbortSignal) => Promise<void>
+}
+
+function abortError(): Error {
+  const error = new Error('modelPool request was cancelled')
+  error.name = 'AbortError'
+  return error
+}
+
+function abortableWait(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(abortError())
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      reject(abortError())
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+export class ModelPoolAttemptRunner {
+  private readonly now: () => number
+  private readonly wait: (ms: number, signal?: AbortSignal) => Promise<void>
+
+  constructor(
+    private readonly config: ModelPoolConfig,
+    private readonly router: ModelPoolRouter,
+    private readonly state: ModelPoolStateMachine,
+    options: ModelPoolAttemptRunnerOptions = {},
+  ) {
+    this.now = options.now ?? (() => Date.now())
+    this.wait = options.wait ?? abortableWait
+  }
+
+  async execute<T>(
+    input: ModelRoutingInput,
+    environment: ModelPoolRoutingEnvironment,
+    attempt: (entry: ModelPoolEntryConfig, decision: ModelRouteDecision, signal?: AbortSignal) => Promise<T>,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<ModelPoolAttemptRunResult<T>> {
+    const attempted = new Set<string>()
+    let failoverCount = 0
+    let waitedMs = 0
+    let waitStartedAt: number | undefined
+
+    while (true) {
+      if (options.signal?.aborted) throw abortError()
+      const decision = this.router.route(input, { ...environment, excludedEntryIds: attempted })
+      if (decision.status === 'selected' && decision.entryId) {
+        const entry = this.config.entries.find((item) => item.id === decision.entryId)
+        if (!entry) throw new ModelPoolRoutingError({ ...decision, status: 'no-candidate', reason: 'selected-entry-not-found' })
+        attempted.add(entry.id)
+        const startedAt = this.now()
+        try {
+          const value = await attempt(entry, decision, options.signal)
+          const latencyMs = Math.max(0, this.now() - startedAt)
+          this.state.recordSuccess(entry.id, latencyMs)
+          return Object.freeze({
+            value, entryId: entry.id, tier: entry.tier, failoverCount,
+            attemptedEntryIds: Object.freeze([...attempted]), waitedMs, latencyMs,
+          })
+        } catch (error) {
+          const failure = error instanceof ModelPoolProviderAttemptError ? error.failure : { kind: 'unknown' as const }
+          const outcome = this.state.recordFailure(entry.id, failure)
+          if (outcome.disposition === 'stop-request') throw error
+          if (outcome.disposition === 'skip-entry') continue
+          if (!this.config.failover.enabled || failoverCount >= this.config.maxFailovers) throw error
+          failoverCount++
+          continue
+        }
+      }
+
+      if (decision.status === 'wait' && decision.retryAt) {
+        const now = this.now()
+        waitStartedAt ??= now
+        const delay = Date.parse(decision.retryAt) - now
+        const remaining = this.config.maxWaitMs - (now - waitStartedAt)
+        if (delay <= 0) continue
+        if (delay > remaining) {
+          throw new ModelPoolRoutingError({ ...decision, status: 'no-candidate', reason: 'maximum-wait-exceeded' })
+        }
+        await this.wait(delay, options.signal)
+        waitedMs += delay
+        continue
+      }
+
+      throw new ModelPoolRoutingError(decision)
+    }
+  }
+}
