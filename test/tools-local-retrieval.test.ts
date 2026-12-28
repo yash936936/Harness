@@ -113,12 +113,8 @@ describe('in-process project retrieval', () => {
     const root = temp()
     mkdirSync(join(root, 'src'), { recursive: true })
     writeFileSync(join(root, 'src', 'hidden.ts'), 'export function calculate() {\n  return 1 + 1\n}\n')
-    const ctx = new Context()
-    await ctx.plugin(SessionLog, { memory: true })
-        await ctx.plugin(ToolRegistry)
+    const ctx = await boot(root)
     await ctx.plugin(LLMService, {})
-    await ctx.plugin(Sandbox)
-    await ctx.plugin(LocalTools, { root, enableCommand: false, enableRetrieval: true })
     let callIndex = 0
     const call = (name: string, input: Record<string, unknown>) => {
       const id = 'call-' + (++callIndex)
