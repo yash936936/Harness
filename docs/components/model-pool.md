@@ -8,7 +8,7 @@ Defines the tiered model registry and strict configuration contract for Small, M
 
 ## Route (how control reaches it)
 
-The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately after `ctx.llm`. The service currently validates and exposes configuration only. It does not select a provider or change `ctx.llm.complete()`; routing remains disabled until the later B4 loops are implemented and explicitly enabled.
+The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately after `ctx.llm`. The service validates configuration and owns injected-clock provider health state. It does not select a provider or change `ctx.llm.complete()`; routing remains disabled until M3-M5 are implemented and explicitly enabled.
 
 ## Config surface and invariants
 
@@ -24,7 +24,7 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 
 ## Known limits
 
-- M1 implements contracts, validation and profile registration only. M2-M5 implement selection, state transitions, attempt accounting and persistence.
+- M1 implements contracts, validation and profile registration. M2 implements the injected-clock state machine and bounded cooldown/quota/blocked transitions. M3-M5 implement deterministic selection, attempt accounting and persistence.
 - Provider credentials, runtime registration, live host consent and setup UI are B5 work.
 - No live provider request, local inference, browser acceptance or adaptive routing is enabled by this component.
 - See D-121, D-117 and `docs/specs/model-pool.md`.
@@ -37,11 +37,12 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 |---|---|---|
 | `src/bundles/model-pool/config.ts` | `ModelPoolConfigError`, `DEFAULT_MODEL_POOL_CONFIG`, `validateModelPoolConfig` | Strict model-pool configuration validation with consent and local-inference safeguards. |
 | `src/bundles/model-pool/index.ts` | `ModelPoolService`, `name`, `apply`, `DEFAULT_MODEL_POOL_CONFIG`, `ModelPoolConfigError`, `validateModelPoolConfig` | Disabled-by-default Cordis service exposing the validated model-pool registry. |
-| `src/bundles/model-pool/types.ts` | `MODEL_POOL_TIERS`, `ModelPoolTier`, `MODEL_POOL_ROLES`, `ModelPoolRole`, `MODEL_POOL_CAPABILITIES`, `ModelPoolCapability`, `MODEL_POOL_TASK_CATEGORIES`, `ModelPoolTaskCategory`, `ModelPoolRisk`, `ModelPoolEntryConfig`, `ModelPoolConfig`, `ModelRoutingInput`, `ModelRouteDecision`, `ModelPoolEntryHealth`, `ModelPoolAttempt` | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
+| `src/bundles/model-pool/state.ts` | `ModelPoolStateError`, `ModelPoolClock`, `ModelPoolStateOptions`, `ModelPoolFailure`, `ModelPoolFailureDisposition`, `ModelPoolStateMachine` | Injected-clock provider health state machine for bounded model-pool retries. |
+| `src/bundles/model-pool/types.ts` | `MODEL_POOL_TIERS`, `ModelPoolTier`, `MODEL_POOL_ROLES`, `ModelPoolRole`, `MODEL_POOL_CAPABILITIES`, `ModelPoolCapability`, `MODEL_POOL_TASK_CATEGORIES`, `ModelPoolTaskCategory`, `ModelPoolRisk`, `ModelPoolEntryConfig`, `ModelPoolConfig`, `ModelRoutingInput`, `ModelRouteDecision`, `ModelPoolFailureKind`, `ModelPoolEntryHealth`, `ModelPoolAttempt` | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
 
 **Imports other areas:** (none)
 
-**Tests:** `test/model-pool-config.test.ts`
+**Tests:** `test/model-pool-config.test.ts`, `test/model-pool-state.test.ts`
 
 <!-- END GENERATED -->
 
