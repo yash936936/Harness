@@ -10,7 +10,7 @@ B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 brow
 
 ## B4 M1 progress
 
-The model-pool registry and strict config contract are being implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2` (draft PR #246 stacked on B3). M1 registers a disabled-by-default `ctx.modelPool` service without changing `ctx.llm.complete()`. M2-M5 remain pending. Local inference is not included under D-117.
+The model-pool registry and strict config contract are being implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2` (draft PR #246 stacked on B3). M1 registers a disabled-by-default `ctx.modelPool` service without changing `ctx.llm.complete()`. M2 adds an injected-clock provider health state machine with bounded cooldown, quota reset, blocked states and no-switch error classes. M3-M5 remain pending. Local inference is not included under D-117.
 
 ## Waiting on the owner
 - Review or change D-122 (external memory).
