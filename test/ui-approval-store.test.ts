@@ -56,6 +56,7 @@ describe('SQLite policy approval store', () => {
     expect(page.items).toHaveLength(1)
     expect(page.nextCursor).toBeTruthy()
     expect(page.items[0]!.request.input).toEqual({ path: 'src/example.ts', content: 'example' })
+    await expect(store.pageMetadata('project-a', 'owner-a', { limit: 1 })).resolves.toMatchObject({ items: [{ request: { id: 'approval-1', input: null } }] })
     const next = await store.page('project-a', 'owner-a', { limit: 1, cursor: page.nextCursor })
     expect(next.items).toHaveLength(1)
     await expect(store.page('project-a', 'owner-b')).resolves.toMatchObject({ items: [{ request: { id: 'approval-3' } }] })
