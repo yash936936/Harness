@@ -159,7 +159,7 @@ describe('typed task and approval API client', () => {
       tool: 'write_file',
       actionClass: 'real-fs-write',
       reason: 'low confidence',
-      input: { path: 'src/a.ts' },
+      inputBytes: 18,
       requestedAt: '2026-12-27T10:00:00.000Z',
       status: 'pending',
       expiresAt: '2026-12-27T10:02:00.000Z',
