@@ -61,8 +61,9 @@ function registerTestSandbox(ctx: any): void {
 describe('boot', () => {
   it('boots the whole stack and registers the real tools with their classes', async () => {
     const ctx = await bootProfileCoding(cfg(project()))
-    for (const s of ['log', 'egress', 'llm', 'tools', 'agentLoop', 'memory', 'subagents', 'policy', 'inputGuard', 'localTools', 'orchestrator'])
+    for (const s of ['log', 'egress', 'llm', 'modelPool', 'tools', 'agentLoop', 'memory', 'subagents', 'policy', 'inputGuard', 'localTools', 'orchestrator'])
       expect((ctx as any)[s], s).toBeTruthy()
+    expect(ctx.modelPool.status.enabled).toBe(false) // D-121 stays disabled until explicitly configured
     expect((ctx as any).skills).toBeUndefined() // never auto-discovered
     expect((ctx as any).subprocess).toBeUndefined() // D-117: no host subprocess service in the coding profile
     expect((ctx as any).retrievalGrep).toBeUndefined() // no host ripgrep process
