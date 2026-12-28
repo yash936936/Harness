@@ -73,6 +73,17 @@ describe('task API routes', () => {
       data: { id: 'ap-1', tool: 'write_file', class: 'real-fs-write', reason: 'review', input: { content: 'private payload' } },
     })
     expect(approval).toEqual({ id: 'ap-1', tool: 'write_file', class: 'real-fs-write', reason: 'review' })
+    const change = summarizeTaskSessionEvent({
+      seq: 7, ts: new Date().toISOString(), sessionId: 'session-a', type: 'file.change',
+      data: {
+        path: 'src/a.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64),
+        beforeBytes: 12, afterBytes: 13, diff: '--- a/src/a.ts\\n+++ b/src/a.ts\\n-old\\n+new', diffTruncated: false,
+        before: 'private content must not be copied', after: 'also private',
+      },
+    })
+    expect(change).toMatchObject({ path: 'src/a.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64), diffTruncated: false })
+    expect(change.diff).toContain('-old')
+    expect(JSON.stringify(change)).not.toContain('private content')
   })
 
   it('validates exact create DTOs, executes through the orchestrator, and exposes durable task pages', async () => {
