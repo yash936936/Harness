@@ -6,7 +6,7 @@ PR #242 remains open and draft. The B3 branch now contains the C9 approval-conte
 |---|---|---|
 | C9 | Approval content is joined from the immutable content table during both decision validation and post-CAS read. | Corrective commit present; PR-head CI pending. |
 | C10 | Durable `waiting_approval` task state; migration 16 rebuilds the task status constraint and active-session index; approval inbox returns a live pending count for the navigation badge; full approval content is fetched in bounded redacted pages and hash-verified before approval; `harness ui --approval-timeout-ms` configures the wait. Cancellation and restart recovery include approval-waiting tasks. | Regression tests added; CI pending. |
-| C11 | Successful `write_file` and `edit_file` calls append redacted `file.change` events with before/after SHA-256 hashes. Full diffs are stored in a per-task SQLite table and served in bounded UTF-8 pages with SHA-256 verification; task timelines keep a small preview. | Regression tests added; CI pending. |
+| C11 | Successful `write_file` and `edit_file` calls append redacted `file.change` events with before/after SHA-256 hashes. Migration 17 stores full redacted diffs in a per-task SQLite table and serves bounded UTF-8 pages with SHA-256 verification; task timelines keep a small preview. | Regression tests added; CI pending. |
 
 No full test pass, browser acceptance, or deployment is claimed. T1 browser acceptance remains deferred. No host commands or subprocesses were run.
 
