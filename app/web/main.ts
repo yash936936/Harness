@@ -80,6 +80,7 @@ let taskMessage = ''
 let taskSubmissionKey = crypto.randomUUID()
 let taskPollTimer: number | undefined
 let approvalPollTimer: number | undefined
+let approvalBadgePollTimer: number | undefined
 let approvals: ApprovalItem[] | undefined
 let pendingApprovalCount = 0
 let approvalHistory: ApprovalHistoryItem[] | undefined
@@ -121,10 +122,12 @@ function enterRoute(id: string): void {
   if (id === 'memory') void refreshMemory();
   if (id !== 'tasks' && taskPollTimer !== undefined) { window.clearTimeout(taskPollTimer); taskPollTimer = undefined; }
   if (id !== 'approvals' && approvalPollTimer !== undefined) { window.clearTimeout(approvalPollTimer); approvalPollTimer = undefined; }
+  if (id === 'approvals' && approvalBadgePollTimer !== undefined) { window.clearTimeout(approvalBadgePollTimer); approvalBadgePollTimer = undefined; }
   if (id !== 'sessions' && sessionPollTimer !== undefined) { window.clearTimeout(sessionPollTimer); sessionPollTimer = undefined; }
   if (id !== 'workspaces' && workspacePollTimer !== undefined) { window.clearTimeout(workspacePollTimer); workspacePollTimer = undefined; }
   if (id === 'tasks') void refreshTasks();
   if (id === 'approvals') void refreshApprovals();
+  else void refreshApprovalBadge();
   if (id === 'sessions') void refreshSessions();
   if (id === 'projects') void refreshProject();
   if (id === 'workspaces') void refreshWorkspaces();
@@ -615,6 +618,22 @@ function renderApprovals(): string {
       ${approvalHistoryNextCursor ? '<button class="button button-secondary" type="button" data-approval-history-next>Load older decisions</button>' : ''}
     </section>
     ${approvalError && !approvals ? '<button class="button button-secondary" type="button" data-approval-retry>Retry</button>' : ''}`
+}
+
+async function refreshApprovalBadge(): Promise<void> {
+  const previous = pendingApprovalCount
+  try {
+    const page = await api.getApprovals({ limit: 1 })
+    pendingApprovalCount = page.pendingCount
+    if (previous !== pendingApprovalCount && current !== 'approvals') render()
+  } catch {
+    // Keep the last known badge; the approvals page reports a visible API error.
+  } finally {
+    if (current !== 'approvals') {
+      if (approvalBadgePollTimer !== undefined) window.clearTimeout(approvalBadgePollTimer)
+      approvalBadgePollTimer = window.setTimeout(() => void refreshApprovalBadge(), 15_000)
+    }
+  }
 }
 
 async function refreshApprovals(cursor?: string): Promise<void> {
