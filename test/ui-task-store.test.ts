@@ -127,6 +127,22 @@ describe('SQLite UI task store', () => {
     await expect(store.get(task.projectId, task.id)).resolves.toMatchObject({ status: 'running', version: 4 })
   })
 
+  it('restores the session mapping for a task waiting on approval when paging tasks', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const first = new SQLiteTaskStore(path)
+    const { task } = await first.create(input())
+    await first.transition({ projectId: task.projectId, taskId: task.id, expectedVersion: 1, to: 'running' })
+    await first.transition({ projectId: task.projectId, taskId: task.id, expectedVersion: 2, to: 'waiting_approval' })
+
+    const restartedProjection = new SQLiteTaskStore(path)
+    await expect(restartedProjection.page(task.projectId)).resolves.toMatchObject({
+      items: [{ id: task.id, status: 'waiting_approval' }],
+    })
+    await expect(restartedProjection.appendTimelineEvent(task.projectId, {
+      sessionId: task.sessionId, seq: 1, ts: new Date().toISOString(), type: 'approval.pending',
+    }, { approvalId: 'approval-a' })).resolves.toBe(true)
+  })
+
   it('cancels queued tasks immediately and requests cancellation for running tasks', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const queued = (await store.create(input())).task
