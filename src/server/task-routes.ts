@@ -134,6 +134,21 @@ function fileChangeDiff(event: { type: string; data?: unknown }): string | undef
   return event.data.diff
 }
 
+function splitTaskDiffContent(value: string): string[] {
+  const chunks: string[] = []
+  for (let offset = 0; offset < value.length;) {
+    let end = Math.min(value.length, offset + 3_000)
+    if (end < value.length) {
+      const last = value.charCodeAt(end - 1)
+      const next = value.charCodeAt(end)
+      if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--
+    }
+    chunks.push(value.slice(offset, end))
+    offset = end
+  }
+  return chunks
+}
+
 export async function reconcileSessionIndex(
   ctx: Context,
   store: SQLiteSessionIndexStore,
@@ -287,9 +302,9 @@ export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, proje
       const seq = query.seq === undefined ? 0 : Number(query.seq)
       const offsetBytes = query.offsetBytes === undefined ? 0 : Number(query.offsetBytes)
       const limitBytes = query.limitBytes === undefined ? 64 * 1024 : Number(query.limitBytes)
-      if ((query.seq !== undefined && !/^\\d+$/.test(query.seq)) ||
-          (query.offsetBytes !== undefined && !/^\\d+$/.test(query.offsetBytes)) ||
-          (query.limitBytes !== undefined && !/^\\d+$/.test(query.limitBytes)) ||
+      if ((query.seq !== undefined && !/^[0-9]+$/.test(query.seq)) ||
+          (query.offsetBytes !== undefined && !/^[0-9]+$/.test(query.offsetBytes)) ||
+          (query.limitBytes !== undefined && !/^[0-9]+$/.test(query.limitBytes)) ||
           !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 ||
           !Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > 64 * 1024) {
         throw new LocalApiRouteError(400, 'invalid_request', 'task diff sequence, offset or page size is invalid')
@@ -299,7 +314,8 @@ export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, proje
       await reconcileSessionIndex(ctx, sessions, projectId, task.sessionId)
       const page = await store.readDiffPage(projectId, query.taskId, seq, offsetBytes, limitBytes)
       if (!page) throw new LocalApiRouteError(404, 'not_found', 'task diff was not found')
-      return page
+      const { content, ...metadata } = page
+      return { ...metadata, chunks: splitTaskDiffContent(content) }
     },
     '/api/v1/tasks/events': async ({ request }) => {
       const query = request.query ?? {}
