@@ -469,6 +469,20 @@ describe('write_file', () => {
     expect(existsSync(join(b.root, 'ordinary.txt'))).toBe(false)
   })
 
+  it('records bounded before/after hashes and diffs for successful file changes', async () => {
+    const b = await boot()
+    expect((await b.call('write_file', { path: 'src/change.ts', content: 'const value = 1\\n' })).ok).toBe(true)
+    expect((await b.call('edit_file', { path: 'src/change.ts', old_string: 'value = 1', new_string: 'value = 2' })).ok).toBe(true)
+    const events = await b.events('file.change')
+    expect(events).toHaveLength(2)
+    expect(events[0]!.data).toMatchObject({ path: 'src/change.ts', operation: 'create', beforeBytes: 0, afterBytes: 16, diffTruncated: false })
+    expect(events[0]!.data).toHaveProperty('afterSha256')
+    expect(events[1]!.data).toMatchObject({ path: 'src/change.ts', operation: 'edit', diffTruncated: false })
+    expect(String((events[1]!.data as any).diff)).toContain('-const value = 1')
+    expect(String((events[1]!.data as any).diff)).toContain('+const value = 2')
+    expect(String((events[1]!.data as any).diff).length).toBeLessThanOrEqual(900)
+  })
+
   it('creates a new file and its folders; refuses to overwrite', async () => {
     const { root, call } = await boot()
     expect((await call('write_file', { path: 'new/deep/f.txt', content: 'hello' })).ok).toBe(true)
