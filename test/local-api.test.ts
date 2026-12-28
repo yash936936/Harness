@@ -261,6 +261,9 @@ describe('LocalApiServer', () => {
         credentials: { active: 'keychain', apiKey: 'must-not-leave-server' },
         token: 'must-not-leave-server',
         accessToken: 'must-not-leave-server',
+        sessionToken: 'must-not-leave-server',
+        apiSecret: 'must-not-leave-server',
+        'secret-key': 'must-not-leave-server',
         credential: 'must-not-leave-server',
       }),
     })
