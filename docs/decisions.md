@@ -2,9 +2,9 @@
 
 Optional, off by default. AGM REST first, then MCP Streamable HTTP. No stdio transport (D-117). Separate consent per endpoint; recalled text is untrusted. Spec: `docs/specs/external-memory.md`.
 
-## D-121 — Multi-tier model orchestration and adaptive routing — 2026-12-29 (APPROVED)
+## D-121 — Multi-tier model orchestration and adaptive routing — 2026-12-29 (PROPOSED)
 
-**Owner direction: approved 2026-12-29.** Proceed with B4/B5 implementation under this design. Orchestration remains disabled and the existing single-provider path remains unchanged until implementation, tests, and separate provider consent are complete.
+**Status: PROPOSED.** Awaiting explicit owner approval. B4/B5 implementation remains blocked. Orchestration remains disabled and the existing single-provider path remains unchanged until implementation, tests, and separate provider consent are complete.
 
 Harness would own a provider-neutral registry and deterministic router for Small, Medium and Large capability tiers, plus logical roles (Planner, Researcher, Coder, Reviewer, Executor, Monitor and Summarizer). Small models handle bounded routine/background jobs; Medium models handle ordinary daily development; Large models handle complex, high-context reasoning and research. Tier labels describe tested capabilities, not vendors or fixed model names.
 
