@@ -1,6 +1,6 @@
 ## 2026-12-29 Build-plan B3 review changes (implementation in progress)
 
-PR #242 remains open and draft. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
+PR #242 remains open. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
 
 | Loop | Work added | Verification status |
 |---|---|---|
@@ -531,10 +531,21 @@ B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains de
 | B3-C10 | Durable waiting-approval lifecycle, cancellation/timeout, pagination and pending badge | built | PR #242, CI run #2682 passed |
 | B3-C11 | Per-task file-change hashes and bounded full-diff loading with integrity verification | built | PR #242, CI run #2682 passed |
 | T3 | Feature-by-feature acceptance | pending | Run after build phases; browser acceptance remains deferred |
-| B4-M1–M5 | Model registry, routing, escalation, budgets and state | blocked | Revised D-121 still proposed; explicit owner approval required |
-| B5-M6–M8 | Provider setup, credentials, consent and UI | blocked | Depends on B4 and explicit D-121 approval |
-| D-121 | Multi-tier Small/Medium/Large orchestration | proposed | PR #243 CI run #2679 passed; owner approval pending. PR #244 is an older duplicate draft |
+| B4-M1–M5 | Model registry, routing, escalation, budgets and state | M1 in progress | D-121 approved by owner on 2026-12-29 in PR #243; M2-M5 pending |
+| B5-M6–M8 | Provider setup, credentials, consent and UI | pending | Depends on B4 M1-M5; provider binding and project-host consent remain separate |
+| D-121 | Multi-tier Small/Medium/Large orchestration | approved | Owner approved 2026-12-29; PR #243 mandatory CI passed on approved head; latest spec-status correction is under CI #2683 |
 | Event log | Append review events via `scripts/events/log-event.mjs` | blocked | No authorized repository command runner; no host commands were run |
 | Vercel | Deployment acceptance | blocked | Vercel check reports build-rate-limit failure; no deployment performed |
+
+## 2026-12-29 Build-plan B4 model-pool core (M1 in progress)
+
+Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29`, draft PR #245 stacked on B3 PR #242.
+
+| Loop | Work added | Verification status |
+|---|---|---|
+| M1 | Added Small/Medium/Large tier, logical role and capability contracts; strict config validation; per-entry request/concurrency/context/token/USD limits; min/max tier bounds; disabled-by-default `ctx.modelPool` registration. Static config cannot grant consent, private hosts and local inference providers are rejected. | Config/profile tests added; CI pending. |
+| M2-M5 | Deterministic selection, injected-clock state machine, bounded failover/escalation, per-entry rate/budget accounting, attempt audit and durable provider health. | Pending. |
+
+M1 does not intercept `ctx.llm.complete()` or select a provider. Local inference remains excluded by D-117 and needs a separate owner decision. D-121 is approved; live provider use still requires explicit binding consent and project-host consent.
 
 B3 is built, not fully accepted. No merge was performed.
