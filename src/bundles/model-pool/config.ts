@@ -13,6 +13,8 @@ export const DEFAULT_MODEL_POOL_CONFIG: ModelPoolConfig = Object.freeze({
   enabled: false,
   policyVersion: 1,
   defaultTier: 'medium',
+  minimumTier: 'small',
+  maximumTier: 'large',
   maxEscalations: 1,
   maxFailovers: 1,
   maxWaitMs: 60_000,
@@ -158,7 +160,7 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
 export function validateModelPoolConfig(value: unknown = {}): ModelPoolConfig {
   const config = record(value, 'configuration')
   exactKeys(config, [
-    'enabled', 'policyVersion', 'defaultTier', 'maxEscalations', 'maxFailovers', 'maxWaitMs', 'failover', 'escalation', 'entries',
+    'enabled', 'policyVersion', 'defaultTier', 'minimumTier', 'maximumTier', 'maxEscalations', 'maxFailovers', 'maxWaitMs', 'failover', 'escalation', 'entries',
   ], 'configuration')
   const failover = config.failover === undefined ? {} : record(config.failover, 'failover')
   const escalation = config.escalation === undefined ? {} : record(config.escalation, 'escalation')
@@ -179,6 +181,14 @@ export function validateModelPoolConfig(value: unknown = {}): ModelPoolConfig {
   if (escalationEnabled && new Set(enabledEntries.map((item) => item.tier)).size < 2) {
     throw new ModelPoolConfigError('modelPool: escalation requires enabled entries in at least two tiers')
   }
+  const defaultTier = choice(config.defaultTier, MODEL_POOL_TIERS, 'defaultTier', 'medium')
+  const minimumTier = choice(config.minimumTier, MODEL_POOL_TIERS, 'minimumTier', 'small')
+  const maximumTier = choice(config.maximumTier, MODEL_POOL_TIERS, 'maximumTier', 'large')
+  const tierRank = (tier: ModelPoolTier): number => MODEL_POOL_TIERS.indexOf(tier)
+  if (tierRank(minimumTier) > tierRank(maximumTier)) throw new ModelPoolConfigError('modelPool: minimumTier cannot exceed maximumTier')
+  if (tierRank(defaultTier) < tierRank(minimumTier) || tierRank(defaultTier) > tierRank(maximumTier)) {
+    throw new ModelPoolConfigError('modelPool: defaultTier must be within the configured tier bounds')
+  }
   const maxFailovers = integer(config.maxFailovers, 'maxFailovers', 1, 0, 8)
   const maxEscalations = integer(config.maxEscalations, 'maxEscalations', 1, 0, 2)
   if (failoverEnabled && maxFailovers < 1) throw new ModelPoolConfigError('modelPool: enabled failover requires at least one failover attempt')
@@ -189,7 +199,9 @@ export function validateModelPoolConfig(value: unknown = {}): ModelPoolConfig {
   return Object.freeze({
     enabled,
     policyVersion: integer(config.policyVersion, 'policyVersion', 1, 1, 1_000_000),
-    defaultTier: choice(config.defaultTier, MODEL_POOL_TIERS, 'defaultTier', 'medium'),
+    defaultTier,
+    minimumTier,
+    maximumTier,
     maxEscalations,
     maxFailovers,
     maxWaitMs: integer(config.maxWaitMs, 'maxWaitMs', 60_000, 0, 60_000),
