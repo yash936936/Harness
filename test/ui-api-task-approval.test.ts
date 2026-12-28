@@ -169,6 +169,8 @@ describe('typed task and approval API client', () => {
     await expect(api.getApprovals()).resolves.toMatchObject({ items: [{ id: approval.id, status: 'pending', version: 1 }] })
     const malformed = createTestApiClient(async () => json({ data: { items: [{ ...approval, version: 0 }], pendingCount: 1 } }))
     await expect(malformed.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
+    const missingCount = createTestApiClient(async () => json({ data: { items: [approval] } }))
+    await expect(missingCount.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
   it('parses terminal approval decision history with actor and timestamp', async () => {
