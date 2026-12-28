@@ -12,7 +12,7 @@ One local user can give a task, watch the agent find and change the right files,
 |---|---|---|---|---|
 | D1 Unblock | UI shows true data; no dead ends | B1 | S | none |
 | D2 Usable agent | Find files, continue sessions, review full changes, see diff | B2, B3 | L | D1 |
-| D3 Model pool | Optional automatic failover between APIs | B4, B5 | L | D1 |
+| D3 Model orchestration | Optional Small/Medium/Large routing, task-specialized roles, bounded routine jobs, objective escalation and provider failover | B4, B5 | L | D1 and owner approval of D-121 |
 | D4 External memory | Local REST (AGM) and MCP over HTTP | B6, B7 | M | D2 |
 | D5 Hardening | Login secret, limits, per-page UI state | B8 | M | D1 to D4 |
 | T Testing | Each feature tested one at a time | T1 to T8 | L | D1 to D5 |
@@ -33,7 +33,7 @@ Vercel sandbox, workspace transfer, `COMMAND_TOOL`, evaluation scoring, semantic
 | Risk | Response |
 |---|---|
 | Defects pile up because new tests come last | Keep existing CI (typecheck, lint, current tests) on every batch; each batch ends with its "done when" checked by hand |
-| Failover sends project data to a provider the user did not expect | Consent per pool entry; every switch logged and shown |
+| Routing or failover sends project data to an unexpected provider | Per-entry binding consent and project-host consent; every attempt rechecks consent and is logged/shown |
 | Rotating keys does not raise limits | UI warns for entries on the same provider account |
 | MCP stdio would start a local process | HTTP only; stdio needs a new owner decision |
 | External memory returns hostile text | Fenced as untrusted data; never changes policy or grants |
