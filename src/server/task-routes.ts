@@ -349,7 +349,7 @@ export function createTaskMutationRoutes(
         })
         const result = Object.entries(execution.outputs).map(([id, text]) => `${id}: ${text}`).join('\n\n').slice(0, 16_000)
         const latest = await store.get(projectId, task.id)
-        if (!latest || !['running', 'cancel_requested'].includes(latest.status)) return
+        if (!latest || !['running', 'waiting_approval', 'cancel_requested'].includes(latest.status)) return
         if (controller.signal.aborted || latest.status === 'cancel_requested') {
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
           await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
@@ -364,7 +364,7 @@ export function createTaskMutationRoutes(
         }
       } catch (error) {
         const latest = await store.get(projectId, task.id)
-        if (latest && ['running', 'cancel_requested'].includes(latest.status)) {
+        if (latest && ['running', 'waiting_approval', 'cancel_requested'].includes(latest.status)) {
           if (controller.signal.aborted || latest.status === 'cancel_requested') {
             await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
             await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
@@ -379,7 +379,7 @@ export function createTaskMutationRoutes(
       }
     } catch (error) {
       const latest = await store.get(projectId, task.id).catch(() => undefined)
-      if (latest && ['running', 'cancel_requested'].includes(latest.status)) {
+      if (latest && ['running', 'waiting_approval', 'cancel_requested'].includes(latest.status)) {
         const cancelled = controller.signal.aborted || latest.status === 'cancel_requested'
         await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: cancelled ? 'cancelled' : 'failed', ...(cancelled ? {} : { error: 'task runtime failed before execution completed' }) }).catch(() => undefined)
       }
