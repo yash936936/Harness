@@ -19,6 +19,7 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 - Static configuration cannot grant provider binding consent. `bindingConsent` must remain false until the authenticated setup flow records consent.
 - `keyRef` is a credential-store reference, never a key or bearer token. Credentials are not accepted in model-pool config.
 - Unknown fields, duplicate IDs, unsupported roles/capabilities, invalid limits and non-viable failover/escalation settings are rejected at boot.
+- Per-entry controls include requests per minute/day, concurrent and pending limits, context/output ceilings, token budgets and USD task/day ceilings.
 - The registry supports at most 32 entries. Failover and escalation limits are bounded.
 
 ## Known limits
