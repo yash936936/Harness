@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { validateModelPoolConfig } from '../src/bundles/model-pool/config.js'
 import { ModelPoolRouter } from '../src/bundles/model-pool/router.js'
 import { ModelPoolStateMachine } from '../src/bundles/model-pool/state.js'
-import type { ModelPoolRoutingEnvironment, ModelPoolTaskCategory, ModelPoolTier } from '../src/bundles/model-pool/types.js'
+import type { ModelPoolRoutingEnvironment, ModelPoolTaskCategory, ModelPoolTier, ModelRoutingInput } from '../src/bundles/model-pool/types.js'
 
 const definitions = [
   { id: 'small', provider: 'openai', model: 'small-model', tier: 'small' as ModelPoolTier, host: 'api.openai.com', priority: 10, roles: ['executor', 'summarizer', 'monitor'] },
@@ -28,6 +28,9 @@ function makeRouter(options: {
     tier: definition.tier,
     roles: definition.roles,
     capabilities: ['text', 'tool-calling'],
+    maxContextTokens: 8_192,
+    maxOutputTokens: 1_024,
+    maxTokensPerTask: 20_000,
     dataClasses: options.dataClasses ?? ['public'],
     priority: definition.priority,
     enabled: true,
@@ -56,10 +59,10 @@ function makeRouter(options: {
   return { router, state, environment }
 }
 
-function input(taskCategory: ModelPoolTaskCategory, overrides: Record<string, unknown> = {}) {
+function input(taskCategory: ModelPoolTaskCategory, overrides: Partial<ModelRoutingInput> = {}): ModelRoutingInput {
   return {
     taskCategory, role: 'executor' as const, complexity: 'low' as const, contextTokens: 1_000,
-    requiredCapabilities: ['text'] as const, risk: 'low' as const, dataSensitivity: 'public' as const,
+    requiredCapabilities: ['text'], risk: 'low', dataSensitivity: 'public',
     ...overrides,
   }
 }
