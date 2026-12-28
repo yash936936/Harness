@@ -483,6 +483,15 @@ describe('write_file', () => {
     expect(String((events[1]!.data as any).diff).length).toBeLessThanOrEqual(900)
   })
 
+  it('omits diff content for explicitly allowed secret-like paths', async () => {
+    const b = await boot({ allowSecretReads: true })
+    expect((await b.call('write_file', { path: '.env.local', content: 'API_KEY=secret-value' })).ok).toBe(true)
+    const [event] = await b.events('file.change')
+    expect(event?.data).toMatchObject({ path: '.env.local', operation: 'create', diffTruncated: true })
+    expect(String(event?.data.diff)).toContain('omitted for secret-like path')
+    expect(JSON.stringify(event?.data)).not.toContain('secret-value')
+  })
+
   it('creates a new file and its folders; refuses to overwrite', async () => {
     const { root, call } = await boot()
     expect((await call('write_file', { path: 'new/deep/f.txt', content: 'hello' })).ok).toBe(true)
