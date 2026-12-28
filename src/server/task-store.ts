@@ -405,7 +405,7 @@ export class SQLiteTaskStore {
       if (!active.length) return 0
       const now = this.currentTime()
       db.run(
-        'UPDATE ui_tasks SET status = \'interrupted\', error = \'process restarted; automatic replay is disabled\', updated_at = ?, version = version + 1 WHERE project_id = ? AND status IN (\'queued\',\'running\',\'cancel_requested\')',
+        'UPDATE ui_tasks SET status = \'interrupted\', error = \'process restarted; automatic replay is disabled\', updated_at = ?, version = version + 1 WHERE project_id = ? AND status IN (\'queued\',\'running\',\'waiting_approval\',\'cancel_requested\')',
         [now, projectId],
       )
       return active.length
