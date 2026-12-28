@@ -311,7 +311,9 @@ export class SQLiteApprovalStore {
     if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new TypeError('approval store: invalid expectedVersion')
     await this.ready()
     const result = await this.database.transaction((db) => {
-      const row = rows(db, 'SELECT * FROM policy_approvals WHERE project_id = ? AND owner_id = ? AND approval_id = ?', [projectId, ownerId, id])[0]
+      const row = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
+        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        WHERE pa.project_id = ? AND pa.owner_id = ? AND pa.approval_id = ?`, [projectId, ownerId, id])[0]
       if (!row) throw new ApprovalStoreError('approval store: approval not found')
       const current = toRecord(row)
       if (current.version !== expectedVersion) throw new ApprovalConflictError('approval store: stale approval version')
@@ -331,7 +333,9 @@ export class SQLiteApprovalStore {
         'UPDATE policy_approvals SET status = ?, decision_json = ?, updated_at = ?, version = version + 1 WHERE approval_id = ? AND version = ? AND status = ?',
         [decision.approve ? 'approved' : 'denied', JSON.stringify(decisionRecord), now, id, expectedVersion, 'pending'],
       )
-      const updated = rows(db, 'SELECT * FROM policy_approvals WHERE approval_id = ?', [id])[0]
+      const updated = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
+        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        WHERE pa.approval_id = ?`, [id])[0]
       if (!updated || Number(updated['version']) !== expectedVersion + 1) throw new ApprovalConflictError('approval store: concurrent decision won')
       return { record: toRecord(updated) }
     })
