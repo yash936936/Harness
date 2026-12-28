@@ -1,6 +1,6 @@
 ## 2026-12-29 Build-plan B2 agent can work (tested)
 
-Baseline: B1 PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882` after CI #2505 passed. B2 branch `feat/buildplan-b2-agent-work-2026-12-29` was synced to the merged B1 baseline with merge commit `572e57e91c670ce0ef23c0835bec449ce9bb911a`; PR #240 now compares cleanly against main (ahead 65, behind 0). PR CI run #2537 passed all mandatory jobs on head `1013159664ca4a1f7433d72ae07be1adcec37df8`; T2 acceptance regressions passed.
+Baseline: B1 PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882` after CI #2505 passed. B2 PR #240 was squash-merged to `main` as `0b43a272c40e68e5e8956a497ff9ad655a42a980`. Final PR-head CI run #2544 passed all mandatory jobs on head `a5fc75a4a097e8104e212eaec012019d2997dae1`; T2 acceptance regressions passed.
 
 | Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
 |---|---|---|---|---|---|
