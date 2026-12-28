@@ -28,7 +28,7 @@ import { LocalToolsConfigError, type LocalToolsConfig } from './types.js'
 export * from './types.js'
 export { commandRisk, COMMAND_TOOL } from './risk.js'
 export { hardenGit, repoFilterDrivers, GIT_READ_SUBCOMMANDS } from './git-harden.js'
-export { confine, isInside } from './paths.js'
+export { confine, isInside }
 
 declare module 'cordis' {
   interface Context {
@@ -52,7 +52,7 @@ const SEARCH_MAX_TOTAL_BYTES = 16 * 1024 * 1024
 const SEARCH_MAX_DEPTH = 32
 const SEARCH_MAX_OUTPUT_CHARS = 12_000
 const SEARCH_MAX_LINES = 20_000
-const SEARCH_STOPWORDS = new Set(['the', 'and', 'for', 'with', 'from', 'this', 'that', 'where', 'when', 'what', 'how', 'are', 'was', 'were', 'has', 'have', 'had', 'does', 'did', 'not', 'you', 'your', 'then', 'into', 'about', 'using', 'use', 'code', 'file', 'files', 'project'])
+const SEARCH_STOPWORDS = new Set(['the', 'and', 'is', 'a', 'an', 'to', 'of', 'in', 'on', 'at', 'by', 'it', 'be', 'for', 'with', 'from', 'this', 'that', 'where', 'when', 'what', 'how', 'are', 'was', 'were', 'has', 'have', 'had', 'does', 'did', 'not', 'you', 'your', 'then', 'into', 'about', 'using', 'use', 'code', 'file', 'files', 'project'])
 
 function retrievalTokens(value: string): string[] {
   return value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9_]{2,}/g) ?? []
