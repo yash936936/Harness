@@ -48,6 +48,8 @@ export interface ModelPoolEntryConfig {
   readonly maxTokensPerDay?: number
   readonly maxCostUsdPerTask?: number
   readonly maxCostUsdPerDay?: number
+  readonly inputCostUsdPerMillionTokens?: number
+  readonly outputCostUsdPerMillionTokens?: number
 }
 
 export interface ModelPoolConfig {
