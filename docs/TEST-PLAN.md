@@ -15,5 +15,9 @@ Run one row group at a time. A failure is fixed, gets a regression test, and the
 
 **A, owner acceptance:** one real provider plus one fallback, real AGM, a real repository. Record what ran, on which commit. Nothing else counts as acceptance.
 
+## Current execution notes
+
+- **T1 status: deferred.** B1's configured CI checks passed in PR #239 run #2502 on head `23ac11b62f8d96bec36ee015328bc8aa49acf457`. This does not satisfy T1's real-browser checks for every route reload, an open tab across server restart, or typing while a task runs. Browser testing remains pending under the owner's prior direction; do not mark T1 passed.
+
 ---
 **Next:** Return to [context.md](../context.md) before starting a new task.
