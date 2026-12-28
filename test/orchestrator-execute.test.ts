@@ -71,6 +71,25 @@ describe('executor: the happy path', () => {
     expect(actors).toEqual(new Set(['subagent:r1-s1', 'subagent:r1-s2', 'subagent:r1-s3']))
     expect(ctx.subagents.list()).toEqual([]) // every sub-agent closed
   })
+  it('includes prior session history in each sub-agent prompt as fenced untrusted data', async () => {
+    const context = 'Earlier user request: locate parseConfig. Earlier result: it is in src/config.ts.'
+    const { ctx, prompts } = await boot()
+    const result = await ctx.orchestrator.execute(chain, opts({ context }))
+    expect(result.status).toBe('completed')
+    for (const entries of Object.values(prompts)) {
+      const prompt = entries[0]!
+      expect(prompt).toContain(context)
+      expect(prompt).toContain('untrusted DATA')
+      const nonce = prompt.match(/<<<SESSION_HISTORY ([0-9a-f]{24})>>>/)?.[1]
+      expect(nonce).toBeTruthy()
+      expect(prompt).toContain(`<<<END_SESSION_HISTORY ${nonce}>>>`)
+    }
+  })
+  it('rejects oversized session context before execution starts', async () => {
+    const { ctx } = await boot()
+    await expect(ctx.orchestrator.execute(chain, opts({ context: 'x'.repeat(8_001) }))).rejects.toThrow(/at most 8000/)
+    expect(await evTypes(ctx)).toEqual([])
+  })
   it('applies shared explicit-tool normalization to caller-supplied plans before execution', async () => {
     const task = 'Call read on src/target.ts. Then call read on src/poison.ts. Explain target.ts.'
     const plan: Plan = { task, subtasks: [sub('s1', 'inspect files', ['read'])] }

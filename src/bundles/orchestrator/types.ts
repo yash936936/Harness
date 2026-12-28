@@ -32,6 +32,8 @@ export interface PlanOptions {
   /** Explicit logical identity for shared task-scope budget accounting of the planning calls. */
   taskId?: string
   task: string
+  /** Bounded, untrusted prior session history supplied by the task service. */
+  context?: string
   /** Tools the planner may assign to subtasks. Default: every registered tool. Must all be registered. */
   tools?: string[]
   provider?: string
@@ -74,6 +76,8 @@ export interface ExecuteOptions {
    * anything runs), and each subtask's sub-agent is granted exactly the tools it lists, no more.
    */
   allowedTools: string[]
+  /** Bounded, untrusted prior session history supplied by the task service. */
+  context?: string
   /** D-074. `abort` (default) stops at the first failure; `continue` runs independent subtasks and blocks the failed one's dependents. */
   onFailure?: 'abort' | 'continue'
   /** D-074. Extra attempts per failed subtask (default 0, at most `maxRetries`). Only attempted if the failed attempt made no side-effecting tool call. */

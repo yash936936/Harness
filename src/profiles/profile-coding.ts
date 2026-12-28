@@ -59,7 +59,7 @@ export interface ProfileCodingConfig {
    * flag, and an attempt to pass one is refused at boot (see {@link ProfileError}). `commandRisk` is always added to the signals.
    */
   policy?: Omit<PolicyConfig, 'projectRoot'>
-  localTools?: Omit<LocalToolsConfig, 'root' | 'enableCommand'>
+  localTools?: Omit<LocalToolsConfig, 'root' | 'enableCommand' | 'enableRetrieval'>
   /** Fences and scans every tool result (D-083). Always on; this only tunes it. */
   inputGuard?: InputGuardConfig
   /** `deriveLessons` defaults to TRUE in this profile (templated from harness facts, D-083). */
@@ -208,7 +208,7 @@ export async function bootProfileCoding(config: ProfileCodingConfig): Promise<Co
         },
       })
     }
-    await ctx.plugin(LocalTools, { ...config.localTools, root, enableCommand: false })
+    await ctx.plugin(LocalTools, { ...config.localTools, root, enableCommand: false, enableRetrieval: true })
     if (config.skills) await ctx.plugin(Skills, config.skills)
     await ctx.plugin(Orchestrator, config.orchestrator)
     await ctx.plugin(EvalRunner, config.eval) // 6.1: scores a run from its session log; reads nothing live

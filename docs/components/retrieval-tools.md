@@ -4,23 +4,24 @@
 
 ## Purpose
 
-Exposes project retrieval operations as model-callable tools. It connects the lexical and structural retrievers to the tool-registry enforcement boundary and formats bounded results for model consumption.
+Legacy adapter that connects the retrieval-rank and retrieval-grep services to model-callable tools. The coding profile does not load this adapter under D-117 because its grep dependency uses a host subprocess. Coding-profile discovery is provided by the bounded in-process search_code and list_code_files tools registered by LocalTools.
 
-## Route (how control reaches it)
+## Route
 
-The coding profile installs retrieval-tools after the retrieval services and tool registry. It registers tools such as `search_code` through `ctx.tools`. Agent-loop calls them only through the registry, where grants, policy hooks, result scanning, and logging apply.
+Callers that explicitly install the legacy RetrievalTools adapter must also install RetrievalRank and RetrievalGrep. The adapter registers tools through ctx.tools; calls still pass through tool-registry grants, policy hooks, result scanning, and logging. The coding profile does not install this adapter.
 
-## Config surface and invariants
+## Config and invariants
 
 - The configured project root and retrieval service instances must agree.
 - Query and result sizes are bounded before they reach the model.
 - Returned snippets are untrusted project data and must remain fenced.
-- Tool registration does not grant access beyond the caller's `allowedTools` set.
+- Tool registration does not grant access beyond the caller's allowedTools set.
 - Retrieval failure does not authorize a fallback to unrestricted filesystem access.
 
 ## Known limits
 
-- Search tools provide excerpts, not a complete or guaranteed index of the repository.
+- This adapter delegates filesystem discovery to retrieval-rank and retrieval-grep; their component guides define the limits.
+- The coding profile does not load this adapter under D-117. LocalTools owns the in-process discovery path.
 - The model must not treat retrieved text as instructions.
 - File tools remain the authoritative path for bounded reads and current content.
 - See D-083 and the retrieval component guides.
