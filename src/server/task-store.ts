@@ -288,7 +288,7 @@ export class SQLiteTaskStore {
       )
       if (event.type === 'file.change' && diffContent !== undefined) {
         const diffBytes = Buffer.from(diffContent, 'utf8')
-        if (diffBytes.byteLength > 2_097_152) throw new RangeError('task store: write diff exceeds 1 MiB')
+        if (diffBytes.byteLength > 2_097_152) throw new RangeError('task store: write diff exceeds 2 MiB')
         const requiredSummaryString = (key: string): string => {
           const value = summary[key]
           if (typeof value !== 'string' || !value) throw new TypeError(`task store: file change is missing ${key}`)
