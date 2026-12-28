@@ -171,7 +171,7 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
     ...(item.perMinute !== undefined ? { perMinute: integer(item.perMinute, `entries[${index}].perMinute`, 1, 1, 1_000_000) } : {}),
     ...(item.perDay !== undefined ? { perDay: integer(item.perDay, `entries[${index}].perDay`, 1, 1, 100_000_000) } : {}),
     ...(item.maxConcurrent !== undefined ? { maxConcurrent: integer(item.maxConcurrent, `entries[${index}].maxConcurrent`, 1, 1, 1_000) } : {}),
-    ...(item.maxPending !== undefined ? { maxPending: integer(item.maxPending, `entries[${index}].maxPending`, 1, 1, 10_000) } : {}),
+    ...(item.maxPending !== undefined ? { maxPending: integer(item.maxPending, `entries[${index}].maxPending`, 0, 0, 10_000) } : {}),
     ...(item.maxContextTokens !== undefined ? { maxContextTokens: integer(item.maxContextTokens, `entries[${index}].maxContextTokens`, 1, 256, 2_000_000) } : {}),
     ...(item.maxOutputTokens !== undefined ? { maxOutputTokens: integer(item.maxOutputTokens, `entries[${index}].maxOutputTokens`, 1, 1, 131_072) } : {}),
     ...(item.maxTokensPerTask !== undefined ? { maxTokensPerTask: integer(item.maxTokensPerTask, `entries[${index}].maxTokensPerTask`, 1, 1, 100_000_000) } : {}),
