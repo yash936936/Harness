@@ -1,8 +1,8 @@
 /** Strict model-pool configuration validation with consent and local-inference safeguards. */
 import { isIP } from 'node:net'
 import {
-  MODEL_POOL_CAPABILITIES, MODEL_POOL_ROLES, MODEL_POOL_TIERS,
-  type ModelPoolCapability, type ModelPoolConfig, type ModelPoolEntryConfig, type ModelPoolRole, type ModelPoolTier,
+  MODEL_POOL_CAPABILITIES, MODEL_POOL_DATA_CLASSES, MODEL_POOL_ROLES, MODEL_POOL_TIERS,
+  type ModelPoolCapability, type ModelPoolConfig, type ModelPoolDataClass, type ModelPoolEntryConfig, type ModelPoolRole, type ModelPoolTier,
 } from './types.js'
 
 export class ModelPoolConfigError extends Error {
@@ -103,7 +103,7 @@ function host(value: unknown): string {
 function entry(value: unknown, index: number): ModelPoolEntryConfig {
   const item = record(value, `entries[${index}]`)
   exactKeys(item, [
-    'id', 'label', 'provider', 'model', 'tier', 'roles', 'capabilities', 'priority', 'enabled',
+    'id', 'label', 'provider', 'model', 'tier', 'roles', 'capabilities', 'dataClasses', 'priority', 'enabled',
     'baseUrl', 'keyRef', 'hostAllowlist', 'bindingConsent', 'perMinute', 'perDay', 'maxConcurrent',
     'maxPending', 'maxContextTokens', 'maxOutputTokens', 'maxTokensPerTask', 'maxTokensPerDay', 'maxCostUsdPerTask', 'maxCostUsdPerDay',
   ], `entries[${index}]`)
@@ -150,6 +150,7 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
     tier: choice(item.tier, MODEL_POOL_TIERS, `entries[${index}].tier`, 'medium'),
     roles: stringList(item.roles, MODEL_POOL_ROLES, `entries[${index}].roles`) as readonly ModelPoolRole[],
     capabilities: stringList(item.capabilities, MODEL_POOL_CAPABILITIES, `entries[${index}].capabilities`) as readonly ModelPoolCapability[],
+    dataClasses: item.dataClasses === undefined ? Object.freeze(['public'] as const) : stringList(item.dataClasses, MODEL_POOL_DATA_CLASSES, `entries[${index}].dataClasses`) as readonly ModelPoolDataClass[],
     priority: integer(item.priority, `entries[${index}].priority`, 100, 0, 10_000),
     enabled: bool(item.enabled, `entries[${index}].enabled`, false),
     ...(baseUrl ? { baseUrl } : {}),
