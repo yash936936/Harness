@@ -278,6 +278,29 @@ export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, proje
         return { items: page.items.map(dto), ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) }
       } catch (error) { return mapStoreError(error) }
     },
+    '/api/v1/tasks/diff': async ({ request }) => {
+      const query = request.query ?? {}
+      if (Object.keys(query).some((key) => !['taskId', 'seq', 'offsetBytes', 'limitBytes'].includes(key)) ||
+          typeof query.taskId !== 'string' || !/^[0-9a-f-]{36}$/i.test(query.taskId)) {
+        throw new LocalApiRouteError(400, 'invalid_request', 'task diff requires a valid taskId')
+      }
+      const seq = query.seq === undefined ? 0 : Number(query.seq)
+      const offsetBytes = query.offsetBytes === undefined ? 0 : Number(query.offsetBytes)
+      const limitBytes = query.limitBytes === undefined ? 64 * 1024 : Number(query.limitBytes)
+      if ((query.seq !== undefined && !/^\\d+$/.test(query.seq)) ||
+          (query.offsetBytes !== undefined && !/^\\d+$/.test(query.offsetBytes)) ||
+          (query.limitBytes !== undefined && !/^\\d+$/.test(query.limitBytes)) ||
+          !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 ||
+          !Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > 64 * 1024) {
+        throw new LocalApiRouteError(400, 'invalid_request', 'task diff sequence, offset or page size is invalid')
+      }
+      const task = await store.get(projectId, query.taskId)
+      if (!task) throw new LocalApiRouteError(404, 'not_found', 'task was not found')
+      await reconcileSessionIndex(ctx, sessions, projectId, task.sessionId)
+      const page = await store.readDiffPage(projectId, query.taskId, seq, offsetBytes, limitBytes)
+      if (!page) throw new LocalApiRouteError(404, 'not_found', 'task diff was not found')
+      return page
+    },
     '/api/v1/tasks/events': async ({ request }) => {
       const query = request.query ?? {}
       if (Object.keys(query).some((key) => !['taskId', 'limit', 'afterSeq'].includes(key)) ||
