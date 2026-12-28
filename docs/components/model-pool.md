@@ -12,7 +12,7 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 
 ## Config surface and invariants
 
-- The default is disabled: `enabled`, failover and escalation are all false, with no configured entries.
+- The default is disabled: `enabled`, failover and escalation are all false, with no configured entries. The default tier is Medium, bounded by Small and Large unless the user narrows those bounds.
 - Each entry has a unique ID, provider/model identity, tier, logical roles, capabilities, priority, enablement and an explicit public-host allowlist.
 - `baseUrl` overrides must use HTTPS and match an allowlisted public host. Loopback, private and local hostnames are rejected.
 - `provider: ollama` is rejected under D-117. Local inference needs a separate owner decision.
