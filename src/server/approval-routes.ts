@@ -13,7 +13,7 @@ function queryValues(query: Readonly<Record<string, string>> | undefined, defaul
   }
   const limit = value.limit === undefined ? defaultLimit : Number(value.limit)
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > maxLimit) {
-    throw new LocalApiRouteError(400, 'invalid_request', 'approval page limit must be from 1 to 50')
+    throw new LocalApiRouteError(400, 'invalid_request', `approval page limit must be from 1 to ${maxLimit}`)
   }
   if (value.cursor !== undefined && (value.cursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.cursor))) {
     throw new LocalApiRouteError(400, 'invalid_request', 'approval cursor is invalid')
