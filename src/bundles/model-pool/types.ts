@@ -101,6 +101,12 @@ export type ModelPoolFailureKind =
   | 'rate_limit' | 'server' | 'network' | 'timeout' | 'quota' | 'auth' | 'payment'
   | 'budget' | 'invalid_request' | 'config' | 'consent' | 'cancelled' | 'unknown'
 
+export interface ModelPoolFailure {
+  readonly kind: ModelPoolFailureKind
+  readonly retryAfterMs?: number
+  readonly quotaResetAt?: string | number
+}
+
 export interface ModelPoolEntryHealth {
   readonly state: 'ready' | 'cooling' | 'exhausted' | 'blocked' | 'disabled'
   readonly consecutiveFailures: number
