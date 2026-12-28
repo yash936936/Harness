@@ -301,6 +301,7 @@ export class SQLiteTaskStore {
         }
         const operation = requiredSummaryString('operation')
         if (operation !== 'create' && operation !== 'edit') throw new TypeError('task store: file change operation is invalid')
+        if (requiredSummaryNumber('diffBytes') !== diffBytes.byteLength) throw new TypeError('task store: file change diff byte count does not match its content')
         const diffSha256 = createHash('sha256').update(diffBytes).digest('hex')
         db.run(
           'INSERT INTO ui_task_diffs (project_id, task_id, seq, path, operation, before_sha256, after_sha256, before_bytes, after_bytes, diff_text, diff_bytes, diff_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
