@@ -94,6 +94,7 @@ export interface ModelPoolRoutingEnvironment {
   readonly consentedEntryIds: ReadonlySet<string>
   readonly projectAllowedHosts: ReadonlySet<string>
   readonly providerHostByEntryId: ReadonlyMap<string, string>
+  readonly excludedEntryIds?: ReadonlySet<string>
 }
 
 export type ModelPoolFailureKind =
