@@ -24,7 +24,7 @@ describe('model pool configuration', () => {
   it('defaults to disabled routing, failover and escalation', () => {
     const config = validateModelPoolConfig()
     expect(config).toMatchObject({
-      enabled: false, defaultTier: 'medium', maxWaitMs: 60_000,
+      enabled: false, defaultTier: 'medium', minimumTier: 'small', maximumTier: 'large', maxWaitMs: 60_000,
       failover: { enabled: false }, escalation: { enabled: false }, entries: [],
     })
     expect(DEFAULT_MODEL_POOL_CONFIG.enabled).toBe(false)
@@ -81,6 +81,14 @@ describe('model pool configuration', () => {
       enabled: true, entries: [entry({ tier: 'small' }), entry({ ...entry(), id: 'small-two' })],
       escalation: { enabled: true },
     })).toThrow(/at least two tiers/)
+  })
+
+  it('keeps the default tier inside explicit user tier bounds', () => {
+    expect(() => validateModelPoolConfig({ minimumTier: 'large', maximumTier: 'small' })).toThrow(/minimumTier/)
+    expect(() => validateModelPoolConfig({ defaultTier: 'large', maximumTier: 'medium' })).toThrow(/defaultTier/)
+    expect(validateModelPoolConfig({ minimumTier: 'medium', defaultTier: 'medium', maximumTier: 'large' })).toMatchObject({
+      minimumTier: 'medium', defaultTier: 'medium', maximumTier: 'large',
+    })
   })
 
   it('validates per-entry token and cost budgets', () => {
