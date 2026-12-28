@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { ActionClass } from '../bundles/tool-registry/index.js'
 import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions } from '../util/sqlite.js'
 import { BUDGET_RESERVATION_MIGRATIONS } from '../bundles/app-core/budgets.js'
+import type { ApprovalContentPage } from '../bundles/policy-gates/types.js'
 
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired'
 
@@ -240,6 +241,31 @@ export class SQLiteApprovalStore {
         WHERE pa.project_id = ? AND pa.owner_id = ? AND pa.approval_id = ?`, [projectId, ownerId, id])[0]
       return row ? toRecord(row) : undefined
     })
+  }
+
+  async readContentPage(projectId: string, ownerId: string, id: string, offset: number, limit: number): Promise<ApprovalContentPage | undefined> {
+    required('projectId', projectId, 256)
+    required('ownerId', ownerId, 256)
+    required('approval id', id, 256)
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 8 * 1024 * 1024) throw new RangeError('approval store: content offset is invalid')
+    if (!Number.isSafeInteger(limit) || limit < 128 || limit > 8_192) throw new RangeError('approval store: content page size must be from 128 to 8192 bytes')
+    const record = await this.get(projectId, ownerId, id)
+    if (!record || record.status !== 'pending') return undefined
+    const serialized = JSON.stringify(record.request.input, null, 2) ?? 'null'
+    const bytes = Buffer.from(serialized, 'utf8')
+    if (offset > bytes.byteLength) throw new RangeError('approval store: content offset exceeds the snapshot')
+    let start = offset
+    while (start < bytes.byteLength && (bytes[start]! & 0xc0) === 0x80) start++
+    let end = Math.min(bytes.byteLength, start + limit)
+    while (end > start && end < bytes.byteLength && (bytes[end]! & 0xc0) === 0x80) end--
+    const content = bytes.subarray(start, end).toString('utf8')
+    return {
+      content,
+      offset: start,
+      totalBytes: bytes.byteLength,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      ...(end < bytes.byteLength ? { nextOffset: end } : {}),
+    }
   }
 
   async page(projectId: string, ownerId: string, options: { limit?: number; cursor?: string; status?: ApprovalStatus } = {}): Promise<ApprovalPage> {
