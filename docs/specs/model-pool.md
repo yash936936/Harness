@@ -69,7 +69,7 @@ Both paths are bounded. Each eligible entry is attempted at most once per reques
 ## Provider entry and credentials
 
 A provider entry contains:
-`{ id, label, provider, model, baseUrl, keyRef, tier, roles, priority, enabled, capabilities, perMinute?, perDay?, maxContextTokens?, maxOutputTokens?, maxTokensPerTask?, maxTokensPerDay?, maxCostUsdPerTask?, maxCostUsdPerDay?, bindingConsent }`. Rate limits are requests per minute/day; token and USD fields are hard per-entry budget ceilings.
+`{ id, label, provider, model, baseUrl, keyRef, tier, roles, priority, enabled, capabilities, perMinute?, perDay?, maxContextTokens?, maxOutputTokens?, maxTokensPerTask?, maxTokensPerDay?, maxCostUsdPerTask?, maxCostUsdPerDay?, inputCostUsdPerMillionTokens?, outputCostUsdPerMillionTokens?, bindingConsent }`. Rate limits are requests per minute/day; token and USD fields are hard per-entry budget ceilings.
 
 Credentials remain in the credential store under `keyRef`; they never appear in configuration exports, logs, API DTOs, browser state, or model-visible prompts. A provider entry is unusable until it has passed a connection/capability test, has explicit binding consent, and the project has separately consented to the destination host. Consent is per entry/destination and is rechecked on every attempt.
 
