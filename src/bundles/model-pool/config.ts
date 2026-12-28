@@ -129,6 +129,18 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
     throw new ModelPoolConfigError('modelPool: provider binding consent can only be granted through the authenticated setup flow')
   }
   const keyRef = item.keyRef === undefined ? undefined : text(item.keyRef, `entries[${index}].keyRef`, 128, /^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/)
+  if (item.perMinute !== undefined && item.perDay !== undefined && Number(item.perMinute) > Number(item.perDay)) {
+    throw new ModelPoolConfigError(`modelPool: entries[${index}].perMinute cannot exceed perDay`)
+  }
+  if (item.maxTokensPerTask !== undefined && item.maxTokensPerDay !== undefined && Number(item.maxTokensPerTask) > Number(item.maxTokensPerDay)) {
+    throw new ModelPoolConfigError(`modelPool: entries[${index}].maxTokensPerTask cannot exceed maxTokensPerDay`)
+  }
+  if (item.maxCostUsdPerTask !== undefined && item.maxCostUsdPerDay !== undefined && Number(item.maxCostUsdPerTask) > Number(item.maxCostUsdPerDay)) {
+    throw new ModelPoolConfigError(`modelPool: entries[${index}].maxCostUsdPerTask cannot exceed maxCostUsdPerDay`)
+  }
+  if (item.maxOutputTokens !== undefined && item.maxContextTokens !== undefined && Number(item.maxOutputTokens) > Number(item.maxContextTokens)) {
+    throw new ModelPoolConfigError(`modelPool: entries[${index}].maxOutputTokens cannot exceed maxContextTokens`)
+  }
   if (keyRef && /^(?:sk-|bearer\s)/i.test(keyRef)) throw new ModelPoolConfigError('modelPool: keyRef must be a credential-store reference, not a credential')
   return Object.freeze({
     id,
