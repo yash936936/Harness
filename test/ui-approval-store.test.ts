@@ -39,7 +39,7 @@ describe('SQLite policy approval store', () => {
     const created = await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
     expect(created).toMatchObject({ status: 'pending', version: 1, ownerId: 'owner-a' })
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 15, targetVersion: 15, pending: [] })
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 17, targetVersion: 17, pending: [] })
   })
 
   it('stores an immutable bounded snapshot and isolates inbox pages by project and owner', async () => {
@@ -56,7 +56,9 @@ describe('SQLite policy approval store', () => {
     expect(page.items).toHaveLength(1)
     expect(page.nextCursor).toBeTruthy()
     expect(page.items[0]!.request.input).toEqual({ path: 'src/example.ts', content: 'example' })
-    await expect(store.pageMetadata('project-a', 'owner-a', { limit: 1 })).resolves.toMatchObject({ items: [{ request: { id: 'approval-1', input: null } }] })
+    const metadataPage = await store.pageMetadata('project-a', 'owner-a', { limit: 1 })
+    expect(metadataPage.items[0]!.request.id).toBe(page.items[0]!.request.id)
+    expect(metadataPage.items[0]!.request.input).toBeNull()
     const next = await store.page('project-a', 'owner-a', { limit: 1, cursor: page.nextCursor })
     expect(next.items).toHaveLength(1)
     await expect(store.page('project-a', 'owner-b')).resolves.toMatchObject({ items: [{ request: { id: 'approval-3' } }] })
@@ -116,18 +118,21 @@ describe('SQLite policy approval store', () => {
       .rejects.toThrow(/not found/)
   })
 
-  it('pages terminal approval history across process owners without exposing pending decisions', async () => {
+  it('pages terminal approval history within each process owner and excludes pending decisions', async () => {
     const store = new SQLiteApprovalStore(join(temp(), 'state.sqlite'), { now: () => 1_500 })
     await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
+    await store.create('project-a', 'owner-a', request('approval-3'), new Date(10_000).toISOString())
     await store.create('project-a', 'owner-b', request('approval-2'), new Date(10_000).toISOString())
+    await store.create('project-a', 'owner-b', request('approval-4'), new Date(10_000).toISOString())
     await store.resolve('project-a', 'owner-a', 'approval-1', 1, { approve: true, by: 'reviewer' })
+    await store.resolve('project-a', 'owner-a', 'approval-3', 1, { approve: false, by: 'reviewer' })
     await store.resolve('project-a', 'owner-b', 'approval-2', 1, { approve: false, by: 'reviewer' })
     const page = await store.history('project-a', 'owner-a', { limit: 1 })
     expect(page.items).toHaveLength(1)
     expect(page.items[0]!.status).toBe('denied')
     expect(page.nextCursor).toBeTruthy()
     await expect(store.history('project-a', 'owner-a', { limit: 1, cursor: page.nextCursor })).resolves.toMatchObject({ items: [{ status: 'approved' }] })
-    await expect(store.history('project-a', 'owner-b')).resolves.toMatchObject({ items: [] })
+    await expect(store.history('project-a', 'owner-b')).resolves.toMatchObject({ items: [{ status: 'denied' }] })
     await expect(store.history('project-a', 'owner-a', { status: 'pending' as never })).rejects.toThrow(/terminal/)
   })
 
