@@ -2,6 +2,27 @@
 
 ---
 
+## DBG-203 — B1 core UI and API unblock fixes — 2026-12-29
+
+**Severity:** P1 correctness / P2 UI state and navigation  
+**Status:** Implementation and configured CI verified by PR #239 run #2502; T1 browser acceptance deferred.
+
+Reviewed the six confirmed core-fix paths, their direct callers, route wiring, typed API client, episodic store lock path, focused tests, and component contracts.
+
+- **C1:** The shared response sanitizer used substring matching, so safe plural `tokens` and `credentials` fields were removed along with secret keys. Replaced it with an exact canonical secret-field set and separator normalization for hyphen/underscore variants. The regression keeps budget token counts and `credentials.active`, while removing token, API-secret, and credential fields.
+- **C2:** `JsonlEpisodeStore.queryPage()` acquired the file lock before the project memory directory existed. It now checks symlink parents, creates the directory, checks parents again, and only then locks. A fresh-project empty-page regression covers the missing parent.
+- **C3:** Initial startup rendered the selected route but only invoked loaders for a subset of routes. Initial load and history navigation now use the same route-entry function; Projects, Workspaces, and Evaluation are included.
+- **C4:** Task timeline state was not tied to a task ID, so a newly selected task could reuse old events. Empty timelines also skipped polling. Selection changes now reset the timeline, and an empty page is fetched again from the beginning.
+- **C5:** Background task refresh cleared errors and DOM replacement discarded in-progress form input. Prompt/provider drafts now live in page state and render back into the form; background polling no longer clears errors.
+- **C6:** A process restart invalidates the browser's cached process token. The client now refreshes only on a 403 whose error identifies a session token, then retries the original request once.
+
+**Verification:** PR #239 run #2502 passed the Ubuntu/Windows Node 20.19.0 and 22.12.0 matrix, including typecheck, UI build, lint, and full tests; docs/component drift; secrets/dependency audit; license inventory; architecture performance baseline; and `ci-pass`. Ubuntu Node 20 reported 1,692 passed and 19 skipped; Windows Node 20 reported 1,664 passed and 47 skipped. The test suite's platform-specific skips remain skips, not passes.
+
+**Residual limits:** T1 real-browser acceptance was not run. Reloading every route in a browser, keeping a tab open across a server restart, and typing during a running task remain unverified and deferred under owner direction. The CI acceptance-gates job is informational and explicitly does not perform these checks. The append-only event log was not manually edited; its approved remote event bridge is unavailable under D-117.
+
+---
+
+
 ## DBG-202 — task list exceeds the response cap — 2026-12-28
 Open. 14 long Hindi tasks made `/api/v1/tasks?limit=25` fail. Item C12.
 
