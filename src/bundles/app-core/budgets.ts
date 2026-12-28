@@ -735,6 +735,30 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
         WHERE status IN ('queued', 'running', 'waiting_approval', 'cancel_requested');
     `,
   },
+
+  {
+    version: 17,
+    id: 'durable-task-write-diffs',
+    sql: `
+      CREATE TABLE ui_task_diffs (
+        project_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        seq INTEGER NOT NULL CHECK (seq > 0),
+        path TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('create', 'edit')),
+        before_sha256 TEXT NOT NULL CHECK (length(before_sha256) = 64),
+        after_sha256 TEXT NOT NULL CHECK (length(after_sha256) = 64),
+        before_bytes INTEGER NOT NULL CHECK (before_bytes >= 0),
+        after_bytes INTEGER NOT NULL CHECK (after_bytes >= 0),
+        diff_text TEXT NOT NULL,
+        diff_bytes INTEGER NOT NULL CHECK (diff_bytes >= 0 AND diff_bytes <= 1048576),
+        diff_sha256 TEXT NOT NULL CHECK (length(diff_sha256) = 64),
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, task_id, seq)
+      );
+      CREATE INDEX ui_task_diffs_task_seq ON ui_task_diffs (project_id, task_id, seq);
+    `,
+  },
 ]
 
 /**
