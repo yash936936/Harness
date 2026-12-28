@@ -684,6 +684,22 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
     `,
   },
   {
+    version: 15,
+    id: 'approval-snapshot-content-blobs',
+    sql: `
+      CREATE TABLE policy_approval_content (
+        approval_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        input_json TEXT NOT NULL,
+        input_sha256 TEXT NOT NULL CHECK (length(input_sha256) = 64),
+        input_bytes INTEGER NOT NULL CHECK (input_bytes >= 0)
+      );
+      CREATE INDEX policy_approval_content_owner
+        ON policy_approval_content (project_id, owner_id, approval_id);
+    `,
+  }
+  {
     version: 16,
     id: 'waiting-approval-task-state',
     sql: `
@@ -719,22 +735,6 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
         WHERE status IN ('queued', 'running', 'waiting_approval', 'cancel_requested');
     `,
   },
-  {
-    version: 15,
-    id: 'approval-snapshot-content-blobs',
-    sql: `
-      CREATE TABLE policy_approval_content (
-        approval_id TEXT PRIMARY KEY,
-        project_id TEXT NOT NULL,
-        owner_id TEXT NOT NULL,
-        input_json TEXT NOT NULL,
-        input_sha256 TEXT NOT NULL CHECK (length(input_sha256) = 64),
-        input_bytes INTEGER NOT NULL CHECK (input_bytes >= 0)
-      );
-      CREATE INDEX policy_approval_content_owner
-        ON policy_approval_content (project_id, owner_id, approval_id);
-    `,
-  }
 ]
 
 /**
