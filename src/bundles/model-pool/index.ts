@@ -1,3 +1,4 @@
+/** Disabled-by-default Cordis service exposing the validated model-pool registry. */
 import { Service, type Context } from 'cordis'
 import { DEFAULT_MODEL_POOL_CONFIG, validateModelPoolConfig } from './config.js'
 import type { ModelPoolConfig, ModelPoolEntryConfig } from './types.js'
