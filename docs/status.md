@@ -539,7 +539,7 @@ B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains de
 
 ## 2026-12-29 Build-plan B4 model-pool core (M1 in progress)
 
-Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29`, draft PR #245 stacked on B3 PR #242.
+Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246 stacked on B3 PR #242.
 
 | Loop | Work added | Verification status |
 |---|---|---|
