@@ -141,10 +141,6 @@ function toRecord(row: Record<string, unknown>): ApprovalRecord {
 
 /** Metadata-only projection. The full immutable input is loaded only for a selected live approval. */
 function toMetadataRecord(row: Record<string, unknown>): ApprovalRecord {
-  if (typeof row['input_json'] === 'string') {
-    const full = toRecord(row)
-    return { ...full, request: { ...full.request, input: null } }
-  }
   if (typeof row['input_sha256'] !== 'string') {
     const legacy = toRecord(row)
     return { ...legacy, request: { ...legacy.request, input: null } }
@@ -332,7 +328,7 @@ export class SQLiteApprovalStore {
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
-      const found = rows(db, 'SELECT pa.*, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ' + filters.join(' AND ') + ' ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?', values)
+      const found = rows(db, 'SELECT pa.approval_id, pa.project_id, pa.owner_id, pa.request_json, pa.request_hash, pa.status, pa.expires_at, pa.decision_json, pa.created_at, pa.updated_at, pa.version, CASE WHEN pac.input_sha256 IS NULL THEN pa.input_json ELSE NULL END AS input_json, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ' + filters.join(' AND ') + ' ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?', values)
       const more = found.length > limit
       const selected = found.slice(0, limit)
       const last = selected[selected.length - 1]
@@ -359,7 +355,7 @@ export class SQLiteApprovalStore {
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
-      const found = rows(db, 'SELECT pa.*, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ' + filters.join(' AND ') + ' ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?', values)
+      const found = rows(db, 'SELECT pa.approval_id, pa.project_id, pa.owner_id, pa.request_json, pa.request_hash, pa.status, pa.expires_at, pa.decision_json, pa.created_at, pa.updated_at, pa.version, CASE WHEN pac.input_sha256 IS NULL THEN pa.input_json ELSE NULL END AS input_json, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ' + filters.join(' AND ') + ' ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?', values)
       const more = found.length > limit
       const selected = found.slice(0, limit)
       const last = selected[selected.length - 1]
