@@ -514,3 +514,10 @@ PR #242 implements C9-C11: separated and hash-bound large approval content; dura
 A further approval-transparency review found that the UI's 2,000-character preview and API string clipping could permit approval without showing the full large snapshot. Added a process-owned bounded content route, UTF-8-safe chunk paging, redaction before chunking, client SHA-256 verification, and an approval guard that requires the full snapshot to be loaded. The 90 KB integration regression spans multiple content pages.
 
 Latest PR-head CI verification is pending. Earlier runs #2594 and #2601 were cancelled and are not evidence. Vercel currently reports a build-rate-limit check failure. T1 browser acceptance remains deferred. No host commands or local tests were run; COMMAND_TOOL remains disabled.
+
+
+## B3 review follow-up: complete approval snapshot visibility
+
+The approval inbox now loads the complete redacted immutable input through the process-owned /api/v1/approvals/content route in bounded UTF-8-safe pages. The client verifies the reconstructed SHA-256 and does not enable approval until verification succeeds. The inbox SQL projection reads metadata and content hashes only; full content is fetched only for the selected live approval. Approval history is owner-scoped. Regression tests cover a 90 KB snapshot, metadata-only paging, history isolation, and malformed content cursors.
+
+B3 remains todo until fresh PR-head GitHub Actions checks pass. Browser acceptance remains deferred. No local host commands or tests were run.
