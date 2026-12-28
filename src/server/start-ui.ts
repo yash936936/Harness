@@ -111,7 +111,8 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       } } : {}),
     })
     disposeTaskTimeline = ctx.log.addListener(async (event, metadata) => {
-      let indexed = await sessionIndexStore.get(projectId, event.sessionId)
+      let indexed
+      try { indexed = await sessionIndexStore.get(projectId, event.sessionId) } catch { /* keep durable task history independent of the catalog */ }
       let nextSeq = (indexed?.lastSeq ?? 0) + 1
       if (event.seq < nextSeq) {
         // Repair task history even when the session catalog already has this event.
