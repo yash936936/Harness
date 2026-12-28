@@ -69,6 +69,7 @@ export function createApprovalReadRoutes(ctx: Context): Readonly<Record<string, 
           expiresAt: record.expiresAt,
           version: record.version,
         })),
+        pendingCount: page.pendingCount,
         ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
       }
     },
