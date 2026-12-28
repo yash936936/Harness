@@ -205,7 +205,11 @@ export class SQLiteApprovalStore {
         FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
         WHERE pa.approval_id = ?`, [request.id])[0]
       if (prior) {
-        if (String(prior['request_hash']) !== hash) throw new ApprovalConflictError('approval store: request id reused with a different snapshot')
+        const legacyRequestJson = JSON.stringify(request)
+        const legacyHash = createHash('sha256').update(JSON.stringify({ projectId, ownerId, requestJson: legacyRequestJson, expiry }), 'utf8').digest('hex')
+        if (String(prior['request_hash']) !== hash && String(prior['request_hash']) !== legacyHash) {
+          throw new ApprovalConflictError('approval store: request id reused with a different snapshot')
+        }
         return toRecord(prior)
       }
       const now = this.currentTime()
