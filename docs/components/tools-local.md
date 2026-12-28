@@ -46,7 +46,7 @@ profile-coding installs LocalTools with the project root, enables bounded in-pro
 
 **Imports other areas:** `architecture`, `policy-gates`, `sandbox`, `tool-registry`
 
-**Tests:** `test/tools-local-retrieval.test.ts`, `test/tools-local.test.ts`
+**Tests:** `test/tools-local-fallback-race.test.ts`, `test/tools-local-races.test.ts`, `test/tools-local-retrieval.test.ts`, `test/tools-local.test.ts`
 
 <!-- END GENERATED -->
 
