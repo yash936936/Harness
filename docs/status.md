@@ -544,7 +544,8 @@ Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246
 | Loop | Work added | Verification status |
 |---|---|---|
 | M1 | Added Small/Medium/Large tier, logical role and capability contracts; strict config validation; per-entry request/concurrency/context/token/USD limits; min/max tier bounds; disabled-by-default `ctx.modelPool` registration. Static config cannot grant consent, private hosts and local inference providers are rejected. | Config/profile tests added; CI pending. |
-| M2-M5 | Deterministic selection, injected-clock state machine, bounded failover/escalation, per-entry rate/budget accounting, attempt audit and durable provider health. | Pending. |
+| M2 | Injected-clock provider state machine for ready/cooling/exhausted/blocked/disabled; 5-second exponential backoff capped at 5 minutes; provider retry-after, quota reset, no-switch error classes and bounded wait eligibility. | State-machine tests added; CI pending. |
+| M3-M5 | Deterministic selection, bounded failover/escalation, per-entry rate/budget accounting, attempt audit and durable provider health. | Pending. |
 
 M1 does not intercept `ctx.llm.complete()` or select a provider. Local inference remains excluded by D-117 and needs a separate owner decision. D-121 is approved; live provider use still requires explicit binding consent and project-host consent.
 
