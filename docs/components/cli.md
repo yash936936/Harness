@@ -24,8 +24,9 @@ The package entry point parses `ui`, `run`, and `code` subcommands and dispatche
 
 - The governed CLI currently supports policy-gated project file operations, not project build/test commands.
 - `harness ui` binds to IPv4 loopback, serves the Vite build and local API from one origin, and does not enable `COMMAND_TOOL` or workspace command execution.
+- `harness ui --approval-timeout-ms <ms>` configures how long a live approval may wait before the policy hold expires; accepted range is 1 to 2,147,483,647 ms. The default remains the policy default when omitted.
 - A passing CLI test suite does not prove live provider or cloud sandbox acceptance.
-- The UI API exposes active-profile health/capabilities, provider inventory, read-only tools, model egress, budgets, doctor diagnostics, provider setup, and bounded metadata-only session event pages for known IDs. Sandbox egress, session discovery, task execution, approvals, and workspace controls remain unavailable.
+- The UI API exposes task execution, durable task timelines, approval review/history, session discovery, provider setup, and workspace metadata alongside runtime diagnostics. Tasks expose a durable `waiting_approval` state; approval navigation shows the live pending count. Browser acceptance remains separate from API implementation.
 - D-110 permanently prohibits Docker/WSL/Crabbox S0 work and host execution.
 - See [STATE.md](../STATE.md) and [ROADMAP.md](../ROADMAP.md).
 
