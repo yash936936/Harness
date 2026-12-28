@@ -54,7 +54,7 @@ export function createApprovalReadRoutes(ctx: Context): Readonly<Record<string, 
       }
     },
     '/api/v1/approvals': async ({ request }) => {
-      const page = await ctx.policy.approvalPage(queryValues(request.query))
+      const page = await ctx.policy.approvalPage(queryValues(request.query, 1, 1))
       return {
         items: page.items.map((record) => ({
           id: record.request.id,
