@@ -1,10 +1,10 @@
 /** Disabled-by-default Cordis service exposing the validated model-pool registry. */
 import { Service, type Context } from 'cordis'
 import { DEFAULT_MODEL_POOL_CONFIG, validateModelPoolConfig } from './config.js'
-import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRoutingInput } from './types.js'
+import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRouteDecision, ModelRoutingInput } from './types.js'
 import { ModelPoolStateMachine } from './state.js'
 import { ModelPoolRouter } from './router.js'
-import { ModelPoolAttemptRunner, type ModelPoolAttemptRunResult, type ModelPoolAttemptRunnerOptions } from './attempt-runner.js'
+import { ModelPoolAttemptRunner, type ModelPoolAttemptRunResult } from './attempt-runner.js'
 
 export class ModelPoolService extends Service {
   readonly config: ModelPoolConfig
@@ -32,10 +32,10 @@ export class ModelPoolService extends Service {
   execute<T>(
     input: ModelRoutingInput,
     environment: ModelPoolRoutingEnvironment,
-    attempt: Parameters<ModelPoolAttemptRunner['execute']>[2],
-    options?: Parameters<ModelPoolAttemptRunner['execute']>[3],
+    attempt: (entry: ModelPoolEntryConfig, decision: ModelRouteDecision, signal?: AbortSignal) => Promise<T>,
+    options?: { signal?: AbortSignal },
   ): Promise<ModelPoolAttemptRunResult<T>> {
-    return this.attemptRunner.execute(input, environment, attempt as (entry: ModelPoolEntryConfig, decision: import('./types.js').ModelRouteDecision, signal?: AbortSignal) => Promise<T>, options)
+    return this.attemptRunner.execute(input, environment, attempt, options)
   }
 
   route(input: ModelRoutingInput, environment: ModelPoolRoutingEnvironment) {
