@@ -18,6 +18,7 @@ Run one row group at a time. A failure is fixed, gets a regression test, and the
 ## Current execution notes
 
 - **T1 status: deferred.** B1's configured CI checks passed in PR #239 run #2502 on head `23ac11b62f8d96bec36ee015328bc8aa49acf457`. This does not satisfy T1's real-browser checks for every route reload, an open tab across server restart, or typing while a task runs. Browser testing remains pending under the owner's prior direction; do not mark T1 passed.
+- **T2 status: pending.** B2 PR #240 adds regression coverage for unknown-path discovery/edit, secret/symlink exclusions, sequential tasks, fork cutoffs, nested fork continuity, and fenced planner/agent history. The full T2 acceptance run, including the 10,000-file bound and follow-up behavior against a temporary project, has not yet been run.
 
 ---
 **Next:** Return to [context.md](../context.md) before starting a new task.
