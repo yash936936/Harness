@@ -2699,3 +2699,15 @@ The project SQLite session index previously retained every event and could grow 
 Background polling previously replaced loaded task/session timeline pages with page one and could discard older list/history pages. Polling now merges fresh first-page records with already loaded pages, preserves continuation cursors, and only polls timeline tails once older pages have been exhausted. A locally resolved approval is removed from the pending inbox. The local API sanitizer caps strings at 4,096 characters and arrays at 100 entries; task and project text DTOs now return explicit truncation flags, while evaluation readiness returns 100 label details plus complete aggregate counts and an explicit sample-truncated flag. Memory explorer filters now cover the supported session, agent, task, outcome, and date dimensions.
 
 **Validation boundary:** Added API/client and route regression coverage for task/project clipping, evaluation label sample bounds, and memory filter serialization. Browser interaction and accessibility acceptance remain deferred. Full CI is pending.
+
+
+## DBG-200: approval UI must expose the complete immutable snapshot before approval
+
+**Severity:** P1 approval transparency and policy correctness  
+**Status:** Corrected in PR #242; current-head CI verification pending.
+
+Review found that the approval inbox rendered only the first 2,000 characters of each request snapshot. The local API response sanitizer also clips long strings. A 90 KB write could therefore be approved while the UI showed only a partial preview. The approval list also joined the separately stored content for every row, increasing response and memory pressure for large pages.
+
+Added a process-owned approval-content route that serves only live pending snapshots in bounded UTF-8-safe chunks. The route redacts the complete input before chunking, returns a display-content SHA-256, and rejects invalid offsets. The typed client validates page bounds and cursor continuity. The UI verifies the reconstructed content hash and disables approval until the full redacted snapshot has loaded and passed integrity validation. Denial remains available without loading the full content.
+
+Regression coverage exercises a 90 KB approval across multiple pages, inactive approval refusal, malformed content cursors, and client-side content validation. GitHub Actions on the latest PR head is required to verify the change. Browser acceptance remains deferred.
