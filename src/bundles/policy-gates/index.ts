@@ -219,6 +219,12 @@ export class PolicyGates extends Service {
     pending.settle(safe, safe.approve ? 'approved' : 'denied')
   }
 
+  /** Return one live process-owned approval snapshot for bounded review. */
+  pendingApproval(id: string): ApprovalRequest | undefined {
+    const pending = this.pendingMap.get(id)
+    return pending ? Object.freeze(structuredClone(pending.req)) : undefined
+  }
+
   /** Holds waiting for an answer. */
   pending(): ApprovalRequest[] {
     return [...this.pendingMap.values()].map((p) => Object.freeze(structuredClone(p.req)))
