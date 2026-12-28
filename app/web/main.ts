@@ -71,6 +71,7 @@ let taskSelected: TaskRecord | undefined
 let taskEvents: TaskTimelineEvent[] | undefined
 let taskEventsNextAfterSeq: number | undefined
 let taskEventsTaskId: string | undefined
+const taskDiffViews: Record<string, { loading: boolean; loaded: boolean; content?: string; sha256?: string; error?: string }> = {}
 let taskPromptDraft = ''
 let taskProviderDraft = ''
 let taskLoading = false
@@ -415,8 +416,10 @@ function renderTasks(): string {
     </button>`).join('')
   const timelineRows = (taskEvents ?? []).map((event) => {
     const summary = event.summary
-    const diff = event.type === 'file.change' && typeof summary.diff === 'string'
-      ? `<details class="task-diff"><summary>Review ${escapeHtml(String(summary.operation ?? 'file'))} diff · ${escapeHtml(String(summary.path ?? 'project file'))}</summary><pre class="task-output">${escapeHtml(summary.diff)}</pre><small>Before ${escapeHtml(String(summary.beforeSha256 ?? 'unknown'))} · after ${escapeHtml(String(summary.afterSha256 ?? 'unknown'))}</small>${summary.diffTruncated === true ? '<p class="muted">Diff preview truncated. Hashes cover the complete before/after text.</p>' : ''}</details>`
+    const diffKey = taskSelected ? `${taskSelected.id}:${event.seq}` : ''
+    const diffView = diffKey ? taskDiffViews[diffKey] : undefined
+    const diff = event.type === 'file.change' && typeof summary.diffPreview === 'string'
+      ? `<details class="task-diff"><summary>Review ${escapeHtml(String(summary.operation ?? 'file'))} diff · ${escapeHtml(String(summary.path ?? 'project file'))}</summary>${diffView?.loaded ? `<pre class="task-output">${escapeHtml(diffView.content ?? '')}</pre><small>Full diff verified · SHA-256 ${escapeHtml(diffView.sha256 ?? '')}</small>` : `<pre class="task-output">${escapeHtml(summary.diffPreview)}</pre><small>Before ${escapeHtml(String(summary.beforeSha256 ?? 'unknown'))} · after ${escapeHtml(String(summary.afterSha256 ?? 'unknown'))} · ${escapeHtml(String(summary.diffBytes ?? 0))} diff bytes</small><button class="button button-secondary" type="button" data-task-diff-load data-task-id="${escapeHtml(taskSelected?.id ?? '')}" data-task-diff-seq="${event.seq}" ${diffView?.loading ? 'disabled' : ''}>${diffView?.loading ? 'Loading full diff…' : 'Load full diff'}</button>${diffView?.error ? `<p class="notice">${escapeHtml(diffView.error)}</p>` : ''}`}${summary.diffTruncated === true ? '<p class="muted">The stored diff reached its 1 MiB source cap. Before/after hashes cover the complete file contents.</p>' : ''}</details>`
       : `<p>${escapeHtml(JSON.stringify(summary))}</p>`
     return `<li><div class="task-event-head"><strong>${escapeHtml(event.type.replaceAll('.', ' / '))}</strong><time datetime="${escapeHtml(event.ts)}">${escapeHtml(new Date(event.ts).toLocaleTimeString())}</time></div>${diff}<small>Sequence ${event.seq}${event.actor ? ` · ${escapeHtml(event.actor)}` : ''}</small></li>`
   }).join('')
