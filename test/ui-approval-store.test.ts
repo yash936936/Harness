@@ -122,12 +122,13 @@ describe('SQLite policy approval store', () => {
     await store.create('project-a', 'owner-b', request('approval-2'), new Date(10_000).toISOString())
     await store.resolve('project-a', 'owner-a', 'approval-1', 1, { approve: true, by: 'reviewer' })
     await store.resolve('project-a', 'owner-b', 'approval-2', 1, { approve: false, by: 'reviewer' })
-    const page = await store.history('project-a', { limit: 1 })
+    const page = await store.history('project-a', 'owner-a', { limit: 1 })
     expect(page.items).toHaveLength(1)
     expect(page.items[0]!.status).toBe('denied')
     expect(page.nextCursor).toBeTruthy()
-    await expect(store.history('project-a', { limit: 1, cursor: page.nextCursor })).resolves.toMatchObject({ items: [{ status: 'approved' }] })
-    await expect(store.history('project-a', { status: 'pending' as never })).rejects.toThrow(/terminal/)
+    await expect(store.history('project-a', 'owner-a', { limit: 1, cursor: page.nextCursor })).resolves.toMatchObject({ items: [{ status: 'approved' }] })
+    await expect(store.history('project-a', 'owner-b')).resolves.toMatchObject({ items: [] })
+    await expect(store.history('project-a', 'owner-a', { status: 'pending' as never })).rejects.toThrow(/terminal/)
   })
 
   it('expires approvals atomically and refuses decisions after expiry', async () => {
