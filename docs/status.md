@@ -520,4 +520,21 @@ Latest PR-head CI verification is pending. Earlier runs #2594 and #2601 were can
 
 The approval inbox now loads the complete redacted immutable input through the process-owned /api/v1/approvals/content route in bounded UTF-8-safe pages. The client verifies the reconstructed SHA-256 and does not enable approval until verification succeeds. The inbox SQL projection reads metadata and content hashes only; full content is fetched only for the selected live approval. Approval history is owner-scoped. Regression tests cover a 90 KB snapshot, metadata-only paging, history isolation, and malformed content cursors.
 
-B3 remains todo until fresh PR-head GitHub Actions checks pass. Browser acceptance remains deferred. No local host commands or tests were run.
+B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains deferred. No local host commands or tests were run.
+
+
+## Execution ledger — 2026-12-29
+
+| Loop | Scope | Status | Evidence or gate |
+| --- | --- | --- | --- |
+| B3-C9 | Content-separated, hash-bound approval snapshots; metadata-only inbox/history; owner isolation | built | PR #242, CI run #2682 passed |
+| B3-C10 | Durable waiting-approval lifecycle, cancellation/timeout, pagination and pending badge | built | PR #242, CI run #2682 passed |
+| B3-C11 | Per-task file-change hashes and bounded full-diff loading with integrity verification | built | PR #242, CI run #2682 passed |
+| T3 | Feature-by-feature acceptance | pending | Run after build phases; browser acceptance remains deferred |
+| B4-M1–M5 | Model registry, routing, escalation, budgets and state | blocked | Revised D-121 still proposed; explicit owner approval required |
+| B5-M6–M8 | Provider setup, credentials, consent and UI | blocked | Depends on B4 and explicit D-121 approval |
+| D-121 | Multi-tier Small/Medium/Large orchestration | proposed | PR #243 CI run #2679 passed; owner approval pending. PR #244 is an older duplicate draft |
+| Event log | Append review events via `scripts/events/log-event.mjs` | blocked | No authorized repository command runner; no host commands were run |
+| Vercel | Deployment acceptance | blocked | Vercel check reports build-rate-limit failure; no deployment performed |
+
+B3 is built, not fully accepted. No merge was performed.
