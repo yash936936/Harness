@@ -1,6 +1,6 @@
 ## 2026-12-29 Build-plan B3 review changes (implementation in progress)
 
-PR #242 remains open and draft. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
+PR #242 remains open. The current B3 head is `a249c68`; corrected PR-head CI #2681 is pending. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
 
 | Loop | Work added | Verification status |
 |---|---|---|
@@ -9,6 +9,17 @@ PR #242 remains open and draft. The B3 branch now contains the C9 approval-conte
 | C11 | Successful `write_file` and `edit_file` calls append redacted `file.change` events with before/after SHA-256 hashes. Migration 17 stores full redacted diffs in a per-task SQLite table and serves bounded UTF-8 pages with SHA-256 verification; task timelines keep a small preview. | Regression tests added; CI pending. |
 
 No full test pass, browser acceptance, or deployment is claimed. T1 browser acceptance remains deferred. No host commands or subprocesses were run.
+
+## 2026-12-29 Build-plan B4 model-pool core (M1 in progress)
+
+D-121 multi-tier model orchestration was approved by the owner on 2026-12-29 in PR #243; current-head CI #2669 passed. B4 work is on `feat/buildplan-b4-model-pool-core-2026-12-29`, stacked on the B3 implementation branch.
+
+| Loop | Work added | Verification status |
+|---|---|---|
+| M1 | Added strict Small/Medium/Large model entry, role and capability contracts; config rejects unknown fields, duplicate IDs, local Ollama inference, private hosts, static consent and credential values. Coding profile registers `ctx.modelPool` with routing, failover and escalation disabled by default. | Config and profile tests added; B4 CI not yet run. |
+| M2-M5 | Deterministic selection, state machine, bounded failover/escalation, per-entry limits/budgets, attempt audit and durable health state. | Pending. |
+
+No provider is selected by M1 and `ctx.llm.complete()` behavior is unchanged. Local inference remains excluded by D-117 and requires a separate owner decision.
 
 ---
 
