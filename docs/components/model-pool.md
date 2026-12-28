@@ -1,0 +1,48 @@
+# Component: model-pool
+
+> Area type: bundle. Location: `src/bundles/model-pool/`. This guide describes the current implementation.
+
+## Purpose
+
+Defines the tiered model registry and strict configuration contract for Small, Medium and Large model entries. It is the policy boundary for later deterministic routing, failover, escalation, budgets and provider setup.
+
+## Route (how control reaches it)
+
+The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately after `ctx.llm`. The service currently validates and exposes configuration only. It does not select a provider or change `ctx.llm.complete()`; routing remains disabled until the later B4 loops are implemented and explicitly enabled.
+
+## Config surface and invariants
+
+- The default is disabled: `enabled`, failover and escalation are all false, with no configured entries.
+- Each entry has a unique ID, provider/model identity, tier, logical roles, capabilities, priority, enablement and an explicit public-host allowlist.
+- `baseUrl` overrides must use HTTPS and match an allowlisted public host. Loopback, private and local hostnames are rejected.
+- `provider: ollama` is rejected under D-117. Local inference needs a separate owner decision.
+- Static configuration cannot grant provider binding consent. `bindingConsent` must remain false until the authenticated setup flow records consent.
+- `keyRef` is a credential-store reference, never a key or bearer token. Credentials are not accepted in model-pool config.
+- Unknown fields, duplicate IDs, unsupported roles/capabilities, invalid limits and non-viable failover/escalation settings are rejected at boot.
+- The registry supports at most 32 entries. Failover and escalation limits are bounded.
+
+## Known limits
+
+- M1 implements contracts, validation and profile registration only. M2-M5 implement selection, state transitions, attempt accounting and persistence.
+- Provider credentials, runtime registration, live host consent and setup UI are B5 work.
+- No live provider request, local inference, browser acceptance or adaptive routing is enabled by this component.
+- See D-121, D-117 and `docs/specs/model-pool.md`.
+
+<!-- BEGIN GENERATED: do not edit between markers -->
+
+### Files and exports
+
+| File | Exports | Responsibility (first header-comment line) |
+|---|---|---|
+| `src/bundles/model-pool/config.ts` | `ModelPoolConfigError`, `DEFAULT_MODEL_POOL_CONFIG`, `validateModelPoolConfig` | Strict model-pool configuration validation with consent and local-inference safeguards. |
+| `src/bundles/model-pool/index.ts` | `ModelPoolService`, `name`, `apply`, model-pool types and config exports | Disabled-by-default Cordis service exposing the validated model-pool registry. |
+| `src/bundles/model-pool/types.ts` | model-pool tiers, roles, capabilities, task categories, config and routing contracts | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
+
+**Imports other areas:** `cordis`, `node:net`
+
+**Tests:** `test/model-pool-config.test.ts`
+
+<!-- END GENERATED -->
+
+---
+**Next:** Return to [`context.md`](../../context.md).
