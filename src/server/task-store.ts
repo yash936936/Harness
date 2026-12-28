@@ -265,7 +265,7 @@ export class SQLiteTaskStore {
     const taskId = explicitTaskId ?? this.sessionTasks.get(key)
     if (!taskId) return false
     const summaryJson = JSON.stringify(summary)
-    if (Buffer.byteLength(summaryJson, 'utf8') > 2_048) throw new TypeError('task store: timeline summary exceeds 2048 bytes')
+    if (Buffer.byteLength(summaryJson, 'utf8') > 4_096) throw new TypeError('task store: timeline summary exceeds 4096 bytes')
     await this.ready()
     return this.database.transaction((db) => {
       const task = rows(db, 'SELECT task_id, status FROM ui_tasks WHERE project_id = ? AND task_id = ? AND session_id = ?', [projectId, taskId, event.sessionId])[0]
