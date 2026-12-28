@@ -684,6 +684,42 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
     `,
   },
   {
+    version: 16,
+    id: 'waiting-approval-task-state',
+    sql: `
+      DROP INDEX ui_tasks_project_created;
+      DROP INDEX ui_tasks_active;
+      DROP INDEX ui_tasks_active_session;
+      ALTER TABLE ui_tasks RENAME TO ui_tasks_v15;
+      CREATE TABLE ui_tasks (
+        task_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('queued','running','waiting_approval','cancel_requested','completed','failed','cancelled','interrupted')),
+        prompt TEXT NOT NULL,
+        provider TEXT,
+        model TEXT,
+        result TEXT,
+        error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        version INTEGER NOT NULL CHECK (version > 0),
+        UNIQUE (project_id, idempotency_key)
+      );
+      INSERT INTO ui_tasks (task_id, project_id, session_id, idempotency_key, request_hash, status, prompt, provider, model, result, error, created_at, updated_at, version)
+        SELECT task_id, project_id, session_id, idempotency_key, request_hash, status, prompt, provider, model, result, error, created_at, updated_at, version
+        FROM ui_tasks_v15;
+      DROP TABLE ui_tasks_v15;
+      CREATE INDEX ui_tasks_project_created ON ui_tasks (project_id, created_at DESC, task_id DESC);
+      CREATE INDEX ui_tasks_active ON ui_tasks (project_id, status, updated_at);
+      CREATE UNIQUE INDEX ui_tasks_active_session
+        ON ui_tasks (project_id, session_id)
+        WHERE status IN ('queued', 'running', 'waiting_approval', 'cancel_requested');
+    `,
+  },
+  {
     version: 15,
     id: 'approval-snapshot-content-blobs',
     sql: `
