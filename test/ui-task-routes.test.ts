@@ -112,6 +112,38 @@ describe('task API routes', () => {
       .resolves.toMatchObject({ task: { id: response.task.id } })
   })
 
+  it('serves full task diffs in bounded chunks through the authenticated read route', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    const created = await store.create({
+      projectId: 'project-a', sessionId: 'session-diff', idempotencyKey: 'diff-task',
+      prompt: 'Review a changed file',
+    })
+    const diff = 'x'.repeat(9_000)
+    await store.appendTimelineEvent('project-a', {
+      sessionId: 'session-diff', seq: 1, ts: new Date().toISOString(), type: 'file.change',
+    }, {
+      path: 'src/change.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64),
+      beforeBytes: 10, afterBytes: 11,
+    }, diff)
+    const { ctx } = fakeContext()
+    const route = createTaskReadRoutes(ctx, store, 'project-a', sessions)['/api/v1/tasks/diff']!
+    const page = await route({ request: {
+      method: 'GET', path: '/api/v1/tasks/diff',
+      query: { taskId: created.task.id, seq: '1' },
+    } }) as { chunks: string[]; totalBytes: number; sha256: string; offsetBytes: number }
+    expect(page.offsetBytes).toBe(0)
+    expect(page.totalBytes).toBe(9_000)
+    expect(page.chunks.join('')).toBe(diff)
+    expect(page.chunks.every((chunk) => chunk.length <= 3_000)).toBe(true)
+    expect(page).not.toHaveProperty('content')
+    await expect(route({ request: {
+      method: 'GET', path: '/api/v1/tasks/diff',
+      query: { taskId: created.task.id, seq: 'not-a-number' },
+    } })).rejects.toMatchObject({ status: 400 })
+  })
+
   it('allows sequential tasks in one session and carries bounded prior prompts/results into planner and agents', async () => {
     const path = join(temp(), 'state.sqlite')
     const store = new SQLiteTaskStore(path)
