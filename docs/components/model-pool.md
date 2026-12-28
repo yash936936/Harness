@@ -24,8 +24,9 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 
 ## Known limits
 
-- M1 implements contracts, validation and profile registration. M2 implements the injected-clock state machine. M3 implements deterministic selection plus a bounded failover runner that tries each entry at most once and honors cancellation. M4-M5 implement per-entry accounting and durable state.
+- M1 implements contracts, validation and profile registration. M2 implements the injected-clock state machine. M3 implements deterministic selection plus a bounded failover runner that tries each entry at most once and honors cancellation. M4 adds per-entry rate limiting, token/USD reservations and append-only session-log attempt records. M5 persists health and shared budgets.
 - Provider credentials, runtime registration, live host consent and setup UI are B5 work.
+- M4 rate-limit and budget counters are process-local; M5 moves durable coordination into project SQLite. Task-budget keys must be cleared with `finishTask(taskId)` when a task completes.
 - No live provider request, local inference, browser acceptance or adaptive routing is enabled by this component.
 - See D-121, D-117 and `docs/specs/model-pool.md`.
 
@@ -35,6 +36,7 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 
 | File | Exports | Responsibility (first header-comment line) |
 |---|---|---|
+| `src/bundles/model-pool/accounting.ts` | `ModelPoolUsage`, `ModelPoolExecuteOptions`, `ModelPoolExecutionContext`, `ModelPoolAccountingOptions`, `ModelPoolBudgetError`, `ModelPoolAuditError`, `ModelPoolBudgetLedger`, `ModelPoolAccounting` | Per-entry rate limits, token/USD reservations and append-only attempt audit. |
 | `src/bundles/model-pool/attempt-runner.ts` | `ModelPoolProviderAttemptError`, `ModelPoolRoutingError`, `ModelPoolAttemptRunResult`, `ModelPoolAttemptRunnerOptions`, `ModelPoolAttemptRunner` | Executes model inference attempts with bounded, provider-aware failover. |
 | `src/bundles/model-pool/config.ts` | `ModelPoolConfigError`, `DEFAULT_MODEL_POOL_CONFIG`, `validateModelPoolConfig` | Strict model-pool configuration validation with consent and local-inference safeguards. |
 | `src/bundles/model-pool/index.ts` | `ModelPoolService`, `name`, `apply`, `DEFAULT_MODEL_POOL_CONFIG`, `ModelPoolConfigError`, `validateModelPoolConfig` | Disabled-by-default Cordis service exposing the validated model-pool registry. |
@@ -42,9 +44,9 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 | `src/bundles/model-pool/state.ts` | `ModelPoolStateError`, `ModelPoolClock`, `ModelPoolStateOptions`, `ModelPoolFailureDisposition`, `ModelPoolStateMachine` | Injected-clock provider health state machine for bounded model-pool retries. |
 | `src/bundles/model-pool/types.ts` | `MODEL_POOL_TIERS`, `ModelPoolTier`, `MODEL_POOL_ROLES`, `ModelPoolRole`, `MODEL_POOL_CAPABILITIES`, `ModelPoolCapability`, `MODEL_POOL_TASK_CATEGORIES`, `ModelPoolTaskCategory`, `ModelPoolRisk`, `MODEL_POOL_DATA_CLASSES`, `ModelPoolDataClass`, `ModelPoolEntryConfig`, `ModelPoolConfig`, `ModelRoutingInput`, `ModelRouteDecision`, `ModelPoolRoutingEnvironment`, `ModelPoolFailureKind`, `ModelPoolFailure`, `ModelPoolEntryHealth`, `ModelPoolAttempt` | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
 
-**Imports other areas:** (none)
+**Imports other areas:** `model-adapter`
 
-**Tests:** `test/model-pool-attempt-runner.test.ts`, `test/model-pool-config.test.ts`, `test/model-pool-router.test.ts`, `test/model-pool-state.test.ts`
+**Tests:** `test/model-pool-accounting.test.ts`, `test/model-pool-attempt-runner.test.ts`, `test/model-pool-config.test.ts`, `test/model-pool-router.test.ts`, `test/model-pool-state.test.ts`
 
 <!-- END GENERATED -->
 
