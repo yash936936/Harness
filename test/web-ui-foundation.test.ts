@@ -95,7 +95,27 @@ describe('web UI accessibility and responsive contracts', () => {
     expect(sessionRefresh).not.toContain('sessionLoading = false\n    render()');
     expect(workspaceRefresh).not.toContain('finally {\n    render()');
   });
-  it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
+  it('loads direct routes, navigation, and history through one route-entry path', () => {
+    expect(main).toContain('function enterRoute(id: string): void')
+    expect(main).toContain('createHistoryRouter(nav, history, location, enterRoute)')
+    expect(main).toContain('enterRoute(current)')
+    const routeEntry = main.slice(main.indexOf('function enterRoute'), main.indexOf('function escapeHtml'))
+    for (const route of ['projects', 'workspaces', 'evaluation']) expect(routeEntry).toContain(`if (id === '${route}')`)
+  })
+  it('keeps task timelines scoped to the selected task and polls empty timelines', () => {
+    expect(main).toContain('let taskEventsTaskId: string | undefined')
+    expect(main).toContain('if (taskEventsTaskId !== selectedId)')
+    expect(main).toContain('if (!taskEvents?.length)')
+    expect(main).toContain('taskEventsTaskId = undefined')
+  })
+  it('preserves task form drafts and errors across background polling renders', () => {
+    expect(main).toContain("taskPromptDraft = (event.currentTarget as HTMLTextAreaElement).value")
+    expect(main).toContain("taskProviderDraft = (event.currentTarget as HTMLSelectElement).value")
+    expect(main).toContain('${escapeHtml(taskPromptDraft)}')
+    const refresh = main.slice(main.indexOf('async function refreshTasks'), main.indexOf('async function selectTask'))
+    expect(refresh).not.toContain("taskError = ''")
+  })
+  it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {  it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
     expect(main).toContain('mobileNavigation.dataset.open = String(!expanded)');
     expect(main).toContain("mobileNavToggle.setAttribute('aria-expanded', String(!expanded))");
     expect(styles).toContain('.sidebar nav[data-open="false"] { display: none; }');
