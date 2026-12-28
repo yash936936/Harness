@@ -1,5 +1,5 @@
 import { Context, Service } from 'cordis'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import '../session-log/index.js'
 import '../tool-registry/index.js'
 import { ToolDeniedError, type ToolCallEvent } from '../tool-registry/index.js'
@@ -179,7 +179,21 @@ export class PolicyGates extends Service {
     })
     // Pending is registered before it is logged or offered, so an approver or a UI can answer immediately.
     try {
-      await this.ctx.log.append(sid, 'approval.pending', { ...req }, ev.actor)
+      const inputJson = JSON.stringify(req.input)
+      if (typeof inputJson !== 'string') throw new PolicyError('policy: approval snapshot is not JSON serializable')
+      await this.ctx.log.append(sid, 'approval.pending', {
+        id: req.id,
+        sessionId: req.sessionId,
+        ...(req.actor ? { actor: req.actor } : {}),
+        tool: req.tool,
+        class: req.class,
+        reason: req.reason,
+        ...(req.score !== undefined ? { score: req.score } : {}),
+        requestedAt: req.requestedAt,
+        expiresAt,
+        inputBytes: Buffer.byteLength(inputJson, 'utf8'),
+        inputSha256: createHash('sha256').update(inputJson, 'utf8').digest('hex'),
+      }, ev.actor)
     } catch (e) {
       await this.settleExternal(req.id, { approve: false, by: 'system:audit-failure', note: 'could not log the request' })
       throw e
