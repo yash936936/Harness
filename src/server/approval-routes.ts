@@ -1,4 +1,5 @@
 import type { Context } from 'cordis'
+import { createHash } from 'node:crypto'
 import { LocalApiRouteError, type LocalApiHandler, type LocalApiMutationRoute } from './local-api.js'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -104,6 +105,72 @@ export function createApprovalMutationRoutes(ctx: Context): Readonly<Record<stri
         }
         return { resolved: true, id: body.id, approve: body.approve }
       },
+    },
+  }
+}
+
+
+const APPROVAL_CONTENT_PAGE_BYTES = 64 * 1024
+const APPROVAL_CONTENT_CHUNK_CHARS = 3_000
+const APPROVAL_CONTENT_MAX_BYTES = 2 * 1024 * 1024
+
+function approvalContentQuery(query: Readonly<Record<string, string>> | undefined): { id: string; offsetBytes: number; limitBytes: number } {
+  const value = query ?? {}
+  if (Object.keys(value).some((key) => !['id', 'offsetBytes', 'limitBytes'].includes(key)) ||
+      typeof value.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(value.id)) {
+    throw new LocalApiRouteError(400, 'invalid_request', 'approval content query is invalid')
+  }
+  const offsetBytes = value.offsetBytes === undefined ? 0 : Number(value.offsetBytes)
+  const limitBytes = value.limitBytes === undefined ? APPROVAL_CONTENT_PAGE_BYTES : Number(value.limitBytes)
+  if (!Number.isSafeInteger(offsetBytes) || offsetBytes < 0 ||
+      !Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > APPROVAL_CONTENT_PAGE_BYTES) {
+    throw new LocalApiRouteError(400, 'invalid_request', 'approval content offset or page size is invalid')
+  }
+  return { id: value.id, offsetBytes, limitBytes }
+}
+
+function splitApprovalContent(value: string): string[] {
+  const chunks: string[] = []
+  for (let offset = 0; offset < value.length;) {
+    let end = Math.min(value.length, offset + APPROVAL_CONTENT_CHUNK_CHARS)
+    if (end < value.length) {
+      const last = value.charCodeAt(end - 1)
+      const next = value.charCodeAt(end)
+      if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--
+    }
+    chunks.push(value.slice(offset, end))
+    offset = end
+  }
+  return chunks
+}
+
+/** Full approval content is delivered in bounded, redacted chunks. */
+export function createApprovalContentReadRoutes(ctx: Context): Readonly<Record<string, LocalApiHandler>> {
+  return {
+    '/api/v1/approvals/content': async ({ request }) => {
+      const query = approvalContentQuery(request.query)
+      const pending = ctx.policy.pendingApproval(query.id)
+      if (!pending) throw new LocalApiRouteError(404, 'not_found', 'active approval was not found')
+      const safeInput = ctx.egress.redactValue(pending.input)
+      const serialized = JSON.stringify(safeInput)
+      if (typeof serialized !== 'string') throw new LocalApiRouteError(500, 'internal_error', 'approval snapshot could not be serialized')
+      const bytes = Buffer.from(serialized, 'utf8')
+      if (bytes.byteLength > APPROVAL_CONTENT_MAX_BYTES) throw new LocalApiRouteError(413, 'payload_too_large', 'approval snapshot exceeds the review limit')
+      if (query.offsetBytes > bytes.byteLength ||
+          (query.offsetBytes < bytes.byteLength && query.offsetBytes > 0 && (bytes[query.offsetBytes]! & 0xc0) === 0x80)) {
+        throw new LocalApiRouteError(400, 'invalid_request', 'approval content offset is not a UTF-8 boundary')
+      }
+      let end = Math.min(bytes.byteLength, query.offsetBytes + query.limitBytes)
+      while (end > query.offsetBytes && end < bytes.byteLength && (bytes[end]! & 0xc0) === 0x80) end--
+      const content = bytes.subarray(query.offsetBytes, end).toString('utf8')
+      return {
+        id: query.id,
+        offsetBytes: query.offsetBytes,
+        totalBytes: bytes.byteLength,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        chunks: splitApprovalContent(content),
+        ...(end < bytes.byteLength ? { nextOffsetBytes: end } : {}),
+      }
     },
   }
 }
