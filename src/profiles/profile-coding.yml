@@ -13,6 +13,8 @@ sessionLog:
 modelPool:                       # D-121: registry only; routing remains disabled until explicitly enabled
   enabled: false
   defaultTier: medium
+  minimumTier: small
+  maximumTier: large
   maxEscalations: 1
   maxFailovers: 1
   maxWaitMs: 60000
