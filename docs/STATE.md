@@ -6,14 +6,17 @@ Updated 2026-12-29 against current main `0a41a236` (which includes B2 merge `0b4
 Local research prototype. Build and 1,583 tests pass in an outside audit sandbox (2 git tests failed there because of sandbox git restrictions; 120 skipped). The user path does not yet work end to end: see [core fixes](specs/core-fixes.md). No browser, live model or Vercel acceptance.
 
 ## Next
-B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 browser acceptance remains deferred. B4/B5 remain blocked pending explicit owner approval of the revised D-121 proposal in PR #243.
+B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 browser acceptance remains deferred. D-121 was approved by the owner on 2026-12-29 in PR #243 (mandatory CI passed). B4 M1 is in progress on `feat/buildplan-b4-model-pool-core-2026-12-29`; M2-M5 and B5 M6-M8 remain.
+
+## B4 M1 progress
+
+The model-pool registry and strict config contract are being implemented on `feat/buildplan-b4-model-pool-core-2026-12-29` (draft PR #245 stacked on B3). M1 registers a disabled-by-default `ctx.modelPool` service without changing `ctx.llm.complete()`. M2-M5 remain pending. Local inference is not included under D-117.
 
 ## Waiting on the owner
-- Review revised D-121 (multi-tier model orchestration) in PR #243; it remains PROPOSED and does not authorize B4/B5.
-- Accept or change D-122 (external memory).
+- Review or change D-122 (external memory).
 
 ## Binding
-D-110, D-117, D-118 unchanged. `COMMAND_TOOL` stays disabled. D-120: build first, test by feature afterwards.
+D-110, D-117, D-118 unchanged. D-117 still excludes local inference from D-121; local models require a separate owner decision. Provider binding consent and project-host consent remain separate. `COMMAND_TOOL` stays disabled. D-120: build first, test by feature afterwards.
 
 ---
 **Next:** Return to [context.md](../context.md) before starting a new task.
