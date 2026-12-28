@@ -254,6 +254,25 @@ describe('LocalApiServer', () => {
     expect(redact).toHaveBeenCalledTimes(paths.length)
   })
 
+  it('preserves budget token counts and credential source while redacting exact secret fields', async () => {
+    const { origin } = await start({
+      capabilities: () => ({
+        tokens: { used: 3, hard: 10 },
+        credentials: { active: 'keychain', apiKey: 'must-not-leave-server' },
+        token: 'must-not-leave-server',
+        accessToken: 'must-not-leave-server',
+        credential: 'must-not-leave-server',
+      }),
+    })
+    const response = await apiGet(origin, '/api/v1/capabilities')
+    const body = await response.json() as { capabilities: Record<string, unknown> }
+    expect(body.capabilities).toMatchObject({
+      tokens: { used: 3, hard: 10 },
+      credentials: { active: 'keychain' },
+    })
+    expect(JSON.stringify(body)).not.toContain('must-not-leave-server')
+  })
+
   it('replaces oversized route responses with a bounded stable error', async () => {
     const { origin } = await start({
       readRoutes: { '/api/v1/large': () => ({ detail: 'x'.repeat(2_000) }) },
