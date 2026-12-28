@@ -328,6 +328,7 @@ function parseIndexedSession(value: unknown): IndexedSession {
 }
 function parseSessionPage(value: unknown): SessionPage {
   if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+      typeof value.data.pendingCount !== 'number' || !Number.isSafeInteger(value.data.pendingCount) || value.data.pendingCount < 0 ||
       (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
     throw new ApiClientError('invalid-response', 'The sessions endpoint returned an invalid page.')
   }
