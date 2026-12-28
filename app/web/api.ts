@@ -178,7 +178,7 @@ export interface ApprovalItem {
   tool: string
   actionClass: string
   reason: string
-  input: unknown
+  inputBytes: number
   score?: number
   requestedAt: string
   status: 'pending'
@@ -418,7 +418,7 @@ function parseTaskTimelinePage(value: unknown): TaskTimelinePage {
 }
 
 function parseApprovalPage(value: unknown): ApprovalPage {
-  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 1 ||
       typeof value.data.pendingCount !== 'number' || !Number.isSafeInteger(value.data.pendingCount) || value.data.pendingCount < 0 ||
       (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
     throw new ApiClientError('invalid-response', 'The approvals endpoint returned an invalid page.')
@@ -426,7 +426,7 @@ function parseApprovalPage(value: unknown): ApprovalPage {
   const items = value.data.items.map((item) => {
     if (!isRecord(item) || typeof item.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(item.id) ||
         typeof item.sessionId !== 'string' || typeof item.tool !== 'string' || typeof item.actionClass !== 'string' ||
-        typeof item.reason !== 'string' || item.reason.length > 2_000 || typeof item.requestedAt !== 'string' || !Number.isFinite(Date.parse(item.requestedAt)) ||
+        typeof item.reason !== 'string' || item.reason.length > 2_000 || typeof item.inputBytes !== 'number' || !Number.isSafeInteger(item.inputBytes) || item.inputBytes < 0 || item.inputBytes > 2 * 1024 * 1024 || typeof item.requestedAt !== 'string' || !Number.isFinite(Date.parse(item.requestedAt)) ||
         item.status !== 'pending' || typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)) ||
         typeof item.version !== 'number' || !Number.isSafeInteger(item.version) || item.version < 1 ||
         (item.actor !== undefined && typeof item.actor !== 'string') ||
