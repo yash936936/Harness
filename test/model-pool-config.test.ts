@@ -98,6 +98,13 @@ describe('model pool configuration', () => {
     expect(() => validateModelPoolConfig({ entries: [entry({ maxCostUsdPerTask: Number.NaN })] })).toThrow(/maxCostUsdPerTask/)
   })
 
+  it('rejects inconsistent per-entry limits', () => {
+    expect(() => validateModelPoolConfig({ entries: [entry({ perMinute: 100, perDay: 50 })] })).toThrow(/perMinute cannot exceed perDay/)
+    expect(() => validateModelPoolConfig({ entries: [entry({ maxTokensPerTask: 20_000, maxTokensPerDay: 10_000 })] })).toThrow(/maxTokensPerTask cannot exceed maxTokensPerDay/)
+    expect(() => validateModelPoolConfig({ entries: [entry({ maxCostUsdPerTask: 20, maxCostUsdPerDay: 10 })] })).toThrow(/maxCostUsdPerTask cannot exceed maxCostUsdPerDay/)
+    expect(() => validateModelPoolConfig({ entries: [entry({ maxContextTokens: 2_000, maxOutputTokens: 4_000 })] })).toThrow(/maxOutputTokens cannot exceed maxContextTokens/)
+  })
+
   it('rejects out-of-range rate and wait limits', () => {
     expect(() => validateModelPoolConfig({ entries: [entry({ perMinute: 0 })] })).toThrow(/perMinute/)
     expect(() => validateModelPoolConfig({ maxWaitMs: 60_001 })).toThrow(/maxWaitMs/)
