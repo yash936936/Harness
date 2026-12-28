@@ -158,15 +158,28 @@ export function validateModelPoolConfig(value: unknown = {}): ModelPoolConfig {
   if (new Set(normalizedEntries.map((item) => item.id)).size !== normalizedEntries.length) {
     throw new ModelPoolConfigError('modelPool: entry ids must be unique')
   }
+  const enabled = bool(config.enabled, 'enabled', false)
+  const failoverEnabled = bool(failover.enabled, 'failover.enabled', false)
+  const escalationEnabled = bool(escalation.enabled, 'escalation.enabled', false)
+  const enabledEntries = normalizedEntries.filter((item) => item.enabled)
+  if (enabled && !enabledEntries.length) throw new ModelPoolConfigError('modelPool: enabled routing requires at least one enabled entry')
+  if (failoverEnabled && enabledEntries.length < 2) throw new ModelPoolConfigError('modelPool: failover requires at least two enabled entries')
+  if (escalationEnabled && new Set(enabledEntries.map((item) => item.tier)).size < 2) {
+    throw new ModelPoolConfigError('modelPool: escalation requires enabled entries in at least two tiers')
+  }
+  const maxFailovers = integer(config.maxFailovers, 'maxFailovers', 1, 0, 8)
+  if (failoverEnabled && maxFailovers > enabledEntries.length - 1) {
+    throw new ModelPoolConfigError('modelPool: maxFailovers cannot exceed the number of alternate enabled entries')
+  }
   return Object.freeze({
-    enabled: bool(config.enabled, 'enabled', false),
+    enabled,
     policyVersion: integer(config.policyVersion, 'policyVersion', 1, 1, 1_000_000),
     defaultTier: choice(config.defaultTier, MODEL_POOL_TIERS, 'defaultTier', 'medium'),
     maxEscalations: integer(config.maxEscalations, 'maxEscalations', 1, 0, 2),
-    maxFailovers: integer(config.maxFailovers, 'maxFailovers', 1, 0, 8),
+    maxFailovers,
     maxWaitMs: integer(config.maxWaitMs, 'maxWaitMs', 60_000, 0, 60_000),
-    failover: Object.freeze({ enabled: bool(failover.enabled, 'failover.enabled', false) }),
-    escalation: Object.freeze({ enabled: bool(escalation.enabled, 'escalation.enabled', false) }),
+    failover: Object.freeze({ enabled: failoverEnabled }),
+    escalation: Object.freeze({ enabled: escalationEnabled }),
     entries: Object.freeze(normalizedEntries),
   })
 }
