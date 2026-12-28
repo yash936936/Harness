@@ -1,15 +1,15 @@
 ## 2026-12-29 Build-plan B2 agent can work (in progress)
 
-Baseline: B1 head `a80d363f311e9f546affb7c40c4e3729071400d8` on PR #239; PR #239 remains open and unmerged. B2 branch: `feat/buildplan-b2-agent-work-2026-12-29`; PR #240 targets `main` and includes the B1 dependency until PR #239 merges. Latest B2 CI run #2518 is pending.
+Baseline: B1 PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882` after CI #2505 passed. B2 branch `feat/buildplan-b2-agent-work-2026-12-29` was synced to the merged B1 baseline with merge commit `572e57e91c670ce0ef23c0835bec449ce9bb911a`; PR #240 now compares cleanly against main (ahead 59, behind 0). CI for the synced B2 head is pending.
 
 | Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
 |---|---|---|---|---|---|
-| B2-C7 | Expose bounded in-process project list/search tools to the coding agent, with path confinement and secret/internal-path exclusions; no subprocess. | B1 profile and tool registry. | P1 | in progress | LocalTools now exposes bounded in-process search_code/list_code_files; profile-coding enables them without loading RetrievalGrep or Subprocess. Agent-level unknown-path edit and path-security regressions added; CI #2518 pending. |
-| B2-C8 | Allow multiple sequential tasks per session, at most one active; carry bounded, fenced prior prompts/results into planner and agents. | Durable task store and session log. | P1 | pending | Migration 14 adds an active-only unique project/session index. Task history is indexed, fork cutoffs and nested forks are bounded, and redacted prior prompts/results are fenced for planner/agents; regression tests added; CI #2518 pending. |
+| B2-C7 | Expose bounded in-process project list/search tools to the coding agent, with path confinement and secret/internal-path exclusions; no subprocess. | B1 profile and tool registry. | P1 | in progress | LocalTools now exposes bounded in-process search_code/list_code_files; profile-coding enables them without loading RetrievalGrep or Subprocess. Agent-level unknown-path edit and path-security regressions added; full PR CI on the synced head is pending. |
+| B2-C8 | Allow multiple sequential tasks per session, at most one active; carry bounded, fenced prior prompts/results into planner and agents. | Durable task store and session log. | P1 | pending | Migration 14 adds an active-only unique project/session index. Task history is indexed, fork cutoffs and nested forks are bounded, and redacted prior prompts/results are fenced for planner/agents; regression tests added; full PR CI on the synced head is pending. |
 
-Non-goals: do not enable `COMMAND_TOOL`; do not load Subprocess, RetrievalGrep, RetrievalRank or legacy RetrievalTools in the coding profile; do not run browser or live-provider acceptance here. B1 PR #239 has green PR-head CI #2505 but no submitted review; it remains open.
+Non-goals: do not enable `COMMAND_TOOL`; do not load Subprocess, RetrievalGrep, RetrievalRank or legacy RetrievalTools in the coding profile; do not run browser or live-provider acceptance here. B1 PR #239 is merged; T1 browser acceptance remains deferred.
 
-## 2026-12-29 Build-plan B1 core unblock (built)
+## 2026-12-29 Build-plan B1 core unblock (merged)
 
 Baseline: main commit `140c7d0a2c4dc1d0234c4b67c07c7d18cd601b57`. Working branch: `fix/buildplan-b1-core-unblock-2026-12-29`. B0 remains completed per the archived build plan; B1 is the active batch.
 
@@ -22,7 +22,7 @@ Baseline: main commit `140c7d0a2c4dc1d0234c4b67c07c7d18cd601b57`. Working branch
 | B1-C5 | Task form drafts and errors survive background polling. | Task polling/render lifecycle. | P2 | built | Draft state is retained across renders; polling no longer clears errors; regression source contract passes in CI #2505. |
 | B1-C6 | Expired process token is refreshed once after a token-specific 403. | Local API session bootstrap. | P1 | built | Client retries once only for a forbidden response explicitly identifying a stale session token; unit test passes in CI #2505. |
 
-PR #239 is open and ready for review. Latest PR-head CI run #2505 passed all mandatory jobs on head `a80d363f311e9f546affb7c40c4e3729071400d8`; B1 is built. T1 browser acceptance remains deferred per owner direction and is not claimed as passed. The structured event-log append is blocked because `scripts/events/log-event.mjs` cannot be run on the host under D-117 and the approved remote event bridge is not available; the append-only log was not edited manually.
+PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882`. Latest PR-head CI run #2505 passed all mandatory jobs on head `a80d363f311e9f546affb7c40c4e3729071400d8`; B1 is merged. T1 browser acceptance remains deferred. T1 browser acceptance remains deferred per owner direction and is not claimed as passed. The structured event-log append is blocked because `scripts/events/log-event.mjs` cannot be run on the host under D-117 and the approved remote event bridge is not available; the append-only log was not edited manually.
 
 ## 2026-12-28 Audit and feature roadmap
 
