@@ -175,15 +175,18 @@ describe('typed task and approval API client', () => {
     await expect(missingCount.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
-  it('rejects approval inbox pages that could exceed the local response budget', async () => {
+  it('rejects approval inbox pages above the bounded item limit', async () => {
     const approval = {
       id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc',
       sessionId: 'session-a', tool: 'write_file', actionClass: 'real-fs-write',
       reason: 'low confidence', inputBytes: 18, requestedAt: '2026-12-27T10:00:00.000Z',
       status: 'pending', expiresAt: '2026-12-27T10:02:00.000Z', version: 1,
     }
-    const second = { ...approval, id: 'ap-3e4b9f03-a2c4-4d5e-8f90-123456789abc' }
-    const api = createTestApiClient(async () => json({ data: { items: [approval, second], pendingCount: 2 } }))
+    const oversized = Array.from({ length: 51 }, (_, index) => ({
+      ...approval,
+      id: `ap-${String(index).padStart(8, '0')}-0000-4000-8000-000000000000`,
+    }))
+    const api = createTestApiClient(async () => json({ data: { items: oversized, pendingCount: 51 } }))
     await expect(api.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
