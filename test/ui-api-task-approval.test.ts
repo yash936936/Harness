@@ -167,7 +167,7 @@ describe('typed task and approval API client', () => {
     }
     const api = createTestApiClient(async () => json({ data: { items: [approval], pendingCount: 1 } }))
     await expect(api.getApprovals()).resolves.toMatchObject({ items: [{ id: approval.id, status: 'pending', version: 1 }] })
-    const malformed = createTestApiClient(async () => json({ data: { items: [{ ...approval, version: 0 }] } }))
+    const malformed = createTestApiClient(async () => json({ data: { items: [{ ...approval, version: 0 }], pendingCount: 1 } }))
     await expect(malformed.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
