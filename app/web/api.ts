@@ -864,7 +864,7 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       return parseTask(value.data.task)
     },
     async getTaskDiff(id, seq, offsetBytes = 0) {
-      if (!/^[0-9a-f-]{36}$/i.test(id) || !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0) {
+      if (!/^[0-9a-f-]{36}$/i.test(id) || !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 || offsetBytes > 2 * 1024 * 1024) {
         throw new ApiClientError('invalid-response', 'The task diff request is invalid.')
       }
       const params = new URLSearchParams({ taskId: id, seq: String(seq), offsetBytes: String(offsetBytes), limitBytes: String(64 * 1024) })
