@@ -52,6 +52,13 @@ function integer(value: unknown, name: string, fallback: number, min: number, ma
   return value as number
 }
 
+function decimal(value: unknown, name: string, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > max) {
+    throw new ModelPoolConfigError(`modelPool: ${name} must be a positive finite number no greater than ${max}`)
+  }
+  return value
+}
+
 function choice<T extends string>(value: unknown, values: readonly T[], name: string, fallback: T): T {
   if (value === undefined) return fallback
   if (typeof value !== 'string' || !values.includes(value as T)) throw new ModelPoolConfigError(`modelPool: unsupported ${name}`)
@@ -96,7 +103,7 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
   exactKeys(item, [
     'id', 'label', 'provider', 'model', 'tier', 'roles', 'capabilities', 'priority', 'enabled',
     'baseUrl', 'keyRef', 'hostAllowlist', 'bindingConsent', 'perMinute', 'perDay', 'maxConcurrent',
-    'maxPending', 'maxContextTokens', 'maxOutputTokens',
+    'maxPending', 'maxContextTokens', 'maxOutputTokens', 'maxTokensPerTask', 'maxTokensPerDay', 'maxCostUsdPerTask', 'maxCostUsdPerDay',
   ], `entries[${index}]`)
   const id = text(item.id, `entries[${index}].id`, 64, /^[a-z0-9][a-z0-9._-]*$/)
   const provider = text(item.provider, `entries[${index}].provider`, 64, /^[a-z][a-z0-9._-]*$/)
@@ -141,6 +148,10 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
     ...(item.maxPending !== undefined ? { maxPending: integer(item.maxPending, `entries[${index}].maxPending`, 1, 1, 10_000) } : {}),
     ...(item.maxContextTokens !== undefined ? { maxContextTokens: integer(item.maxContextTokens, `entries[${index}].maxContextTokens`, 1, 256, 2_000_000) } : {}),
     ...(item.maxOutputTokens !== undefined ? { maxOutputTokens: integer(item.maxOutputTokens, `entries[${index}].maxOutputTokens`, 1, 1, 131_072) } : {}),
+    ...(item.maxTokensPerTask !== undefined ? { maxTokensPerTask: integer(item.maxTokensPerTask, `entries[${index}].maxTokensPerTask`, 1, 1, 100_000_000) } : {}),
+    ...(item.maxTokensPerDay !== undefined ? { maxTokensPerDay: integer(item.maxTokensPerDay, `entries[${index}].maxTokensPerDay`, 1, 1, 1_000_000_000) } : {}),
+    ...(item.maxCostUsdPerTask !== undefined ? { maxCostUsdPerTask: decimal(item.maxCostUsdPerTask, `entries[${index}].maxCostUsdPerTask`, 100_000) } : {}),
+    ...(item.maxCostUsdPerDay !== undefined ? { maxCostUsdPerDay: decimal(item.maxCostUsdPerDay, `entries[${index}].maxCostUsdPerDay`, 1_000_000) } : {}),
   })
 }
 
