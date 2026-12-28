@@ -35,7 +35,7 @@ describe('SQLite UI task store', () => {
     const created = await tasks.create(input())
     expect(created.task.status).toBe('queued')
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 16, targetVersion: 16, pending: [] })
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 17, targetVersion: 17, pending: [] })
   })
   it('preserves legacy task rows while migrating the approval-waiting status constraint', async () => {
     const path = join(temp(), 'state.sqlite')
@@ -49,6 +49,36 @@ describe('SQLite UI task store', () => {
     await expect(store.get('project-a', '11111111-1111-4111-8111-111111111111')).resolves.toMatchObject({ status: 'running', prompt: 'legacy prompt', version: 2 })
     await expect(store.transition({ projectId: 'project-a', taskId: '11111111-1111-4111-8111-111111111111', expectedVersion: 2, to: 'waiting_approval' }))
       .resolves.toMatchObject({ status: 'waiting_approval', version: 3 })
+  })
+
+  it('stores full write diffs and pages them on UTF-8 boundaries', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const task = (await store.create(input({ idempotencyKey: 'diff-task', sessionId: 'diff-session' }))).task
+    const diff = `--- a/src/emoji.ts\\n+++ b/src/emoji.ts\\n-const before = '🙂';\\n+const after = '🚀';\\n`.repeat(30)
+    const summary = {
+      path: 'src/emoji.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64),
+      beforeBytes: 10, afterBytes: 11, diffPreview: diff.slice(0, 350), diffPreviewTruncated: true,
+      diffBytes: Buffer.byteLength(diff, 'utf8'), diffTruncated: false,
+    }
+    await expect(store.appendTimelineEvent('project-a', {
+      sessionId: 'diff-session', seq: 1, ts: new Date().toISOString(), type: 'file.change',
+    }, summary, diff)).resolves.toBe(true)
+    const first = await store.readDiffPage('project-a', task.id, 1, 0, 128)
+    expect(first?.offsetBytes).toBe(0)
+    expect(first?.nextOffsetBytes).toBeDefined()
+    const second = await store.readDiffPage('project-a', task.id, 1, first!.nextOffsetBytes!, 128)
+    expect(second?.offsetBytes).toBe(first!.nextOffsetBytes)
+    const pages = [first!.content, second!.content]
+    let offset = second!.nextOffsetBytes
+    while (offset !== undefined) {
+      const page = await store.readDiffPage('project-a', task.id, 1, offset, 128)
+      expect(page?.sha256).toBe(first!.sha256)
+      pages.push(page!.content)
+      offset = page!.nextOffsetBytes
+    }
+    const reconstructed = pages.join('')
+    expect(reconstructed).toBe(diff)
+    expect(createHash('sha256').update(reconstructed, 'utf8').digest('hex')).toBe(first!.sha256)
   })
 
   it('creates once for an idempotency key and rejects changed payload reuse', async () => {
