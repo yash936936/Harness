@@ -4,14 +4,14 @@ Baseline: main commit `140c7d0a2c4dc1d0234c4b67c07c7d18cd601b57`. Working branch
 
 | Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
 |---|---|---|---|---|---|
-| B1-C1 | Preserve budget token counts and credential source while removing exact secret fields. | Local API sanitizer. | P1 | in progress | Exact field-name set and regression test added; CI pending. |
-| B1-C2 | Empty first memory page succeeds in a fresh project. | Episodic JSONL store. | P1 | in progress | Directory creation added before page lock with symlink-parent checks; regression test added; CI pending. |
-| B1-C3 | Direct load, navigation and browser history share route-entry loading. | Web router. | P2 | in progress | Central route-entry function added for Projects, Workspaces and Evaluation; source-contract test added; CI pending. |
-| B1-C4 | Timeline follows selected task and polls while empty. | Task API. | P1 | in progress | Timeline ownership/reset and empty-page refresh added; regression source contract added; CI pending. |
-| B1-C5 | Task form drafts and errors survive background polling. | Task polling/render lifecycle. | P2 | in progress | Draft state is retained across renders; polling no longer clears errors; regression source contract added; CI pending. |
-| B1-C6 | Expired process token is refreshed once after a token-specific 403. | Local API session bootstrap. | P1 | in progress | Client retries once only for a forbidden response explicitly identifying a stale session token; unit test added; CI pending. |
+| B1-C1 | Preserve budget token counts and credential source while removing exact secret fields. | Local API sanitizer. | P1 | in progress | Exact canonical field-name set and separator normalization added; sanitizer regression test passes in CI #2502. |
+| B1-C2 | Empty first memory page succeeds in a fresh project. | Episodic JSONL store. | P1 | in progress | Directory creation added before page lock with symlink-parent checks; fresh-project regression test passes in CI #2502. |
+| B1-C3 | Direct load, navigation and browser history share route-entry loading. | Web router. | P2 | in progress | Central route-entry function added for Projects, Workspaces and Evaluation; source-contract test passes in CI #2502. |
+| B1-C4 | Timeline follows selected task and polls while empty. | Task API. | P1 | in progress | Timeline ownership/reset and empty-page refresh added; regression source contract passes in CI #2502. |
+| B1-C5 | Task form drafts and errors survive background polling. | Task polling/render lifecycle. | P2 | in progress | Draft state is retained across renders; polling no longer clears errors; regression source contract passes in CI #2502. |
+| B1-C6 | Expired process token is refreshed once after a token-specific 403. | Local API session bootstrap. | P1 | in progress | Client retries once only for a forbidden response explicitly identifying a stale session token; unit test passes in CI #2502. |
 
-PR #239 is open and ready for review. Initial PR CI run #2500 is in progress; no job result is yet sufficient to mark B1 built. Browser acceptance remains separate and pending. The structured event-log append is blocked because `scripts/events/log-event.mjs` cannot be run on the host under D-117 and the approved remote event bridge is not available; the append-only log was not edited manually.
+PR #239 is open and ready for review. PR CI run #2502 passed all mandatory jobs on head `23ac11b62f8d96bec36ee015328bc8aa49acf457`; B1 is built. T1 browser acceptance remains deferred per owner direction and is not claimed as passed. The structured event-log append is blocked because `scripts/events/log-event.mjs` cannot be run on the host under D-117 and the approved remote event bridge is not available; the append-only log was not edited manually.
 
 ## 2026-12-28 Audit and feature roadmap
 
