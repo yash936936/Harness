@@ -83,6 +83,10 @@ export interface ModelRouteDecision {
   readonly candidates: readonly string[]
 }
 
+export type ModelPoolFailureKind =
+  | 'rate_limit' | 'server' | 'network' | 'timeout' | 'quota' | 'auth' | 'payment'
+  | 'budget' | 'invalid_request' | 'config' | 'consent' | 'cancelled' | 'unknown'
+
 export interface ModelPoolEntryHealth {
   readonly state: 'ready' | 'cooling' | 'exhausted' | 'blocked' | 'disabled'
   readonly consecutiveFailures: number
@@ -90,6 +94,7 @@ export interface ModelPoolEntryHealth {
   readonly retryAt?: string
   readonly lastSuccessAt?: string
   readonly averageLatencyMs?: number
+  readonly lastFailureKind?: ModelPoolFailureKind
 }
 
 export interface ModelPoolAttempt {
