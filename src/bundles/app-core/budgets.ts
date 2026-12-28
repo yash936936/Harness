@@ -698,7 +698,7 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       CREATE INDEX policy_approval_content_owner
         ON policy_approval_content (project_id, owner_id, approval_id);
     `,
-  }
+  },
   {
     version: 16,
     id: 'waiting-approval-task-state',
