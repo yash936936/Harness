@@ -1,13 +1,6 @@
-## 2026-12-28 Harness UI security and polling follow-up
+## 2026-12-28 Audit and feature roadmap
 
-- Current main commit: `b97c35c94ac6d95af213e94f5557613230ac0ae8`. PR #235 requires the per-process session token on every `/api/` route except the same-origin session bootstrap, including health, capabilities, and read routes. The typed client obtains the token lazily and keeps it in memory. Mutation routes retain exact same-origin checks. The token is process access protection, not account identity or tenant authentication.
-- PR #236 avoids full DOM replacement when task, approval, session, or workspace polling returns unchanged visible state; inactive-route refresh results are ignored; event-history polling compares count and last sequence rather than serializing every event.
-- Post-merge GitHub Actions run #2494 for main commit `b97c35c94ac6d95af213e94f5557613230ac0ae8` passed all 10 jobs: Ubuntu/Windows Node 20.19.0 and 22.12.0, architecture performance baseline, docs/component drift, dependency/security, license inventory, informational acceptance-gates-not-run, and ci-pass.
-- No implementation PRs remained open before this documentation-only reconciliation PR (#237). The current UI implementation is source- and CI-verified. Browser keyboard/focus, screen-reader, responsive visual, real interaction, multi-tab/restart, and live Vercel acceptance remain unverified. Browser acceptance remains pending; Vercel acceptance remains last.
-- Keep `COMMAND_TOOL` disabled. Workspace transfer/restore/conflict-safe apply, sandbox provider consent in the active profile, semantic search without embeddings/vector storage, and evaluation scoring/run history remain blocked or unavailable under the existing decisions and component constraints.
-- No host development commands or local tests were run. The event-log append remains blocked because the required event writer is a command and D-117 prohibits host command execution; no event was fabricated.
-
----
+Audited `b97c35c9`, added specs, roadmap, build plan, test plan and builder prompts (docs only). Old ROADMAP, BUILD-PLAN and STATE moved to `docs/archive/`. No source changes. Event-log line not written.
 
 ## 2026-12-28 Harness UI merge and verification status
 

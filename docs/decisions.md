@@ -1,3 +1,15 @@
+## D-122 — External memory over loopback REST and MCP HTTP — 2026-12-28 (PROPOSED)
+
+Optional, off by default. AGM REST first, then MCP Streamable HTTP. No stdio transport (D-117). Separate consent per endpoint; recalled text is untrusted. Spec: `docs/specs/external-memory.md`.
+
+## D-121 — Optional model pool with failover — 2026-12-28 (PROPOSED)
+
+Off by default. Consent, allowlist, budget and audit apply to every attempt. Each entry is tried at most once per request. Spec: `docs/specs/model-pool.md`.
+
+## D-120 — Build first, then test feature by feature — 2026-12-28
+
+**Owner direction.** Finish the missing features, then test them one at a time. For these batches this replaces the "regression test first" step in `AGENTS.md`. It does not relax anything else: existing typecheck, lint and tests stay required, nothing merges red, and nothing is called tested before `docs/TEST-PLAN.md` passes it. Audit recommendation, not adopted as a requirement: add one end-to-end smoke test after B1.
+
 ## D-119 — Architecture decisions for shared state, memory, and task workspaces — 2026-11-14
 
 **Approved architecture decisions:**

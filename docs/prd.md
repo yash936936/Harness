@@ -24,6 +24,11 @@ Cloud command execution is not yet enabled. The current Vercel adapter starts an
 - Remote results are bounded, path-validated, conflict-checked, and applied through governed writes.
 - Automated tests, live provider evidence, and owner acceptance are reported separately.
 
+## Planned optional features
+
+- Model failover across several configured APIs (`specs/model-pool.md`).
+- External memory over a local REST API or MCP (`specs/external-memory.md`).
+
 ## Scope exclusions
 
 No Docker/WSL/Crabbox S0, host command execution, local command fallback, Qwen 7B artifact work, package/release distribution, desktop product, browser research, multi-user scale, or production-readiness claim.
