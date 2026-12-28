@@ -33,37 +33,7 @@ function historyQuery(query: Readonly<Record<string, string>> | undefined): { li
   return { ...base, ...(value.status ? { status: value.status as 'approved' | 'denied' | 'expired' } : {}) }
 }
 
-function snapshotQuery(query: Readonly<Record<string, string>> | undefined): { id: string; offset: number; limit: number } {
-  const value = query ?? {}
-  if (Object.keys(value).some((key) => !['id', 'offset', 'limit'].includes(key)) ||
-      typeof value.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(value.id)) {
-    throw new LocalApiRouteError(400, 'invalid_request', 'approval snapshot query is invalid')
-  }
-  const offset = value.offset === undefined ? 0 : Number(value.offset)
-  const limit = value.limit === undefined ? 4_096 : Number(value.limit)
-  if ((value.offset !== undefined && !/^\\d+$/.test(value.offset)) ||
-      (value.limit !== undefined && !/^\\d+$/.test(value.limit)) ||
-      !Number.isSafeInteger(offset) || offset < 0 || offset > 8 * 1024 * 1024 ||
-      !Number.isSafeInteger(limit) || limit < 128 || limit > 8_192) {
-    throw new LocalApiRouteError(400, 'invalid_request', 'approval snapshot offset or page size is invalid')
-  }
-  return { id: value.id, offset, limit }
-}
-
 export function createApprovalReadRoutes(ctx: Context): Readonly<Record<string, LocalApiHandler>> {
-  return {
-    '/api/v1/approvals/snapshot': async ({ request }) => {
-      const query = snapshotQuery(request.query)
-      try {
-        return await ctx.policy.approvalSnapshotPage(query.id, query.offset, query.limit)
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'approval snapshot is unavailable'
-        if (/no active pending approval|no longer pending|snapshots are unavailable/i.test(message)) {
-          throw new LocalApiRouteError(409, 'conflict', 'approval is no longer pending or its snapshot is unavailable')
-        }
-        throw error
-      }
-    },
     '/api/v1/approvals/history': async ({ request }) => {
       const page = await ctx.policy.approvalHistory(historyQuery(request.query))
       return {
