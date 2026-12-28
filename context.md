@@ -38,6 +38,11 @@ PR #187 removed three unreferenced one-off documentation migration scripts. The 
 | Append-only technical findings | `docs/debug.md` |
 | Command/review event history | `docs/logs/events.jsonl` |
 | Generated repeated-failure summary | `docs/FAILURE-LEDGER.md` |
+| Feature specs | `docs/specs/core-fixes.md`, `docs/specs/model-pool.md`, `docs/specs/external-memory.md` |
+| Test stages | `docs/TEST-PLAN.md` |
+| Builder prompts | `docs/PROMPTS.md` |
+| AGM suggestions | `docs/AGM-RECOMMENDATIONS.md` |
+| Superseded plans | `docs/archive/` |
 | Historical phase descriptions | `docs/phases.md` |
 | Public-facing usage and verified capabilities | `docs/readme.md` |
 

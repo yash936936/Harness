@@ -2,6 +2,15 @@
 
 ---
 
+## DBG-202 — task list exceeds the response cap — 2026-12-28
+Open. 14 long Hindi tasks made `/api/v1/tasks?limit=25` fail. Item C12.
+
+## DBG-201 — large writes cannot be approved — 2026-12-28
+Open. Snapshot cap 32,768 bytes; a 40,000-char write was denied by the hook. Item C9.
+
+## DBG-200 — sanitizer breaks budgets and doctor; memory 500 on new project — 2026-12-28
+Open. The web client rejects both responses; memory route raises ENOENT on the lock file. Items C1, C2.
+
 ## DBG-191 — session-index recovery byte bounds and range-read fallback — 2026-12-27
 
 **Severity:** P1 bounded-work correctness / P2 data-integrity guard  

@@ -64,6 +64,8 @@ Never invent sessions, labels, measurements, provider results, or acceptance. St
 
 Do not use `scripts/events/run-logged.mjs`; it is disabled under D-117. Record technical findings in `docs/debug.md`, decisions in `docs/decisions.md`, and the current state in `docs/status.md`. The event log is append-only.
 
+**D-120:** for batches B1 to B8 in `docs/BUILD-PLAN.md`, step 2 (test first) moves to the stages in `docs/TEST-PLAN.md`. All other steps and gates stay.
+
 ## Merge and handoff
 
 - Target `main` through a pull request. Required check: `ci-pass`. Branch protection is an owner action until verified as enabled.

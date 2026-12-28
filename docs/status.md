@@ -1,3 +1,7 @@
+## 2026-12-28 Audit and feature roadmap
+
+Audited `b97c35c9`, added specs, roadmap, build plan, test plan and builder prompts (docs only). Old ROADMAP, BUILD-PLAN and STATE moved to `docs/archive/`. No source changes. Event-log line not written.
+
 ## 2026-12-28 Harness UI merge and verification status
 
 Main commit: `5ccf7233f598c893c085596db17b26990350d46f`. Post-merge GitHub Actions run #2477 passed: Ubuntu and Windows on Node 20.19.0 and 22.12.0, architecture performance baseline, docs/component drift, dependency/security checks, license inventory, and ci-pass.
