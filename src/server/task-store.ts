@@ -288,7 +288,7 @@ export class SQLiteTaskStore {
       )
       if (event.type === 'file.change' && diffContent !== undefined) {
         const diffBytes = Buffer.from(diffContent, 'utf8')
-        if (diffBytes.byteLength > 1_048_576) throw new RangeError('task store: write diff exceeds 1 MiB')
+        if (diffBytes.byteLength > 2_097_152) throw new RangeError('task store: write diff exceeds 1 MiB')
         const requiredSummaryString = (key: string): string => {
           const value = summary[key]
           if (typeof value !== 'string' || !value) throw new TypeError(`task store: file change is missing ${key}`)
@@ -396,7 +396,7 @@ export class SQLiteTaskStore {
   async readDiffPage(projectId: string, taskId: string, seq: number, offsetBytes = 0, limitBytes = 64 * 1024): Promise<TaskDiffPage | undefined> {
     required('projectId', projectId, 256)
     required('taskId', taskId, 64)
-    if (!Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 || offsetBytes > 1_048_576 ||
+    if (!Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 || offsetBytes > 2_097_152 ||
         !Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > 64 * 1024) {
       throw new RangeError('task store: diff page sequence, offset or size is invalid')
     }
