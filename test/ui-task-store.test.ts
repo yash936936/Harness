@@ -37,6 +37,20 @@ describe('SQLite UI task store', () => {
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
     await expect(current.plan()).resolves.toMatchObject({ currentVersion: 16, targetVersion: 16, pending: [] })
   })
+  it('preserves legacy task rows while migrating the approval-waiting status constraint', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const legacy = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS.slice(0, 15))
+    await legacy.apply(await legacy.plan())
+    await legacy.transaction((db) => db.run(
+      'INSERT INTO ui_tasks (task_id, project_id, session_id, idempotency_key, request_hash, status, prompt, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ['11111111-1111-4111-8111-111111111111', 'project-a', 'session-a', 'legacy-task', 'a'.repeat(64), 'running', 'legacy prompt', 1, 2, 2],
+    ))
+    const store = new SQLiteTaskStore(path)
+    await expect(store.get('project-a', '11111111-1111-4111-8111-111111111111')).resolves.toMatchObject({ status: 'running', prompt: 'legacy prompt', version: 2 })
+    await expect(store.transition({ projectId: 'project-a', taskId: '11111111-1111-4111-8111-111111111111', expectedVersion: 2, to: 'waiting_approval' }))
+      .resolves.toMatchObject({ status: 'waiting_approval', version: 3 })
+  })
+
   it('creates once for an idempotency key and rejects changed payload reuse', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const request = input()
