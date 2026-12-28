@@ -85,7 +85,11 @@ export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<
       copyString('afterSha256', 64)
       copyNumber('beforeBytes')
       copyNumber('afterBytes')
-      copyString('diff', 350)
+      if (typeof data['diff'] === 'string') {
+        summary['diffPreview'] = data['diff'].slice(0, 350)
+        summary['diffPreviewTruncated'] = data['diff'].length > 350
+        summary['diffBytes'] = Buffer.byteLength(data['diff'], 'utf8')
+      }
       copyBoolean('diffTruncated')
       return summary
     case 'approval.pending':
@@ -125,6 +129,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
+function fileChangeDiff(event: { type: string; data?: unknown }): string | undefined {
+  if (event.type !== 'file.change' || !isRecord(event.data) || typeof event.data.diff !== 'string') return undefined
+  return event.data.diff
+}
+
 export async function reconcileSessionIndex(
   ctx: Context,
   store: SQLiteSessionIndexStore,
@@ -147,7 +156,7 @@ export async function reconcileSessionIndex(
   let nextByteOffset = checkpoint?.nextByteOffset ?? 0
   for (const event of missing) {
     nextByteOffset += Buffer.byteLength(JSON.stringify(event), 'utf8') + 1
-    if (taskStore) await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+    if (taskStore) await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event), fileChangeDiff(event))
     await store.append(projectId, event, summarizeTaskSessionEvent(event), nextByteOffset)
   }
   return missing.length
