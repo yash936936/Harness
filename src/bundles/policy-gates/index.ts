@@ -5,7 +5,7 @@ import '../tool-registry/index.js'
 import { ToolDeniedError, type ToolCallEvent } from '../tool-registry/index.js'
 import { BUILTIN_DENY_RULES, collectStrings } from './denylist.js'
 import { BUILTIN_SIGNALS } from './signals.js'
-import { PolicyError, type ApprovalDecision, type ApprovalRequest, type Decision, type DenyRule, type PolicyConfig, type Signal, type SignalResult } from './types.js'
+import { PolicyError, type ApprovalDecision, type ApprovalRequest, type ApprovalContentPage, type Decision, type DenyRule, type PolicyConfig, type Signal, type SignalResult } from './types.js'
 
 export * from './types.js'
 export { BUILTIN_DENY_RULES, collectStrings, normalizeForMatch, normalizePath } from './denylist.js'
@@ -236,6 +236,16 @@ export class PolicyGates extends Service {
     await this.config.approvalStore.expirePending(this.config.approvalProjectId!, this.config.approvalOwnerId!)
     const page = await this.config.approvalStore.page(this.config.approvalProjectId!, this.config.approvalOwnerId!, { ...options, status: 'pending' })
     return { ...page, pendingCount: this.pendingMap.size, items: page.items.filter((item) => this.pendingMap.has(item.request.id)) }
+  }
+
+  async approvalSnapshotPage(id: string, offset: number, limit: number): Promise<ApprovalContentPage> {
+    if (!this.config.approvalStore?.readContentPage) throw new PolicyError('policy: paged approval snapshots are unavailable')
+    if (!this.pendingMap.has(id)) throw new PolicyError(`policy: no active pending approval "${id}"`)
+    const page = await this.config.approvalStore.readContentPage(
+      this.config.approvalProjectId!, this.config.approvalOwnerId!, id, offset, limit,
+    )
+    if (!page || !this.pendingMap.has(id)) throw new PolicyError('policy: approval is no longer pending')
+    return page
   }
 
   async approvalHistory(options: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' } = {}) {
