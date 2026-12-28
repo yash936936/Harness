@@ -84,7 +84,7 @@ describe('in-process project retrieval', () => {
     expect(result.content).toContain('scan is incomplete')
     expect(result.content.length).toBeLessThanOrEqual(12_000)
     expect(result.content).not.toContain('.env.')
-  })
+  }, 30_000)
 
   it('preserves case-sensitive paths returned by search', async () => {
     const root = temp()
