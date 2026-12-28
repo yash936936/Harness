@@ -8,7 +8,6 @@ import {
   type ModelPoolConfig,
   type ModelPoolRole,
   type ModelPoolRoutingEnvironment,
-  type ModelPoolTaskCategory,
   type ModelPoolTier,
   type ModelRouteDecision,
   type ModelRoutingInput,
