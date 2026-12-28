@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions } from '../util/sqlite.js'
 import { BUDGET_RESERVATION_MIGRATIONS } from '../bundles/app-core/budgets.js'
 
-export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
+export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
 
 export interface TaskRecord {
   readonly id: string
@@ -63,7 +63,8 @@ const TASK_MIGRATIONS = BUDGET_RESERVATION_MIGRATIONS
 
 const TRANSITIONS: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   queued: ['running', 'cancelled', 'interrupted'],
-  running: ['cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'],
+  running: ['waiting_approval', 'cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'],
+  waiting_approval: ['running', 'cancel_requested', 'failed', 'cancelled', 'interrupted'],
   cancel_requested: ['cancelled', 'failed', 'interrupted'],
   completed: [],
   failed: [],
@@ -267,7 +268,7 @@ export class SQLiteTaskStore {
     if (Buffer.byteLength(summaryJson, 'utf8') > 2_048) throw new TypeError('task store: timeline summary exceeds 2048 bytes')
     await this.ready()
     return this.database.transaction((db) => {
-      const task = rows(db, 'SELECT task_id FROM ui_tasks WHERE project_id = ? AND task_id = ? AND session_id = ?', [projectId, taskId, event.sessionId])[0]
+      const task = rows(db, 'SELECT task_id, status FROM ui_tasks WHERE project_id = ? AND task_id = ? AND session_id = ?', [projectId, taskId, event.sessionId])[0]
       if (!task) return false
       const prior = rows(db, 'SELECT seq FROM ui_task_events WHERE project_id = ? AND session_id = ? AND seq = ?', [projectId, event.sessionId, event.seq])[0]
       if (prior) return false
@@ -275,6 +276,11 @@ export class SQLiteTaskStore {
         'INSERT INTO ui_task_events (project_id, task_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [projectId, taskId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
       )
+      if (event.type === 'approval.pending' && task['status'] === 'running') {
+        db.run("UPDATE ui_tasks SET status = 'waiting_approval', updated_at = ?, version = version + 1 WHERE project_id = ? AND task_id = ? AND status = 'running'", [Date.parse(event.ts), projectId, taskId])
+      } else if (event.type === 'approval.resolved' && summary['outcome'] === 'approved' && task['status'] === 'waiting_approval') {
+        db.run("UPDATE ui_tasks SET status = 'running', updated_at = ?, version = version + 1 WHERE project_id = ? AND task_id = ? AND status = 'waiting_approval'", [Date.parse(event.ts), projectId, taskId])
+      }
       db.run(
         'DELETE FROM ui_task_events WHERE project_id = ? AND task_id = ? AND seq NOT IN (SELECT seq FROM ui_task_events WHERE project_id = ? AND task_id = ? ORDER BY seq DESC LIMIT 500)',
         [projectId, taskId, projectId, taskId],
@@ -385,7 +391,7 @@ export class SQLiteTaskStore {
     if (!task) throw new TaskStoreError('task store: task not found')
     if (task.version !== expectedVersion) throw new TaskConflictError('task store: stale task version')
     if (task.status === 'queued') return this.transition({ projectId, taskId, expectedVersion, to: 'cancelled' })
-    if (task.status === 'running') return this.transition({ projectId, taskId, expectedVersion, to: 'cancel_requested' })
+    if (task.status === 'running' || task.status === 'waiting_approval') return this.transition({ projectId, taskId, expectedVersion, to: 'cancel_requested' })
     if (task.status === 'cancel_requested') return task
     throw new TaskConflictError('task store: terminal task cannot be cancelled')
   }
@@ -395,7 +401,7 @@ export class SQLiteTaskStore {
     required('projectId', projectId, 256)
     await this.ready()
     return this.database.transaction((db) => {
-      const active = rows(db, 'SELECT task_id FROM ui_tasks WHERE project_id = ? AND status IN (\'queued\',\'running\',\'cancel_requested\')', [projectId])
+      const active = rows(db, 'SELECT task_id FROM ui_tasks WHERE project_id = ? AND status IN (\'queued\',\'running\',\'waiting_approval\',\'cancel_requested\')', [projectId])
       if (!active.length) return 0
       const now = this.currentTime()
       db.run(
