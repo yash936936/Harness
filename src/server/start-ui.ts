@@ -30,6 +30,8 @@ export interface UiOptions {
   projectRoot?: string
   projectId?: string
   port?: number
+  /** Approval holds are denied when unanswered after this many milliseconds. */
+  approvalTimeoutMs?: number
 }
 
 function safeProjectId(label: string, identity: string): string {
@@ -49,6 +51,9 @@ export function resolveUiProjectId(projectRoot: string, explicitProjectId?: stri
  * Project-local ownership is single-instance; task workers are drained before profile teardown.
  */
 export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}): Promise<void> {
+  if (options.approvalTimeoutMs !== undefined && (!Number.isSafeInteger(options.approvalTimeoutMs) || options.approvalTimeoutMs < 1 || options.approvalTimeoutMs > 2_147_483_647)) {
+    throw new RangeError('ui: approvalTimeoutMs must be from 1 to 2147483647 milliseconds')
+  }
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
   const projectInfo = await stat(projectRoot).catch(() => undefined)
   if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
@@ -98,7 +103,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
     const consentStore = new FileConsentStore(join(projectRoot, '.harness', 'consent.json'))
     await taskStore.recoverInterrupted(projectId)
     ctx = await bootProfileCoding({
-      policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId },
+      policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
