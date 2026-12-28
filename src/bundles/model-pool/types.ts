@@ -16,6 +16,7 @@ export const MODEL_POOL_TASK_CATEGORIES = [
 export type ModelPoolTaskCategory = typeof MODEL_POOL_TASK_CATEGORIES[number]
 
 export type ModelPoolRisk = 'low' | 'medium' | 'high' | 'critical'
+export type ModelPoolDataClass = 'public' | 'internal' | 'confidential'
 
 export interface ModelPoolEntryConfig {
   readonly id: string
@@ -25,6 +26,8 @@ export interface ModelPoolEntryConfig {
   readonly tier: ModelPoolTier
   readonly roles: readonly ModelPoolRole[]
   readonly capabilities: readonly ModelPoolCapability[]
+  /** Data classes the entry is explicitly approved to process; restricted data is never sent remotely. */
+  readonly dataClasses: readonly ModelPoolDataClass[]
   readonly priority: number
   readonly enabled: boolean
   /** Optional provider endpoint override. Must be HTTPS and present in hostAllowlist. */
@@ -67,7 +70,7 @@ export interface ModelRoutingInput {
   readonly contextTokens: number
   readonly requiredCapabilities: readonly ModelPoolCapability[]
   readonly risk: ModelPoolRisk
-  readonly dataSensitivity: 'public' | 'internal' | 'confidential' | 'restricted'
+  readonly dataSensitivity: ModelPoolDataClass | 'restricted'
   readonly budgetRemainingTokens?: number
   readonly maxLatencyMs?: number
   readonly userTierOverride?: ModelPoolTier
@@ -76,11 +79,20 @@ export interface ModelRoutingInput {
 }
 
 export interface ModelRouteDecision {
+  readonly status: 'selected' | 'wait' | 'blocked' | 'no-candidate'
   readonly tier: ModelPoolTier
   readonly entryId?: string
   readonly reason: string
   readonly policyVersion: number
   readonly candidates: readonly string[]
+  readonly retryAt?: string
+}
+
+export interface ModelPoolRoutingEnvironment {
+  readonly registeredProviders: ReadonlySet<string>
+  readonly consentedEntryIds: ReadonlySet<string>
+  readonly projectAllowedHosts: ReadonlySet<string>
+  readonly providerHostByEntryId: ReadonlyMap<string, string>
 }
 
 export type ModelPoolFailureKind =
