@@ -225,7 +225,7 @@ export class SQLiteTaskStore {
       const row = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND task_id = ?', [projectId, id])[0]
       return row ? toTask(row) : undefined
     })
-    if (task && ['queued', 'running', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
+    if (task && ['queued', 'running', 'waiting_approval', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
     return task
   }
 
