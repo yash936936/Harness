@@ -274,7 +274,7 @@ function parseWorkspaceSession(value: unknown): WorkspaceSession {
   return value as unknown as WorkspaceSession
 }
 function parseWorkspaceList(value: unknown): WorkspaceSession[] {
-  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50) {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 1) {
     throw new ApiClientError('invalid-response', 'The workspace endpoint returned an invalid page.')
   }
   return value.data.items.map(parseWorkspaceSession)
