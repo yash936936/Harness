@@ -111,22 +111,35 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       } } : {}),
     })
     disposeTaskTimeline = ctx.log.addListener(async (event, metadata) => {
+      let indexed = await sessionIndexStore.get(projectId, event.sessionId)
+      let nextSeq = (indexed?.lastSeq ?? 0) + 1
+      if (event.seq < nextSeq) {
+        // Repair task history even when the session catalog already has this event.
+        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+        return
+      }
+      const gap = event.seq - nextSeq
+      if (gap > 5_000) {
+        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+        return
+      }
       try {
-        let indexed = await sessionIndexStore.get(projectId, event.sessionId)
-        let nextSeq = (indexed?.lastSeq ?? 0) + 1
-        if (event.seq < nextSeq) return
-        const gap = event.seq - nextSeq
-        if (gap > 5_000) return
         while (nextSeq < event.seq) {
           const previousSeq = indexed?.lastSeq ?? 0
-          await reconcileSessionIndex(ctx!, sessionIndexStore, projectId, event.sessionId, Math.min(1_000, event.seq - nextSeq))
+          await reconcileSessionIndex(ctx!, sessionIndexStore, projectId, event.sessionId, Math.min(1_000, event.seq - nextSeq), taskStore)
           indexed = await sessionIndexStore.get(projectId, event.sessionId)
           if ((indexed?.lastSeq ?? 0) <= previousSeq) throw new Error('session index reconciliation made no progress')
           nextSeq = (indexed?.lastSeq ?? 0) + 1
         }
+      } catch {
+        // JSONL is the durable source of truth. The session catalog can be rebuilt on the next read.
+      }
+      // Task history is required for continuation and must not be silently dropped.
+      await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+      try {
         await sessionIndexStore.append(projectId, event, summarizeTaskSessionEvent(event), metadata && 'nextByteOffset' in metadata ? metadata.nextByteOffset : undefined)
       } catch {
-        // JSONL is the durable source of truth. The SQLite session index is a rebuildable projection repaired on the next read.
+        // The session catalog is a rebuildable projection; task history has already been persisted.
       }
     })
     const providerSetupAudit = new FileProviderSetupAudit(join(projectRoot, '.harness', 'provider-setup-events.jsonl'))

@@ -65,6 +65,7 @@ export async function executePlan(deps: ExecutorDeps, plan: Plan, opts: ExecuteO
   const subagents = (ctx.root as Context & { subagents?: Context['subagents'] }).subagents
   if (!subagents) throw new OrchestratorError('orchestrator: executing needs the subagent-scope bundle (ctx.subagents)')
 
+  if (opts.context !== undefined && (typeof opts.context !== 'string' || opts.context.length > 8_000)) throw new OrchestratorError('orchestrator: session context must be a string of at most 8000 characters')
   const retries = opts.retries ?? 0
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > deps.maxRetries) {
     throw new OrchestratorError(`orchestrator: retries must be an integer from 0 to ${deps.maxRetries}`)
@@ -181,7 +182,7 @@ export async function executePlan(deps: ExecutorDeps, plan: Plan, opts: ExecuteO
           await log('subtask.started', { id: st.id, attempt: attempts, agent: agent.actor, tools: st.tools })
           let retryable = true
           try {
-            const r = await agent.run(subtaskPrompt(valid, st, done, deps.maxResultChars), {
+            const r = await agent.run(subtaskPrompt(valid, st, done, deps.maxResultChars, opts.context), {
               taskId: `${opts.taskId ?? runId}:${st.id}`,
               ...(opts.provider ? { provider: opts.provider } : {}),
               ...(opts.model ? { model: opts.model } : {}),

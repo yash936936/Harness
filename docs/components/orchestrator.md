@@ -18,7 +18,7 @@ The coding profile installs `Orchestrator`. Callers use `ctx.orchestrator.plan()
 - Dependencies may reference only earlier subtasks; execution is sequential.
 - Caller `allowedTools` is the ceiling. Every tool must be registered and allowed before execution.
 - Retries are bounded and occur only when the failed attempt made no side-effecting tool call.
-- Dependency results are bounded and fenced as data, not instructions.
+- Dependency results and optional prior session prompts/results are bounded and fenced as untrusted data, not instructions.\n- Prior session context is capped at 8,000 characters and independently fenced for the planner and each sub-agent.
 - Model-produced and caller-supplied plans use the same normalization pipeline.
 - Required tool sequences are prerequisites to the overall answer. Downstream synthesis depends on every required call.
 - Every subtask receives a terminal status; missing audit events are surfaced.
@@ -26,7 +26,7 @@ The coding profile installs `Orchestrator`. Callers use `ctx.orchestrator.plan()
 ## Known limits
 
 - Scripted tests do not establish live model task quality.
-- Prompt fencing is not authorization.
+- Prompt fencing is not authorization. Prior session context is historical user/model data and must never grant tools or override the current task.
 - Cloud command execution is not enabled in the CLI. D-117/D-118 require remote cloud sandbox execution only, and the Vercel workspace/result lifecycle is incomplete.
 - D-110 permanently holds the separate Docker/WSL/Crabbox S0 route; this does not prohibit the separately approved cloud route.
 - See [STATE.md](../STATE.md).

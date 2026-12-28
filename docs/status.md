@@ -1,3 +1,14 @@
+## 2026-12-29 Build-plan B2 agent can work (in progress)
+
+Baseline: B1 dependency head `a80d363f311e9f546affb7c40c4e3729071400d8` on PR #239; PR #239 remains open and unmerged. B2 branch: `feat/buildplan-b2-agent-work-2026-12-29`, stacked on the B1 branch so it can be merged after B1.
+
+| Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
+|---|---|---|---|---|---|
+| B2-C7 | Expose bounded in-process project list/search tools to the coding agent, with path confinement and secret/internal-path exclusions; no subprocess. | B1 profile and tool registry. | P1 | in progress | Existing retrieval-tools use RetrievalGrep/ripgrep and are not loaded by the coding profile under D-117. New in-process tool path is required. |
+| B2-C8 | Allow multiple sequential tasks per session, at most one active; carry bounded, fenced prior prompts/results into planner and agents. | Durable task store and session log. | P1 | pending | Current schema has a unique project/session index and task execution receives only the current prompt. |
+
+Non-goals: do not enable `COMMAND_TOOL`; do not load Subprocess, RetrievalGrep, RetrievalRank or legacy RetrievalTools in the coding profile; do not run browser or live-provider acceptance here. B1 PR #239 has green PR-head CI #2505 but no submitted review; it remains open.
+
 ## 2026-12-29 Build-plan B1 core unblock (in progress)
 
 Baseline: main commit `140c7d0a2c4dc1d0234c4b67c07c7d18cd601b57`. Working branch: `fix/buildplan-b1-core-unblock-2026-12-29`. B0 remains completed per the archived build plan; B1 is the active batch.

@@ -25,20 +25,31 @@ async function until(predicate: () => Promise<boolean>, timeoutMs = 2_000) {
   }
 }
 
-function fakeContext(plan: (signal?: AbortSignal) => Promise<unknown> = async () => ({ plan: { task: 'x', subtasks: [] }, attempts: 1 })) {
+function fakeContext(
+  plan: (signal?: AbortSignal) => Promise<unknown> = async () => ({ plan: { task: 'x', subtasks: [] }, attempts: 1 }),
+  hooks: {
+    readRange?: (...args: unknown[]) => Promise<any[]>
+    onPlan?: (options: any) => void
+    onExecute?: (options: any) => void
+  } = {},
+) {
   let session = 0
   const logs: unknown[] = []
   const ctx = {
     log: {
       create: () => `session-${++session}`,
       append: async (...args: unknown[]) => { logs.push(args) },
+      readRange: async (...args: unknown[]) => hooks.readRange ? hooks.readRange(...args) : [],
     },
     llm: { has: (provider: string) => provider === 'mock' },
     egress: { redactValue: (value: unknown) => value },
     tools: { list: () => [{ name: 'write_file' }] },
     orchestrator: {
-      plan: async (options: { signal?: AbortSignal }) => plan(options.signal),
-      execute: async () => ({ status: 'completed', aborted: false, audit: { complete: true, missing: [] }, outputs: { step1: 'completed' }, subtasks: [] }),
+      plan: async (options: { signal?: AbortSignal; context?: string }) => { hooks.onPlan?.(options); return plan(options.signal) },
+      execute: async (_plan: unknown, options: { context?: string }) => {
+        hooks.onExecute?.(options)
+        return { status: 'completed', aborted: false, audit: { complete: true, missing: [] }, outputs: { step1: 'completed' }, subtasks: [] }
+      },
     },
   }
   return { ctx: ctx as unknown as Context, logs }
@@ -90,23 +101,78 @@ describe('task API routes', () => {
       .resolves.toMatchObject({ task: { id: response.task.id } })
   })
 
-  it('accepts task continuation only from an indexed session and keeps one task per session', async () => {
+  it('allows sequential tasks in one session and carries bounded prior prompts/results into planner and agents', async () => {
     const path = join(temp(), 'state.sqlite')
     const store = new SQLiteTaskStore(path)
     const sessions = new SQLiteSessionIndexStore(path)
+    const sessionId = '11111111-1111-4111-8111-111111111111'
     await sessions.append('project-a', {
-      sessionId: '11111111-1111-4111-8111-111111111111', seq: 1, ts: new Date().toISOString(), type: 'session.fork', data: {},
-    }, { fromSession: 'session-source', atSeq: 3 })
-    const { ctx } = fakeContext()
-    const routes = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), sessions)
-    const create = routes['/api/v1/tasks/create']!
-    const body = { prompt: 'Continue the work', idempotencyKey: 'continue-1', sessionId: '11111111-1111-4111-8111-111111111111' }
-    expect(create.validate(body)).toBe(true)
-    const response = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body } }) as { task: { id: string; sessionId: string } }
-    expect(response.task.sessionId).toBe('11111111-1111-4111-8111-111111111111')
-    await until(async () => (await store.get('project-a', response.task.id))?.status === 'completed')
-    await expect(create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: { ...body, idempotencyKey: 'continue-2' } } }))
-      .rejects.toThrow(/already assigned/)
+      sessionId, seq: 1, ts: new Date().toISOString(), type: 'session.created', data: {},
+    }, {})
+    const plans: any[] = []
+    const executions: any[] = []
+    const { ctx } = fakeContext(undefined, { onPlan: (options) => plans.push(options), onExecute: (options) => executions.push(options) })
+    const create = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), sessions)['/api/v1/tasks/create']!
+    const first = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'Find parseConfig and explain its return value', idempotencyKey: 'continue-1', sessionId,
+    } } }) as { task: { id: string; sessionId: string } }
+    await until(async () => (await store.get('project-a', first.task.id))?.status === 'completed')
+    const second = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'Rename that function', idempotencyKey: 'continue-2', sessionId,
+    } } }) as { task: { id: string; sessionId: string } }
+    await until(async () => (await store.get('project-a', second.task.id))?.status === 'completed')
+    expect(second.task.sessionId).toBe(sessionId)
+    expect(plans[1].context).toContain('Find parseConfig and explain its return value')
+    expect(plans[1].context).toContain('step1: completed')
+    expect(executions[1].context).toBe(plans[1].context)
+    await expect(store.page('project-a', { limit: 10 })).resolves.toMatchObject({ items: expect.arrayContaining([
+      expect.objectContaining({ id: first.task.id, status: 'completed' }),
+      expect.objectContaining({ id: second.task.id, status: 'completed' }),
+    ]) })
+  })
+
+  it('carries source-session task history into a fork, bounded at the selected source sequence', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    const sourceSession = 'source-session'
+    const childSession = '22222222-2222-4222-8222-222222222222'
+    const prior = await store.create({
+      projectId: 'project-a', sessionId: sourceSession, idempotencyKey: 'source-task',
+      prompt: 'Locate parseConfig in src/config.ts',
+    })
+    await store.appendTimelineEvent('project-a', { sessionId: sourceSession, seq: 1, ts: prior.task.createdAt, type: 'task.started' }, { taskId: prior.task.id })
+    const running = await store.transition({ projectId: 'project-a', taskId: prior.task.id, expectedVersion: 1, to: 'running' })
+    await store.transition({ projectId: 'project-a', taskId: prior.task.id, expectedVersion: running.version, to: 'completed', result: 'parseConfig returns a validated configuration object' })
+    await store.appendTimelineEvent('project-a', { sessionId: sourceSession, seq: 2, ts: new Date().toISOString(), type: 'task.completed' }, { taskId: prior.task.id })
+    await expect(store.recentForSession('project-a', sourceSession, 'fork-exclude', 5, 1)).resolves.toEqual([])
+    await sessions.append('project-a', {
+      sessionId: childSession, seq: 1, ts: new Date().toISOString(), type: 'session.fork', data: { fromSession: sourceSession, atSeq: 2 },
+    }, { fromSession: sourceSession, atSeq: 2 })
+    const plans: any[] = []
+    const { ctx } = fakeContext(undefined, {
+      readRange: async (id) => id === childSession ? [{
+        sessionId: childSession, seq: 1, ts: new Date().toISOString(), type: 'session.fork',
+        data: { fromSession: sourceSession, atSeq: 2 },
+      }] : [],
+      onPlan: (options) => plans.push(options),
+    })
+    const create = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), sessions)['/api/v1/tasks/create']!
+    const next = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'Rename that function', idempotencyKey: 'fork-follow-up', sessionId: childSession,
+    } } }) as { task: { id: string; sessionId: string } }
+    await until(async () => (await store.get('project-a', next.task.id))?.status === 'completed')
+    expect(next.task.sessionId).toBe(childSession)
+    expect(plans[0].context).toContain('Locate parseConfig in src/config.ts')
+    expect(plans[0].context).toContain('parseConfig returns a validated configuration object')
+    await store.appendTimelineEvent('project-a', { sessionId: childSession, seq: 2, ts: new Date().toISOString(), type: 'task.started' }, { taskId: next.task.id })
+    await store.appendTimelineEvent('project-a', { sessionId: childSession, seq: 3, ts: new Date().toISOString(), type: 'task.completed' }, { taskId: next.task.id })
+    const followUp = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'Now update its call site', idempotencyKey: 'fork-follow-up-2', sessionId: childSession,
+    } } }) as { task: { id: string; sessionId: string } }
+    await until(async () => (await store.get('project-a', followUp.task.id))?.status === 'completed')
+    expect(plans[1].context).toContain('Locate parseConfig in src/config.ts')
+    expect(plans[1].context).toContain('Rename that function')
   })
 
   it('aborts a running orchestrator task when the versioned cancellation route is called', async () => {

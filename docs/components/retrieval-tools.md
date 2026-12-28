@@ -4,11 +4,11 @@
 
 ## Purpose
 
-Exposes project retrieval operations as model-callable tools. It connects the lexical and structural retrievers to the tool-registry enforcement boundary and formats bounded results for model consumption.
+Legacy adapter that exposes retrieval-rank and retrieval-grep results as model-callable tools. The coding profile does not load this adapter under D-117; its bounded in-process `search_code` and `list_code_files` tools are registered by `LocalTools` instead.
 
 ## Route (how control reaches it)
 
-The coding profile installs retrieval-tools after the retrieval services and tool registry. It registers tools such as `search_code` through `ctx.tools`. Agent-loop calls them only through the registry, where grants, policy hooks, result scanning, and logging apply.
+Callers that explicitly install the legacy `RetrievalTools` adapter must also install `RetrievalRank` and `RetrievalGrep`. The coding profile does not install it. Its read-only discovery tools are owned by `LocalTools` and pass through the same tool-registry boundary.
 
 ## Config surface and invariants
 

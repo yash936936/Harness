@@ -4,13 +4,13 @@
 
 ## Purpose
 
-Registers project file tools and the sandbox-backed `run_command` tool factory. File access is confined to the configured project root. Command execution delegates only to the registered remote sandbox service.
+Registers project file tools, optional in-process `search_code`/`list_code_files`, and the sandbox-backed `run_command` tool factory. File access is confined to the configured project root. Command execution delegates only to the registered remote sandbox service.
 
 The command factory lives in `command.ts`. Git read-command hardening remains in the service and uses the same sandbox seam.
 
 ## Route
 
-`profile-coding` installs `LocalTools` with the project root and limits. The service registers tool definitions through `ctx.tools`. Calls pass through the tool registry and policy hooks. `run_command` delegates to `ctx.sandbox.run`; it must never invoke a host process.
+`profile-coding` installs `LocalTools` with the project root, enables bounded in-process project discovery, and keeps command registration disabled. The service registers tool definitions through `ctx.tools`. Calls pass through the tool registry and policy hooks. `run_command`, when explicitly enabled by another permitted caller, delegates to `ctx.sandbox.run`; it must never invoke a host process.
 
 ## Config and invariants
 
@@ -20,7 +20,7 @@ The command factory lives in `command.ts`. Git read-command hardening remains in
 - Path checks are defense-in-depth; the documented same-user parent-directory race remains a residual risk.
 - Commands accept argv only and require a registered, explicitly selected remote provider.
 - Missing provider, failed policy, timeout, cancellation, non-zero exit, or unconfirmed cleanup must not become success.
-- The CLI currently keeps `COMMAND_TOOL` filtered. Do not expose it until workspace transfer, safe result synchronization, lifecycle audit, and policy integration are complete.
+- Search is a bounded linear scan, not a complete index. A truncated result requires narrowing the path.\n- The coding profile keeps `COMMAND_TOOL` filtered. Do not expose it until workspace transfer, safe result synchronization, lifecycle audit, and policy integration are complete.
 
 ## Known limits
 

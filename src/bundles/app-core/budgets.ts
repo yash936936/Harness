@@ -672,6 +672,16 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
     sql: `
       ALTER TABLE ui_session_events ADD COLUMN next_byte_offset INTEGER;
     `,
+  },
+  {
+    version: 14,
+    id: 'multiple-sequential-tasks-per-session',
+    sql: `
+      DROP INDEX ui_tasks_project_session;
+      CREATE UNIQUE INDEX ui_tasks_active_session
+        ON ui_tasks (project_id, session_id)
+        WHERE status IN ('queued', 'running', 'cancel_requested');
+    `,
   }
 ]
 
