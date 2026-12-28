@@ -729,7 +729,7 @@ async function loadApprovalSnapshot(id: string): Promise<void> {
 }
 
 async function handleApprovalDecision(id: string, expectedVersion: number, approve: boolean): Promise<void> {
-  if (approve && (approvalSnapshot?.id !== id || !approvalSnapshot.loaded)) {
+  if (approve && !(approvalSnapshot && approvalSnapshot.id === id && approvalSnapshot.loaded)) {
     approvalError = 'Load and verify the full approval snapshot before approving.'
     render()
     return
