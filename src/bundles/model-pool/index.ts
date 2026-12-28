@@ -1,18 +1,21 @@
 /** Disabled-by-default Cordis service exposing the validated model-pool registry. */
 import { Service, type Context } from 'cordis'
 import { DEFAULT_MODEL_POOL_CONFIG, validateModelPoolConfig } from './config.js'
-import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure } from './types.js'
+import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRoutingInput } from './types.js'
 import { ModelPoolStateMachine } from './state.js'
+import { ModelPoolRouter } from './router.js'
 
 export class ModelPoolService extends Service {
   readonly config: ModelPoolConfig
   readonly state: ModelPoolStateMachine
+  readonly router: ModelPoolRouter
 
   constructor(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG) {
     super(ctx, 'modelPool')
     this.config = validateModelPoolConfig(config)
     this.state = new ModelPoolStateMachine()
     for (const entry of this.config.entries) this.state.register(entry.id, this.config.enabled && entry.enabled)
+    this.router = new ModelPoolRouter(this.config, this.state)
   }
 
   get enabled(): boolean {
@@ -21,6 +24,10 @@ export class ModelPoolService extends Service {
 
   get entries(): readonly ModelPoolEntryConfig[] {
     return this.config.entries
+  }
+
+  route(input: ModelRoutingInput, environment: ModelPoolRoutingEnvironment) {
+    return this.router.route(input, environment)
   }
 
   getEntryHealth(entryId: string) {
@@ -78,4 +85,5 @@ export function apply(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG)
 
 export * from './types.js'
 export * from './state.js'
+export * from './router.js'
 export { DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig } from './config.js'
