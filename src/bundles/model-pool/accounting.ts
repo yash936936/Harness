@@ -10,6 +10,11 @@ export interface ModelPoolUsage {
   readonly outputTokens: number
 }
 
+export interface ModelPoolExecuteOptions extends ModelPoolExecutionContext {
+  readonly signal?: AbortSignal
+  readonly usageOf?: (result: unknown) => ModelPoolUsage
+}
+
 export interface ModelPoolExecutionContext {
   readonly requestId?: string
   readonly taskId?: string
