@@ -297,7 +297,7 @@ export class SQLiteApprovalStore {
     const cursor = options.cursor === undefined ? undefined : decodeCursor(options.cursor)
     await this.ready()
     return this.database.read((db) => {
-      const filters = ['project_id = ?', 'owner_id = ?']
+      const filters = ['pa.project_id = ?', 'pa.owner_id = ?']
       const values: SQLiteValue[] = [projectId, ownerId]
       if (options.status) { filters.push('pa.status = ?'); values.push(options.status) }
       if (cursor) {
@@ -305,10 +305,7 @@ export class SQLiteApprovalStore {
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
-      const found = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
-        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
-        WHERE ${filters.map((filter) => filter.replaceAll('project_id', 'pa.project_id').replaceAll('owner_id', 'pa.owner_id').replaceAll('status', 'pa.status').replaceAll('created_at', 'pa.created_at').replaceAll('approval_id', 'pa.approval_id')).join(' AND ')}
-        ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?`, values)
+      const found = rows(db, 'SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ' + filters.join(' AND ') + ' ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?', values)
       const more = found.length > limit
       const selected = found.slice(0, limit)
       const last = selected[selected.length - 1]
@@ -318,7 +315,6 @@ export class SQLiteApprovalStore {
       }
     })
   }
-
   async pageMetadata(projectId: string, ownerId: string, options: { limit?: number; cursor?: string; status?: ApprovalStatus } = {}): Promise<ApprovalPage> {
     required('projectId', projectId, 256)
     required('ownerId', ownerId, 256)
