@@ -433,7 +433,7 @@ function parseApprovalPage(value: unknown): ApprovalPage {
     }
     return item as unknown as ApprovalItem
   })
-  return { items, pendingCount: value.data.pendingCount, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+  return { items, pendingCount: value.data.pendingCount as number, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
 }
 
 function parseApprovalHistoryPage(value: unknown): ApprovalHistoryPage {
