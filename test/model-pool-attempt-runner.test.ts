@@ -63,7 +63,7 @@ describe('model pool bounded attempt runner', () => {
     await expect(h.runner.execute(h.input, h.environment, async (entry) => {
       attempted.push(entry.id)
       throw new ModelPoolProviderAttemptError({ kind: 'timeout' })
-    })).rejects.toBeInstanceOf(ModelPoolRoutingError)
+    })).rejects.toBeInstanceOf(ModelPoolProviderAttemptError)
     expect(attempted).toEqual(['small', 'medium', 'large'])
     expect(new Set(attempted).size).toBe(attempted.length)
   })
@@ -107,17 +107,19 @@ describe('model pool bounded attempt runner', () => {
     const result = await h.runner.execute(h.input, h.environment, async (entry) => entry.id)
     expect(result).toMatchObject({ value: 'small', entryId: 'small', waitedMs: 1_000 })
 
+    const controller = new AbortController()
     const cancelled = harness({
       maxWaitMs: 5_000,
       now: () => now,
       wait: async (_ms, signal) => {
-        const error = new Error('cancelled'); error.name = 'AbortError'
-        if (signal?.aborted) throw error
-        throw error
+        controller.abort()
+        if (signal?.aborted) {
+          const error = new Error('cancelled'); error.name = 'AbortError'
+          throw error
+        }
       },
     })
     for (const id of ['small', 'medium', 'large']) cancelled.state.recordFailure(id, { kind: 'rate_limit', retryAfterMs: 1_000 })
-    const controller = new AbortController()
     await expect(cancelled.runner.execute(cancelled.input, cancelled.environment, async () => 'unused', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
