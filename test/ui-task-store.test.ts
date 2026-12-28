@@ -35,7 +35,7 @@ describe('SQLite UI task store', () => {
     const created = await tasks.create(input())
     expect(created.task.status).toBe('queued')
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 14, targetVersion: 14, pending: [] })
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 15, targetVersion: 15, pending: [] })
   })
   it('creates once for an idempotency key and rejects changed payload reuse', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
@@ -102,6 +102,17 @@ describe('SQLite UI task store', () => {
       .rejects.toBeInstanceOf(TaskConflictError)
   })
 
+  it('tracks approval waits durably and returns to running only after approval', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { task } = await store.create(input())
+    await store.transition({ projectId: task.projectId, taskId: task.id, expectedVersion: 1, to: 'running' })
+    const ts = new Date().toISOString()
+    await expect(store.appendTimelineEvent(task.projectId, { sessionId: task.sessionId, seq: 1, ts, type: 'approval.pending' }, { id: 'ap-00000000-0000-0000-0000-000000000001', tool: 'write_file' })).resolves.toBe(true)
+    await expect(store.get(task.projectId, task.id)).resolves.toMatchObject({ status: 'waiting_approval', version: 3 })
+    await expect(store.appendTimelineEvent(task.projectId, { sessionId: task.sessionId, seq: 2, ts: new Date(Date.now() + 1).toISOString(), type: 'approval.resolved' }, { id: 'ap-00000000-0000-0000-0000-000000000001', outcome: 'approved' })).resolves.toBe(true)
+    await expect(store.get(task.projectId, task.id)).resolves.toMatchObject({ status: 'running', version: 4 })
+  })
+
   it('cancels queued tasks immediately and requests cancellation for running tasks', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const queued = (await store.create(input())).task
@@ -110,6 +121,10 @@ describe('SQLite UI task store', () => {
     await store.transition({ projectId: running.projectId, taskId: running.id, expectedVersion: running.version, to: 'running' })
     await expect(store.requestCancel(running.projectId, running.id, 2)).resolves.toMatchObject({ status: 'cancel_requested', version: 3 })
     await expect(store.requestCancel(running.projectId, running.id, 2)).rejects.toBeInstanceOf(TaskConflictError)
+    const waiting = (await store.create(input({ idempotencyKey: 'request-three', sessionId: 'session-c' }))).task
+    await store.transition({ projectId: waiting.projectId, taskId: waiting.id, expectedVersion: waiting.version, to: 'running' })
+    await store.transition({ projectId: waiting.projectId, taskId: waiting.id, expectedVersion: 2, to: 'waiting_approval' })
+    await expect(store.requestCancel(waiting.projectId, waiting.id, 3)).resolves.toMatchObject({ status: 'cancel_requested', version: 4 })
   })
 
   it('marks non-terminal work interrupted on restart instead of replaying side effects', async () => {
