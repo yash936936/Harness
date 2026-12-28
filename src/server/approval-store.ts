@@ -300,6 +300,18 @@ export class SQLiteApprovalStore {
     })
   }
 
+  async countPending(projectId: string, ownerId: string): Promise<number> {
+    required('projectId', projectId, 256)
+    required('ownerId', ownerId, 256)
+    await this.ready()
+    return this.database.read((db) => {
+      const row = rows(db, "SELECT COUNT(*) AS count FROM policy_approvals WHERE project_id = ? AND owner_id = ? AND status = 'pending' AND expires_at > ?", [projectId, ownerId, this.currentTime()])[0]
+      const count = Number(row?.['count'] ?? 0)
+      if (!Number.isSafeInteger(count) || count < 0) throw new ApprovalStoreError('approval store: pending count is invalid')
+      return count
+    })
+  }
+
   async resolve(projectId: string, ownerId: string, id: string, expectedVersion: number, decision: { approve: boolean; by: string; note?: string }): Promise<ApprovalRecord> {
     required('projectId', projectId, 256)
     required('ownerId', ownerId, 256)
