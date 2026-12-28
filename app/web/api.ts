@@ -577,14 +577,7 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
   }
   let sessionToken: string | undefined
 
-  async function request(path: string, init: RequestInit = {}, timeoutOverrideMs = timeoutMs): Promise<unknown> {
-    if (path !== '/api/v1/session' && !sessionToken) {
-      const session = await request('/api/v1/session', {}, timeoutOverrideMs)
-      if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
-        throw new ApiClientError('invalid-response', 'The local API did not provide an API session.')
-      }
-      sessionToken = session.token
-    }
+  async function performRequest(path: string, init: RequestInit, timeoutOverrideMs: number): Promise<unknown> {
     const controller = new AbortController()
     const timeout = globalThis.setTimeout(() => controller.abort(), timeoutOverrideMs)
     try {
@@ -619,6 +612,32 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       throw new ApiClientError('network', 'The local API could not be reached.')
     } finally {
       globalThis.clearTimeout(timeout)
+    }
+  }
+
+  async function refreshSessionToken(timeoutOverrideMs: number): Promise<void> {
+    const session = await performRequest('/api/v1/session', {}, timeoutOverrideMs)
+    if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
+      throw new ApiClientError('invalid-response', 'The local API did not provide an API session.')
+    }
+    sessionToken = session.token
+  }
+
+  async function request(path: string, init: RequestInit = {}, timeoutOverrideMs = timeoutMs): Promise<unknown> {
+    if (path !== '/api/v1/session' && !sessionToken) await refreshSessionToken(timeoutOverrideMs)
+    try {
+      return await performRequest(path, init, timeoutOverrideMs)
+    } catch (error) {
+      const staleSession = path !== '/api/v1/session' &&
+        error instanceof ApiClientError &&
+        error.kind === 'http' &&
+        error.status === 403 &&
+        error.code === 'forbidden' &&
+        /session token/i.test(error.message)
+      if (!staleSession) throw error
+      sessionToken = undefined
+      await refreshSessionToken(timeoutOverrideMs)
+      return performRequest(path, init, timeoutOverrideMs)
     }
   }
 
