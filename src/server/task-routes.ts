@@ -305,7 +305,7 @@ export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, proje
       if ((query.seq !== undefined && !/^[0-9]+$/.test(query.seq)) ||
           (query.offsetBytes !== undefined && !/^[0-9]+$/.test(query.offsetBytes)) ||
           (query.limitBytes !== undefined && !/^[0-9]+$/.test(query.limitBytes)) ||
-          !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 ||
+          !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 || offsetBytes > 2 * 1024 * 1024 ||
           !Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > 64 * 1024) {
         throw new LocalApiRouteError(400, 'invalid_request', 'task diff sequence, offset or page size is invalid')
       }
