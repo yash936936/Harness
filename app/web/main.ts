@@ -729,6 +729,47 @@ async function loadApprovalSnapshot(id: string): Promise<void> {
   render()
 }
 
+async function loadTaskDiff(taskId: string, seq: number): Promise<void> {
+  const key = `${taskId}:${seq}`
+  if (taskDiffViews[key]?.loading || taskDiffViews[key]?.loaded) return
+  taskDiffViews[key] = { loading: true, loaded: false }
+  render()
+  try {
+    const parts: string[] = []
+    let offsetBytes = 0
+    let totalBytes = 0
+    let expectedHash = ''
+    let complete = false
+    for (let pageIndex = 0; pageIndex < 40; pageIndex++) {
+      const page = await api.getTaskDiff(taskId, seq, offsetBytes)
+      if (page.offsetBytes !== offsetBytes) throw new Error('Task diff page sequence is invalid.')
+      parts.push(page.content)
+      totalBytes = page.totalBytes
+      expectedHash = page.sha256
+      if (page.nextOffsetBytes === undefined) {
+        complete = true
+        break
+      }
+      if (page.nextOffsetBytes <= offsetBytes || pageIndex === 39) throw new Error('Task diff is too large or its cursor did not advance.')
+      offsetBytes = page.nextOffsetBytes
+    }
+    if (!complete) throw new Error('The full task diff could not be loaded within the page limit.')
+    const content = parts.join('')
+    const encoded = new TextEncoder().encode(content)
+    if (encoded.byteLength !== totalBytes) throw new Error('The full task diff is incomplete.')
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded)
+    const actualHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    if (actualHash !== expectedHash) throw new Error('The full task diff failed its integrity check.')
+    taskDiffViews[key] = { loading: false, loaded: true, content, sha256: actualHash }
+  } catch (error) {
+    taskDiffViews[key] = {
+      loading: false, loaded: false,
+      error: error instanceof Error ? error.message : 'The full task diff could not be loaded.',
+    }
+  }
+  render()
+}
+
 async function handleApprovalDecision(id: string, expectedVersion: number, approve: boolean): Promise<void> {
   if (approve && !(approvalSnapshot && approvalSnapshot.id === id && approvalSnapshot.loaded)) {
     approvalError = 'Load and verify the full approval snapshot before approving.'
