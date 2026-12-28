@@ -84,17 +84,28 @@ function decodeCursor(cursor: string): { createdAt: number; id: string } {
   return value as { createdAt: number; id: string }
 }
 
+const MAX_APPROVAL_INPUT_BYTES = 2 * 1024 * 1024
+
 function toRecord(row: Record<string, unknown>): ApprovalRecord {
-  let request: ApprovalSnapshot
+  let request: Omit<ApprovalSnapshot, 'input'>
+  let input: unknown
   let decision: ApprovalDecisionRecord | undefined
   try {
-    request = JSON.parse(String(row['request_json'])) as ApprovalSnapshot
+    request = JSON.parse(String(row['request_json'])) as Omit<ApprovalSnapshot, 'input'>
+    const inputJson = String(row['input_json'])
+    const inputBytes = Buffer.byteLength(inputJson, 'utf8')
+    const inputHash = createHash('sha256').update(inputJson, 'utf8').digest('hex')
+    if (inputBytes !== Number(row['input_bytes']) || inputHash !== String(row['input_sha256'])) {
+      throw new ApprovalStoreError('approval store: immutable content hash mismatch')
+    }
+    input = JSON.parse(inputJson)
     if (typeof row['decision_json'] === 'string') decision = JSON.parse(row['decision_json']) as ApprovalDecisionRecord
-  } catch {
+  } catch (error) {
+    if (error instanceof ApprovalStoreError) throw error
     throw new ApprovalStoreError('approval store: persisted snapshot is invalid JSON')
   }
   return {
-    request,
+    request: { ...request, input },
     ownerId: String(row['owner_id']),
     status: String(row['status']) as ApprovalStatus,
     expiresAt: new Date(Number(row['expires_at'])).toISOString(),
@@ -156,12 +167,19 @@ export class SQLiteApprovalStore {
     if (!Number.isSafeInteger(expiry) || !Number.isSafeInteger(created) || expiry <= this.currentTime() || expiry <= created) {
       throw new TypeError('approval store: expiry must be after request time and in the future')
     }
-    const requestJson = JSON.stringify(request)
-    if (Buffer.byteLength(requestJson, 'utf8') > 32 * 1024) throw new TypeError('approval store: immutable request snapshot exceeds 32768 bytes')
-    const hash = createHash('sha256').update(JSON.stringify({ projectId, ownerId, requestJson, expiry }), 'utf8').digest('hex')
+    const { input, ...metadata } = request
+    const requestJson = JSON.stringify(metadata)
+    const inputJson = JSON.stringify(input)
+    const inputBytes = Buffer.byteLength(inputJson, 'utf8')
+    if (Buffer.byteLength(requestJson, 'utf8') > 32 * 1024) throw new TypeError('approval store: approval metadata exceeds 32768 bytes')
+    if (inputBytes > MAX_APPROVAL_INPUT_BYTES) throw new TypeError('approval store: approval content exceeds 2097152 bytes')
+    const inputHash = createHash('sha256').update(inputJson, 'utf8').digest('hex')
+    const hash = createHash('sha256').update(JSON.stringify({ projectId, ownerId, requestJson, inputHash, expiry }), 'utf8').digest('hex')
     await this.ready()
     return this.database.transaction((db) => {
-      const prior = rows(db, 'SELECT * FROM policy_approvals WHERE approval_id = ?', [request.id])[0]
+      const prior = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
+        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        WHERE pa.approval_id = ?`, [request.id])[0]
       if (prior) {
         if (String(prior['request_hash']) !== hash) throw new ApprovalConflictError('approval store: request id reused with a different snapshot')
         return toRecord(prior)
@@ -171,7 +189,13 @@ export class SQLiteApprovalStore {
         'INSERT INTO policy_approvals (approval_id, project_id, owner_id, request_hash, request_json, status, expires_at, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
         [request.id, projectId, ownerId, hash, requestJson, 'pending', expiry, now, now],
       )
-      const inserted = rows(db, 'SELECT * FROM policy_approvals WHERE approval_id = ?', [request.id])[0]
+      db.run(
+        'INSERT INTO policy_approval_content (approval_id, project_id, owner_id, input_json, input_sha256, input_bytes) VALUES (?, ?, ?, ?, ?, ?)',
+        [request.id, projectId, ownerId, inputJson, inputHash, inputBytes],
+      )
+      const inserted = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
+        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        WHERE pa.approval_id = ?`, [request.id])[0]
       if (!inserted) throw new ApprovalStoreError('approval store: inserted snapshot could not be read')
       return toRecord(inserted)
     })
@@ -183,7 +207,9 @@ export class SQLiteApprovalStore {
     required('approval id', id, 256)
     await this.ready()
     return this.database.read((db) => {
-      const row = rows(db, 'SELECT * FROM policy_approvals WHERE project_id = ? AND owner_id = ? AND approval_id = ?', [projectId, ownerId, id])[0]
+      const row = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
+        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        WHERE pa.project_id = ? AND pa.owner_id = ? AND pa.approval_id = ?`, [projectId, ownerId, id])[0]
       return row ? toRecord(row) : undefined
     })
   }
@@ -205,7 +231,10 @@ export class SQLiteApprovalStore {
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
-      const found = rows(db, `SELECT * FROM policy_approvals WHERE ${filters.join(' AND ')} ORDER BY created_at DESC, approval_id DESC LIMIT ?`, values)
+      const found = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
+        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        WHERE ${filters.map((filter) => filter.replaceAll('project_id', 'pa.project_id').replaceAll('owner_id', 'pa.owner_id').replaceAll('status', 'pa.status').replaceAll('created_at', 'pa.created_at').replaceAll('approval_id', 'pa.approval_id')).join(' AND ')}
+        ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?`, values)
       const more = found.length > limit
       const selected = found.slice(0, limit)
       const last = selected[selected.length - 1]
@@ -288,7 +317,9 @@ export class SQLiteApprovalStore {
     await this.ready()
     return this.database.transaction((db) => {
       const now = this.currentTime()
-      const expired = rows(db, "SELECT * FROM policy_approvals WHERE project_id = ? AND status = 'pending' AND expires_at <= ?", [projectId, now])
+      const expired = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
+        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        WHERE pa.project_id = ? AND pa.status = 'pending' AND pa.expires_at <= ?`, [projectId, now])
       if (!expired.length) return []
       db.run("UPDATE policy_approvals SET status = 'expired', updated_at = ?, version = version + 1 WHERE project_id = ? AND status = 'pending' AND expires_at <= ?", [now, projectId, now])
       return expired.filter((row) => String(row['owner_id']) === ownerId).map((row) => {
