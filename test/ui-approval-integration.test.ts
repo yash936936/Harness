@@ -86,8 +86,9 @@ describe('durable PolicyGates approval integration', () => {
     const pending = ctx.tools.call('write_file', { path: 'src/a.ts', content: 'x', confidence: 0.2 }, { sessionId: 'session-a' })
     await until(() => ctx.policy.pending().length === 1)
     const read = createApprovalReadRoutes(ctx)['/api/v1/approvals']!
-    const page = await read({ request: { method: 'GET', path: '/api/v1/approvals', query: { limit: '25' } } }) as { items: Array<Record<string, unknown>> }
+    const page = await read({ request: { method: 'GET', path: '/api/v1/approvals', query: { limit: '25' } } }) as { items: Array<Record<string, unknown>>; pendingCount: number }
     expect(page.items).toHaveLength(1)
+    expect(page.pendingCount).toBe(1)
     const id = String(page.items[0]!.id)
     const resolve = createApprovalMutationRoutes(ctx)['/api/v1/approvals/resolve']!
     expect(resolve.validate({ id, expectedVersion: 1, approve: false })).toBe(true)
