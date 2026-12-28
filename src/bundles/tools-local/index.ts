@@ -41,7 +41,7 @@ export const READ_TOOL = 'read_file'
 export const EDIT_TOOL = 'edit_file'
 export const WRITE_TOOL = 'write_file'
 
-const MAX_CHANGE_DIFF_CHARS = 350
+const MAX_CHANGE_DIFF_BYTES = 1_048_576
 
 function boundedTextDiff(path: string, before: string, after: string): { diff: string; truncated: boolean } {
   const oldLines = before.split(/\r?\n/)
@@ -63,8 +63,11 @@ function boundedTextDiff(path: string, before: string, after: string): { diff: s
     ...added.map((line) => '+' + line),
     ...(suffix > 0 ? [' ' + oldLines[oldLines.length - suffix]] : []),
   ].join('\n')
-  if (body.length <= MAX_CHANGE_DIFF_CHARS) return { diff: body, truncated: false }
-  return { diff: body.slice(0, MAX_CHANGE_DIFF_CHARS) + '\n[diff truncated]', truncated: true }
+  const bytes = Buffer.from(body, 'utf8')
+  if (bytes.byteLength <= MAX_CHANGE_DIFF_BYTES) return { diff: body, truncated: false }
+  let end = MAX_CHANGE_DIFF_BYTES
+  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--
+  return { diff: bytes.subarray(0, end).toString('utf8') + '\n[diff truncated]', truncated: true }
 }
 
 const MAX_EDIT_STRING = 20_000
