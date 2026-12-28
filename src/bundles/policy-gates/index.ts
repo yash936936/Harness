@@ -230,12 +230,6 @@ export class PolicyGates extends Service {
     return [...this.pendingMap.values()].map((p) => Object.freeze(structuredClone(p.req)))
   }
 
-  /** Answer a hold. Throws if there is no such pending hold (already answered, timed out, or unknown). */
-  /** Return a live process-owned snapshot for full-content review. */
-  pendingApproval(id: string): ApprovalRequest | undefined {
-    const pending = this.pendingMap.get(id)
-    return pending ? Object.freeze(structuredClone(pending.req)) : undefined
-  }
 
   async approvalPage(options: { limit?: number; cursor?: string } = {}) {
     if (!this.config.approvalStore) return { items: [] as const, pendingCount: 0, nextCursor: undefined }
