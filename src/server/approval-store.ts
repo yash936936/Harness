@@ -92,13 +92,36 @@ function toRecord(row: Record<string, unknown>): ApprovalRecord {
   let decision: ApprovalDecisionRecord | undefined
   try {
     request = JSON.parse(String(row['request_json'])) as Omit<ApprovalSnapshot, 'input'>
-    const inputJson = String(row['input_json'])
-    const inputBytes = Buffer.byteLength(inputJson, 'utf8')
-    const inputHash = createHash('sha256').update(inputJson, 'utf8').digest('hex')
-    if (inputBytes !== Number(row['input_bytes']) || inputHash !== String(row['input_sha256'])) {
-      throw new ApprovalStoreError('approval store: immutable content hash mismatch')
+    const storedInput = row['input_json']
+    if (typeof storedInput === 'string') {
+      const inputJson = storedInput
+      const inputBytes = Buffer.byteLength(inputJson, 'utf8')
+      const inputHash = createHash('sha256').update(inputJson, 'utf8').digest('hex')
+      if (inputBytes !== Number(row['input_bytes']) || inputHash !== String(row['input_sha256'])) {
+        throw new ApprovalStoreError('approval store: immutable content hash mismatch')
+      }
+      const expectedRequestHash = createHash('sha256').update(JSON.stringify({
+        projectId: String(row['project_id']),
+        ownerId: String(row['owner_id']),
+        requestJson: String(row['request_json']),
+        inputHash,
+        expiry: Number(row['expires_at']),
+      }), 'utf8').digest('hex')
+      if (expectedRequestHash !== String(row['request_hash'])) throw new ApprovalStoreError('approval store: approval snapshot binding mismatch')
+      input = JSON.parse(inputJson)
+    } else {
+      // Rows created before migration 15 retain their original full snapshot.
+      const legacy = JSON.parse(String(row['request_json'])) as ApprovalSnapshot
+      const legacyHash = createHash('sha256').update(JSON.stringify({
+        projectId: String(row['project_id']),
+        ownerId: String(row['owner_id']),
+        requestJson: String(row['request_json']),
+        expiry: Number(row['expires_at']),
+      }), 'utf8').digest('hex')
+      if (legacyHash !== String(row['request_hash'])) throw new ApprovalStoreError('approval store: legacy approval snapshot binding mismatch')
+      input = legacy.input
+      request = Object.fromEntries(Object.entries(legacy).filter(([key]) => key !== 'input')) as Omit<ApprovalSnapshot, 'input'>
     }
-    input = JSON.parse(inputJson)
     if (typeof row['decision_json'] === 'string') decision = JSON.parse(row['decision_json']) as ApprovalDecisionRecord
   } catch (error) {
     if (error instanceof ApprovalStoreError) throw error
@@ -170,6 +193,7 @@ export class SQLiteApprovalStore {
     const { input, ...metadata } = request
     const requestJson = JSON.stringify(metadata)
     const inputJson = JSON.stringify(input)
+    if (inputJson === undefined) throw new TypeError('approval store: approval content is not JSON serializable')
     const inputBytes = Buffer.byteLength(inputJson, 'utf8')
     if (Buffer.byteLength(requestJson, 'utf8') > 32 * 1024) throw new TypeError('approval store: approval metadata exceeds 32768 bytes')
     if (inputBytes > MAX_APPROVAL_INPUT_BYTES) throw new TypeError('approval store: approval content exceeds 2097152 bytes')
@@ -178,7 +202,7 @@ export class SQLiteApprovalStore {
     await this.ready()
     return this.database.transaction((db) => {
       const prior = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
-        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
         WHERE pa.approval_id = ?`, [request.id])[0]
       if (prior) {
         if (String(prior['request_hash']) !== hash) throw new ApprovalConflictError('approval store: request id reused with a different snapshot')
