@@ -2711,3 +2711,6 @@ Review found that the approval inbox rendered only the first 2,000 characters of
 Added a process-owned approval-content route that serves only live pending snapshots in bounded UTF-8-safe chunks. The route redacts the complete input before chunking, returns a display-content SHA-256, and rejects invalid offsets. The typed client validates page bounds and cursor continuity. The UI verifies the reconstructed content hash and disables approval until the full redacted snapshot has loaded and passed integrity validation. Denial remains available without loading the full content.
 
 Regression coverage exercises a 90 KB approval across multiple pages, inactive approval refusal, malformed content cursors, and client-side content validation. GitHub Actions on the latest PR head is required to verify the change. Browser acceptance remains deferred.
+
+
+**Follow-up correction:** The inbox now uses a metadata-only SQLite page query that reads the content hash and byte count without loading every large input body. The active process-owned snapshot is attached from the live pending map. Approval history is also owner-scoped, preventing one Harness process from seeing another process's completed decisions. The full-content route serves only a selected live pending snapshot.
