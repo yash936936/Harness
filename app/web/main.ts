@@ -84,7 +84,6 @@ let approvalBadgePollTimer: number | undefined
 let approvals: ApprovalItem[] | undefined
 let pendingApprovalCount = 0
 let approvalSnapshot: { id: string; content: string; loading: boolean; loaded: boolean; sha256?: string; error?: string } | undefined
-const approvalSnapshotPages: Record<string, number> = {}
 let approvalHistory: ApprovalHistoryItem[] | undefined
 let approvalHistoryNextCursor: string | undefined
 let approvalNextCursor: string | undefined
@@ -598,10 +597,9 @@ function renderApprovals(): string {
   const historyRows = (approvalHistory ?? []).map((item) => `<article class="approval-history-row"><div><strong>${escapeHtml(item.tool)}</strong><span class="pill">${escapeHtml(item.status)}</span></div><p>${escapeHtml(item.reason)}</p><small>${escapeHtml(item.decision?.by ?? 'system')} · ${escapeHtml(item.decision?.decidedAt ? new Date(item.decision.decidedAt).toLocaleString() : item.expiresAt)}</small>${item.decision?.note ? `<p>${escapeHtml(item.decision.note)}</p>` : ''}</article>`).join('')
   const rows = (approvals ?? []).map((approval) => {
     const snapshotState = approvalSnapshot?.id === approval.id ? approvalSnapshot : undefined
-    const snapshot = snapshotState?.loaded ? snapshotState.content : JSON.stringify(approval.input, null, 2).slice(0, 2_000)
     const snapshotReview = snapshotState?.loaded
-      ? `<pre class="task-output">${escapeHtml(snapshot)}</pre><small>Full redacted snapshot verified · SHA-256 ${escapeHtml(snapshotState.sha256 ?? '')}</small>`
-      : `<pre class="task-output">${escapeHtml(snapshot)}</pre><p class="muted">Preview only. Load and verify the full redacted snapshot before approving.</p><button class="button button-secondary" type="button" data-approval-content-load="${escapeHtml(approval.id)}" ${snapshotState?.loading ? 'disabled' : ''}>${snapshotState?.loading ? 'Loading full snapshot…' : 'Load full snapshot'}</button>${snapshotState?.error ? `<p class="notice">${escapeHtml(snapshotState.error)}</p>` : ''}`
+      ? `<pre class="task-output">${escapeHtml(snapshotState.content)}</pre><small>Full redacted snapshot verified · SHA-256 ${escapeHtml(snapshotState.sha256 ?? '')}</small>`
+      : `<p class="muted">Full immutable snapshot · ${approval.inputBytes.toLocaleString()} bytes. Load and verify the complete redacted content before approving.</p><button class="button button-secondary" type="button" data-approval-content-load="${escapeHtml(approval.id)}" ${snapshotState?.loading ? 'disabled' : ''}>${snapshotState?.loading ? 'Loading full snapshot…' : 'Load full snapshot'}</button>${snapshotState?.error ? `<p class="notice">${escapeHtml(snapshotState.error)}</p>` : ''}`
     return `
       <article class="memory-entry approval-card">
         <div class="memory-entry-top"><span class="pill">${escapeHtml(approval.actionClass)}</span><time datetime="${escapeHtml(approval.requestedAt)}">Expires ${escapeHtml(new Date(approval.expiresAt).toLocaleTimeString())}</time></div>
@@ -1148,16 +1146,6 @@ function render(): void {
   app!.querySelector<HTMLButtonElement>('[data-approval-next]')?.addEventListener('click', () => { if (approvalNextCursor && !approvalLoading) void refreshApprovals(approvalNextCursor); });
   app!.querySelectorAll<HTMLElement>('[data-approval-content-load]').forEach((element) => element.addEventListener('click', () => { void loadApprovalSnapshot(element.dataset.approvalContentLoad ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-approval-history-next]')?.addEventListener('click', () => { if (approvalHistoryNextCursor && !approvalLoading) void loadApprovalHistory(approvalHistoryNextCursor); });
-  app!.querySelectorAll<HTMLButtonElement>('[data-approval-snapshot-prev]').forEach((element) => element.addEventListener('click', () => {
-    const id = element.dataset.approvalId ?? ''
-    approvalSnapshotPages[id] = Math.max(0, (approvalSnapshotPages[id] ?? 0) - 1)
-    render()
-  }))
-  app!.querySelectorAll<HTMLButtonElement>('[data-approval-snapshot-next]').forEach((element) => element.addEventListener('click', () => {
-    const id = element.dataset.approvalId ?? ''
-    approvalSnapshotPages[id] = (approvalSnapshotPages[id] ?? 0) + 1
-    render()
-  }))
   app!.querySelector<HTMLButtonElement>('[data-approval-retry]')?.addEventListener('click', () => { void refreshApprovals(); });
   app!.querySelector<HTMLButtonElement>('[data-session-next]')?.addEventListener('click', () => { if (sessionNextCursor && !sessionLoading) void refreshSessions(sessionNextCursor); });
   app!.querySelector<HTMLButtonElement>('[data-session-retry]')?.addEventListener('click', () => { void refreshSessions(); });
