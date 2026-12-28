@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import { SessionLog, type SessionLogConfig } from '../bundles/session-log/index.js'
 import { EgressPolicy, type EgressConfig } from '../bundles/egress/index.js'
 import { LLMService, type ModelAdapterConfig } from '../bundles/model-adapter/index.js'
+import { ModelPoolService, type ModelPoolConfig } from '../bundles/model-pool/index.js'
 import type { BudgetsConfig } from '../bundles/app-core/budgets.js'
 import { ToolRegistry, type ToolRegistryConfig } from '../bundles/tool-registry/index.js'
 import { AgentLoop, type AgentLoopConfig } from '../bundles/agent-loop/index.js'
@@ -52,6 +53,8 @@ export interface ProfileCodingConfig {
   sessionLog?: SessionLogConfig
   egress?: Omit<EgressConfig, 'projectId'>
   modelAdapter?: ModelAdapterConfig
+  /** Tiered model registry. Disabled by default; no provider is selected until a later policy stage enables routing. */
+  modelPool?: ModelPoolConfig
   toolRegistry?: ToolRegistryConfig
   agentLoop?: AgentLoopConfig
   /**
@@ -91,7 +94,7 @@ export interface ProfileCodingConfig {
   eval?: EvalConfig
 }
 
-const ALLOWED_KEYS = new Set(['projectId', 'projectRoot', 'sessionLog', 'egress', 'modelAdapter', 'toolRegistry', 'agentLoop', 'policy', 'inputGuard', 'localTools', 'memory', 'skills', 'retrieval', 'orchestrator', 'router', 'eval', 'semanticMemory'])
+const ALLOWED_KEYS = new Set(['projectId', 'projectRoot', 'sessionLog', 'egress', 'modelAdapter', 'modelPool', 'toolRegistry', 'agentLoop', 'policy', 'inputGuard', 'localTools', 'memory', 'skills', 'retrieval', 'orchestrator', 'router', 'eval', 'semanticMemory'])
 const GATE_WORDS = /(polic|gate|guardrail|approval|confidence|deny)/i
 
 /** Refuse, at boot and by name, anything that tries to switch the gates off or weaken them below the floor. */
@@ -169,6 +172,7 @@ export async function bootProfileCoding(config: ProfileCodingConfig): Promise<Co
         : undefined
     )
     await ctx.plugin(LLMService, { ...config.modelAdapter, budgets, ...(sharedBudget ? { sharedBudget } : {}) })
+    await ctx.plugin(ModelPoolService, config.modelPool)
     await ctx.plugin(ToolRegistry, config.toolRegistry)
     await ctx.plugin(Sandbox)
     await ctx.plugin(Router, {
