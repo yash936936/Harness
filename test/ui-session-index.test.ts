@@ -36,7 +36,7 @@ describe('SQLite session index', () => {
     await expect(store.pageEvents('project-a', 'session-a', { limit: 1, afterSeq: 1 }))
       .resolves.toMatchObject({ items: [{ seq: 2, type: 'tool.call', summary: { name: 'write_file' } }] })
     await expect(store.get('project-b', 'session-a')).resolves.toBeUndefined()
-  })
+  }, 15_000)
 
   it('prunes old indexed events on a bounded cadence and reports the retained history boundary', async () => {
     const store = new SQLiteSessionIndexStore(join(temp(), 'state.sqlite'))

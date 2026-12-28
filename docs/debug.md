@@ -2,6 +2,22 @@
 
 ---
 
+## DBG-204 — B2 agent discovery and session continuity — 2026-12-29
+
+**Severity:** P1 task continuity / P1 bounded filesystem discovery  
+**Status:** Implementation, regression coverage and T2 acceptance verified in PR #240 CI run #2537.
+
+C7 adds opt-in in-process search_code and list_code_files to LocalTools. The coding profile enables these tools while keeping COMMAND_TOOL disabled and not loading RetrievalGrep, RetrievalRank, RetrievalTools, or Subprocess. Discovery pins/checks the project root, rejects path escapes and symlink path segments, excludes .git, .harness, node_modules and likely-secret paths, and bounds traversal to 10,000 entries/depth 32, search to 1,000 files, 256 KiB per file, 16 MiB total and 12,000 output characters. Search snippets are nonce-fenced untrusted data. An agent-level regression discovers an unknown file path, reads it, and edits the discovered file.
+
+C8 adds migration 14: the project/session uniqueness constraint now applies only to queued, running and cancel_requested tasks, so completed tasks can continue in the same session while only one active task is allowed. Task-start/terminal events are persisted into the task event index and can be reconciled from durable session logs. Recent task history is bounded to five entries; fork ancestry is followed to a maximum depth of four and respects each source atSeq cutoff. Legacy task rows without indexed events are supported using a bounded 4 MiB source-log check for fork completion. Redacted prior prompts/results are capped at 8,000 characters and independently nonce-fenced for the planner and every sub-agent.
+
+**Verification:** Focused tests cover in-process discovery, secret/internal/symlink exclusions, case-preserving paths, unknown-path agent edit, one-active-task enforcement, sequential continuation, legacy history, fork cutoff, nested fork inheritance, and planner/agent context fences. PR CI run #2537 passed all mandatory jobs: four-platform Node matrix, typecheck, UI build, lint, full tests, docs/component drift, security/dependency audit, license inventory, architecture performance baseline and ci-pass. No local host commands or subprocesses were run.
+
+**Residual limits:** T1 browser acceptance and live-provider acceptance remain deferred. The append-only event log was not manually edited; its approved remote event bridge remains unavailable under D-117.
+
+---
+
+
 ## DBG-203 — B1 core UI and API unblock fixes — 2026-12-29
 
 **Severity:** P1 correctness / P2 UI state and navigation  

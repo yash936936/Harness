@@ -134,6 +134,10 @@ export class SQLiteTaskStore {
   private readonly now: () => number
   private readonly sessionTasks = new Map<string, string>()
   private readonly maxSessionMappings = 256
+
+  private sessionKey(projectId: string, sessionId: string): string {
+    return JSON.stringify([projectId, sessionId])
+  }
   private readyPromise?: Promise<void>
 
   constructor(path: string, options: TaskStoreOptions = {}) {
@@ -141,9 +145,10 @@ export class SQLiteTaskStore {
     this.now = options.now ?? Date.now
   }
 
-  private rememberSession(sessionId: string, taskId: string): void {
-    this.sessionTasks.delete(sessionId)
-    this.sessionTasks.set(sessionId, taskId)
+  private rememberSession(projectId: string, sessionId: string, taskId: string): void {
+    const key = this.sessionKey(projectId, sessionId)
+    this.sessionTasks.delete(key)
+    this.sessionTasks.set(key, taskId)
     if (this.sessionTasks.size > this.maxSessionMappings) {
       const oldest = this.sessionTasks.keys().next().value
       if (oldest) this.sessionTasks.delete(oldest)
@@ -207,7 +212,7 @@ export class SQLiteTaskStore {
       }
       throw error
     }
-    if (['queued', 'running', 'cancel_requested'].includes(result.task.status)) this.rememberSession(result.task.sessionId, result.task.id)
+    if (['queued', 'running', 'cancel_requested'].includes(result.task.status)) this.rememberSession(projectId, result.task.sessionId, result.task.id)
     return result
   }
 
@@ -219,7 +224,7 @@ export class SQLiteTaskStore {
       const row = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND task_id = ?', [projectId, id])[0]
       return row ? toTask(row) : undefined
     })
-    if (task && ['queued', 'running', 'cancel_requested'].includes(task.status)) this.rememberSession(task.sessionId, task.id)
+    if (task && ['queued', 'running', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
     return task
   }
 
@@ -242,7 +247,9 @@ export class SQLiteTaskStore {
         ...(more && last ? { nextCursor: encodeCursor(Number(last['created_at']), String(last['task_id'])) } : {}),
       }
     })
-    for (const task of page.items) this.sessionTasks.set(task.sessionId, task.id)
+    for (const task of page.items) {
+      if (['queued', 'running', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
+    }
     return page
   }
 
@@ -252,7 +259,9 @@ export class SQLiteTaskStore {
     required('event type', event.type, 128)
     if (!Number.isSafeInteger(event.seq) || event.seq < 1 || !Number.isFinite(Date.parse(event.ts))) throw new TypeError('task store: invalid timeline event sequence or timestamp')
     if (event.actor !== undefined) required('event actor', event.actor, 256)
-    const taskId = this.sessionTasks.get(event.sessionId)
+    const key = this.sessionKey(projectId, event.sessionId)
+    const explicitTaskId = typeof summary['taskId'] === 'string' ? summary['taskId'] : undefined
+    const taskId = explicitTaskId ?? this.sessionTasks.get(key)
     if (!taskId) return false
     const summaryJson = JSON.stringify(summary)
     if (Buffer.byteLength(summaryJson, 'utf8') > 2_048) throw new TypeError('task store: timeline summary exceeds 2048 bytes')
@@ -270,8 +279,54 @@ export class SQLiteTaskStore {
         'DELETE FROM ui_task_events WHERE project_id = ? AND task_id = ? AND seq NOT IN (SELECT seq FROM ui_task_events WHERE project_id = ? AND task_id = ? ORDER BY seq DESC LIMIT 500)',
         [projectId, taskId, projectId, taskId],
       )
-      if (['task.completed', 'task.failed', 'task.cancelled'].includes(event.type)) this.sessionTasks.delete(event.sessionId)
+      if (['task.completed', 'task.failed', 'task.cancelled', 'task.interrupted'].includes(event.type) && this.sessionTasks.get(key) === taskId) this.sessionTasks.delete(key)
       return true
+    })
+  }
+
+  /** Recent completed task history for a session, ordered oldest first and bounded by task-start sequence. */
+  async recentForSession(projectId: string, sessionId: string, excludeTaskId: string, limit = 5, beforeSeq?: number): Promise<TaskRecord[]> {
+    required('projectId', projectId, 256)
+    required('sessionId', sessionId, 256)
+    required('taskId', excludeTaskId, 64)
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10) throw new RangeError('task store: history limit must be from 1 to 10')
+    if (beforeSeq !== undefined && (!Number.isSafeInteger(beforeSeq) || beforeSeq < 1)) throw new RangeError('task store: history sequence must be a positive integer')
+    await this.ready()
+    return this.database.read((db) => {
+      const found = rows(db, `
+        SELECT t.*
+        FROM ui_tasks t
+        JOIN (
+          SELECT task_id,
+            COALESCE(
+              MAX(CASE WHEN event_type = 'task.started' THEN seq END),
+              MAX(CASE WHEN event_type IN ('task.completed', 'task.failed', 'task.cancelled') THEN seq END)
+            ) AS started_seq,
+            MAX(CASE WHEN event_type IN ('task.completed', 'task.failed', 'task.cancelled') THEN seq END) AS terminal_seq
+          FROM ui_task_events
+          WHERE project_id = ? AND session_id = ? AND (? IS NULL OR seq <= ?)
+          GROUP BY task_id
+          HAVING started_seq IS NOT NULL AND (? IS NULL OR terminal_seq IS NOT NULL)
+        ) started ON started.task_id = t.task_id
+        WHERE t.project_id = ? AND t.session_id = ? AND t.task_id <> ?
+          AND t.status IN ('completed', 'failed', 'cancelled', 'interrupted')
+        ORDER BY started.started_seq DESC, t.created_at DESC, t.task_id DESC
+        LIMIT ?
+      `, [projectId, sessionId, beforeSeq ?? null, beforeSeq ?? null, beforeSeq ?? null, projectId, sessionId, excludeTaskId, limit])
+      return found.map(toTask).reverse()
+    })
+  }
+
+  /** Legacy terminal tasks whose event index predates the current session-history projection. */
+  async legacyRecentForSession(projectId: string, sessionId: string, excludeTaskId: string, limit = 10): Promise<TaskRecord[]> {
+    required('projectId', projectId, 256)
+    required('sessionId', sessionId, 256)
+    required('taskId', excludeTaskId, 64)
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10) throw new RangeError('task store: legacy history limit must be from 1 to 10')
+    await this.ready()
+    return this.database.read((db) => {
+      const found = rows(db, 'SELECT t.* FROM ui_tasks t WHERE t.project_id = ? AND t.session_id = ? AND t.task_id <> ? AND t.status IN (\'completed\', \'failed\', \'cancelled\', \'interrupted\') AND NOT EXISTS (SELECT 1 FROM ui_task_events e WHERE e.project_id = t.project_id AND e.task_id = t.task_id) ORDER BY t.created_at DESC, t.task_id DESC LIMIT ?', [projectId, sessionId, excludeTaskId, limit])
+      return found.map(toTask).reverse()
     })
   }
 

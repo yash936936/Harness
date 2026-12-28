@@ -15,6 +15,8 @@ export interface LocalToolsConfig {
   allowSecretReads?: boolean
   /** Register the host-independent sandbox command tool. Coding profile keeps this disabled until D-118 acceptance. Default true. */
   enableCommand?: boolean
+  /** Register bounded in-process search_code and list_code_files tools. Default false. */
+  enableRetrieval?: boolean
 }
 
 /** Programmer error (bad config), not a tool outcome. */

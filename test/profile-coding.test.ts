@@ -69,9 +69,7 @@ describe('boot', () => {
     expect((ctx as any).retrievalRank).toBeUndefined()
     expect((ctx as any).retrievalTools).toBeUndefined()
     const by = Object.fromEntries(ctx.tools.list().map((t) => [t.name, t.actionClass]))
-    expect(by).toEqual({ read_file: 'read-only', edit_file: 'real-fs-write', write_file: 'real-fs-write' })
-    expect(by).not.toHaveProperty('search_code')
-    expect(by).not.toHaveProperty('list_code_files')
+    expect(by).toEqual({ read_file: 'read-only', edit_file: 'real-fs-write', write_file: 'real-fs-write', search_code: 'read-only', list_code_files: 'read-only' })
     expect(by).not.toHaveProperty('run_command')
     expect(by).not.toHaveProperty('__profile_selftest') // the probe is gone
   })

@@ -1,17 +1,28 @@
-## 2026-12-29 Build-plan B1 core unblock (in progress)
+## 2026-12-29 Build-plan B2 agent can work (tested)
 
-Baseline: main commit `140c7d0a2c4dc1d0234c4b67c07c7d18cd601b57`. Working branch: `fix/buildplan-b1-core-unblock-2026-12-29`. B0 remains completed per the archived build plan; B1 is the active batch.
+Baseline: B1 PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882` after CI #2505 passed. B2 branch `feat/buildplan-b2-agent-work-2026-12-29` was synced to the merged B1 baseline with merge commit `572e57e91c670ce0ef23c0835bec449ce9bb911a`; PR #240 now compares cleanly against main (ahead 65, behind 0). PR CI run #2537 passed all mandatory jobs on head `1013159664ca4a1f7433d72ae07be1adcec37df8`; T2 acceptance regressions passed.
 
 | Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
 |---|---|---|---|---|---|
-| B1-C1 | Preserve budget token counts and credential source while removing exact secret fields. | Local API sanitizer. | P1 | in progress | Exact canonical field-name set and separator normalization added; sanitizer regression test passes in CI #2502. |
-| B1-C2 | Empty first memory page succeeds in a fresh project. | Episodic JSONL store. | P1 | in progress | Directory creation added before page lock with symlink-parent checks; fresh-project regression test passes in CI #2502. |
-| B1-C3 | Direct load, navigation and browser history share route-entry loading. | Web router. | P2 | in progress | Central route-entry function added for Projects, Workspaces and Evaluation; source-contract test passes in CI #2502. |
-| B1-C4 | Timeline follows selected task and polls while empty. | Task API. | P1 | in progress | Timeline ownership/reset and empty-page refresh added; regression source contract passes in CI #2502. |
-| B1-C5 | Task form drafts and errors survive background polling. | Task polling/render lifecycle. | P2 | in progress | Draft state is retained across renders; polling no longer clears errors; regression source contract passes in CI #2502. |
-| B1-C6 | Expired process token is refreshed once after a token-specific 403. | Local API session bootstrap. | P1 | in progress | Client retries once only for a forbidden response explicitly identifying a stale session token; unit test passes in CI #2502. |
+| B2-C7 | Expose bounded in-process project list/search tools to the coding agent, with path confinement and secret/internal-path exclusions; no subprocess. | B1 profile and tool registry. | P1 | tested | LocalTools search_code/list_code_files run in-process; no Subprocess or RetrievalGrep is loaded. Agent discovers and edits an unknown path. Secret/symlink exclusions and the 10,001-entry traversal cap pass in CI #2537. |
+| B2-C8 | Allow multiple sequential tasks per session, at most one active; carry bounded, fenced prior prompts/results into planner and agents. | Durable task store and session log. | P1 | tested | Migration 14 adds an active-only unique project/session index. Sequential continuation, legacy history, fork cutoffs, nested forks and 8,000-character nonce-fenced planner/agent context pass in CI #2537. |
 
-PR #239 is open and ready for review. PR CI run #2502 passed all mandatory jobs on head `23ac11b62f8d96bec36ee015328bc8aa49acf457`; B1 is built. T1 browser acceptance remains deferred per owner direction and is not claimed as passed. The structured event-log append is blocked because `scripts/events/log-event.mjs` cannot be run on the host under D-117 and the approved remote event bridge is not available; the append-only log was not edited manually.
+Non-goals: do not enable `COMMAND_TOOL`; do not load Subprocess, RetrievalGrep, RetrievalRank or legacy RetrievalTools in the coding profile; do not run browser or live-provider acceptance here. B1 PR #239 is merged; T1 browser acceptance remains deferred.
+
+## 2026-12-29 Build-plan B1 core unblock (merged)
+
+Baseline: B1 merged to main as `0e0f573b4752211a993aaa5b01194b0cee361882`; latest B1 CI #2505 passed. Working branch: `fix/buildplan-b1-core-unblock-2026-12-29`. B0 and B1 are complete.
+
+| Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
+|---|---|---|---|---|---|
+| B1-C1 | Preserve budget token counts and credential source while removing exact secret fields. | Local API sanitizer. | P1 | built | Exact canonical field-name set and separator normalization added; sanitizer regression test passes in CI #2505. |
+| B1-C2 | Empty first memory page succeeds in a fresh project. | Episodic JSONL store. | P1 | built | Directory creation added before page lock with symlink-parent checks; fresh-project regression test passes in CI #2505. |
+| B1-C3 | Direct load, navigation and browser history share route-entry loading. | Web router. | P2 | built | Central route-entry function added for Projects, Workspaces and Evaluation; source-contract test passes in CI #2505. |
+| B1-C4 | Timeline follows selected task and polls while empty. | Task API. | P1 | built | Timeline ownership/reset and empty-page refresh added; regression source contract passes in CI #2505. |
+| B1-C5 | Task form drafts and errors survive background polling. | Task polling/render lifecycle. | P2 | built | Draft state is retained across renders; polling no longer clears errors; regression source contract passes in CI #2505. |
+| B1-C6 | Expired process token is refreshed once after a token-specific 403. | Local API session bootstrap. | P1 | built | Client retries once only for a forbidden response explicitly identifying a stale session token; unit test passes in CI #2505. |
+
+PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882`. Latest PR-head CI run #2505 passed all mandatory jobs on head `a80d363f311e9f546affb7c40c4e3729071400d8`; B1 is merged. T1 browser acceptance remains deferred. T1 browser acceptance remains deferred per owner direction and is not claimed as passed. The structured event-log append is blocked because `scripts/events/log-event.mjs` cannot be run on the host under D-117 and the approved remote event bridge is not available; the append-only log was not edited manually.
 
 ## 2026-12-28 Audit and feature roadmap
 

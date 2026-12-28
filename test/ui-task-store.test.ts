@@ -35,7 +35,7 @@ describe('SQLite UI task store', () => {
     const created = await tasks.create(input())
     expect(created.task.status).toBe('queued')
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 13, targetVersion: 13, pending: [] })
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 14, targetVersion: 14, pending: [] })
   })
   it('creates once for an idempotency key and rejects changed payload reuse', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
@@ -45,6 +45,17 @@ describe('SQLite UI task store', () => {
     expect(first.created).toBe(true)
     expect(replay).toEqual({ task: first.task, created: false })
     await expect(store.create({ ...request, prompt: 'Different request' })).rejects.toBeInstanceOf(TaskConflictError)
+  })
+
+  it('permits multiple terminal tasks per session but enforces one active task at a time', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const first = (await store.create(input({ idempotencyKey: 'session-one' }))).task
+    await expect(store.create(input({ idempotencyKey: 'session-two' }))).rejects.toBeInstanceOf(TaskConflictError)
+    await store.requestCancel(first.projectId, first.id, first.version)
+    const next = await store.create(input({ idempotencyKey: 'session-two' }))
+    expect(next.task.sessionId).toBe(first.sessionId)
+    expect(next.created).toBe(true)
+    await expect(store.create(input({ projectId: 'project-b', idempotencyKey: 'other-project' }))).resolves.toMatchObject({ created: true })
   })
 
   it('isolates tasks by project and returns bounded keyset pages', async () => {
