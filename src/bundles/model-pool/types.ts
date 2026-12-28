@@ -1,3 +1,4 @@
+/** Model-pool contracts for tiered model routing, specialization, and bounded attempts. */
 export const MODEL_POOL_TIERS = ['small', 'medium', 'large'] as const
 export type ModelPoolTier = typeof MODEL_POOL_TIERS[number]
 
