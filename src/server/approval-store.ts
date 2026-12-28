@@ -139,6 +139,52 @@ function toRecord(row: Record<string, unknown>): ApprovalRecord {
   }
 }
 
+/** Metadata-only projection. The full immutable input is loaded only for a selected live approval. */
+function toMetadataRecord(row: Record<string, unknown>): ApprovalRecord {
+  if (typeof row['input_json'] === 'string') {
+    const full = toRecord(row)
+    return { ...full, request: { ...full.request, input: null } }
+  }
+  if (typeof row['input_sha256'] !== 'string') {
+    const legacy = toRecord(row)
+    return { ...legacy, request: { ...legacy.request, input: null } }
+  }
+  let request: Omit<ApprovalSnapshot, 'input'>
+  let decision: ApprovalDecisionRecord | undefined
+  try {
+    const requestJson = String(row['request_json'])
+    request = JSON.parse(requestJson) as Omit<ApprovalSnapshot, 'input'>
+    const inputHash = String(row['input_sha256'])
+    const inputBytes = Number(row['input_bytes'])
+    if (!/^[a-f0-9]{64}$/.test(inputHash) || !Number.isSafeInteger(inputBytes) || inputBytes < 0 || inputBytes > MAX_APPROVAL_INPUT_BYTES) {
+      throw new ApprovalStoreError('approval store: immutable content metadata is invalid')
+    }
+    const expectedRequestHash = createHash('sha256').update(JSON.stringify({
+      projectId: String(row['project_id']),
+      ownerId: String(row['owner_id']),
+      requestJson,
+      inputHash,
+      expiry: Number(row['expires_at']),
+    }), 'utf8').digest('hex')
+    if (expectedRequestHash !== String(row['request_hash'])) throw new ApprovalStoreError('approval store: approval snapshot binding mismatch')
+    if (typeof row['decision_json'] === 'string') decision = JSON.parse(row['decision_json']) as ApprovalDecisionRecord
+  } catch (error) {
+    if (error instanceof ApprovalStoreError) throw error
+    throw new ApprovalStoreError('approval store: persisted metadata is invalid JSON')
+  }
+  return {
+    request: { ...request, input: null },
+    ownerId: String(row['owner_id']),
+    status: String(row['status']) as ApprovalStatus,
+    expiresAt: new Date(Number(row['expires_at'])).toISOString(),
+    ...(decision ? { decision } : {}),
+    createdAt: new Date(Number(row['created_at'])).toISOString(),
+    updatedAt: new Date(Number(row['updated_at'])).toISOString(),
+    version: Number(row['version']),
+  }
+}
+
+
 /**
  * Durable, owner-scoped approval snapshots. Decisions use versioned CAS and
  * expiry checks in the same SQLite transaction. An approval owned by another
@@ -273,6 +319,37 @@ export class SQLiteApprovalStore {
     })
   }
 
+  async pageMetadata(projectId: string, ownerId: string, options: { limit?: number; cursor?: string; status?: ApprovalStatus } = {}): Promise<ApprovalPage> {
+    required('projectId', projectId, 256)
+    required('ownerId', ownerId, 256)
+    const limit = options.limit ?? 25
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new RangeError('approval store: page limit must be from 1 to 50')
+    if (options.status !== undefined && !['pending', 'approved', 'denied', 'expired'].includes(options.status)) throw new TypeError('approval store: invalid status')
+    const cursor = options.cursor === undefined ? undefined : decodeCursor(options.cursor)
+    await this.ready()
+    return this.database.read((db) => {
+      const filters = ['pa.project_id = ?', 'pa.owner_id = ?']
+      const values: SQLiteValue[] = [projectId, ownerId]
+      if (options.status) { filters.push('pa.status = ?'); values.push(options.status) }
+      if (cursor) {
+        filters.push('(pa.created_at < ? OR (pa.created_at = ? AND pa.approval_id < ?))')
+        values.push(cursor.createdAt, cursor.createdAt, cursor.id)
+      }
+      values.push(limit + 1)
+      const found = rows(db, \`SELECT pa.*, pac.input_sha256, pac.input_bytes
+        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        WHERE \${filters.join(' AND ')}
+        ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?\`, values)
+      const more = found.length > limit
+      const selected = found.slice(0, limit)
+      const last = selected[selected.length - 1]
+      return {
+        items: selected.map(toMetadataRecord),
+        ...(more && last ? { nextCursor: encodeCursor(Number(last['created_at']), String(last['approval_id'])) } : {}),
+      }
+    })
+  }
+
   async history(projectId: string, options: { limit?: number; cursor?: string; status?: Exclude<ApprovalStatus, 'pending'> } = {}): Promise<ApprovalPage> {
     required('projectId', projectId, 256)
     const limit = options.limit ?? 25
@@ -289,12 +366,12 @@ export class SQLiteApprovalStore {
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
-      const found = rows(db, `SELECT * FROM policy_approvals WHERE ${filters.join(' AND ')} ORDER BY created_at DESC, approval_id DESC LIMIT ?`, values)
+      const found = rows(db, `SELECT pa.*, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ${filters.map((filter) => filter.replaceAll('project_id', 'pa.project_id').replaceAll('status', 'pa.status').replaceAll('created_at', 'pa.created_at').replaceAll('approval_id', 'pa.approval_id')).join(' AND ')} ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?`, values)
       const more = found.length > limit
       const selected = found.slice(0, limit)
       const last = selected[selected.length - 1]
       return {
-        items: selected.map(toRecord),
+        items: selected.map(toMetadataRecord),
         ...(more && last ? { nextCursor: encodeCursor(Number(last['created_at']), String(last['approval_id'])) } : {}),
       }
     })
