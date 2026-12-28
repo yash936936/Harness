@@ -203,7 +203,7 @@ describe('typed task and approval API client', () => {
 
   it('loads bounded task diff pages with integrity metadata', async () => {
     const diffTaskId = task.id
-    const fetcher = vi.fn(async () => json({ data: {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL) => json({ data: {
       taskId: diffTaskId, seq: 7, offsetBytes: 0, totalBytes: 8, sha256: 'c'.repeat(64),
       chunks: ['diff'], nextOffsetBytes: 4,
     } }))
@@ -255,7 +255,7 @@ describe('typed task and approval API client', () => {
 
   it('parses chunked task diff pages and rejects incomplete cursors', async () => {
     const diff = 'x'.repeat(5_000)
-    const fetcher = vi.fn(async () => json({ data: {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL) => json({ data: {
       taskId: task.id, seq: 7, offsetBytes: 0, totalBytes: 5_000, sha256: 'a'.repeat(64),
       chunks: ['x'.repeat(3_000), 'x'.repeat(2_000)],
     } }))
