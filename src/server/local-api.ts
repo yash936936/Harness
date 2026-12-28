@@ -458,6 +458,13 @@ function boundedInteger(value: number | undefined, fallback: number, min: number
   return result
 }
 
+const SECRET_FIELD_NAMES = new Set([
+  'secret', 'clientsecret', 'client_secret', 'secretkey', 'secret_key',
+  'token', 'accesstoken', 'access_token', 'refreshtoken', 'refresh_token',
+  'password', 'authorization', 'apikey', 'api_key', 'api-key',
+  'privatekey', 'private_key', 'credential',
+])
+
 function sanitize(value: unknown, depth = 0, budget = { nodes: 0 }): unknown {
   budget.nodes++
   if (budget.nodes > 2_000 || depth > 8) return '[truncated]'
@@ -468,7 +475,7 @@ function sanitize(value: unknown, depth = 0, budget = { nodes: 0 }): unknown {
 
   const output: Record<string, unknown> = Object.create(null)
   for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
-    if (/(?:secret|token|password|credential|authorization|api.?key|private.?key)/i.test(key)) continue
+    if (SECRET_FIELD_NAMES.has(key.toLowerCase())) continue
     output[key.slice(0, 128)] = sanitize(item, depth + 1, budget)
   }
   return output
