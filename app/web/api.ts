@@ -150,7 +150,7 @@ export interface BudgetSnapshot {
   }
 }
 
-export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
+export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
 export interface TaskRecord {
   id: string
   projectId: string
@@ -367,7 +367,7 @@ function parseSessionForkResult(value: unknown): SessionForkResult {
 function parseTask(value: unknown): TaskRecord {
   if (!isRecord(value) || typeof value.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.id) ||
       typeof value.projectId !== 'string' || typeof value.sessionId !== 'string' ||
-      !['queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'].includes(String(value.status)) ||
+      !['queued', 'running', 'waiting_approval', 'cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'].includes(String(value.status)) ||
       typeof value.prompt !== 'string' || value.prompt.length > 16_000 ||
       typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)) ||
       typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)) ||
