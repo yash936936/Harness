@@ -459,10 +459,9 @@ function boundedInteger(value: number | undefined, fallback: number, min: number
 }
 
 const SECRET_FIELD_NAMES = new Set([
-  'secret', 'clientsecret', 'client_secret', 'secretkey', 'secret_key',
-  'token', 'accesstoken', 'access_token', 'refreshtoken', 'refresh_token',
-  'password', 'authorization', 'apikey', 'api_key', 'api-key',
-  'privatekey', 'private_key', 'credential',
+  'secret', 'clientsecret', 'secretkey', 'token', 'sessiontoken', 'bearertoken',
+  'authtoken', 'secrettoken', 'accesstoken', 'refreshtoken', 'password',
+  'authorization', 'apikey', 'apisecret', 'privatekey', 'credential',
 ])
 
 function sanitize(value: unknown, depth = 0, budget = { nodes: 0 }): unknown {
@@ -475,7 +474,8 @@ function sanitize(value: unknown, depth = 0, budget = { nodes: 0 }): unknown {
 
   const output: Record<string, unknown> = Object.create(null)
   for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
-    if (SECRET_FIELD_NAMES.has(key.toLowerCase())) continue
+    const normalizedKey = key.toLowerCase().replace(/[-_]/g, '')
+    if (SECRET_FIELD_NAMES.has(normalizedKey)) continue
     output[key.slice(0, 128)] = sanitize(item, depth + 1, budget)
   }
   return output
