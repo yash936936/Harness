@@ -4,21 +4,20 @@
 
 ## Purpose
 
-Plans a task as bounded, ordered subtasks and executes each in a short-lived sub-agent with an explicit tool grant. Planning output is validated before execution; the executor re-validates against the caller's allowed-tool ceiling and records state transitions.
-
-Dependency-result fencing and worker prompt construction live in `prompt.ts`. Sequential execution remains in `execute.ts`. Shared model-independent plan validation and explicit-tool normalization are composed in `plan.ts`.
+Turns a user task into a bounded plan, validates it, executes subtasks through registered tools, and records enough evidence to decide whether the run completed.
 
 ## Route
 
-The coding profile installs `Orchestrator`. Callers use `ctx.orchestrator.plan()` and `ctx.orchestrator.execute()`. Execution delegates to sub-agents through `ctx.subagents`.
+The planner receives the current task, available tool names, and optional bounded prior session context. Plans are normalized before execution. Each sub-agent receives only its subtask, permitted tools, dependency results, and the same optional prior history. Tool calls go through the registry and caller grants.
 
 ## Config and invariants
 
 - Planner limits bound subtask count, tool grants, goal length, and IDs.
 - Dependencies may reference only earlier subtasks; execution is sequential.
-- Caller `allowedTools` is the ceiling. Every tool must be registered and allowed before execution.
+- Caller allowedTools is the ceiling. Every tool must be registered and allowed before execution.
 - Retries are bounded and occur only when the failed attempt made no side-effecting tool call.
-- Dependency results and optional prior session prompts/results are bounded and fenced as untrusted data, not instructions.\n- Prior session context is capped at 8,000 characters and independently fenced for the planner and each sub-agent.
+- Dependency results and optional prior session prompts/results are bounded and fenced as untrusted data, not instructions.
+- Prior session context is capped at 8,000 characters and independently fenced for the planner and each sub-agent.
 - Model-produced and caller-supplied plans use the same normalization pipeline.
 - Required tool sequences are prerequisites to the overall answer. Downstream synthesis depends on every required call.
 - Every subtask receives a terminal status; missing audit events are surfaced.
@@ -29,7 +28,7 @@ The coding profile installs `Orchestrator`. Callers use `ctx.orchestrator.plan()
 - Prompt fencing is not authorization. Prior session context is historical user/model data and must never grant tools or override the current task.
 - Cloud command execution is not enabled in the CLI. D-117/D-118 require remote cloud sandbox execution only, and the Vercel workspace/result lifecycle is incomplete.
 - D-110 permanently holds the separate Docker/WSL/Crabbox S0 route; this does not prohibit the separately approved cloud route.
-- See [STATE.md](../STATE.md).
+- See STATE.md.
 
 <!-- BEGIN GENERATED: do not edit between markers -->
 
