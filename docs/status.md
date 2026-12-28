@@ -1,17 +1,17 @@
-## 2026-12-29 Build-plan B2 agent can work (in progress)
+## 2026-12-29 Build-plan B2 agent can work (tested)
 
-Baseline: B1 PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882` after CI #2505 passed. B2 branch `feat/buildplan-b2-agent-work-2026-12-29` was synced to the merged B1 baseline with merge commit `572e57e91c670ce0ef23c0835bec449ce9bb911a`; PR #240 now compares cleanly against main (ahead 59, behind 0). CI for the synced B2 head is pending.
+Baseline: B1 PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882` after CI #2505 passed. B2 branch `feat/buildplan-b2-agent-work-2026-12-29` was synced to the merged B1 baseline with merge commit `572e57e91c670ce0ef23c0835bec449ce9bb911a`; PR #240 now compares cleanly against main (ahead 65, behind 0). PR CI run #2537 passed all mandatory jobs on head `1013159664ca4a1f7433d72ae07be1adcec37df8`; T2 acceptance regressions passed.
 
 | Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
 |---|---|---|---|---|---|
-| B2-C7 | Expose bounded in-process project list/search tools to the coding agent, with path confinement and secret/internal-path exclusions; no subprocess. | B1 profile and tool registry. | P1 | in progress | LocalTools now exposes bounded in-process search_code/list_code_files; profile-coding enables them without loading RetrievalGrep or Subprocess. Agent-level unknown-path edit and path-security regressions added; full PR CI on the synced head is pending. |
-| B2-C8 | Allow multiple sequential tasks per session, at most one active; carry bounded, fenced prior prompts/results into planner and agents. | Durable task store and session log. | P1 | pending | Migration 14 adds an active-only unique project/session index. Task history is indexed, fork cutoffs and nested forks are bounded, and redacted prior prompts/results are fenced for planner/agents; regression tests added; full PR CI on the synced head is pending. |
+| B2-C7 | Expose bounded in-process project list/search tools to the coding agent, with path confinement and secret/internal-path exclusions; no subprocess. | B1 profile and tool registry. | P1 | tested | LocalTools search_code/list_code_files run in-process; no Subprocess or RetrievalGrep is loaded. Agent discovers and edits an unknown path. Secret/symlink exclusions and the 10,001-entry traversal cap pass in CI #2537. |
+| B2-C8 | Allow multiple sequential tasks per session, at most one active; carry bounded, fenced prior prompts/results into planner and agents. | Durable task store and session log. | P1 | tested | Migration 14 adds an active-only unique project/session index. Sequential continuation, legacy history, fork cutoffs, nested forks and 8,000-character nonce-fenced planner/agent context pass in CI #2537. |
 
 Non-goals: do not enable `COMMAND_TOOL`; do not load Subprocess, RetrievalGrep, RetrievalRank or legacy RetrievalTools in the coding profile; do not run browser or live-provider acceptance here. B1 PR #239 is merged; T1 browser acceptance remains deferred.
 
 ## 2026-12-29 Build-plan B1 core unblock (merged)
 
-Baseline: main commit `140c7d0a2c4dc1d0234c4b67c07c7d18cd601b57`. Working branch: `fix/buildplan-b1-core-unblock-2026-12-29`. B0 remains completed per the archived build plan; B1 is the active batch.
+Baseline: B1 merged to main as `0e0f573b4752211a993aaa5b01194b0cee361882`; latest B1 CI #2505 passed. Working branch: `fix/buildplan-b1-core-unblock-2026-12-29`. B0 and B1 are complete.
 
 | Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
 |---|---|---|---|---|---|
