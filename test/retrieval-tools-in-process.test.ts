@@ -106,10 +106,11 @@ describe('in-process project retrieval', () => {
     await ctx.plugin(LLMService, {})
     await ctx.plugin(Sandbox)
     await ctx.plugin(LocalTools, { root, enableCommand: false, enableRetrieval: true })
-    const call = (name: string, input: Record<string, unknown>) => ({
-      toolCalls: [{ id: 'call-1', name, input }],
-      content: [{ type: 'tool_use' as const, id: 'call-1', name, input }],
-    })
+    let callIndex = 0
+    const call = (name: string, input: Record<string, unknown>) => {
+      const id = 'call-' + (++callIndex)
+      return { toolCalls: [{ id, name, input }], content: [{ type: 'tool_use' as const, id, name, input }] }
+    }
     const scripted = (request: ProviderRequest) => {
       const results = request.messages.flatMap((message) =>
         Array.isArray(message.content) ? message.content.filter((block) => block.type === 'tool_result').map((block) => block.content) : [],
