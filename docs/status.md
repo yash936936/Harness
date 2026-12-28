@@ -11,7 +11,7 @@ Baseline: main commit `140c7d0a2c4dc1d0234c4b67c07c7d18cd601b57`. Working branch
 | B1-C5 | Task form drafts and errors survive background polling. | Task polling/render lifecycle. | P2 | in progress | Draft state is retained across renders; polling no longer clears errors; regression source contract added; CI pending. |
 | B1-C6 | Expired process token is refreshed once after a token-specific 403. | Local API session bootstrap. | P1 | in progress | Client retries once only for a forbidden response explicitly identifying a stale session token; unit test added; CI pending. |
 
-No PR or CI result is claimed yet. Browser acceptance remains separate and pending. The structured event-log append is blocked because `scripts/events/log-event.mjs` cannot be run on the host under D-117 and the approved remote event bridge is not available; the append-only log was not edited manually.
+PR #239 is open and ready for review. Initial PR CI run #2500 is in progress; no job result is yet sufficient to mark B1 built. Browser acceptance remains separate and pending. The structured event-log append is blocked because `scripts/events/log-event.mjs` cannot be run on the host under D-117 and the approved remote event bridge is not available; the append-only log was not edited manually.
 
 ## 2026-12-28 Audit and feature roadmap
 
