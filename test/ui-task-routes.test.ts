@@ -148,7 +148,7 @@ describe('task API routes', () => {
       sessionId: 'session-diff', seq: 1, ts: new Date().toISOString(), type: 'file.change',
     }, {
       path: 'src/change.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64),
-      beforeBytes: 10, afterBytes: 11,
+      beforeBytes: 10, afterBytes: 11, diffBytes: Buffer.byteLength(diff, 'utf8'),
     }, diff)
     const { ctx } = fakeContext()
     const route = createTaskReadRoutes(ctx, store, 'project-a', sessions)['/api/v1/tasks/diff']!
