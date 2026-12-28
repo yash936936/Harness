@@ -56,7 +56,7 @@ describe('SQLite policy approval store', () => {
     expect(page.items).toHaveLength(1)
     expect(page.nextCursor).toBeTruthy()
     expect(page.items[0]!.request.id).toBe('approval-2')
-    expect(page.items[0]!.request.input).toBeNull()
+    expect(page.items[0]!.request.input).toEqual({ path: 'src/example.ts', content: 'example' })
     const metadataPage = await store.pageMetadata('project-a', 'owner-a', { limit: 1 })
     expect(metadataPage.items[0]!.request.id).toBe(page.items[0]!.request.id)
     expect(metadataPage.items[0]!.request.input).toBeNull()
