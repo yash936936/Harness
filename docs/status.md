@@ -505,3 +505,12 @@ Task intake now closes before API teardown; in-flight task creation requests are
 - UI-BROWSER-ACCEPTANCE: deferred by explicit owner instruction until implementation and CI finish.
 - UI-VERCEL-ACCEPTANCE: deferred until the final stage and owner egress authorization. The observed Vercel status is build-rate-limit failure, not acceptance.
 - Structured docs/logs/events.jsonl updates were not run because the required scripts/events/log-event.mjs cannot be executed in the available authorized environment; no host command runner was used. This documentation limitation remains open for the next authorized remote execution workflow.
+
+
+## 2026-12-29 Build-plan B3 review changes (in progress)
+
+PR #242 implements C9-C11: separated and hash-bound large approval content; durable waiting_approval task lifecycle, paged approval review, pending-count badge and configurable timeout; and bounded per-task file-change diffs. Review corrections cover session-page DTO validation, approval-count validation, waiting-task session mapping, and secret-like path diff suppression.
+
+A further approval-transparency review found that the UI's 2,000-character preview and API string clipping could permit approval without showing the full large snapshot. Added a process-owned bounded content route, UTF-8-safe chunk paging, redaction before chunking, client SHA-256 verification, and an approval guard that requires the full snapshot to be loaded. The 90 KB integration regression spans multiple content pages.
+
+Latest PR-head CI verification is pending. Earlier runs #2594 and #2601 were cancelled and are not evidence. Vercel currently reports a build-rate-limit check failure. T1 browser acceptance remains deferred. No host commands or local tests were run; COMMAND_TOOL remains disabled.
