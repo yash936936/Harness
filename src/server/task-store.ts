@@ -249,7 +249,7 @@ export class SQLiteTaskStore {
       }
     })
     for (const task of page.items) {
-      if (['queued', 'running', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
+      if (['queued', 'running', 'waiting_approval', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
     }
     return page
   }
