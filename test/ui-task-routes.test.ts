@@ -82,7 +82,7 @@ describe('task API routes', () => {
       },
     })
     expect(change).toMatchObject({ path: 'src/a.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64), diffTruncated: false })
-    expect(change.diff).toContain('-old')
+    expect(change.diffPreview).toContain('-old')
     expect(JSON.stringify(change)).not.toContain('private content')
   })
 
