@@ -36,12 +36,17 @@ profile-coding installs LocalTools with the project root, enables bounded in-pro
 
 | File | Exports | Responsibility (first header-comment line) |
 |---|---|---|
+| `src/bundles/tools-local/bounded-read.ts` | `ReadHandle`, `FileTooLarge` | The part of a file handle the bounded reader needs (lets tests supply a handle that misbehaves). |
+| `src/bundles/tools-local/command.ts` | `CommandToolOptions`, `createCommandTool` | Sandbox-backed run_command tool factory. |
+| `src/bundles/tools-local/git-harden.ts` | `GIT_READ_SUBCOMMANDS`, `HardenedGit`, `repoFilterDrivers`, `hardenGit` | SEC-04: a git command being *read-only* does not make it *harmless*. Git reads the repository's own |
 | `src/bundles/tools-local/index.ts` | `READ_TOOL`, `EDIT_TOOL`, `WRITE_TOOL`, `LocalTools`, `name`, `apply`, `commandRisk`, `COMMAND_TOOL`, `hardenGit`, `repoFilterDrivers`, `GIT_READ_SUBCOMMANDS`, `confine`, `isInside`, `PathRefused` | **(no header comment)** |
+| `src/bundles/tools-local/paths.ts` | `isInside`, `PathRefused`, `confine`, `relNorm`, `isHarnessInternal`, `isGitInternal`, `DirIdentity`, `dirIdentity`, `assertSameDir`, `isSecretPath` | **(no header comment)** |
+| `src/bundles/tools-local/risk.ts` | `COMMAND_TOOL`, `commandRisk` | **(no header comment)** |
 | `src/bundles/tools-local/types.ts` | `LocalToolsConfig`, `LocalToolsConfigError` | **(no header comment)** |
 
-**Imports other areas:** `policy-gates`, `tool-registry`
+**Imports other areas:** `architecture`, `policy-gates`, `sandbox`, `tool-registry`
 
-**Tests:** `test/tools-local-retrieval.test.ts`, `test/tools-local.test.ts`
+**Tests:** `test/tools-local-fallback-race.test.ts`, `test/tools-local-races.test.ts`, `test/tools-local-retrieval.test.ts`, `test/tools-local.test.ts`
 
 <!-- END GENERATED -->
 
