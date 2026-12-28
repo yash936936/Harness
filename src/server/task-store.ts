@@ -47,6 +47,16 @@ export interface TaskTimelinePage {
   readonly nextAfterSeq?: number
 }
 
+export interface TaskDiffPage {
+  readonly taskId: string
+  readonly seq: number
+  readonly offsetBytes: number
+  readonly totalBytes: number
+  readonly sha256: string
+  readonly content: string
+  readonly nextOffsetBytes?: number
+}
+
 export interface TaskStoreOptions extends SQLiteDatabaseOptions {
   readonly now?: () => number
 }
@@ -254,7 +264,7 @@ export class SQLiteTaskStore {
     return page
   }
 
-  async appendTimelineEvent(projectId: string, event: { sessionId: string; seq: number; ts: string; type: string; actor?: string }, summary: Readonly<Record<string, string | number | boolean | null>>): Promise<boolean> {
+  async appendTimelineEvent(projectId: string, event: { sessionId: string; seq: number; ts: string; type: string; actor?: string }, summary: Readonly<Record<string, string | number | boolean | null>>, diffContent?: string): Promise<boolean> {
     required('projectId', projectId, 256)
     required('sessionId', event.sessionId, 256)
     required('event type', event.type, 128)
@@ -276,6 +286,27 @@ export class SQLiteTaskStore {
         'INSERT INTO ui_task_events (project_id, task_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [projectId, taskId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
       )
+      if (event.type === 'file.change' && diffContent !== undefined) {
+        const diffBytes = Buffer.from(diffContent, 'utf8')
+        if (diffBytes.byteLength > 1_048_576) throw new RangeError('task store: write diff exceeds 1 MiB')
+        const requiredSummaryString = (key: string): string => {
+          const value = summary[key]
+          if (typeof value !== 'string' || !value) throw new TypeError(`task store: file change is missing ${key}`)
+          return value
+        }
+        const requiredSummaryNumber = (key: string): number => {
+          const value = summary[key]
+          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new TypeError(`task store: file change has invalid ${key}`)
+          return value
+        }
+        const operation = requiredSummaryString('operation')
+        if (operation !== 'create' && operation !== 'edit') throw new TypeError('task store: file change operation is invalid')
+        const diffSha256 = createHash('sha256').update(diffBytes).digest('hex')
+        db.run(
+          'INSERT INTO ui_task_diffs (project_id, task_id, seq, path, operation, before_sha256, after_sha256, before_bytes, after_bytes, diff_text, diff_bytes, diff_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [projectId, taskId, event.seq, requiredSummaryString('path'), operation, requiredSummaryString('beforeSha256'), requiredSummaryString('afterSha256'), requiredSummaryNumber('beforeBytes'), requiredSummaryNumber('afterBytes'), diffContent, diffBytes.byteLength, diffSha256, Date.parse(event.ts)],
+        )
+      }
       if (event.type === 'approval.pending' && task['status'] === 'running') {
         db.run("UPDATE ui_tasks SET status = 'waiting_approval', updated_at = ?, version = version + 1 WHERE project_id = ? AND task_id = ? AND status = 'running'", [Date.parse(event.ts), projectId, taskId])
       } else if (event.type === 'approval.resolved' && summary['outcome'] === 'approved' && task['status'] === 'waiting_approval') {
@@ -358,6 +389,35 @@ export class SQLiteTaskStore {
           summary: JSON.parse(String(row['summary_json'])) as Record<string, string | number | boolean | null>,
         })),
         ...(more && selected.length ? { nextAfterSeq: Number(selected[selected.length - 1]!['seq']) } : {}),
+      }
+    })
+  }
+
+  async readDiffPage(projectId: string, taskId: string, seq: number, offsetBytes = 0, limitBytes = 64 * 1024): Promise<TaskDiffPage | undefined> {
+    required('projectId', projectId, 256)
+    required('taskId', taskId, 64)
+    if (!Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 || offsetBytes > 1_048_576 ||
+        !Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > 64 * 1024) {
+      throw new RangeError('task store: diff page sequence, offset or size is invalid')
+    }
+    await this.ready()
+    return this.database.read((db) => {
+      const row = rows(db, 'SELECT diff_text, diff_bytes, diff_sha256 FROM ui_task_diffs WHERE project_id = ? AND task_id = ? AND seq = ?', [projectId, taskId, seq])[0]
+      if (!row) return undefined
+      const bytes = Buffer.from(String(row['diff_text']), 'utf8')
+      const expectedBytes = Number(row['diff_bytes'])
+      const expectedHash = String(row['diff_sha256'])
+      const actualHash = createHash('sha256').update(bytes).digest('hex')
+      if (bytes.byteLength !== expectedBytes || actualHash !== expectedHash) throw new TaskStoreError('task store: persisted diff integrity check failed')
+      if (offsetBytes > bytes.byteLength || (offsetBytes < bytes.byteLength && offsetBytes > 0 && (bytes[offsetBytes]! & 0xc0) === 0x80)) {
+        throw new RangeError('task store: diff offset is not a UTF-8 boundary')
+      }
+      let end = Math.min(bytes.byteLength, offsetBytes + limitBytes)
+      while (end > offsetBytes && end < bytes.byteLength && (bytes[end]! & 0xc0) === 0x80) end--
+      return {
+        taskId, seq, offsetBytes, totalBytes: bytes.byteLength, sha256: expectedHash,
+        content: bytes.subarray(offsetBytes, end).toString('utf8'),
+        ...(end < bytes.byteLength ? { nextOffsetBytes: end } : {}),
       }
     })
   }
