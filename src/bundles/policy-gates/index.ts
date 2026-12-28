@@ -253,7 +253,7 @@ export class PolicyGates extends Service {
 
   async approvalHistory(options: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' } = {}) {
     if (!this.config.approvalStore) return { items: [] as const, nextCursor: undefined }
-    return this.config.approvalStore.history(this.config.approvalProjectId!, options)
+    return this.config.approvalStore.history(this.config.approvalProjectId!, this.config.approvalOwnerId!, options)
   }
 
   async resolvePersisted(id: string, expectedVersion: number, decision: ApprovalDecision): Promise<void> {
