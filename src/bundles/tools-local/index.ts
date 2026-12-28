@@ -41,7 +41,7 @@ export const READ_TOOL = 'read_file'
 export const EDIT_TOOL = 'edit_file'
 export const WRITE_TOOL = 'write_file'
 
-const MAX_CHANGE_DIFF_CHARS = 900
+const MAX_CHANGE_DIFF_CHARS = 350
 
 function boundedTextDiff(path: string, before: string, after: string): { diff: string; truncated: boolean } {
   const oldLines = before.split(/\r?\n/)
@@ -203,7 +203,7 @@ export class LocalTools extends Service {
   private async recordFileChange(tctx: ToolContext, path: string, operation: 'create' | 'edit', before: string, after: string): Promise<void> {
     const diff = boundedTextDiff(path, before, after)
     await this.ctx.log.append(tctx.sessionId, 'file.change', {
-      path: path.replace(/[\r\n\t\u0000-\u001f\u007f]/g, '?').slice(0, 512),
+      path: path.replace(/[\r\n\t\u0000-\u001f\u007f]/g, '?').slice(0, 256),
       operation,
       beforeSha256: createHash('sha256').update(before, 'utf8').digest('hex'),
       afterSha256: createHash('sha256').update(after, 'utf8').digest('hex'),
