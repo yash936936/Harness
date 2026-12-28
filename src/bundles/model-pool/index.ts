@@ -5,12 +5,14 @@ import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPool
 import { ModelPoolStateMachine } from './state.js'
 import { ModelPoolRouter } from './router.js'
 import { ModelPoolAttemptRunner, type ModelPoolAttemptRunResult } from './attempt-runner.js'
+import { ModelPoolAccounting, type ModelPoolExecuteOptions, type ModelPoolUsage } from './accounting.js'
 
 export class ModelPoolService extends Service {
   readonly config: ModelPoolConfig
   readonly state: ModelPoolStateMachine
   readonly router: ModelPoolRouter
   readonly attemptRunner: ModelPoolAttemptRunner
+  readonly accounting: ModelPoolAccounting
 
   constructor(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG) {
     super(ctx, 'modelPool')
@@ -19,6 +21,12 @@ export class ModelPoolService extends Service {
     for (const entry of this.config.entries) this.state.register(entry.id, this.config.enabled && entry.enabled)
     this.router = new ModelPoolRouter(this.config, this.state)
     this.attemptRunner = new ModelPoolAttemptRunner(this.config, this.router, this.state)
+    this.accounting = new ModelPoolAccounting({
+      onAttempt: async (attempt) => {
+        if (!ctx.log?.append) throw new Error('modelPool: session log is required for provider attempt audit')
+        await ctx.log.append(attempt.sessionId, 'model.pool.attempt', attempt, 'model-pool')
+      },
+    })
   }
 
   get enabled(): boolean {
@@ -33,9 +41,15 @@ export class ModelPoolService extends Service {
     input: ModelRoutingInput,
     environment: ModelPoolRoutingEnvironment,
     attempt: (entry: ModelPoolEntryConfig, decision: ModelRouteDecision, signal?: AbortSignal) => Promise<T>,
-    options?: { signal?: AbortSignal },
+    options: ModelPoolExecuteOptions & { usageOf?: (result: T) => ModelPoolUsage },
   ): Promise<ModelPoolAttemptRunResult<T>> {
-    return this.attemptRunner.execute(input, environment, attempt, options)
+    return this.attemptRunner.execute(input, environment, (entry, decision, signal) =>
+      this.accounting.run(entry, input.role, options, () => attempt(entry, decision, signal), signal, options.usageOf),
+    { signal: options.signal })
+  }
+
+  finishTask(taskId: string): void {
+    this.accounting.clearTask(taskId)
   }
 
   route(input: ModelRoutingInput, environment: ModelPoolRoutingEnvironment) {
@@ -99,4 +113,5 @@ export * from './types.js'
 export * from './state.js'
 export * from './router.js'
 export * from './attempt-runner.js'
+export * from './accounting.js'
 export { DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig } from './config.js'
