@@ -46,6 +46,7 @@ describe('model pool configuration', () => {
       hostAllowlist: ['api.openai.com'], bindingConsent: false,
     })
     expect(config.entries[0]?.baseUrl).toBe('https://api.openai.com/v1')
+    expect(config.entries[0]?.dataClasses).toEqual(['public'])
   })
 
   it('rejects unknown root, nested and entry fields', () => {
@@ -103,6 +104,11 @@ describe('model pool configuration', () => {
     expect(() => validateModelPoolConfig({ entries: [entry({ maxTokensPerTask: 20_000, maxTokensPerDay: 10_000 })] })).toThrow(/maxTokensPerTask cannot exceed maxTokensPerDay/)
     expect(() => validateModelPoolConfig({ entries: [entry({ maxCostUsdPerTask: 20, maxCostUsdPerDay: 10 })] })).toThrow(/maxCostUsdPerTask cannot exceed maxCostUsdPerDay/)
     expect(() => validateModelPoolConfig({ entries: [entry({ maxContextTokens: 2_000, maxOutputTokens: 4_000 })] })).toThrow(/maxOutputTokens cannot exceed maxContextTokens/)
+  })
+
+  it('defaults remote data access to public and permits zero pending queue slots', () => {
+    expect(validateModelPoolConfig({ entries: [entry({ maxPending: 0 })] }).entries[0]?.maxPending).toBe(0)
+    expect(() => validateModelPoolConfig({ entries: [entry({ dataClasses: ['restricted'] })] })).toThrow(/dataClasses/)
   })
 
   it('rejects out-of-range rate and wait limits', () => {
