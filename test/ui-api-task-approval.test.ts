@@ -175,7 +175,7 @@ describe('typed task and approval API client', () => {
     await expect(missingCount.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
-  it('accepts multiple approval inbox items within the page limit', async () => {
+  it('rejects approval inbox pages that could exceed the local response budget', async () => {
     const approval = {
       id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc',
       sessionId: 'session-a', tool: 'write_file', actionClass: 'real-fs-write',
@@ -184,7 +184,7 @@ describe('typed task and approval API client', () => {
     }
     const second = { ...approval, id: 'ap-3e4b9f03-a2c4-4d5e-8f90-123456789abc' }
     const api = createTestApiClient(async () => json({ data: { items: [approval, second], pendingCount: 2 } }))
-    await expect(api.getApprovals()).resolves.toMatchObject({ items: [{ id: approval.id }, { id: second.id }], pendingCount: 2 })
+    await expect(api.getApprovals()).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
   it('parses bounded approval snapshot content pages and rejects invalid cursors', async () => {
@@ -199,6 +199,22 @@ describe('typed task and approval API client', () => {
       id, offsetBytes: 0, totalBytes: 5, sha256: 'a'.repeat(64), chunks: ['hello'], nextOffsetBytes: 4,
     } }))
     await expect(malformed.getApprovalContent(id)).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
+  it('loads bounded task diff pages with integrity metadata', async () => {
+    const diffTaskId = task.id
+    const fetcher = vi.fn(async () => json({ data: {
+      taskId: diffTaskId, seq: 7, offsetBytes: 0, totalBytes: 8, sha256: 'c'.repeat(64),
+      chunks: ['diff'], nextOffsetBytes: 4,
+    } }))
+    const api = createTestApiClient(fetcher)
+    await expect(api.getTaskDiff(diffTaskId, 7)).resolves.toMatchObject({ taskId: diffTaskId, seq: 7, content: 'diff', nextOffsetBytes: 4 })
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain('/api/v1/tasks/diff?')
+    const malformed = createTestApiClient(async () => json({ data: {
+      taskId: diffTaskId, seq: 7, offsetBytes: 0, totalBytes: 8, sha256: 'c'.repeat(64),
+      chunks: ['diff'], nextOffsetBytes: 3,
+    } }))
+    await expect(malformed.getTaskDiff(diffTaskId, 7)).rejects.toMatchObject({ kind: 'invalid-response' })
   })
 
   it('parses terminal approval decision history with actor and timestamp', async () => {
