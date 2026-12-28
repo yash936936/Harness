@@ -186,6 +186,7 @@ export interface ApprovalItem {
   version: number
 }
 export interface ApprovalPage { items: ApprovalItem[]; pendingCount: number; nextCursor?: string }
+export interface ApprovalContentPage { id: string; offsetBytes: number; totalBytes: number; sha256: string; chunks: string[]; nextOffsetBytes?: number }
 export interface ApprovalHistoryItem {
   id: string; sessionId: string; tool: string; actionClass: string; reason: string; requestedAt: string;
   status: 'approved' | 'denied' | 'expired'; expiresAt: string; version: number;
@@ -222,6 +223,7 @@ export interface ApiClient {
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
+  getApprovalContent(id: string, offsetBytes?: number): Promise<ApprovalContentPage>
   getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
   resolveApproval(body: { id: string; expectedVersion: number; approve: boolean; note?: string }): Promise<void>
   getProviderSetup(): Promise<ProviderSetupStatus>
@@ -434,6 +436,34 @@ function parseApprovalPage(value: unknown): ApprovalPage {
     return item as unknown as ApprovalItem
   })
   return { items, pendingCount: value.data.pendingCount as number, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseApprovalContentPage(value: unknown, expectedId: string, expectedOffset: number): ApprovalContentPage {
+  if (!isRecord(value) || !isRecord(value.data) || value.data.id !== expectedId ||
+      value.data.offsetBytes !== expectedOffset || typeof value.data.totalBytes !== 'number' ||
+      !Number.isSafeInteger(value.data.totalBytes) || value.data.totalBytes < 0 || value.data.totalBytes > 2 * 1024 * 1024 ||
+      typeof value.data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.data.sha256) ||
+      !Array.isArray(value.data.chunks) || value.data.chunks.length > 32 ||
+      value.data.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > 3_000)) {
+    throw new ApiClientError('invalid-response', 'The approval content endpoint returned an invalid page.')
+  }
+  const chunks = value.data.chunks as string[]
+  const pageBytes = new TextEncoder().encode(chunks.join('')).byteLength
+  if (pageBytes > 64 * 1024) throw new ApiClientError('invalid-response', 'The approval content page exceeds its byte limit.')
+  const nextOffsetBytes = value.data.nextOffsetBytes
+  if (nextOffsetBytes !== undefined) {
+    if (typeof nextOffsetBytes !== 'number' || !Number.isSafeInteger(nextOffsetBytes) ||
+        nextOffsetBytes !== expectedOffset + pageBytes || nextOffsetBytes >= value.data.totalBytes) {
+      throw new ApiClientError('invalid-response', 'The approval content cursor is invalid.')
+    }
+  } else if (expectedOffset + pageBytes !== value.data.totalBytes) {
+    throw new ApiClientError('invalid-response', 'The approval content page ended before the snapshot was complete.')
+  }
+  return {
+    id: expectedId, offsetBytes: expectedOffset, totalBytes: value.data.totalBytes,
+    sha256: value.data.sha256, chunks,
+    ...(typeof nextOffsetBytes === 'number' ? { nextOffsetBytes } : {}),
+  }
 }
 
 function parseApprovalHistoryPage(value: unknown): ApprovalHistoryPage {
@@ -829,6 +859,13 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const encoded = params.toString()
       const suffix = encoded ? `?${encoded}` : ''
       return parseApprovalPage(await request(`/api/v1/approvals${suffix}`))
+    },
+    async getApprovalContent(id: string, offsetBytes = 0) {
+      if (!/^ap-[0-9a-f-]{36}$/i.test(id) || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0) {
+        throw new TypeError('approval content request is invalid')
+      }
+      const params = new URLSearchParams({ id, offsetBytes: String(offsetBytes), limitBytes: String(64 * 1024) })
+      return parseApprovalContentPage(await request(`/api/v1/approvals/content?${params.toString()}`), id, offsetBytes)
     },
     async getApprovalHistory(options = {}) {
       const params = new URLSearchParams()
