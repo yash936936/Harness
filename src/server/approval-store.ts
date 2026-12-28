@@ -218,7 +218,7 @@ export class SQLiteApprovalStore {
         [request.id, projectId, ownerId, inputJson, inputHash, inputBytes],
       )
       const inserted = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
-        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
         WHERE pa.approval_id = ?`, [request.id])[0]
       if (!inserted) throw new ApprovalStoreError('approval store: inserted snapshot could not be read')
       return toRecord(inserted)
@@ -232,7 +232,7 @@ export class SQLiteApprovalStore {
     await this.ready()
     return this.database.read((db) => {
       const row = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
-        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
         WHERE pa.project_id = ? AND pa.owner_id = ? AND pa.approval_id = ?`, [projectId, ownerId, id])[0]
       return row ? toRecord(row) : undefined
     })
@@ -256,7 +256,7 @@ export class SQLiteApprovalStore {
       }
       values.push(limit + 1)
       const found = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
-        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
         WHERE ${filters.map((filter) => filter.replaceAll('project_id', 'pa.project_id').replaceAll('owner_id', 'pa.owner_id').replaceAll('status', 'pa.status').replaceAll('created_at', 'pa.created_at').replaceAll('approval_id', 'pa.approval_id')).join(' AND ')}
         ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?`, values)
       const more = found.length > limit
@@ -342,7 +342,7 @@ export class SQLiteApprovalStore {
     return this.database.transaction((db) => {
       const now = this.currentTime()
       const expired = rows(db, `SELECT pa.*, pac.input_json, pac.input_sha256, pac.input_bytes
-        FROM policy_approvals pa JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
+        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
         WHERE pa.project_id = ? AND pa.status = 'pending' AND pa.expires_at <= ?`, [projectId, now])
       if (!expired.length) return []
       db.run("UPDATE policy_approvals SET status = 'expired', updated_at = ?, version = version + 1 WHERE project_id = ? AND status = 'pending' AND expires_at <= ?", [now, projectId, now])
