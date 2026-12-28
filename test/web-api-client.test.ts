@@ -93,7 +93,7 @@ describe('web API client', () => {
     expect(fetcher).toHaveBeenCalledTimes(4)
   })
 
-  it('validates provider, tool catalog, and model-egress DTOs', async () => {  it('validates provider, tool catalog, and model-egress DTOs', async () => {
+  it('validates provider, tool catalog, and model-egress DTOs', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const path = String(input)
       if (path.endsWith('/providers')) return json({ data: { providers: ['ollama'] } })
