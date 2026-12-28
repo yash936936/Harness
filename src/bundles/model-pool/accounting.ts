@@ -228,15 +228,27 @@ export class ModelPoolAccounting {
     let usage: ModelPoolUsage
     try {
       usage = usageOf ? usageOf(result) : { inputTokens: context.estimatedInputTokens, outputTokens: context.estimatedOutputTokens }
-      reservation.settle(usage)
     } catch (error) {
+      reservation.fail()
       await this.audit({
         requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
-        entryId: entry.id, tier: entry.tier, role, outcome: 'failure', reason: 'budget',
-        inputTokens: context.estimatedInputTokens, outputTokens: context.estimatedOutputTokens,
+        entryId: entry.id, tier: entry.tier, role, outcome: 'failure', reason: 'unknown',
+        inputTokens: context.estimatedInputTokens,
         latencyMs: Math.max(0, this.now() - startedAt), createdAt: new Date(this.now()).toISOString(),
       })
-      throw new ModelPoolProviderAttemptError({ kind: 'budget' }, error instanceof Error ? error.message : 'modelPool usage settlement failed', { cause: error })
+      throw new ModelPoolProviderAttemptError({ kind: 'unknown' }, error instanceof Error ? error.message : 'modelPool usage extraction failed', { cause: error })
+    }
+    try {
+      reservation.settle(usage)
+    } catch (error) {
+      const kind = error instanceof ModelPoolBudgetError ? 'budget' : 'unknown'
+      await this.audit({
+        requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
+        entryId: entry.id, tier: entry.tier, role, outcome: 'failure', reason: kind,
+        inputTokens: usage.inputTokens, outputTokens: usage.outputTokens,
+        latencyMs: Math.max(0, this.now() - startedAt), createdAt: new Date(this.now()).toISOString(),
+      })
+      throw new ModelPoolProviderAttemptError({ kind }, error instanceof Error ? error.message : 'modelPool usage settlement failed', { cause: error })
     }
 
     const latencyMs = Math.max(0, this.now() - startedAt)
