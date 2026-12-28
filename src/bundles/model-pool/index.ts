@@ -23,6 +23,8 @@ export class ModelPoolService extends Service {
     enabled: boolean
     policyVersion: number
     defaultTier: ModelPoolConfig['defaultTier']
+    minimumTier: ModelPoolConfig['minimumTier']
+    maximumTier: ModelPoolConfig['maximumTier']
     configuredEntries: number
     enabledEntries: number
     failoverEnabled: boolean
@@ -32,6 +34,8 @@ export class ModelPoolService extends Service {
       enabled: this.config.enabled,
       policyVersion: this.config.policyVersion,
       defaultTier: this.config.defaultTier,
+      minimumTier: this.config.minimumTier,
+      maximumTier: this.config.maximumTier,
       configuredEntries: this.config.entries.length,
       enabledEntries: this.config.entries.filter((entry) => entry.enabled).length,
       failoverEnabled: this.config.failover.enabled,
