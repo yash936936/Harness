@@ -133,10 +133,14 @@ describe('SQLite UI task store', () => {
     const queued = (await first.create(input())).task
     const running = (await first.create(input({ idempotencyKey: 'request-two', sessionId: 'session-b' }))).task
     await first.transition({ projectId: running.projectId, taskId: running.id, expectedVersion: running.version, to: 'running' })
+    const waiting = (await first.create(input({ idempotencyKey: 'request-three', sessionId: 'session-c' }))).task
+    await first.transition({ projectId: waiting.projectId, taskId: waiting.id, expectedVersion: waiting.version, to: 'running' })
+    await first.transition({ projectId: waiting.projectId, taskId: waiting.id, expectedVersion: 2, to: 'waiting_approval' })
     const restarted = new SQLiteTaskStore(path)
-    await expect(restarted.recoverInterrupted('project-a')).resolves.toBe(2)
+    await expect(restarted.recoverInterrupted('project-a')).resolves.toBe(3)
     await expect(restarted.get('project-a', queued.id)).resolves.toMatchObject({ status: 'interrupted', version: 2 })
     await expect(restarted.get('project-a', running.id)).resolves.toMatchObject({ status: 'interrupted', version: 3 })
+    await expect(restarted.get('project-a', waiting.id)).resolves.toMatchObject({ status: 'interrupted', version: 4 })
     await expect(restarted.recoverInterrupted('project-a')).resolves.toBe(0)
   })
 })
