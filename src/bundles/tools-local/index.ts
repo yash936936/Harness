@@ -317,6 +317,12 @@ export class LocalTools extends Service {
       if (entry.isSymbolicLink()) throw new Error('path "' + requested + '" contains a symbolic link; retrieval refuses symlinks')
     }
     const scoped = this.path(requested)
+    cursor = this.realRoot
+    for (const segment of lexicalRel.split(sep).filter(Boolean)) {
+      cursor = join(cursor, segment)
+      const entry = await lstat(cursor)
+      if (entry.isSymbolicLink()) throw new Error('path "' + requested + '" contains a symbolic link; retrieval refuses symlinks')
+    }
     const entry = await lstat(scoped.abs)
     if (entry.isSymbolicLink()) throw new Error('path "' + requested + '" is a symbolic link; retrieval refuses symlinks')
     if (!isInside(this.realRoot, realpathSync(scoped.abs))) throw new Error('path "' + requested + '" is outside the project')
