@@ -751,7 +751,7 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
         before_bytes INTEGER NOT NULL CHECK (before_bytes >= 0),
         after_bytes INTEGER NOT NULL CHECK (after_bytes >= 0),
         diff_text TEXT NOT NULL,
-        diff_bytes INTEGER NOT NULL CHECK (diff_bytes >= 0 AND diff_bytes <= 1048576),
+        diff_bytes INTEGER NOT NULL CHECK (diff_bytes >= 0 AND diff_bytes <= 2097152),
         diff_sha256 TEXT NOT NULL CHECK (length(diff_sha256) = 64),
         created_at INTEGER NOT NULL,
         PRIMARY KEY (project_id, task_id, seq)
