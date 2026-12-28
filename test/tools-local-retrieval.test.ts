@@ -25,6 +25,7 @@ async function boot(root: string) {
   const ctx = new Context()
   await ctx.plugin(SessionLog, { memory: true })
   await ctx.plugin(ToolRegistry)
+  await ctx.plugin(EgressPolicy, { projectId: 'retrieval-agent-test' })
   await ctx.plugin(Sandbox)
   await ctx.plugin(LocalTools, { root, enableCommand: false, enableRetrieval: true })
   return ctx
@@ -114,8 +115,7 @@ describe('in-process project retrieval', () => {
     writeFileSync(join(root, 'src', 'hidden.ts'), 'export function calculate() {\n  return 1 + 1\n}\n')
     const ctx = new Context()
     await ctx.plugin(SessionLog, { memory: true })
-    await ctx.plugin(EgressPolicy, { projectId: 'retrieval-agent-test' })
-    await ctx.plugin(ToolRegistry)
+        await ctx.plugin(ToolRegistry)
     await ctx.plugin(LLMService, {})
     await ctx.plugin(Sandbox)
     await ctx.plugin(LocalTools, { root, enableCommand: false, enableRetrieval: true })
