@@ -1,3 +1,4 @@
+/** Strict model-pool configuration validation with consent and local-inference safeguards. */
 import { isIP } from 'node:net'
 import {
   MODEL_POOL_CAPABILITIES, MODEL_POOL_ROLES, MODEL_POOL_TIERS,
