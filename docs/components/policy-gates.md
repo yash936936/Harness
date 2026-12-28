@@ -16,6 +16,7 @@ The coding profile installs policy hooks before local tools. Tool-registry invok
 - Independent risk signals are combined conservatively. Missing or invalid signals fail closed.
 - External side effects and unknown or unsafe actions are held or denied according to policy.
 - Approval is scoped to the exact request and carries a deep-cloned, recursively frozen input snapshot.
+- `approvalTimeoutMs` configures the bounded wait; the UI CLI exposes it through `--approval-timeout-ms`. Pending approvals are process-owned and only live holds appear in the inbox count.
 - Command risk must be wired into policy signals. A missing risk signal holds command execution.
 - Hard-denied actions cannot be approved.
 
