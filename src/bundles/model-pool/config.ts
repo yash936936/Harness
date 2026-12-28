@@ -107,7 +107,7 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
   ], `entries[${index}]`)
   const id = text(item.id, `entries[${index}].id`, 64, /^[a-z0-9][a-z0-9._-]*$/)
   const provider = text(item.provider, `entries[${index}].provider`, 64, /^[a-z][a-z0-9._-]*$/)
-  if (provider.toLowerCase() === 'ollama') throw new ModelPoolConfigError('modelPool: local inference is outside D-121 and cannot be registered')
+  if (['ollama', 'llamacpp', 'llama.cpp', 'localai', 'vllm', 'lmstudio', 'jan'].includes(provider.toLowerCase())) throw new ModelPoolConfigError('modelPool: local inference is outside D-121 and cannot be registered')
   const hostAllowlist = Object.freeze((Array.isArray(item.hostAllowlist) ? item.hostAllowlist : []).map(host))
   if (!hostAllowlist.length || new Set(hostAllowlist).size !== hostAllowlist.length) {
     throw new ModelPoolConfigError(`modelPool: entries[${index}].hostAllowlist must contain unique public hosts`)
@@ -180,6 +180,9 @@ export function validateModelPoolConfig(value: unknown = {}): ModelPoolConfig {
     throw new ModelPoolConfigError('modelPool: escalation requires enabled entries in at least two tiers')
   }
   const maxFailovers = integer(config.maxFailovers, 'maxFailovers', 1, 0, 8)
+  const maxEscalations = integer(config.maxEscalations, 'maxEscalations', 1, 0, 2)
+  if (failoverEnabled && maxFailovers < 1) throw new ModelPoolConfigError('modelPool: enabled failover requires at least one failover attempt')
+  if (escalationEnabled && maxEscalations < 1) throw new ModelPoolConfigError('modelPool: enabled escalation requires at least one escalation')
   if (failoverEnabled && maxFailovers > enabledEntries.length - 1) {
     throw new ModelPoolConfigError('modelPool: maxFailovers cannot exceed the number of alternate enabled entries')
   }
@@ -187,7 +190,7 @@ export function validateModelPoolConfig(value: unknown = {}): ModelPoolConfig {
     enabled,
     policyVersion: integer(config.policyVersion, 'policyVersion', 1, 1, 1_000_000),
     defaultTier: choice(config.defaultTier, MODEL_POOL_TIERS, 'defaultTier', 'medium'),
-    maxEscalations: integer(config.maxEscalations, 'maxEscalations', 1, 0, 2),
+    maxEscalations,
     maxFailovers,
     maxWaitMs: integer(config.maxWaitMs, 'maxWaitMs', 60_000, 0, 60_000),
     failover: Object.freeze({ enabled: failoverEnabled }),
