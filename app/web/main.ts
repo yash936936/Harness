@@ -612,7 +612,7 @@ function renderApprovals(): string {
 }
 
 async function refreshApprovals(cursor?: string): Promise<void> {
-  const before = JSON.stringify({ approvals, approvalNextCursor, approvalHistory, approvalHistoryNextCursor, approvalError, approvalMessage, approvalSubmittingId })
+  const before = JSON.stringify({ approvals, pendingApprovalCount, approvalNextCursor, approvalHistory, approvalHistoryNextCursor, approvalError, approvalMessage, approvalSubmittingId })
   approvalLoading = true
   approvalError = ''
   if (!approvals && current === 'approvals') render()
@@ -642,7 +642,7 @@ async function refreshApprovals(cursor?: string): Promise<void> {
     approvalError = error instanceof ApiClientError ? error.message : 'The approval API could not be reached.'
   } finally {
     approvalLoading = false
-    const after = JSON.stringify({ approvals, approvalNextCursor, approvalHistory, approvalHistoryNextCursor, approvalError, approvalMessage, approvalSubmittingId })
+    const after = JSON.stringify({ approvals, pendingApprovalCount, approvalNextCursor, approvalHistory, approvalHistoryNextCursor, approvalError, approvalMessage, approvalSubmittingId })
     renderIfChanged('approvals', before, after)
     if (current === 'approvals') {
       if (approvalPollTimer !== undefined) window.clearTimeout(approvalPollTimer)
