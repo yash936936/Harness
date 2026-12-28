@@ -2,6 +2,31 @@
 
 ---
 
+## DBG-206 — B3 per-task file change audit — 2026-12-29
+
+**Severity:** P1 auditability / P1 bounded output  
+**Status:** Implementation and regression coverage added in PR #242; CI pending.
+
+Successful `write_file` and `edit_file` operations now append a redacted `file.change` event after the atomic write succeeds. The event carries the project-relative path, operation, before/after SHA-256 hashes, byte counts, and a bounded unified-diff preview. The task event projection allowlists these fields and the task detail view renders the diff separately. Secret-like paths are rejected for writes unless the explicit secret-access option is enabled. Raw file snapshots are not copied into task timeline records.
+
+The diff preview is capped; truncated previews are labelled and the hashes still cover the full before/after text. A failure to append the required event causes the tool call to report an error rather than silently claiming a fully audited success. Regression tests cover creation/edit events and safe task timeline projection. CI and browser acceptance are pending.
+
+---
+
+## DBG-205 — B3 approval-waiting task lifecycle — 2026-12-29
+
+**Severity:** P1 task lifecycle correctness  
+**Status:** Implementation and regression coverage added in PR #242; CI pending.
+
+C10 adds `waiting_approval` to the durable task state machine. The session-log projection changes a running task to waiting when an `approval.pending` event is committed, and returns it to running only after an approved `approval.resolved` event. Denied or expired holds remain waiting until the worker records the terminal failure. Cancellation and restart recovery include waiting tasks. Migration 16 rebuilds the SQLite task table's status check and active-session partial index without dropping existing task rows.
+
+The approval inbox exposes a count of live process-owned pending holds for the navigation badge. The UI CLI accepts `--approval-timeout-ms`, with bounded integer validation. Regression tests cover status transitions, cancellation, restart recovery, and inbox count. CI and browser acceptance are pending.
+
+---
+
+
+---
+
 ## DBG-204 — B2 agent discovery and session continuity — 2026-12-29
 
 **Severity:** P1 task continuity / P1 bounded filesystem discovery  
