@@ -401,14 +401,22 @@ function parseTaskDiffPage(value: unknown, taskId: string, seq: number, expected
   const data = value.data
   if (data.taskId !== taskId || data.seq !== seq || data.offsetBytes !== expectedOffset ||
       !Number.isSafeInteger(data.totalBytes) || (data.totalBytes as number) < 0 || (data.totalBytes as number) > 2 * 1024 * 1024 ||
-      typeof data.content !== 'string' || new TextEncoder().encode(data.content).byteLength > 64 * 1024 ||
-      typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256) ||
-      (data.nextOffsetBytes !== undefined && (!Number.isSafeInteger(data.nextOffsetBytes) || (data.nextOffsetBytes as number) <= expectedOffset || (data.nextOffsetBytes as number) > (data.totalBytes as number)))) {
+      !Array.isArray(data.chunks) || data.chunks.length > 32 ||
+      data.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > 3_000) ||
+      typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256)) {
     throw new ApiClientError('invalid-response', 'The task diff endpoint returned an invalid page.')
+  }
+  const content = (data.chunks as string[]).join('')
+  const pageBytes = new TextEncoder().encode(content).byteLength
+  if (pageBytes > 64 * 1024 ||
+      (data.nextOffsetBytes !== undefined &&
+        (!Number.isSafeInteger(data.nextOffsetBytes) || (data.nextOffsetBytes as number) !== expectedOffset + pageBytes || (data.nextOffsetBytes as number) >= (data.totalBytes as number))) ||
+      (data.nextOffsetBytes === undefined && expectedOffset + pageBytes !== (data.totalBytes as number))) {
+    throw new ApiClientError('invalid-response', 'The task diff page is incomplete or exceeds its byte limit.')
   }
   return {
     taskId, seq, offsetBytes: expectedOffset, totalBytes: data.totalBytes as number,
-    sha256: data.sha256, content: data.content,
+    sha256: data.sha256, content,
     ...(typeof data.nextOffsetBytes === 'number' ? { nextOffsetBytes: data.nextOffsetBytes } : {}),
   }
 }
