@@ -1,6 +1,6 @@
 # Spec: multi-tier model orchestration and adaptive routing
 
-**Status:** Proposed under D-121. Disabled by default. This specification does not authorize provider egress or change the current single-provider behavior until the owner approves D-121 and the implementation is complete.
+**Status:** Approved under D-121 on 2026-12-29. Implementation may proceed. Orchestration remains disabled by default; this specification does not authorize live provider egress or change the current single-provider behavior until implementation and separate provider/project consent are complete.
 
 ## Goals
 
