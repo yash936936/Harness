@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { Context } from 'cordis'
+import { ModelPoolService } from '../src/bundles/model-pool/index.js'
 import {
   DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig,
 } from '../src/bundles/model-pool/config.js'
@@ -26,6 +28,16 @@ describe('model pool configuration', () => {
       failover: { enabled: false }, escalation: { enabled: false }, entries: [],
     })
     expect(DEFAULT_MODEL_POOL_CONFIG.enabled).toBe(false)
+  })
+
+  it('registers a disabled model-pool service without changing provider selection', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ModelPoolService)
+    expect(ctx.modelPool.status).toMatchObject({
+      enabled: false, defaultTier: 'medium', configuredEntries: 0, enabledEntries: 0,
+      failoverEnabled: false, escalationEnabled: false,
+    })
+    await ctx.dispose()
   })
 
   it('normalizes an explicit remote model entry without granting consent', () => {
