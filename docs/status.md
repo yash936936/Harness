@@ -1,3 +1,17 @@
+## 2026-12-29 Build-plan B3 review changes (implementation in progress)
+
+PR #242 remains open and draft. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
+
+| Loop | Work added | Verification status |
+|---|---|---|
+| C9 | Approval content is joined from the immutable content table during both decision validation and post-CAS read. | Corrective commit present; PR-head CI pending. |
+| C10 | Durable `waiting_approval` task state; migration 16 rebuilds the task status constraint and active-session index; approval inbox returns a live pending count for the navigation badge; `harness ui --approval-timeout-ms` configures the wait. Cancellation and restart recovery include approval-waiting tasks. | Regression tests added; CI pending. |
+| C11 | Successful `write_file` and `edit_file` calls append redacted `file.change` events with before/after SHA-256 hashes and bounded diff previews. Task timelines persist and render the diff metadata. | Regression tests added; CI pending. |
+
+No full test pass, browser acceptance, or deployment is claimed. T1 browser acceptance remains deferred. No host commands or subprocesses were run.
+
+---
+
 ## 2026-12-29 Build-plan B2 agent can work (tested)
 
 Baseline: B1 PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882` after CI #2505 passed. B2 PR #240 was squash-merged to `main` as `0b43a272c40e68e5e8956a497ff9ad655a42a980`. Final PR-head CI run #2544 passed all mandatory jobs on head `a5fc75a4a097e8104e212eaec012019d2997dae1`; T2 acceptance regressions passed.
