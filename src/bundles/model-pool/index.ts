@@ -4,11 +4,13 @@ import { DEFAULT_MODEL_POOL_CONFIG, validateModelPoolConfig } from './config.js'
 import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRoutingInput } from './types.js'
 import { ModelPoolStateMachine } from './state.js'
 import { ModelPoolRouter } from './router.js'
+import { ModelPoolAttemptRunner, type ModelPoolAttemptRunResult, type ModelPoolAttemptRunnerOptions } from './attempt-runner.js'
 
 export class ModelPoolService extends Service {
   readonly config: ModelPoolConfig
   readonly state: ModelPoolStateMachine
   readonly router: ModelPoolRouter
+  readonly attemptRunner: ModelPoolAttemptRunner
 
   constructor(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG) {
     super(ctx, 'modelPool')
@@ -16,6 +18,7 @@ export class ModelPoolService extends Service {
     this.state = new ModelPoolStateMachine()
     for (const entry of this.config.entries) this.state.register(entry.id, this.config.enabled && entry.enabled)
     this.router = new ModelPoolRouter(this.config, this.state)
+    this.attemptRunner = new ModelPoolAttemptRunner(this.config, this.router, this.state)
   }
 
   get enabled(): boolean {
@@ -24,6 +27,15 @@ export class ModelPoolService extends Service {
 
   get entries(): readonly ModelPoolEntryConfig[] {
     return this.config.entries
+  }
+
+  execute<T>(
+    input: ModelRoutingInput,
+    environment: ModelPoolRoutingEnvironment,
+    attempt: Parameters<ModelPoolAttemptRunner['execute']>[2],
+    options?: Parameters<ModelPoolAttemptRunner['execute']>[3],
+  ): Promise<ModelPoolAttemptRunResult<T>> {
+    return this.attemptRunner.execute(input, environment, attempt as (entry: ModelPoolEntryConfig, decision: import('./types.js').ModelRouteDecision, signal?: AbortSignal) => Promise<T>, options)
   }
 
   route(input: ModelRoutingInput, environment: ModelPoolRoutingEnvironment) {
@@ -86,4 +98,5 @@ export function apply(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG)
 export * from './types.js'
 export * from './state.js'
 export * from './router.js'
+export * from './attempt-runner.js'
 export { DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig } from './config.js'
