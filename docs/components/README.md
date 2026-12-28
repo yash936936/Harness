@@ -13,6 +13,7 @@ One file per area (bundle, cli, profiles, util). Generated parts stay in sync wi
 | `input-guard` | bundle | `src/bundles/input-guard/` |
 | `memory` | bundle | `src/bundles/memory/` |
 | `model-adapter` | bundle | `src/bundles/model-adapter/` |
+| `model-pool` | bundle | `src/bundles/model-pool/` |
 | `model-store` | bundle | `src/bundles/model-store/` |
 | `orchestrator` | bundle | `src/bundles/orchestrator/` |
 | `policy-gates` | bundle | `src/bundles/policy-gates/` |
