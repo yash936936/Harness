@@ -81,6 +81,7 @@ let taskSubmissionKey = crypto.randomUUID()
 let taskPollTimer: number | undefined
 let approvalPollTimer: number | undefined
 let approvals: ApprovalItem[] | undefined
+let pendingApprovalCount = 0
 let approvalHistory: ApprovalHistoryItem[] | undefined
 let approvalHistoryNextCursor: string | undefined
 let approvalNextCursor: string | undefined
@@ -420,7 +421,7 @@ function renderTasks(): string {
       ${taskSelected.result ? `<pre class="task-output">${escapeHtml(taskSelected.result)}</pre>` : ''}
       ${taskSelected.resultTruncated ? '<p class="muted">The stored result exceeds the response preview limit and is shown partially.</p>' : ''}
       ${taskSelected.error ? `<section class="notice"><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p>${taskSelected.errorTruncated ? '<p>The error detail was clipped at the API response limit.</p>' : ''}</div></section>` : ''}
-      ${['queued', 'running'].includes(taskSelected.status) ? `<button class="button button-danger" type="button" data-task-cancel ${taskCancelling ? 'disabled' : ''}>${taskCancelling ? 'Cancelling…' : 'Cancel task'}</button>` : ''}
+      ${['queued', 'running', 'waiting_approval'].includes(taskSelected.status) ? `<button class="button button-danger" type="button" data-task-cancel ${taskCancelling ? 'disabled' : ''}>${taskCancelling ? 'Cancelling…' : 'Cancel task'}</button>` : ''}
       <div class="section-heading task-timeline-heading"><div><p class="eyebrow">EXECUTION TRACE</p><h3>Timeline</h3></div><span class="subtle">${taskEvents?.length ?? 0} events</span></div>
       ${timelineRows ? `<ol class="task-timeline">${timelineRows}</ol>` : '<p class="muted">Execution events will appear here as the task runs.</p>'}
       ${taskEventsNextAfterSeq !== undefined ? '<button class="button button-secondary" type="button" data-task-events-next>Load next events</button>' : ''}
@@ -600,7 +601,7 @@ function renderApprovals(): string {
     <section class="page-intro"><p class="eyebrow">HARNESS / APPROVALS</p><h2>Approval inbox</h2><p class="muted">Review immutable policy snapshots for the active Harness process. Decisions are version-checked, expire automatically, and are recorded in the session audit log.</p></section>
     ${approvalError ? `<section class="notice"><div><strong>Approval inbox unavailable</strong><p>${escapeHtml(approvalError)}</p></div></section>` : ''}
     ${approvalMessage ? `<section class="notice"><div><p>${escapeHtml(approvalMessage)}</p></div></section>` : ''}
-    <section class="section-heading"><div><p class="eyebrow">01 / WAITING FOR REVIEW</p><h3>Pending decisions</h3></div><span class="subtle">${approvals?.length ?? 0} pending</span></section>
+    <section class="section-heading"><div><p class="eyebrow">01 / WAITING FOR REVIEW</p><h3>Pending decisions</h3></div><span class="subtle">${pendingApprovalCount} pending</span></section>
     ${approvalLoading && !approvals ? '<section class="empty-state"><h3>Loading approvals…</h3></section>' : rows || '<section class="empty-state"><h3>No pending approvals</h3><p>Policy holds appear here only while the originating task is waiting for a decision.</p></section>'}
     <div class="memory-pagination">${approvalNextCursor ? '<button class="button button-secondary" type="button" data-approval-next>Load next page</button>' : '<span class="subtle">No further approvals</span>'}</div>
     <section class="panel approval-history"><div class="section-heading"><div><p class="eyebrow">02 / AUDIT</p><h3>Recent decisions</h3></div><span class="subtle">${approvalHistory?.length ?? 0} records</span></div>
@@ -622,12 +623,14 @@ async function refreshApprovals(cursor?: string): Promise<void> {
     ])
     if (cursor) {
       approvals = [...(approvals ?? []), ...page.items]
+      pendingApprovalCount = page.pendingCount
       approvalNextCursor = page.nextCursor
     } else {
       const previous = approvals ?? []
       const olderPagesLoaded = previous.length > page.items.length
       const freshIds = new Set(page.items.map((item) => item.id))
       approvals = [...page.items, ...previous.filter((item) => !freshIds.has(item.id))]
+      pendingApprovalCount = page.pendingCount
       if (!olderPagesLoaded) approvalNextCursor = page.nextCursor
     }
     const previousHistory = approvalHistory ?? []
@@ -1098,7 +1101,8 @@ function render(): void {
 
 function navLink(item: typeof nav[number]): string {
   const active = current === item.id;
-  return `<a class="nav-link ${active ? 'active' : ''}" href="${item.path}" data-route="${item.id}"${active ? ' aria-current="page"' : ''}>${item.label}</a>`;
+  const badge = item.id === 'approvals' && pendingApprovalCount > 0 ? ` <span class="nav-count" aria-label="${pendingApprovalCount} pending approvals">${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}</span>` : '';
+  return `<a class="nav-link ${active ? 'active' : ''}" href="${item.path}" data-route="${item.id}"${active ? ' aria-current="page"' : ''}>${item.label}${badge}</a>`;
 }
 
 async function checkHealth(): Promise<void> {
