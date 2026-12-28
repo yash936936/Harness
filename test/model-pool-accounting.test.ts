@@ -61,7 +61,7 @@ describe('model pool accounting', () => {
   it('charges input tokens for a failed dispatched request and releases task budgets when finished', async () => {
     const accounting = new ModelPoolAccounting({ onAttempt: () => undefined })
     const entry = makeEntry({ maxTokensPerTask: 150 })
-    await expect(accounting.run(entry, 'executor', context(), async () => {
+    await expect(accounting.run(entry, 'executor', context({ estimatedOutputTokens: 0 }), async () => {
       throw new ModelPoolProviderAttemptError({ kind: 'network' })
     })).rejects.toBeInstanceOf(ModelPoolProviderAttemptError)
     await expect(accounting.run(entry, 'executor', context({ requestId: 'request-2', estimatedInputTokens: 60, estimatedOutputTokens: 0 }), async () => 'ok'))
