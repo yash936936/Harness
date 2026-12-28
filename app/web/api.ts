@@ -171,6 +171,7 @@ export interface TaskRecord {
 export interface TaskPage { items: TaskRecord[]; nextCursor?: string }
 export interface TaskTimelineEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
 export interface TaskTimelinePage { items: TaskTimelineEvent[]; nextAfterSeq?: number }
+export interface TaskDiffPage { taskId: string; seq: number; offsetBytes: number; totalBytes: number; sha256: string; content: string; nextOffsetBytes?: number }
 export interface ApprovalItem {
   id: string
   sessionId: string
@@ -220,6 +221,7 @@ export interface ApiClient {
   forkSession(sessionId: string, atSeq: number): Promise<SessionForkResult>
   getTask(id: string): Promise<TaskRecord>
   getTaskEvents(id: string, options?: { limit?: number; afterSeq?: number }): Promise<TaskTimelinePage>
+  getTaskDiff(id: string, seq: number, offsetBytes?: number): Promise<TaskDiffPage>
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
@@ -392,6 +394,23 @@ function parseTaskPage(value: unknown): TaskPage {
     throw new ApiClientError('invalid-response', 'The tasks endpoint returned an invalid page.')
   }
   return { items: value.data.items.map(parseTask), ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseTaskDiffPage(value: unknown, taskId: string, seq: number, expectedOffset: number): TaskDiffPage {
+  if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task diff endpoint returned an invalid response.')
+  const data = value.data
+  if (data.taskId !== taskId || data.seq !== seq || data.offsetBytes !== expectedOffset ||
+      !Number.isSafeInteger(data.totalBytes) || (data.totalBytes as number) < 0 || (data.totalBytes as number) > 2 * 1024 * 1024 ||
+      typeof data.content !== 'string' || new TextEncoder().encode(data.content).byteLength > 64 * 1024 ||
+      typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256) ||
+      (data.nextOffsetBytes !== undefined && (!Number.isSafeInteger(data.nextOffsetBytes) || (data.nextOffsetBytes as number) <= expectedOffset || (data.nextOffsetBytes as number) > (data.totalBytes as number)))) {
+    throw new ApiClientError('invalid-response', 'The task diff endpoint returned an invalid page.')
+  }
+  return {
+    taskId, seq, offsetBytes: expectedOffset, totalBytes: data.totalBytes as number,
+    sha256: data.sha256, content: data.content,
+    ...(typeof data.nextOffsetBytes === 'number' ? { nextOffsetBytes: data.nextOffsetBytes } : {}),
+  }
 }
 
 function parseTaskTimelinePage(value: unknown): TaskTimelinePage {
@@ -835,6 +854,13 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const value = await request(`/api/v1/tasks/detail?${params.toString()}`)
       if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task detail endpoint returned an invalid response.')
       return parseTask(value.data.task)
+    },
+    async getTaskDiff(id, seq, offsetBytes = 0) {
+      if (!/^[0-9a-f-]{36}$/i.test(id) || !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0) {
+        throw new ApiClientError('invalid-response', 'The task diff request is invalid.')
+      }
+      const params = new URLSearchParams({ taskId: id, seq: String(seq), offsetBytes: String(offsetBytes), limitBytes: String(64 * 1024) })
+      return parseTaskDiffPage(await request(`/api/v1/tasks/diff?${params.toString()}`), id, seq, offsetBytes)
     },
     async getTaskEvents(id, options = {}) {
       const params = new URLSearchParams({ taskId: id })
