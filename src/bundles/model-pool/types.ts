@@ -50,6 +50,8 @@ export interface ModelPoolConfig {
   readonly enabled: boolean
   readonly policyVersion: number
   readonly defaultTier: ModelPoolTier
+  readonly minimumTier: ModelPoolTier
+  readonly maximumTier: ModelPoolTier
   readonly maxEscalations: number
   readonly maxFailovers: number
   readonly maxWaitMs: number
@@ -69,6 +71,8 @@ export interface ModelRoutingInput {
   readonly budgetRemainingTokens?: number
   readonly maxLatencyMs?: number
   readonly userTierOverride?: ModelPoolTier
+  readonly minimumTier?: ModelPoolTier
+  readonly maximumTier?: ModelPoolTier
 }
 
 export interface ModelRouteDecision {
