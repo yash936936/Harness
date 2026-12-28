@@ -1,6 +1,6 @@
 # Spec: multi-tier model orchestration and adaptive routing
 
-**Status:** Proposed under D-121 on 2026-12-29. Awaiting explicit owner approval; B4/B5 implementation remains blocked. Orchestration remains disabled by default; this specification does not authorize live provider egress or change the current single-provider behavior until implementation and separate provider/project consent are complete.
+**Status:** Approved by the owner on 2026-12-29 under D-121. B4/B5 implementation may proceed. Orchestration remains disabled by default; this specification does not authorize live provider egress or local inference. Provider binding consent and project-host consent remain separate requirements.
 
 ## Goals
 
@@ -69,7 +69,7 @@ Both paths are bounded. Each eligible entry is attempted at most once per reques
 ## Provider entry and credentials
 
 A provider entry contains:
-`{ id, label, provider, model, baseUrl, keyRef, tier, roles, priority, enabled, capabilities, perMinute?, perDay?, bindingConsent }`
+`{ id, label, provider, model, baseUrl, keyRef, tier, roles, priority, enabled, capabilities, perMinute?, perDay?, maxContextTokens?, maxOutputTokens?, maxTokensPerTask?, maxTokensPerDay?, maxCostUsdPerTask?, maxCostUsdPerDay?, bindingConsent }`. Rate limits are requests per minute/day; token and USD fields are hard per-entry budget ceilings.
 
 Credentials remain in the credential store under `keyRef`; they never appear in configuration exports, logs, API DTOs, browser state, or model-visible prompts. A provider entry is unusable until it has passed a connection/capability test, has explicit binding consent, and the project has separately consented to the destination host. Consent is per entry/destination and is rechecked on every attempt.
 
