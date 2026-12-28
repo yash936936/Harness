@@ -6,13 +6,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
-function queryValues(query: Readonly<Record<string, string>> | undefined): { limit: number; cursor?: string } {
+function queryValues(query: Readonly<Record<string, string>> | undefined, defaultLimit = 25, maxLimit = 50): { limit: number; cursor?: string } {
   const value = query ?? {}
   if (Object.keys(value).some((key) => key !== 'limit' && key !== 'cursor')) {
     throw new LocalApiRouteError(400, 'invalid_request', 'approval query contains an unsupported field')
   }
-  const limit = value.limit === undefined ? 25 : Number(value.limit)
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+  const limit = value.limit === undefined ? defaultLimit : Number(value.limit)
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > maxLimit) {
     throw new LocalApiRouteError(400, 'invalid_request', 'approval page limit must be from 1 to 50')
   }
   if (value.cursor !== undefined && (value.cursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.cursor))) {
@@ -33,8 +33,37 @@ function historyQuery(query: Readonly<Record<string, string>> | undefined): { li
   return { ...base, ...(value.status ? { status: value.status as 'approved' | 'denied' | 'expired' } : {}) }
 }
 
+function snapshotQuery(query: Readonly<Record<string, string>> | undefined): { id: string; offset: number; limit: number } {
+  const value = query ?? {}
+  if (Object.keys(value).some((key) => !['id', 'offset', 'limit'].includes(key)) ||
+      typeof value.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(value.id)) {
+    throw new LocalApiRouteError(400, 'invalid_request', 'approval snapshot query is invalid')
+  }
+  const offset = value.offset === undefined ? 0 : Number(value.offset)
+  const limit = value.limit === undefined ? 4_096 : Number(value.limit)
+  if ((value.offset !== undefined && !/^\\d+$/.test(value.offset)) ||
+      (value.limit !== undefined && !/^\\d+$/.test(value.limit)) ||
+      !Number.isSafeInteger(offset) || offset < 0 || offset > 8 * 1024 * 1024 ||
+      !Number.isSafeInteger(limit) || limit < 128 || limit > 8_192) {
+    throw new LocalApiRouteError(400, 'invalid_request', 'approval snapshot offset or page size is invalid')
+  }
+  return { id: value.id, offset, limit }
+}
+
 export function createApprovalReadRoutes(ctx: Context): Readonly<Record<string, LocalApiHandler>> {
   return {
+    '/api/v1/approvals/snapshot': async ({ request }) => {
+      const query = snapshotQuery(request.query)
+      try {
+        return await ctx.policy.approvalSnapshotPage(query.id, query.offset, query.limit)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'approval snapshot is unavailable'
+        if (/no active pending approval|no longer pending|snapshots are unavailable/i.test(message)) {
+          throw new LocalApiRouteError(409, 'conflict', 'approval is no longer pending or its snapshot is unavailable')
+        }
+        throw error
+      }
+    },
     '/api/v1/approvals/history': async ({ request }) => {
       const page = await ctx.policy.approvalHistory(historyQuery(request.query))
       return {
@@ -54,7 +83,7 @@ export function createApprovalReadRoutes(ctx: Context): Readonly<Record<string, 
       }
     },
     '/api/v1/approvals': async ({ request }) => {
-      const page = await ctx.policy.approvalPage(queryValues(request.query))
+      const page = await ctx.policy.approvalPage(queryValues(request.query, 1, 1))
       return {
         items: page.items.map((record) => ({
           id: record.request.id,
@@ -63,7 +92,7 @@ export function createApprovalReadRoutes(ctx: Context): Readonly<Record<string, 
           tool: record.request.tool,
           actionClass: record.request.class,
           reason: record.request.reason,
-          input: record.request.input,
+          inputBytes: Buffer.byteLength(JSON.stringify(record.request.input, null, 2) ?? 'null', 'utf8'),
           ...(record.request.score !== undefined ? { score: record.request.score } : {}),
           requestedAt: record.request.requestedAt,
           status: record.status,
