@@ -7,11 +7,11 @@
 | WS-MANIFEST | Add snapshot manifests, content hashes, secret exclusion and quotas | Pending | Must bind metadata to the active task/session/fencing scope |
 | WS-APPLY | Stage, validate, atomically apply changes and recover after restart | Pending | Must compare base hashes and apply no paths on any conflict |
 
-## 2026-12-27 web UI Phases 2–8
+## 2026-12-28 web UI Phases 2–8
 
 The active, stable loop ledger for the browser UI is maintained in [WEB-UI-ROADMAP.md](WEB-UI-ROADMAP.md). It records Phases 0–8, CI verification, capability blockers, and browser acceptance. Do not duplicate that ledger here.
 
-Current branch: `main`, commit `5ccf7233f598c893c085596db17b26990350d46f`. PR #230, #233, #234, #225 and #226 are merged; superseded PRs #209, #213 and #219 are closed without merging. Post-merge main CI #2477 passed all required jobs on Ubuntu/Windows Node 20.19.0 and 22.12.0. Remaining UI work is browser/accessibility/responsive acceptance followed by live Vercel acceptance last. Workspace transfer/restore/apply, semantic search without embeddings, and evaluation scoring/run history remain blocked as documented in the UI roadmap.
+Current branch: `main`, commit `b97c35c94ac6d95af213e94f5557613230ac0ae8`. PRs #230, #233, #234, #225, #226, #235 and #236 are merged; superseded PRs #209, #213 and #219 are closed without merging. Post-merge main CI #2494 passed all 10 jobs on Ubuntu/Windows Node 20.19.0 and 22.12.0, architecture baseline, docs drift, dependency/security, license inventory, informational acceptance-gates-not-run, and ci-pass. PR #235 adds process-token enforcement to all API routes except same-origin session bootstrap. PR #236 skips unchanged polling renders. Remaining UI work is browser/accessibility/responsive acceptance followed by live Vercel acceptance last. Workspace transfer/restore/apply, semantic search without embeddings, and evaluation scoring/run history remain blocked as documented in the UI roadmap.
 
 # Build plan
 
