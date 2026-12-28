@@ -409,7 +409,13 @@ function renderTasks(): string {
       <span class="task-row-main"><strong>${escapeHtml(task.prompt.slice(0, 110))}</strong><small>${escapeHtml(task.id)} · ${escapeHtml(new Date(task.createdAt).toLocaleString())}</small></span>
       <span class="pill">${escapeHtml(task.status.replace('_', ' '))}</span>
     </button>`).join('')
-  const timelineRows = (taskEvents ?? []).map((event) => `<li><div class="task-event-head"><strong>${escapeHtml(event.type.replaceAll('.', ' / '))}</strong><time datetime="${escapeHtml(event.ts)}">${escapeHtml(new Date(event.ts).toLocaleTimeString())}</time></div><p>${escapeHtml(JSON.stringify(event.summary))}</p><small>Sequence ${event.seq}${event.actor ? ` · ${escapeHtml(event.actor)}` : ''}</small></li>`).join('')
+  const timelineRows = (taskEvents ?? []).map((event) => {
+    const summary = event.summary
+    const diff = event.type === 'file.change' && typeof summary.diff === 'string'
+      ? `<details class="task-diff"><summary>Review ${escapeHtml(String(summary.operation ?? 'file'))} diff · ${escapeHtml(String(summary.path ?? 'project file'))}</summary><pre class="task-output">${escapeHtml(summary.diff)}</pre><small>Before ${escapeHtml(String(summary.beforeSha256 ?? 'unknown'))} · after ${escapeHtml(String(summary.afterSha256 ?? 'unknown'))}</small>${summary.diffTruncated === true ? '<p class="muted">Diff preview truncated. Hashes cover the complete before/after text.</p>' : ''}</details>`
+      : `<p>${escapeHtml(JSON.stringify(summary))}</p>`
+    return `<li><div class="task-event-head"><strong>${escapeHtml(event.type.replaceAll('.', ' / '))}</strong><time datetime="${escapeHtml(event.ts)}">${escapeHtml(new Date(event.ts).toLocaleTimeString())}</time></div>${diff}<small>Sequence ${event.seq}${event.actor ? ` · ${escapeHtml(event.actor)}` : ''}</small></li>`
+  }).join('')
   const selected = taskSelected ? `
     <section class="panel task-detail">
       <div class="section-heading"><div><p class="eyebrow">TASK DETAIL</p><h3>${escapeHtml(taskSelected.status.replace('_', ' '))}</h3></div><span class="pill">v${taskSelected.version}</span></div>
