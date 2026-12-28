@@ -83,6 +83,7 @@ let approvalPollTimer: number | undefined
 let approvalBadgePollTimer: number | undefined
 let approvals: ApprovalItem[] | undefined
 let pendingApprovalCount = 0
+let approvalSnapshot: { id: string; content: string; loading: boolean; loaded: boolean; sha256?: string; error?: string } | undefined
 const approvalSnapshotPages: Record<string, number> = {}
 let approvalHistory: ApprovalHistoryItem[] | undefined
 let approvalHistoryNextCursor: string | undefined
@@ -596,19 +597,19 @@ function renderApprovals(): string {
   if (capabilities && !capabilities.routes.approvals) return renderUnavailable('approvals')
   const historyRows = (approvalHistory ?? []).map((item) => `<article class="approval-history-row"><div><strong>${escapeHtml(item.tool)}</strong><span class="pill">${escapeHtml(item.status)}</span></div><p>${escapeHtml(item.reason)}</p><small>${escapeHtml(item.decision?.by ?? 'system')} · ${escapeHtml(item.decision?.decidedAt ? new Date(item.decision.decidedAt).toLocaleString() : item.expiresAt)}</small>${item.decision?.note ? `<p>${escapeHtml(item.decision.note)}</p>` : ''}</article>`).join('')
   const rows = (approvals ?? []).map((approval) => {
-    const snapshot = JSON.stringify(approval.input, null, 2) ?? 'null'
-    const snapshotCharacters = Array.from(snapshot)
-    const snapshotPageCount = Math.max(1, Math.ceil(snapshotCharacters.length / 2_000))
-    const snapshotPage = Math.min(Math.max(0, approvalSnapshotPages[approval.id] ?? 0), snapshotPageCount - 1)
-    const snapshotChunk = snapshotCharacters.slice(snapshotPage * 2_000, (snapshotPage + 1) * 2_000).join('')
+    const snapshotState = approvalSnapshot?.id === approval.id ? approvalSnapshot : undefined
+    const snapshot = snapshotState?.loaded ? snapshotState.content : JSON.stringify(approval.input, null, 2).slice(0, 2_000)
+    const snapshotReview = snapshotState?.loaded
+      ? `<pre class="task-output">${escapeHtml(snapshot)}</pre><small>Full redacted snapshot verified · SHA-256 ${escapeHtml(snapshotState.sha256 ?? '')}</small>`
+      : `<pre class="task-output">${escapeHtml(snapshot)}</pre><p class="muted">Preview only. Load and verify the full redacted snapshot before approving.</p><button class="button button-secondary" type="button" data-approval-content-load="${escapeHtml(approval.id)}" ${snapshotState?.loading ? 'disabled' : ''}>${snapshotState?.loading ? 'Loading full snapshot…' : 'Load full snapshot'}</button>${snapshotState?.error ? `<p class="notice">${escapeHtml(snapshotState.error)}</p>` : ''}`
     return `
       <article class="memory-entry approval-card">
         <div class="memory-entry-top"><span class="pill">${escapeHtml(approval.actionClass)}</span><time datetime="${escapeHtml(approval.requestedAt)}">Expires ${escapeHtml(new Date(approval.expiresAt).toLocaleTimeString())}</time></div>
         <h3>${escapeHtml(approval.tool)}</h3>
         <p>${escapeHtml(approval.reason)}</p>
         <div class="memory-provenance"><span>Approval <code>${escapeHtml(approval.id)}</code></span><span>Session <code>${escapeHtml(approval.sessionId)}</code></span><span>Version ${approval.version}</span></div>
-        <details open><summary>Review immutable request snapshot · ${snapshotCharacters.length.toLocaleString()} characters</summary><pre class="task-output">${escapeHtml(snapshotChunk)}</pre><div class="memory-pagination"><button class="button button-secondary" type="button" data-approval-snapshot-prev data-approval-id="${escapeHtml(approval.id)}" ${snapshotPage === 0 ? 'disabled' : ''}>Previous</button><span class="subtle">Page ${snapshotPage + 1} of ${snapshotPageCount}</span><button class="button button-secondary" type="button" data-approval-snapshot-next data-approval-id="${escapeHtml(approval.id)}" ${snapshotPage + 1 >= snapshotPageCount ? 'disabled' : ''}>Next</button></div></details>
-        <div class="setup-actions"><button class="button button-primary" type="button" data-approval-action="approve" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}" ${approvalSubmittingId === approval.id ? 'disabled' : ''}>Approve</button><button class="button button-danger" type="button" data-approval-action="deny" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}" ${approvalSubmittingId === approval.id ? 'disabled' : ''}>Deny</button></div>
+        <details open><summary>Review immutable request snapshot</summary>${snapshotReview}</details>
+        <div class="setup-actions"><button class="button button-primary" type="button" data-approval-action="approve" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}" ${approvalSubmittingId === approval.id || !snapshotState?.loaded ? 'disabled' : ''}>Approve</button><button class="button button-danger" type="button" data-approval-action="deny" data-approval-id="${escapeHtml(approval.id)}" data-approval-version="${approval.version}" ${approvalSubmittingId === approval.id ? 'disabled' : ''}>Deny</button></div>
       </article>`
   }).join('')
   return `
@@ -692,7 +693,47 @@ async function loadApprovalHistory(cursor: string): Promise<void> {
   render()
 }
 
+async function loadApprovalSnapshot(id: string): Promise<void> {
+  if (approvalSnapshot?.loading) return
+  approvalSnapshot = { id, content: '', loading: true, loaded: false }
+  render()
+  try {
+    const parts: string[] = []
+    let offsetBytes = 0
+    let totalBytes = 0
+    let expectedHash = ''
+    for (let pageIndex = 0; pageIndex < 40; pageIndex++) {
+      const page = await api.getApprovalContent(id, offsetBytes)
+      if (page.offsetBytes !== offsetBytes) throw new Error('Approval snapshot page sequence is invalid.')
+      parts.push(page.chunks.join(''))
+      totalBytes = page.totalBytes
+      expectedHash = page.sha256
+      if (page.nextOffsetBytes === undefined) break
+      if (page.nextOffsetBytes <= offsetBytes || pageIndex === 39) throw new Error('Approval snapshot is too large or its cursor did not advance.')
+      offsetBytes = page.nextOffsetBytes
+    }
+    const content = parts.join('')
+    const encoded = new TextEncoder().encode(content)
+    if (encoded.byteLength !== totalBytes) throw new Error('The full approval snapshot is incomplete.')
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded)
+    const actualHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    if (actualHash !== expectedHash) throw new Error('The full approval snapshot failed its integrity check.')
+    approvalSnapshot = { id, content, loading: false, loaded: true, sha256: actualHash }
+  } catch (error) {
+    approvalSnapshot = {
+      id, content: '', loading: false, loaded: false,
+      error: error instanceof Error ? error.message : 'The full approval snapshot could not be loaded.',
+    }
+  }
+  render()
+}
+
 async function handleApprovalDecision(id: string, expectedVersion: number, approve: boolean): Promise<void> {
+  if (approve && (approvalSnapshot?.id !== id || !approvalSnapshot.loaded)) {
+    approvalError = 'Load and verify the full approval snapshot before approving.'
+    render()
+    return
+  }
   approvalError = ''
   approvalMessage = ''
   approvalSubmittingId = id
@@ -700,6 +741,7 @@ async function handleApprovalDecision(id: string, expectedVersion: number, appro
   try {
     await api.resolveApproval({ id, expectedVersion, approve })
     approvals = (approvals ?? []).filter((item) => item.id !== id)
+    if (approvalSnapshot?.id === id) approvalSnapshot = undefined
     approvalMessage = approve ? 'Approval recorded. The waiting task may continue.' : 'Denial recorded. The waiting tool call will be rejected.'
     await refreshApprovals()
   } catch (error) {
@@ -1104,6 +1146,7 @@ function render(): void {
   app!.querySelector<HTMLButtonElement>('[data-task-cancel]')?.addEventListener('click', () => { if (taskSelected) void handleTaskCancel(taskSelected); });
   app!.querySelector<HTMLButtonElement>('[data-task-events-next]')?.addEventListener('click', () => { if (taskSelected && taskEventsNextAfterSeq !== undefined) void loadTaskEvents(taskSelected.id, taskEventsNextAfterSeq); });
   app!.querySelector<HTMLButtonElement>('[data-approval-next]')?.addEventListener('click', () => { if (approvalNextCursor && !approvalLoading) void refreshApprovals(approvalNextCursor); });
+  app!.querySelectorAll<HTMLElement>('[data-approval-content-load]').forEach((element) => element.addEventListener('click', () => { void loadApprovalSnapshot(element.dataset.approvalContentLoad ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-approval-history-next]')?.addEventListener('click', () => { if (approvalHistoryNextCursor && !approvalLoading) void loadApprovalHistory(approvalHistoryNextCursor); });
   app!.querySelectorAll<HTMLButtonElement>('[data-approval-snapshot-prev]').forEach((element) => element.addEventListener('click', () => {
     const id = element.dataset.approvalId ?? ''
