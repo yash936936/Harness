@@ -73,6 +73,19 @@ describe('in-process project retrieval', () => {
     expect(result.content).not.toContain('sk-live-secret')
   })
 
+  it('keeps traversal bounded on a 10,000-file secret-only project', async () => {
+    const root = temp()
+    for (let index = 0; index < 10_001; index++) {
+      writeFileSync(join(root, '.env.' + String(index).padStart(5, '0')), '')
+    }
+    const ctx = await boot(root)
+    const result = await ctx.tools.call('list_code_files', {}, { sessionId: 'large-secret-project' })
+    expect(result.ok).toBe(true)
+    expect(result.content).toContain('scan is incomplete')
+    expect(result.content.length).toBeLessThanOrEqual(12_000)
+    expect(result.content).not.toContain('.env.')
+  })
+
   it('preserves case-sensitive paths returned by search', async () => {
     const root = temp()
     mkdirSync(join(root, 'src'), { recursive: true })
