@@ -226,11 +226,10 @@ export class PolicyGates extends Service {
 
   /** Answer a hold. Throws if there is no such pending hold (already answered, timed out, or unknown). */
   async approvalPage(options: { limit?: number; cursor?: string } = {}) {
-    if (!this.config.approvalStore) return { items: [] as const, nextCursor: undefined }
+    if (!this.config.approvalStore) return { items: [] as const, pendingCount: 0, nextCursor: undefined }
     await this.config.approvalStore.expirePending(this.config.approvalProjectId!, this.config.approvalOwnerId!)
     const page = await this.config.approvalStore.page(this.config.approvalProjectId!, this.config.approvalOwnerId!, { ...options, status: 'pending' })
-    const pendingCount = await this.config.approvalStore.countPending(this.config.approvalProjectId!, this.config.approvalOwnerId!)
-    return { ...page, pendingCount, items: page.items.filter((item) => this.pendingMap.has(item.request.id)) }
+    return { ...page, pendingCount: this.pendingMap.size, items: page.items.filter((item) => this.pendingMap.has(item.request.id)) }
   }
 
   async approvalHistory(options: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' } = {}) {
