@@ -115,7 +115,7 @@ describe('web UI accessibility and responsive contracts', () => {
     const refresh = main.slice(main.indexOf('async function refreshTasks'), main.indexOf('async function selectTask'))
     expect(refresh).not.toContain("taskError = ''")
   })
-  it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {  it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
+  it('uses a collapsible mobile menu without horizontal navigation scrolling', () => {
     expect(main).toContain('mobileNavigation.dataset.open = String(!expanded)');
     expect(main).toContain("mobileNavToggle.setAttribute('aria-expanded', String(!expanded))");
     expect(styles).toContain('.sidebar nav[data-open="false"] { display: none; }');
