@@ -220,9 +220,6 @@ describe('memory: JSONL tail recovery', () => {
 })
 
 describe('memory: episodic tier (3.1)', () => {
-})
-
-describe('memory: episodic tier (3.1)', () => {
   it('N turns produce exactly N entries, each linked to its own non-overlapping session-log range', async () => {
     const ctx = await boot([
       toolTurn('a', 'search'), { text: 'first answer' },
