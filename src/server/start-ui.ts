@@ -158,6 +158,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
         ...createApprovalReadRoutes(ctx),
+        ...createApprovalContentReadRoutes(ctx),
         ...createTaskReadRoutes(ctx, taskStore, projectId, sessionIndexStore),
         ...createSessionReadRoutes(ctx, sessionIndexStore, projectId),
         ...createProjectReadRoutes(ctx, projectRoot, projectId),
