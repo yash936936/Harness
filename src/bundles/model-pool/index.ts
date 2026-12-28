@@ -1,0 +1,55 @@
+import { Service, type Context } from 'cordis'
+import { DEFAULT_MODEL_POOL_CONFIG, validateModelPoolConfig } from './config.js'
+import type { ModelPoolConfig, ModelPoolEntryConfig } from './types.js'
+
+export class ModelPoolService extends Service {
+  readonly config: ModelPoolConfig
+
+  constructor(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG) {
+    super(ctx, 'modelPool')
+    this.config = validateModelPoolConfig(config)
+  }
+
+  get enabled(): boolean {
+    return this.config.enabled
+  }
+
+  get entries(): readonly ModelPoolEntryConfig[] {
+    return this.config.entries
+  }
+
+  get status(): Readonly<{
+    enabled: boolean
+    policyVersion: number
+    defaultTier: ModelPoolConfig['defaultTier']
+    configuredEntries: number
+    enabledEntries: number
+    failoverEnabled: boolean
+    escalationEnabled: boolean
+  }> {
+    return Object.freeze({
+      enabled: this.config.enabled,
+      policyVersion: this.config.policyVersion,
+      defaultTier: this.config.defaultTier,
+      configuredEntries: this.config.entries.length,
+      enabledEntries: this.config.entries.filter((entry) => entry.enabled).length,
+      failoverEnabled: this.config.failover.enabled,
+      escalationEnabled: this.config.escalation.enabled,
+    })
+  }
+}
+
+declare module 'cordis' {
+  interface Context {
+    modelPool: ModelPoolService
+  }
+}
+
+export const name = 'bundle-model-pool'
+
+export function apply(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG): void {
+  ctx.plugin(ModelPoolService, config)
+}
+
+export * from './types.js'
+export { DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig } from './config.js'
