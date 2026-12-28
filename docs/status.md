@@ -1,6 +1,6 @@
 ## 2026-12-29 Build-plan B2 agent can work (in progress)
 
-Baseline: B1 head `a80d363f311e9f546affb7c40c4e3729071400d8` on PR #239; PR #239 remains open and unmerged. B2 branch: `feat/buildplan-b2-agent-work-2026-12-29`; PR #240 targets `main` and includes the B1 dependency until PR #239 merges. Latest B2 CI run #2518 is pending.
+Baseline: B1 head `a80d363f311e9f546affb7c40c4e3729071400d8` on PR #239; PR #239 remains open and unmerged. B2 branch: `feat/buildplan-b2-agent-work-2026-12-29`; PR #240 targets `main` and includes the B1 dependency until PR #239 merges. CI run #2530 exposed a stale generated LocalTools inventory; the inventory now includes all source files and matching tests. Final CI rerun is pending.
 
 | Loop | Outcome | Dependencies | Risk | Status | Evidence and blocker |
 |---|---|---|---|---|---|
