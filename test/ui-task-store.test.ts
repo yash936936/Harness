@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,7 +55,7 @@ describe('SQLite UI task store', () => {
   it('stores full write diffs and pages them on UTF-8 boundaries', async () => {
     const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
     const task = (await store.create(input({ idempotencyKey: 'diff-task', sessionId: 'diff-session' }))).task
-    const diff = `--- a/src/emoji.ts\\n+++ b/src/emoji.ts\\n-const before = '🙂';\\n+const after = '🚀';\\n`.repeat(30)
+    const diff = `--- a/src/emoji.ts\n+++ b/src/emoji.ts\n-const before = '🙂';\n+const after = '🚀';\n`.repeat(30)
     const summary = {
       path: 'src/emoji.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64),
       beforeBytes: 10, afterBytes: 11, diffPreview: diff.slice(0, 350), diffPreviewTruncated: true,
