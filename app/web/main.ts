@@ -1187,6 +1187,7 @@ function render(): void {
   app!.querySelectorAll<HTMLElement>('[data-task-select]').forEach((element) => element.addEventListener('click', () => { void selectTask(element.dataset.taskSelect ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-task-cancel]')?.addEventListener('click', () => { if (taskSelected) void handleTaskCancel(taskSelected); });
   app!.querySelector<HTMLButtonElement>('[data-task-events-next]')?.addEventListener('click', () => { if (taskSelected && taskEventsNextAfterSeq !== undefined) void loadTaskEvents(taskSelected.id, taskEventsNextAfterSeq); });
+  app!.querySelectorAll<HTMLElement>('[data-task-diff-load]').forEach((element) => element.addEventListener('click', () => { const taskId = element.dataset.taskId ?? ''; const seq = Number(element.dataset.taskDiffSeq); if (taskId && Number.isSafeInteger(seq) && seq > 0) void loadTaskDiff(taskId, seq); }));
   app!.querySelector<HTMLButtonElement>('[data-approval-next]')?.addEventListener('click', () => { if (approvalNextCursor && !approvalLoading) void refreshApprovals(approvalNextCursor); });
   app!.querySelectorAll<HTMLElement>('[data-approval-content-load]').forEach((element) => element.addEventListener('click', () => { void loadApprovalSnapshot(element.dataset.approvalContentLoad ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-approval-history-next]')?.addEventListener('click', () => { if (approvalHistoryNextCursor && !approvalLoading) void loadApprovalHistory(approvalHistoryNextCursor); });
