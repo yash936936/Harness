@@ -92,6 +92,7 @@ export class ModelPoolRouter {
     let latencyMismatch = false
 
     for (const entry of this.config.entries) {
+      if (environment.excludedEntryIds?.has(entry.id)) continue
       if (!entry.enabled || rank(entry.tier) < rank(desired) || rank(entry.tier) > rank(maxTier)) continue
       if (!entry.roles.includes(input.role as ModelPoolRole)) continue
       if (!input.requiredCapabilities.every((capability) => entry.capabilities.includes(capability as ModelPoolCapability))) {
