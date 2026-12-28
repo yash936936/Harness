@@ -311,7 +311,7 @@ export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, proje
       }
       const task = await store.get(projectId, query.taskId)
       if (!task) throw new LocalApiRouteError(404, 'not_found', 'task was not found')
-      await reconcileSessionIndex(ctx, sessions, projectId, task.sessionId)
+      await reconcileSessionIndex(ctx, sessions, projectId, task.sessionId, 1_000, store)
       const page = await store.readDiffPage(projectId, query.taskId, seq, offsetBytes, limitBytes)
       if (!page) throw new LocalApiRouteError(404, 'not_found', 'task diff was not found')
       const { content, ...metadata } = page
