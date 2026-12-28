@@ -78,6 +78,16 @@ export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<
       copyNumber('attempt')
       copyBoolean('retryable')
       return summary
+    case 'file.change':
+      copyString('path', 512)
+      copyString('operation', 16)
+      copyString('beforeSha256', 64)
+      copyString('afterSha256', 64)
+      copyNumber('beforeBytes')
+      copyNumber('afterBytes')
+      copyString('diff', 1_000)
+      copyBoolean('diffTruncated')
+      return summary
     case 'approval.pending':
       copyString('id', 64)
       copyString('tool', 128)
