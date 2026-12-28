@@ -36,10 +36,10 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 | File | Exports | Responsibility (first header-comment line) |
 |---|---|---|
 | `src/bundles/model-pool/config.ts` | `ModelPoolConfigError`, `DEFAULT_MODEL_POOL_CONFIG`, `validateModelPoolConfig` | Strict model-pool configuration validation with consent and local-inference safeguards. |
-| `src/bundles/model-pool/index.ts` | `ModelPoolService`, `name`, `apply`, model-pool types and config exports | Disabled-by-default Cordis service exposing the validated model-pool registry. |
-| `src/bundles/model-pool/types.ts` | model-pool tiers, roles, capabilities, task categories, config and routing contracts | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
+| `src/bundles/model-pool/index.ts` | `ModelPoolService`, `name`, `apply`, `DEFAULT_MODEL_POOL_CONFIG`, `ModelPoolConfigError`, `validateModelPoolConfig` | Disabled-by-default Cordis service exposing the validated model-pool registry. |
+| `src/bundles/model-pool/types.ts` | `MODEL_POOL_TIERS`, `ModelPoolTier`, `MODEL_POOL_ROLES`, `ModelPoolRole`, `MODEL_POOL_CAPABILITIES`, `ModelPoolCapability`, `MODEL_POOL_TASK_CATEGORIES`, `ModelPoolTaskCategory`, `ModelPoolRisk`, `ModelPoolEntryConfig`, `ModelPoolConfig`, `ModelRoutingInput`, `ModelRouteDecision`, `ModelPoolEntryHealth`, `ModelPoolAttempt` | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
 
-**Imports other areas:** `cordis`, `node:net`
+**Imports other areas:** (none)
 
 **Tests:** `test/model-pool-config.test.ts`
 
