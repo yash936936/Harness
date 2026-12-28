@@ -336,10 +336,7 @@ export class SQLiteApprovalStore {
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
-      const found = rows(db, \`SELECT pa.*, pac.input_sha256, pac.input_bytes
-        FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id
-        WHERE \${filters.join(' AND ')}
-        ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?\`, values)
+      const found = rows(db, 'SELECT pa.*, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ' + filters.join(' AND ') + ' ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?', values)
       const more = found.length > limit
       const selected = found.slice(0, limit)
       const last = selected[selected.length - 1]
@@ -349,7 +346,6 @@ export class SQLiteApprovalStore {
       }
     })
   }
-
   async history(projectId: string, ownerId: string, options: { limit?: number; cursor?: string; status?: Exclude<ApprovalStatus, 'pending'> } = {}): Promise<ApprovalPage> {
     required('projectId', projectId, 256)
     required('ownerId', ownerId, 256)
@@ -361,13 +357,13 @@ export class SQLiteApprovalStore {
     return this.database.read((db) => {
       const filters = ['pa.project_id = ?', 'pa.owner_id = ?', "pa.status IN ('approved','denied','expired')"]
       const values: SQLiteValue[] = [projectId, ownerId]
-      if (options.status) { filters.push('status = ?'); values.push(options.status) }
+      if (options.status) { filters.push('pa.status = ?'); values.push(options.status) }
       if (cursor) {
-        filters.push('(created_at < ? OR (created_at = ? AND approval_id < ?))')
+        filters.push('(pa.created_at < ? OR (pa.created_at = ? AND pa.approval_id < ?))')
         values.push(cursor.createdAt, cursor.createdAt, cursor.id)
       }
       values.push(limit + 1)
-      const found = rows(db, `SELECT pa.*, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ${filters.join(' AND ')} ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?`, values)
+      const found = rows(db, 'SELECT pa.*, pac.input_sha256, pac.input_bytes FROM policy_approvals pa LEFT JOIN policy_approval_content pac ON pac.approval_id = pa.approval_id WHERE ' + filters.join(' AND ') + ' ORDER BY pa.created_at DESC, pa.approval_id DESC LIMIT ?', values)
       const more = found.length > limit
       const selected = found.slice(0, limit)
       const last = selected[selected.length - 1]
@@ -377,7 +373,6 @@ export class SQLiteApprovalStore {
       }
     })
   }
-
   async resolve(projectId: string, ownerId: string, id: string, expectedVersion: number, decision: { approve: boolean; by: string; note?: string }): Promise<ApprovalRecord> {
     required('projectId', projectId, 256)
     required('ownerId', ownerId, 256)
