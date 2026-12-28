@@ -410,7 +410,7 @@ export class LocalTools extends Service {
         const result = await this.collectProjectFiles(input.path, LIST_MAX_FILES + 1, tctx.signal)
         const shown = result.files.slice(0, LIST_MAX_FILES).map((file) => file.replace(/[\r\n\t\u0000-\u001f\u007f]/g, '?'))
         const omitted = Math.max(0, result.files.length - shown.length)
-        const scope = input.path ? ' under ' + input.path.replace(/[\\r\\n\\t\\u0000-\\u001f\\u007f]/g, '?').slice(0, 256) : ''
+        const scope = input.path ? ' under ' + input.path.replace(/[\r\n\t\u0000-\u001f\u007f]/g, '?').slice(0, 256) : ''
         const lines = [String(result.files.length) + (result.truncated ? '+' : '') + ' files' + scope + ':', ...shown]
         if (omitted || result.truncated) lines.push('[... ' + (omitted ? omitted + ' more not shown' : 'scan is incomplete') + '; narrow the path ...]')
         return lines.join('\n').slice(0, SEARCH_MAX_OUTPUT_CHARS)
@@ -475,7 +475,7 @@ export class LocalTools extends Service {
     }
     hits.sort((a, b) => b.score - a.score || a.file.localeCompare(b.file))
     const selected = hits.slice(0, Math.min(input.k ?? 8, 20))
-    const query = input.query.replace(/[\r\n]/g, ' ').slice(0, 200)
+    const query = input.query.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200)
     if (!selected.length) return 'No matches for "' + query + '". Try distinctive function, class, file, or concept names.'
     const nonce = randomBytes(6).toString('hex')
     const preamble = 'search_code: ' + selected.length + ' result' + (selected.length === 1 ? '' : 's') +
@@ -484,7 +484,7 @@ export class LocalTools extends Service {
     let used = preamble.length + 1
     for (let i = 0; i < selected.length; i++) {
       const hit = selected[i]!
-      const path = hit.file.replace(/[\r\n\t>]/g, '_').slice(0, 512)
+      const path = hit.file.replace(/[\r\n\t\u0000-\u001f\u007f>]/g, '_').slice(0, 512)
       const header = '<<<CODE ' + nonce + ' #' + (i + 1) + ' ' + path + '>>>'
       const footer = '<<<END ' + nonce + '>>>'
       let body = hit.lines.map((line) => line.line + '| ' + line.text).join('\n')
