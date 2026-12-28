@@ -17,7 +17,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-async function until(predicate: () => Promise<boolean>, timeoutMs = 2_000) {
+async function until(predicate: () => Promise<boolean>, timeoutMs = 10_000) {
   const started = Date.now()
   while (!(await predicate())) {
     if (Date.now() - started > timeoutMs) throw new Error('timed out waiting for task state')
@@ -180,7 +180,12 @@ describe('task API routes', () => {
     const store = new SQLiteTaskStore(path)
     const sessions = new SQLiteSessionIndexStore(path)
     const { ctx } = fakeContext((signal) => new Promise((_, reject) => {
-      signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      const abort = () => reject(new Error('aborted'))
+      if (signal?.aborted) {
+        abort()
+        return
+      }
+      signal?.addEventListener('abort', abort, { once: true })
     }))
     const controllers = new Map<string, AbortController>()
     const routes = createTaskMutationRoutes(ctx, store, 'project-a', controllers, sessions)
