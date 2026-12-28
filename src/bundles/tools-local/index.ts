@@ -357,8 +357,12 @@ export class LocalTools extends Service {
       if (before.isSymbolicLink() || !before.isDirectory()) return
       const real = realpathSync(dir)
       if (!isInside(this.realRoot, real)) throw new Error('directory escaped the project root')
+      if (excludedProjectPath(relative(this.realRoot, real))) return
       const handle = await opendir(dir)
       try {
+        const opened = await lstat(dir)
+        const openedReal = realpathSync(dir)
+        if (opened.isSymbolicLink() || !opened.isDirectory() || !isInside(this.realRoot, openedReal) || excludedProjectPath(relative(this.realRoot, openedReal))) return
         for await (const entry of handle) {
           signal?.throwIfAborted()
           visited++
@@ -400,7 +404,8 @@ export class LocalTools extends Service {
         const result = await this.collectProjectFiles(input.path, LIST_MAX_FILES + 1, tctx.signal)
         const shown = result.files.slice(0, LIST_MAX_FILES).map((file) => file.replace(/[\r\n\t\u0000-\u001f\u007f]/g, '?'))
         const omitted = Math.max(0, result.files.length - shown.length)
-        const lines = [String(result.files.length) + (result.truncated ? '+' : '') + ' files' + (input.path ? ' under ' + input.path : '') + ':', ...shown]
+        const scope = input.path ? ' under ' + input.path.replace(/[\\r\\n\\t\\u0000-\\u001f\\u007f]/g, '?').slice(0, 256) : ''
+        const lines = [String(result.files.length) + (result.truncated ? '+' : '') + ' files' + scope + ':', ...shown]
         if (omitted || result.truncated) lines.push('[... ' + (omitted ? omitted + ' more not shown' : 'scan is incomplete') + '; narrow the path ...]')
         return lines.join('\n').slice(0, SEARCH_MAX_OUTPUT_CHARS)
       },
