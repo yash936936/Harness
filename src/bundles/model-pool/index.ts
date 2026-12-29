@@ -274,7 +274,7 @@ export class ModelPoolService extends Service {
   ): Promise<ModelPoolAttemptRunResult<T>> {
     await this.initialize()
     return this.attemptRunnerValue.execute(input, environment, (entry, decision, signal) =>
-      this.accounting.run(entry, input.role, options, () => attempt(entry, decision, signal), signal, options.usageOf),
+      this.accounting.run(entry, input.role, { ...options, selectionReason: decision.reason }, () => attempt(entry, decision, signal), signal, options.usageOf),
     { signal: options.signal })
   }
 
@@ -313,7 +313,7 @@ export class ModelPoolService extends Service {
     activeEntryId?: string
     lastSwitchAt?: string
     lastAttemptAt?: string
-    lastAttempt?: Pick<ModelPoolAttempt, 'entryId' | 'tier' | 'role' | 'outcome' | 'reason' | 'createdAt'>
+    lastAttempt?: Pick<ModelPoolAttempt, 'entryId' | 'tier' | 'role' | 'outcome' | 'reason' | 'selectionReason' | 'createdAt'>
     totalFailovers: number
     totalEscalations: number
     paused: boolean
@@ -338,6 +338,7 @@ export class ModelPoolService extends Service {
       ...(this.lastAttempt ? { lastAttempt: Object.freeze({
         entryId: this.lastAttempt.entryId, tier: this.lastAttempt.tier, role: this.lastAttempt.role,
         outcome: this.lastAttempt.outcome, ...(this.lastAttempt.reason ? { reason: this.lastAttempt.reason } : {}),
+        ...(this.lastAttempt.selectionReason ? { selectionReason: this.lastAttempt.selectionReason } : {}),
         createdAt: this.lastAttempt.createdAt,
       }) } : {}),
       totalFailovers: this.totalFailovers,
