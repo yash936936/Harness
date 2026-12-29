@@ -43,7 +43,7 @@ Profiles install the model-adapter service as `ctx.llm`. Providers such as Ollam
 | `src/bundles/model-adapter/providers/ollama.ts` | `OllamaConfig`, `resolveBaseUrl`, `OllamaProvider`, `recoverTextToolCalls` | **(no header comment)** |
 | `src/bundles/model-adapter/providers/openai-compatible.ts` | `OpenAICompatibleConfig`, `OpenAICompatibleProvider` | **(no header comment)** |
 | `src/bundles/model-adapter/rate-limiter.ts` | `RateLimiterConfig`, `RateLimiterStatus`, `RateLimiter` | **(no header comment)** |
-| `src/bundles/model-adapter/types.ts` | `ContentBlock`, `Message`, `ToolSpec`, `CompletionRequest`, `ToolCall`, `StopReason`, `CompletionResponse`, `ProviderRequest`, `EgressInfo`, `LLMProvider`, `LLMErrorKind`, `LLMError` | Content blocks, shaped so native tool-use (Phase 1.5) needs no interface change. |
+| `src/bundles/model-adapter/types.ts` | `ContentBlock`, `Message`, `ToolSpec`, `ModelRoutingHints`, `CompletionRequest`, `ToolCall`, `StopReason`, `CompletionResponse`, `ProviderRequest`, `EgressInfo`, `LLMProvider`, `LLMErrorKind`, `LLMError` | Content blocks, shaped so native tool-use (Phase 1.5) needs no interface change. |
 
 **Imports other areas:** `app-core`, `architecture`, `egress`
 
