@@ -134,3 +134,8 @@ No silent provider addition, automatic consent, or hidden tier changes.
 
 ---
 **Next:** Return to [context.md](../../context.md) before starting a new task.
+
+
+### Durable state (M5)
+
+When `persistence.databasePath` and `persistence.projectId` are configured, model-pool health and budgets use the canonical project SQLite database and migration ledger. The store persists provider state transitions and shares task/day token and USD-micros reservations across local processes. Reservations have a bounded TTL, are settled against actual usage (including input-token charges after dispatched failures), and are released when dispatch never occurs. Completed task scopes are cleared with `finishTask(taskId)`; cleanup refuses to remove active reservations. Without persistence configuration, the service remains process-local. No second database or migration ledger is created.
