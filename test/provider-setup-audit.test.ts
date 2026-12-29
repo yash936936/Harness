@@ -22,8 +22,11 @@ describe('FileProviderSetupAudit', () => {
     const audit = new FileProviderSetupAudit(path)
     await audit.append({ action: 'test', phase: 'started', provider: 'openai', host: 'api.openai.com' })
     await audit.append({ action: 'test', phase: 'succeeded', provider: 'openai', host: 'api.openai.com' })
+    await audit.append({ action: 'binding-consent-grant', phase: 'succeeded', provider: 'openai', host: 'api.openai.com' })
+    await audit.append({ action: 'host-consent-grant', phase: 'succeeded', provider: 'openrouter', host: 'openrouter.ai' })
+    await audit.append({ action: 'host-consent-revoke', phase: 'succeeded', provider: 'openrouter', host: 'openrouter.ai' })
     const lines = (await readFile(path, 'utf8')).trimEnd().split(String.fromCharCode(10))
-    expect(lines).toHaveLength(2)
+    expect(lines).toHaveLength(5)
     expect(lines.map((line) => JSON.parse(line))).toEqual(expect.arrayContaining([
       expect.objectContaining({ version: 1, action: 'test', phase: 'started', provider: 'openai', host: 'api.openai.com' }),
       expect.objectContaining({ version: 1, action: 'test', phase: 'succeeded', provider: 'openai', host: 'api.openai.com' }),
