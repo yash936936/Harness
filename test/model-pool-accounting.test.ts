@@ -115,7 +115,7 @@ describe('model pool accounting', () => {
     const path = join(dir, 'project.sqlite')
     const persistence = new ModelPoolSQLiteStore({ databasePath: path, projectId: 'project-a' })
     const accounting = new ModelPoolAccounting({ persistence, onAttempt: () => undefined })
-    const entry = makeEntry({ maxTokensPerDay: 100, maxCostUsdPerDay: 0.001 })
+    const entry = makeEntry({ maxTokensPerTask: 100, maxTokensPerDay: 100, maxCostUsdPerTask: 0.001, maxCostUsdPerDay: 0.001 })
     await accounting.run(entry, 'executor', context({ estimatedInputTokens: 30, estimatedOutputTokens: 20 }), async () => 'ok', undefined, () => ({
       inputTokens: 30, outputTokens: 20,
     }))
@@ -123,7 +123,7 @@ describe('model pool accounting', () => {
       persistence: new ModelPoolSQLiteStore({ databasePath: path, projectId: 'project-a' }),
       onAttempt: () => undefined,
     })
-    await expect(second.run(entry, 'executor', context({ requestId: 'request-2', estimatedInputTokens: 60, estimatedOutputTokens: 50 }), async () => 'never'))
+    await expect(second.run(entry, 'executor', context({ requestId: 'request-2', taskId: 'task-2', estimatedInputTokens: 60, estimatedOutputTokens: 50 }), async () => 'never'))
       .rejects.toMatchObject({ failure: { kind: 'budget' } })
   })
 
