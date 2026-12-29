@@ -211,6 +211,7 @@ export class ModelPoolAccounting {
       if (persistedReservations.length && this.options.persistence) await this.options.persistence.releaseBudget(persistedReservations).catch(() => undefined)
       await this.audit({
         requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
+        ...(context.selectionReason ? { selectionReason: context.selectionReason } : {}),
         entryId: entry.id, tier: entry.tier, role, outcome: 'blocked', reason: 'budget',
         latencyMs: 0, createdAt: new Date(this.now()).toISOString(),
       })
@@ -285,6 +286,7 @@ export class ModelPoolAccounting {
     const actualCost = costUsd(entry, usage)
     await this.audit({
       requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
+      ...(context.selectionReason ? { selectionReason: context.selectionReason } : {}),
       entryId: entry.id, tier: entry.tier, role, outcome: 'success',
       inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: actualCost,
       latencyMs, createdAt: new Date(this.now()).toISOString(),
