@@ -66,7 +66,7 @@ describe('model pool accounting', () => {
     })).rejects.toBeInstanceOf(ModelPoolProviderAttemptError)
     await expect(accounting.run(entry, 'executor', context({ requestId: 'request-2', estimatedInputTokens: 60, estimatedOutputTokens: 0 }), async () => 'ok'))
       .rejects.toMatchObject({ failure: { kind: 'budget' } })
-    accounting.clearTask('task-1')
+    await accounting.clearTask('task-1')
     await expect(accounting.run(entry, 'executor', context({ requestId: 'request-3', estimatedInputTokens: 60, estimatedOutputTokens: 0 }), async () => 'ok')).resolves.toBe('ok')
   })
 
