@@ -239,6 +239,7 @@ export class ModelPoolAccounting {
       const failure = failureFor(error)
       await this.audit({
         requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
+        ...(context.selectionReason ? { selectionReason: context.selectionReason } : {}),
         entryId: entry.id, tier: entry.tier, role,
         outcome: failure.kind === 'cancelled' ? 'cancelled' : dispatched ? 'failure' : 'blocked',
         reason: failure.kind,
