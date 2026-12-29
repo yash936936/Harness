@@ -2719,9 +2719,11 @@ Regression coverage exercises a 90 KB approval across multiple pages, inactive a
 ## DBG-201 — B4 model-pool integration and CI review — 2026-12-30
 
 **Severity:** P1 routing, budget and persistence correctness  
-**Status:** Implementation and regression coverage added; current PR-head CI run #52626838016 pending.
+**Status:** Implementation and regression coverage added; CI run #2764 failed typecheck on all four OS/Node jobs; corrected on the current head, with CI run #2765 queued.
 
 **Review scope:** `src/bundles/model-pool/`, `src/bundles/app-core/budgets.ts`, `src/bundles/model-adapter/rate-limiter.ts`, `src/bundles/model-adapter/types.ts`, `src/profiles/profile-coding.ts`, the related model-pool tests, SQLite migration interfaces, and model-pool component/spec/status documentation. This is a focused integration review, not a repository-wide audit.
+
+CI run #2764 then failed typecheck on all four OS/Node jobs at `attempt-runner.ts`: the health-change callback referenced `this.options`, but the constructor had not retained its options argument. The shared root cause was corrected by storing `ModelPoolAttemptRunnerOptions` as a readonly parameter property. The same correction was applied to the dependent B5 working branch.
 
 The first full CI run for B4 routing/accounting found three test defects: the attempt-runner fixture supplied unsupported `host` rather than deriving `hostAllowlist`; the invalid-cost test omitted token pricing and therefore hit the earlier missing-pricing guard; and the router checked the user maximum-tier bound before the policy-required tier, returning the wrong blocking reason. The fixture, assertion setup and check precedence were corrected with regression coverage.
 
