@@ -65,7 +65,7 @@ export class ModelPoolAttemptRunner {
     private readonly config: ModelPoolConfig,
     private readonly router: ModelPoolRouter,
     private readonly state: ModelPoolStateMachine,
-    options: ModelPoolAttemptRunnerOptions = {},
+    private readonly options: ModelPoolAttemptRunnerOptions = {},
   ) {
     this.now = options.now ?? (() => Date.now())
     this.wait = options.wait ?? abortableWait
