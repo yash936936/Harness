@@ -6,6 +6,7 @@ import { ModelPoolStateMachine } from './state.js'
 import { ModelPoolRouter } from './router.js'
 import { ModelPoolAttemptRunner, type ModelPoolAttemptRunResult } from './attempt-runner.js'
 import { ModelPoolAccounting, type ModelPoolExecuteOptions, type ModelPoolUsage } from './accounting.js'
+import { ModelPoolSQLiteStore } from './persistence.js'
 
 export class ModelPoolService extends Service {
   readonly config: ModelPoolConfig
@@ -13,6 +14,8 @@ export class ModelPoolService extends Service {
   readonly router: ModelPoolRouter
   readonly attemptRunner: ModelPoolAttemptRunner
   readonly accounting: ModelPoolAccounting
+  readonly persistence?: ModelPoolSQLiteStore
+  private initializePromise?: Promise<void>
 
   constructor(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG) {
     super(ctx, 'modelPool')
@@ -20,13 +23,30 @@ export class ModelPoolService extends Service {
     this.state = new ModelPoolStateMachine()
     for (const entry of this.config.entries) this.state.register(entry.id, this.config.enabled && entry.enabled)
     this.router = new ModelPoolRouter(this.config, this.state)
-    this.attemptRunner = new ModelPoolAttemptRunner(this.config, this.router, this.state)
+    this.persistence = this.config.persistence ? new ModelPoolSQLiteStore(this.config.persistence) : undefined
+    this.attemptRunner = new ModelPoolAttemptRunner(this.config, this.router, this.state, {
+      onHealthChange: async (entryId, health) => this.persistence?.saveHealth(entryId, health),
+    })
     this.accounting = new ModelPoolAccounting({
+      ...(this.persistence ? { persistence: this.persistence } : {}),
       onAttempt: async (attempt) => {
         if (!ctx.log?.append) throw new Error('modelPool: session log is required for provider attempt audit')
         await ctx.log.append(attempt.sessionId, 'model.pool.attempt', attempt, 'model-pool')
       },
     })
+  }
+
+  async initialize(): Promise<void> {
+    if (!this.persistence) return
+    if (!this.initializePromise) this.initializePromise = (async () => {
+      await this.persistence!.ready()
+      const saved = await this.persistence!.listHealth()
+      for (const [entryId, health] of Object.entries(saved)) {
+        const entry = this.config.entries.find((candidate) => candidate.id === entryId)
+        if (this.config.enabled && entry?.enabled) this.state.restore(entryId, health)
+      }
+    })()
+    await this.initializePromise
   }
 
   get enabled(): boolean {
@@ -37,12 +57,13 @@ export class ModelPoolService extends Service {
     return this.config.entries
   }
 
-  execute<T>(
+  async execute<T>(
     input: ModelRoutingInput,
     environment: ModelPoolRoutingEnvironment,
     attempt: (entry: ModelPoolEntryConfig, decision: ModelRouteDecision, signal?: AbortSignal) => Promise<T>,
     options: ModelPoolExecuteOptions & { usageOf?: (result: T) => ModelPoolUsage },
   ): Promise<ModelPoolAttemptRunResult<T>> {
+    await this.initialize()
     return this.attemptRunner.execute(input, environment, (entry, decision, signal) =>
       this.accounting.run(entry, input.role, options, () => attempt(entry, decision, signal), signal, options.usageOf),
     { signal: options.signal })
@@ -68,8 +89,10 @@ export class ModelPoolService extends Service {
     return this.state.recordFailure(entryId, failure)
   }
 
-  resetEntry(entryId: string) {
-    return this.state.reset(entryId)
+  async resetEntry(entryId: string) {
+    const health = this.state.reset(entryId)
+    await this.persistence?.saveHealth(entryId, health)
+    return health
   }
 
   get status(): Readonly<{
@@ -114,4 +137,5 @@ export * from './state.js'
 export * from './router.js'
 export * from './attempt-runner.js'
 export * from './accounting.js'
+export * from './persistence.js'
 export { DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig } from './config.js'
