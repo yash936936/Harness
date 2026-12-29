@@ -118,7 +118,13 @@ function safeError(error: { kind: string; message: string }, apiKey: string): { 
 export function toConfigEntry(entry: ModelPoolStoredProviderEntry): ModelPoolEntryConfig {
   const { providerKind: _providerKind, host: _host, bindingConsent: _bindingConsent, hostConsented: _hostConsented,
     lastTestedAt: _lastTestedAt, lastTestLatencyMs: _lastTestLatencyMs, ...config } = entry
-  return { ...config, bindingConsent: false }
+  return validateModelPoolConfig({ enabled: false, entries: [{
+    ...config,
+    roles: entry.roles as ModelPoolEntryConfig['roles'],
+    capabilities: entry.capabilities as ModelPoolEntryConfig['capabilities'],
+    dataClasses: entry.dataClasses as ModelPoolEntryConfig['dataClasses'],
+    bindingConsent: false,
+  }] }).entries[0]!
 }
 
 function publicEntry(entry: ModelPoolStoredProviderEntry, registered: boolean) {
@@ -255,7 +261,7 @@ export class ModelPoolProviderSetupService {
       metadataSaved = true
       await this.dependencies.modelPool.addEntry(pending.entry)
       entryAdded = true
-      this.dependencies.egress.registerSecret(pending.apiKey)
+      this.dependencies.egress.registerSecret(keyRef, pending.apiKey)
       const provider = this.createProvider({ name: pending.entry.provider, baseUrl: pending.entry.baseUrl!, model: pending.entry.model, apiKey: pending.apiKey })
       await this.dependencies.modelPool.registerProvider(pending.entry.id, provider, true)
       providerRegistered = true
@@ -288,7 +294,7 @@ export class ModelPoolProviderSetupService {
       if (!saved.bindingConsent || !saved.hostConsented || !projectConsent || !this.dependencies.egress.isAllowedHost(saved.host)) continue
       const apiKey = await this.dependencies.credentials.get(saved.keyRef)
       if (!apiKey) continue
-      this.dependencies.egress.registerSecret(apiKey)
+      this.dependencies.egress.registerSecret(saved.keyRef, apiKey)
       const provider = this.createProvider({ name: saved.provider, baseUrl: saved.baseUrl, model: saved.model, apiKey })
       await this.dependencies.modelPool.registerProvider(saved.id, provider, true)
     }
@@ -384,7 +390,7 @@ export class ModelPoolProviderSetupService {
       if (entry.bindingConsent && entry.hostConsented && this.dependencies.egress.isAllowedHost(entry.host)) {
         const key = await this.dependencies.credentials.get(entry.keyRef)
         if (!key) continue
-        this.dependencies.egress.registerSecret(key)
+        this.dependencies.egress.registerSecret(entry.keyRef, key)
         await this.dependencies.modelPool.registerProvider(entry.id, this.createProvider({
           name: entry.provider, baseUrl: entry.baseUrl, model: entry.model, apiKey: key,
         }), true)
