@@ -1,6 +1,6 @@
 /** Disabled-by-default Cordis service exposing the validated model-pool registry. */
 import { Service, type Context } from 'cordis'
-import type { CompletionRequest, CompletionResponse, LLMProvider } from '../model-adapter/index.js'
+import { estimateRequestTokens, type CompletionRequest, type CompletionResponse, type LLMProvider } from '../model-adapter/index.js'
 import { DEFAULT_MODEL_POOL_CONFIG, validateModelPoolConfig } from './config.js'
 import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRouteDecision, ModelRoutingInput } from './types.js'
 import { ModelPoolStateMachine } from './state.js'
@@ -27,6 +27,7 @@ export class ModelPoolService extends Service {
   readonly persistence?: ModelPoolSQLiteStore
   private readonly registered = new Map<string, RegisteredEntry>()
   private initializePromise?: Promise<void>
+  private readonly disposeModelPoolHook: () => void
 
   constructor(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG) {
     super(ctx, 'modelPool')
@@ -44,7 +45,11 @@ export class ModelPoolService extends Service {
         await ctx.log.append(attempt.sessionId, 'model.pool.attempt', attempt, 'model-pool')
       },
     })
+    this.disposeModelPoolHook = ctx.llm.useModelPool((request, signal, completeDirect) =>
+      this.completeFromLlm(request, signal, completeDirect),
+    )
     ctx.effect(() => () => {
+      this.disposeModelPoolHook()
       for (const item of this.registered.values()) item.dispose()
       this.registered.clear()
     })
@@ -166,22 +171,42 @@ export class ModelPoolService extends Service {
     }
   }
 
-  async complete(
-    input: ModelRoutingInput,
+  private async completeFromLlm(
     request: CompletionRequest,
-    options: ModelPoolExecuteOptions & { usageOf?: (response: CompletionResponse) => ModelPoolUsage },
-  ): Promise<ModelPoolAttemptRunResult<CompletionResponse>> {
-    if (!request || request.sessionId !== options.sessionId || (request.taskId !== undefined && request.taskId !== options.taskId)) {
-      throw new TypeError('modelPool: completion request and accounting context must use the same session/task identity')
+    signal: AbortSignal | undefined,
+    completeDirect: (request: CompletionRequest) => Promise<CompletionResponse>,
+  ): Promise<CompletionResponse> {
+    if (!this.configValue.enabled) return completeDirect(request)
+    const hints = request.routing ?? {}
+    const estimatedInputTokens = Math.max(0, estimateRequestTokens(request, 1) - 1)
+    const estimatedOutputTokens = request.maxTokens ?? 1_024
+    const input: ModelRoutingInput = {
+      taskCategory: hints.taskCategory ?? 'development',
+      role: hints.role ?? 'executor',
+      complexity: hints.complexity ?? 'medium',
+      contextTokens: estimatedInputTokens,
+      requiredCapabilities: request.tools?.length ? ['text', 'tool-calling'] : ['text'],
+      risk: hints.risk ?? 'low',
+      dataSensitivity: hints.dataSensitivity ?? 'internal',
+      ...(hints.minimumTier ? { minimumTier: hints.minimumTier } : {}),
+      ...(hints.maximumTier ? { maximumTier: hints.maximumTier } : {}),
+      ...(hints.userTierOverride ? { userTierOverride: hints.userTierOverride } : {}),
     }
     const environment = await this.routingEnvironment()
-    return this.execute(input, environment, (entry) => this.ctx.llm.complete({
+    const result = await this.execute(input, environment, (entry) => completeDirect({
       ...request,
-      sessionId: options.sessionId,
-      ...(options.taskId ? { taskId: options.taskId } : {}),
       provider: entry.provider,
       model: entry.model,
-    }, options.signal), options)
+      maxTokens: request.maxTokens ?? entry.maxOutputTokens ?? estimatedOutputTokens,
+    }), {
+      sessionId: request.sessionId,
+      ...(request.taskId ? { taskId: request.taskId } : {}),
+      estimatedInputTokens,
+      estimatedOutputTokens,
+      ...(signal ? { signal } : {}),
+      usageOf: (response) => response.usage,
+    })
+    return result.value
   }
 
   async execute<T>(
