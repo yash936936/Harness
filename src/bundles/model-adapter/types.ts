@@ -78,7 +78,7 @@ export interface CompletionResponse {
 }
 
 /** What a provider receives: the request minus routing/logging fields. */
-export type ProviderRequest = Omit<CompletionRequest, 'sessionId' | 'provider' | 'actor'>
+export type ProviderRequest = Omit<CompletionRequest, 'sessionId' | 'provider' | 'actor' | 'routing'>
 
 /** Where a provider sends what the model sees. Used for consent and the egress log (D-022). */
 export interface EgressInfo {
