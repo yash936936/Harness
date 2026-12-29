@@ -35,6 +35,7 @@ export class ModelPoolService extends Service {
   private lastAttempt?: ModelPoolAttempt
   private totalFailovers = 0
   private totalEscalations = 0
+  private readonly requestAttemptState = new Map<string, { entryId: string; tier: ModelPoolTier }>()
   private initializePromise?: Promise<void>
   private readonly disposeModelPoolHook: () => void
 
@@ -51,13 +52,19 @@ export class ModelPoolService extends Service {
       onAttempt: async (attempt) => {
         if (!ctx.log?.append) throw new Error('modelPool: session log is required for provider attempt audit')
         await ctx.log.append(attempt.sessionId, 'model.pool.attempt', attempt, 'model-pool')
-        const previous = this.lastAttempt
-        if (previous?.requestId === attempt.requestId) {
+        const previous = this.requestAttemptState.get(attempt.requestId)
+        if (previous) {
           if (previous.entryId !== attempt.entryId) {
             this.totalFailovers++
             this.lastSwitchAt = attempt.createdAt
           }
           if (tierRank(attempt.tier) > tierRank(previous.tier)) this.totalEscalations++
+          this.requestAttemptState.delete(attempt.requestId)
+        }
+        this.requestAttemptState.set(attempt.requestId, { entryId: attempt.entryId, tier: attempt.tier })
+        if (this.requestAttemptState.size > 256) {
+          const oldest = this.requestAttemptState.keys().next().value
+          if (oldest !== undefined) this.requestAttemptState.delete(oldest)
         }
         this.lastActiveEntryId = attempt.entryId
         this.lastAttemptAt = attempt.createdAt
