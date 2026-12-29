@@ -153,11 +153,11 @@ export class ModelPoolAttemptRunner {
       }
 
       if (decision.status === 'no-candidate' &&
-          ['no-compatible-provider', 'providers-unavailable', 'provider-not-registered'].includes(decision.reason) &&
-          escalate(lastSelectedTier ?? decision.tier)) {
-        continue
+          ['no-compatible-provider', 'providers-unavailable', 'provider-not-registered'].includes(decision.reason)) {
+        if (escalate(lastSelectedTier ?? decision.tier)) continue
+        if (lastProviderError) throw lastProviderError
       }
-      throw lastProviderError ?? new ModelPoolRoutingError(decision)
+      throw new ModelPoolRoutingError(decision)
     }
   }
 }
