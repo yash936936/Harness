@@ -1,6 +1,7 @@
 /** Executes model inference attempts with bounded, provider-aware failover. */
+import { MODEL_POOL_TIERS } from './types.js'
 import type {
-  MODEL_POOL_TIERS, ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRoutingInput, ModelPoolTier, ModelRouteDecision,
+  ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRoutingInput, ModelPoolTier, ModelRouteDecision,
 } from './types.js'
 import { ModelPoolRouter } from './router.js'
 import { ModelPoolStateMachine } from './state.js'
