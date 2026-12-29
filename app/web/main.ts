@@ -57,6 +57,9 @@ let egress: EgressSnapshot | undefined
 let budgets: BudgetSnapshot | undefined
 let doctor: DoctorSnapshot | undefined
 let providerSetup: ProviderSetupStatus | undefined
+let modelPoolSnapshot: Record<string, unknown> | undefined
+let modelPoolTest: Record<string, unknown> | undefined
+let modelPoolMessage = ''
 let providerTest: ProviderTestResponse | undefined
 let providerSetupMessage = ''
 let memoryEpisodes: MemoryEpisodeItem[] | undefined
@@ -296,6 +299,22 @@ function renderTools(): string {
 }
 
 function renderSetup(): string {
+  const pool = modelPoolSnapshot
+  const poolEntries = pool && Array.isArray(pool.entries) ? pool.entries.filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === 'object' && !Array.isArray(entry)) : []
+  const poolHtml = `<section class="setup-panel"><div class="section-heading"><div><p class="eyebrow">02 / MODEL TIERS</p><h3>Small, medium and large models</h3></div><span class="pill">${pool && typeof pool.status === 'object' && pool.status && (pool.status as Record<string, unknown>).enabled === true ? 'Enabled' : 'Off by default'}</span></div>
+    <p class="setup-disclosure">Routine tasks can use Small models, regular development can use Medium, and complex planning or review can use Large. Routing stays off until enabled. Each provider needs separate binding and project-host consent.</p>
+    ${poolEntries.length ? poolEntries.map((entry) => `<div class="memory-provenance"><span><strong>${escapeHtml(String(entry.label ?? entry.id ?? 'Provider'))}</strong> · ${escapeHtml(String(entry.tier ?? 'medium'))}</span><span>${escapeHtml(String(entry.provider ?? 'provider'))} / ${escapeHtml(String(entry.model ?? 'model'))}</span><span>${entry.registered === true ? 'Registered' : 'Not active'} · binding ${entry.bindingConsent === true ? 'granted' : 'off'} · host ${entry.hostConsented === true ? 'granted' : 'off'}</span></div>`).join('') : '<p class="muted">No tiered model providers are configured.</p>'}
+    <form id="model-pool-test-form" class="setup-form">
+      <label class="setup-field"><span>Entry ID</span><input name="id" required maxlength="58" pattern="[a-z0-9][a-z0-9._-]{0,57}" placeholder="small-openai"></label>
+      <label class="setup-field"><span>Provider</span><select name="provider"><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option></select></label>
+      <label class="setup-field"><span>Tier</span><select name="tier"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></label>
+      <label class="setup-field"><span>Model ID</span><input name="model" required maxlength="128" placeholder="Exact provider model ID"></label>
+      <label class="setup-field"><span>API key</span><input name="apiKey" type="password" required minlength="8" maxlength="4096" autocomplete="off"></label>
+      <label class="consent-row"><input type="checkbox" name="acknowledgeRemote" required><span><strong>One-off remote test</strong><small>Send one short test request to this provider.</small></span></label>
+      <button class="button button-primary" type="submit">Test tiered provider</button>
+    </form>
+    ${modelPoolTest?.ok === true && typeof modelPoolTest.testId === 'string' ? `<form id="model-pool-save-form" class="setup-form"><label class="consent-row"><input type="checkbox" name="bindingConsent" required><span><strong>Provider binding consent</strong><small>Allow Harness to use this provider.</small></span></label><label class="consent-row"><input type="checkbox" name="projectHostConsent" required><span><strong>Project host consent</strong><small>Allow requests to this provider host.</small></span></label><label class="consent-row"><input type="checkbox" name="projectConsent" required><span><strong>Project egress consent</strong><small>Allow model requests to leave this machine.</small></span></label><button class="button button-primary" type="submit">Save tiered provider</button></form>` : ''}
+    ${modelPoolMessage ? `<p class="setup-message" role="status" aria-live="polite">${escapeHtml(modelPoolMessage)}</p>` : ''}</section>`
   const status = providerSetup;
   const runtimeState = !status ? 'Provider setup status is loading.'
     : status.stored && !status.saved ? 'A stored provider record is invalid. Delete it before configuring a new provider.'
@@ -331,6 +350,7 @@ function renderSetup(): string {
       ${providerSetupMessage ? `<p class="setup-message" role="status" aria-live="polite">${escapeHtml(providerSetupMessage)}</p>` : ''}
       ${controls}
     </section>
+    ${poolHtml}
     <section class="notice"><div><strong>Separate consent controls</strong><p>Provider binding consent and project model-egress consent are stored separately. Revoking project consent blocks remote model calls immediately. Revoking binding consent also revokes project egress and requires a restart to unload the provider.</p></div></section>`;
 }
 
