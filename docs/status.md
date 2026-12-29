@@ -1,6 +1,6 @@
 ## 2026-12-30 Build-plan B5 provider setup and UI (M6-M8)
 
-Working branch: feat/buildplan-b5-model-pool-setup-2026-12-30-v3, draft PR #249 stacked on B4 PR #246. PR #247 base is the B4 branch so its diff contains B5 setup/UI changes rather than duplicating the B3/B4 implementation.
+Working branch: feat/buildplan-b5-model-pool-setup-2026-12-30-v3, draft PR #249 stacked on B4 PR #246. PR #249 is based on the current B4 branch so its diff contains B5 setup/UI changes rather than duplicating B3/B4.
 
 | Loop | Work added | Verification status |
 |---|---|---|
@@ -569,7 +569,7 @@ B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains de
 | B3-C11 | Per-task file-change hashes and bounded full-diff loading with integrity verification | built | PR #242, CI run #2682 passed |
 | T3 | Feature-by-feature acceptance | pending | Run after build phases; browser acceptance remains deferred |
 | B4-M1–M5 | Model registry, routing, escalation, budgets and state | built | PR #246 run #2812 passed all mandatory CI jobs; T4 feature acceptance remains pending |
-| B5-M6–M8 | Provider setup, credentials, consent and UI | in progress | PR #247 stacked on B4; CI failures are documented in DBG-209/210 and corrected pending fresh CI |
+| B5-M6–M8 | Provider setup, credentials, consent and UI | in progress | PR #249 stacked on B4; prior CI failures are documented in DBG-209 through DBG-212 and corrected pending fresh CI |
 | D-121 | Multi-tier Small/Medium/Large orchestration | approved | Owner approved 2026-12-29; PR #243 mandatory CI passed on approved head; latest spec-status correction is under CI #2683 |
 | Event log | Append review events via `scripts/events/log-event.mjs` | blocked | No authorized repository command runner; no host commands were run |
 | Vercel | Deployment acceptance | blocked | Vercel check reports build-rate-limit failure; no deployment performed |
