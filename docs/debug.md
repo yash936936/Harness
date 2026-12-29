@@ -2714,3 +2714,19 @@ Regression coverage exercises a 90 KB approval across multiple pages, inactive a
 
 
 **Follow-up correction:** The inbox now uses a metadata-only SQLite page query that reads the content hash and byte count without loading every large input body. The active process-owned snapshot is attached from the live pending map. Approval history is also owner-scoped, preventing one Harness process from seeing another process's completed decisions. The full-content route serves only a selected live pending snapshot.
+
+
+## DBG-201 — B4 model-pool integration and CI review — 2026-12-30
+
+**Severity:** P1 routing, budget and persistence correctness  
+**Status:** Implementation and regression coverage added; current PR-head CI run #52626838016 pending.
+
+**Review scope:** `src/bundles/model-pool/`, `src/bundles/app-core/budgets.ts`, `src/bundles/model-adapter/rate-limiter.ts`, `src/bundles/model-adapter/types.ts`, `src/profiles/profile-coding.ts`, the related model-pool tests, SQLite migration interfaces, and model-pool component/spec/status documentation. This is a focused integration review, not a repository-wide audit.
+
+The first full CI run for B4 routing/accounting found three test defects: the attempt-runner fixture supplied unsupported `host` rather than deriving `hostAllowlist`; the invalid-cost test omitted token pricing and therefore hit the earlier missing-pricing guard; and the router checked the user maximum-tier bound before the policy-required tier, returning the wrong blocking reason. The fixture, assertion setup and check precedence were corrected with regression coverage.
+
+A subsequent CI run found that the manually edited model-pool component inventory did not match `scripts/docs/gen-components.mjs`. The generated block was reconstructed from the generator's export/header/dependency/test rules. The failure ledger remained current and contained no HOLD entries.
+
+M5 extends the existing canonical `BUDGET_RESERVATION_MIGRATIONS` ledger with migration 17. It adds provider-health snapshots and transactional task/day token and USD-micros reservations. The store uses the existing `SQLiteDatabase` lock/transaction coordinator, restores health before the first model-pool execution, bounds reservation expiry, settles actual usage even when a reservation expires during a long call, and refuses completed-task cleanup while live reservations remain.
+
+**Regression coverage:** config/profile validation, state transitions, deterministic routing, bounded failover/cancellation, per-entry accounting, SQLite health restoration, version-16-to-17 migration, competing reservations, settlement and release. CI must verify all platform/runtime combinations and migration behavior. No local development commands or host subprocesses were run. Browser, live provider, and owner-run T4 acceptance remain unverified.
