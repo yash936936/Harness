@@ -4,11 +4,11 @@
 
 ## Purpose
 
-Defines the tiered model registry and strict configuration contract for Small, Medium and Large model entries. It is the policy boundary for later deterministic routing, failover, escalation, budgets and provider setup.
+Owns the tiered model registry, deterministic routing, provider health, bounded failover/escalation, token/USD accounting, and project-scoped provider setup status for Small, Medium and Large entries.
 
 ## Route (how control reaches it)
 
-The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately after `ctx.llm`. The service validates configuration, owns provider health state, and exposes deterministic route/attempt-runner APIs. It does not intercept `ctx.llm.complete()`; callers must explicitly invoke the runner and supply provider execution and consent state.
+The coding profile installs `ModelPoolService` as `ctx.modelPool` after `ctx.llm`, `ctx.egress`, and `ctx.log`. The service attaches a completion hook to `ctx.llm.complete()`. When routing is disabled, requests pass directly to the configured provider unchanged. When enabled, the service selects a consented entry, reserves budgets, runs bounded attempts, records the active entry and switch time, and appends attempt events to SessionLog. `ModelPoolProviderSetupService` restores credentials and runtime bindings before API routes are exposed.
 
 ## Config surface and invariants
 
@@ -25,7 +25,7 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 ## Known limits
 
 - M1 implements contracts, validation and profile registration. M2 implements the injected-clock state machine. M3 implements deterministic selection plus a bounded failover runner that tries each entry at most once and honors cancellation. M4 adds per-entry rate limiting, token/USD reservations and append-only session-log attempt records. M5 adds shared SQLite provider health and token/USD budget reservations.
-- Provider credentials, runtime registration, live host consent and setup UI are B5 work.
+- Provider credentials stay in CredentialStore; provider metadata stores only key references. Setup tests each provider before save and requires separate provider-binding, project-host and project-egress consent. Revocation unregisters the affected provider.
 - Shared persistence is optional and uses the canonical per-project SQLite migration ledger. It restores provider health before the first execute call, shares task/day token and USD reservations across processes, and requires `finishTask(taskId)` after task completion. Without persistence configuration, counters remain process-local.
 - No live provider request, local inference, browser acceptance or adaptive routing is enabled by this component.
 - See D-121, D-117 and `docs/specs/model-pool.md`.
