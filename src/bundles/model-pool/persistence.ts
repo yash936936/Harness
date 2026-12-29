@@ -212,7 +212,7 @@ export class ModelPoolSQLiteStore {
     await this.database.transaction((db) => {
       for (const reservation of reservations) {
         const row = rows(db, 'SELECT state FROM model_pool_budget_reservations WHERE reservation_id=? AND project_id=?', [reservation.reservationId,this.options.projectId])[0]
-        if (!row || row['state'] !== 'reserved') throw new ModelPoolPersistenceError('modelPool: budget reservation is missing or no longer active')
+        if (!row || !['reserved', 'expired'].includes(String(row['state']))) throw new ModelPoolPersistenceError('modelPool: budget reservation is missing or already finalized')
         const actual = reservation.metric === 'tokens' ? tokens : costMicros
         db.run('UPDATE model_pool_budget_reservations SET state=\'settled\',actual_amount=?,updated_at=? WHERE reservation_id=?', [actual,now,reservation.reservationId])
         db.run(`UPDATE model_pool_budget_usage SET committed_amount=committed_amount+?
@@ -226,6 +226,8 @@ export class ModelPoolSQLiteStore {
     validId(taskId, 'taskId')
     await this.ready()
     await this.database.transaction((db) => {
+      const active = rows(db, "SELECT COUNT(*) AS count FROM model_pool_budget_reservations WHERE project_id=? AND scope='task' AND scope_key=? AND state='reserved' AND expires_at>?", [this.options.projectId,taskId,this.now()])[0]
+      if (Number(active?.['count'] ?? 0) > 0) throw new ModelPoolPersistenceError('modelPool: cannot clear task budgets while provider attempts are still reserved')
       db.run("DELETE FROM model_pool_budget_reservations WHERE project_id=? AND scope='task' AND scope_key=?", [this.options.projectId,taskId])
       db.run("DELETE FROM model_pool_budget_usage WHERE project_id=? AND scope='task' AND scope_key=?", [this.options.projectId,taskId])
     })
