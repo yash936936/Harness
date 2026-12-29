@@ -20,6 +20,14 @@ function testBody(value: unknown): boolean {
 function updateBody(value: unknown): boolean {
   return record(value) && Object.keys(value).length === 2 && typeof value.id === 'string' && record(value.changes)
 }
+function idConfirmation(value: unknown): boolean {
+  return record(value) && Object.keys(value).length === 2 && typeof value.id === 'string' &&
+    /^[a-z0-9][a-z0-9._-]{0,57}$/.test(value.id) && value.confirm === true
+}
+function hostConfirmation(value: unknown): boolean {
+  return record(value) && Object.keys(value).length === 2 && typeof value.host === 'string' &&
+    value.host.length > 0 && value.confirm === true
+}
 function hostBody(value: unknown): boolean {
   return record(value) && Object.keys(value).length === 1 && typeof value.host === 'string'
 }
@@ -52,12 +60,28 @@ export function createModelPoolSetupMutationRoutes(
         return { deleted: true, id: body.id }
       }),
     },
+    '/api/v1/model-pool/entry/grant-binding': {
+      validate: idConfirmation,
+      handle: ({ request }) => modelPoolSetupAction(async () => {
+        const body = request.body as { id: string }
+        await service.grantBindingConsent(body.id)
+        return { granted: true, id: body.id }
+      }),
+    },
     '/api/v1/model-pool/entry/revoke-binding': {
       validate: idBody,
       handle: ({ request }) => modelPoolSetupAction(async () => {
         const body = request.body as { id: string }
         await service.revokeBindingConsent(body.id)
         return { revoked: true, id: body.id }
+      }),
+    },
+    '/api/v1/model-pool/host/grant': {
+      validate: hostConfirmation,
+      handle: ({ request }) => modelPoolSetupAction(async () => {
+        const body = request.body as { host: string }
+        await service.grantHostConsent(body.host)
+        return { granted: true, host: body.host }
       }),
     },
     '/api/v1/model-pool/host/revoke': {
