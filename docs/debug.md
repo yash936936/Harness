@@ -1,3 +1,30 @@
+## DBG-209 — B5 model-pool setup integration type and lint failures — 2026-12-30
+
+**Severity:** P1 integration correctness / P2 maintainability  
+**Status:** Source corrections added; latest PR #247 CI run #2780 pending.
+
+The first B5 typecheck found an illegal private `ctx` redeclaration against Cordis `Service`, an untyped completion response usage accessor, and persisted provider role/capability arrays being passed through without runtime validation. It also found four calls to `EgressPolicy.registerSecret` using one argument even though the API requires a secret name and value. The service now uses the inherited Cordis context, narrows completion usage, validates restored entries through the model-pool config validator, and registers secrets with their key reference. The following lint pass found an unused metadata destructuring result, which was removed. CI #2777 also reported generated model-pool test ordering drift; the generated block was reconciled against the repository's source/test inventory. Latest run #2780 is the verification evidence for these corrections.
+
+---
+
+## DBG-208 — B4 model-pool accounting test fixture violated budget invariants — 2026-12-30
+
+**Severity:** P2 test correctness  
+**Status:** Corrected in PR #246; latest CI run #2778 pending.
+
+The shared-reservation test configured a daily token/cost ceiling lower than the fixture's default per-task ceilings. The production validator correctly rejected the inconsistent configuration before the accounting path ran. The fixture now sets per-task ceilings no greater than daily ceilings and uses separate task IDs so the second call exercises the shared daily reservation rather than the same task's per-task cap. Run #2778 has passed both Ubuntu test jobs; Windows jobs are still in progress.
+
+---
+
+## DBG-207 — B3 and B4 reused the same project SQLite migration version — 2026-12-30
+
+**Severity:** P1 persistence compatibility  
+**Status:** Corrected in PR #246; latest CI run #2778 pending.
+
+B3 uses migration 17 for durable task write diffs. B4 independently assigned version 17 to model-pool health and budget tables, causing duplicate migration versions and failures in unrelated task/workspace stores that share the canonical project SQLite ledger. B4 now uses migration 18. B5 extends the same ledger with migrations 18 and 19 on its branch, while its PR is stacked on B4 so the integrated sequence remains contiguous. Migration sequence inspection confirmed unique contiguous versions on both branches.
+
+---
+
 # Technical debug history
 
 ---
