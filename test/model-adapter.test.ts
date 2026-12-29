@@ -46,6 +46,43 @@ const req = (over: Partial<CompletionRequest> = {}): CompletionRequest => ({
 })
 const types = async (ctx: Context) => (await ctx.log.read('s')).map((e) => e.type)
 
+describe('runtime provider binding consent and model-pool hook', () => {
+  it('requires per-provider consent when a remote provider is registered dynamically', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionLog, { memory: true })
+    await ctx.plugin(EgressPolicy, { projectId: 'test', allowedHosts: ['api.example.com'] })
+    await ctx.egress.grantConsent()
+    await ctx.plugin(LLMService, {})
+    const provider = {
+      egress: { host: 'api.example.com', remote: true },
+      complete: async () => ({
+        model: 'test-model', text: 'ok', content: [], toolCalls: [], stopReason: 'end_turn' as const,
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }),
+    }
+    ctx.llm.register('remote-test', provider, { consent: true })
+    await expect(ctx.llm.complete(req({ provider: 'remote-test' }))).resolves.toMatchObject({ text: 'ok' })
+    expect(await types(ctx)).toContain('model.request')
+  })
+
+  it('routes complete through the installed model-pool handler and lets it dispatch one approved provider', async () => {
+    const ctx = await boot()
+    const provider = new MockProvider([{ text: 'routed' }])
+    ctx.llm.register('mock-routed', provider)
+    let routed = 0
+    const dispose = ctx.llm.useModelPool(async (request, _signal, completeDirect) => {
+      routed++
+      return completeDirect({ ...request, provider: 'mock-routed' })
+    })
+    await expect(ctx.llm.complete(req())).resolves.toMatchObject({ text: 'routed' })
+    expect(routed).toBe(1)
+    expect(provider.calls).toHaveLength(1)
+    dispose()
+    await expect(ctx.llm.complete(req())).resolves.not.toMatchObject({ provider: 'mock-routed' })
+    expect(routed).toBe(1)
+  })
+})
+
 describe('custom provider egress contract', () => {
   it('rejects a custom provider that omits egress metadata', () => {
     const ctx = new Context()
