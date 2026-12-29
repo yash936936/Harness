@@ -16,6 +16,17 @@ export interface ToolSpec {
   inputSchema: Record<string, unknown>
 }
 
+export interface ModelRoutingHints {
+  readonly taskCategory?: 'routine' | 'development' | 'debugging' | 'research' | 'architecture' | 'security-review' | 'summarization' | 'monitoring'
+  readonly role?: 'planner' | 'researcher' | 'coder' | 'reviewer' | 'executor' | 'monitor' | 'summarizer'
+  readonly complexity?: 'low' | 'medium' | 'high'
+  readonly risk?: 'low' | 'medium' | 'high' | 'critical'
+  readonly dataSensitivity?: 'public' | 'internal' | 'confidential' | 'restricted'
+  readonly minimumTier?: 'small' | 'medium' | 'large'
+  readonly maximumTier?: 'small' | 'medium' | 'large'
+  readonly userTierOverride?: 'small' | 'medium' | 'large'
+}
+
 export interface CompletionRequest {
   /**
    * REQUIRED on purpose: the adapter logs every request/response to this
@@ -37,6 +48,8 @@ export interface CompletionRequest {
    * Ollama sends it as `format`; no other provider uses it yet.
    */
   jsonSchema?: Record<string, unknown>
+  /** Optional deterministic routing hints; they never grant tools or provider consent. */
+  routing?: ModelRoutingHints
   /** Named provider registered on ctx.llm; defaults to the service default. */
   provider?: string
   /** Attribution for the session log (agent id, bundle name). */
@@ -65,7 +78,7 @@ export interface CompletionResponse {
 }
 
 /** What a provider receives: the request minus routing/logging fields. */
-export type ProviderRequest = Omit<CompletionRequest, 'sessionId' | 'provider' | 'actor'>
+export type ProviderRequest = Omit<CompletionRequest, 'sessionId' | 'provider' | 'actor' | 'routing'>
 
 /** Where a provider sends what the model sees. Used for consent and the egress log (D-022). */
 export interface EgressInfo {
