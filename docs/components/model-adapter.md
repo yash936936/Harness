@@ -10,6 +10,8 @@ Provides a common language-model completion service over provider adapters. It n
 
 Profiles install the model-adapter service as `ctx.llm`. Providers such as Ollama and OpenAI-compatible endpoints are registered with the service. Agent-loop and other callers use `ctx.llm.complete()`; they do not call provider transports directly.
 
+The optional `ModelPoolService` attaches one completion hook. If the pool is disabled, the request passes through to the ordinary provider path. If enabled, the hook selects a configured and consented tier entry, then invokes the direct provider path for that attempt. The hook is disposable with the Cordis service lifecycle.
+
 ## Config surface and invariants
 
 - Provider registration identifies a default provider and optional fallbacks.
@@ -43,7 +45,7 @@ Profiles install the model-adapter service as `ctx.llm`. Providers such as Ollam
 | `src/bundles/model-adapter/providers/ollama.ts` | `OllamaConfig`, `resolveBaseUrl`, `OllamaProvider`, `recoverTextToolCalls` | **(no header comment)** |
 | `src/bundles/model-adapter/providers/openai-compatible.ts` | `OpenAICompatibleConfig`, `OpenAICompatibleProvider` | **(no header comment)** |
 | `src/bundles/model-adapter/rate-limiter.ts` | `RateLimiterConfig`, `RateLimiterStatus`, `RateLimiter` | **(no header comment)** |
-| `src/bundles/model-adapter/types.ts` | `ContentBlock`, `Message`, `ToolSpec`, `CompletionRequest`, `ToolCall`, `StopReason`, `CompletionResponse`, `ProviderRequest`, `EgressInfo`, `LLMProvider`, `LLMErrorKind`, `LLMError` | Content blocks, shaped so native tool-use (Phase 1.5) needs no interface change. |
+| `src/bundles/model-adapter/types.ts` | `ContentBlock`, `Message`, `ToolSpec`, `ModelRoutingHints`, `CompletionRequest`, `ToolCall`, `StopReason`, `CompletionResponse`, `ProviderRequest`, `EgressInfo`, `LLMProvider`, `LLMErrorKind`, `LLMError` | Content blocks, shaped so native tool-use (Phase 1.5) needs no interface change. |
 
 **Imports other areas:** `app-core`, `architecture`, `egress`
 
