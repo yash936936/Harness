@@ -110,6 +110,10 @@ describe('multi-provider model-pool setup', () => {
       messages: [{ role: 'user', content: 'summarize this note' }],
       routing: { taskCategory: 'routine', role: 'summarizer', complexity: 'low', dataSensitivity: 'public' },
     })).resolves.toMatchObject({ text: 'small-tier-result', model: 'gpt-6-mini' })
+    expect(ctx.modelPool.status).toMatchObject({ activeEntryId: 'small-openai' })
+    expect(ctx.modelPool.status.lastSwitchAt).toBeDefined()
+    expect(ctx.modelPool.status.lastAttemptAt).toBeDefined()
+    expect((await setup.list()).entries[0]?.health).toMatchObject({ state: 'ready', lastSuccessAt: expect.any(String) })
 
     await setup.revokeBindingConsent('small-openai')
     expect(ctx.modelPool.isProviderRegistered('small-openai')).toBe(false)
