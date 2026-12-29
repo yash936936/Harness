@@ -108,6 +108,22 @@ async function bootPolicy(config: Partial<EgressConfig> = {}) {
 }
 
 describe('egress: EgressPolicy', () => {
+  it('adds an exact public DNS host only after explicit confirmation and can revoke it', async () => {
+    const ctx = await bootPolicy()
+    expect(() => ctx.egress.addAllowedHost('api.example.com', false)).toThrow(/explicit confirmation/)
+    ctx.egress.addAllowedHost('api.example.com', true)
+    expect(ctx.egress.isAllowedHost('api.example.com')).toBe(true)
+    expect(ctx.egress.removeAllowedHost('api.example.com')).toBe(true)
+    expect(ctx.egress.isAllowedHost('api.example.com')).toBe(false)
+  })
+
+  it.each(['localhost', 'api.localhost', 'service.local', 'metadata.internal', '127.0.0.1', '10.0.0.1', '*.example.com', 'https://api.example.com'])(
+    'rejects unsafe or non-host values: %s',
+    async (host) => {
+      const ctx = await bootPolicy()
+      expect(() => ctx.egress.addAllowedHost(host, true)).toThrow()
+    },
+  )
   it('requires projectId', async () => {
     const ctx = new Context()
     await expect(ctx.plugin(EgressPolicy, {} as any)).rejects.toThrow(EgressError)
