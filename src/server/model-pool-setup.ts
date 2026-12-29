@@ -406,7 +406,6 @@ export class ModelPoolProviderSetupService {
       if (!alreadyAllowed) this.dependencies.egress.removeAllowedHost(normalized)
       throw error
     }
-    await this.recordAudit('host-consent-grant', 'succeeded', affected[0]!.providerKind, normalized)
   }
 
   async revokeBindingConsent(entryId: string): Promise<void> {
