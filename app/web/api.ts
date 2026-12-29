@@ -229,6 +229,7 @@ export interface ApiClient {
   getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
   resolveApproval(body: { id: string; expectedVersion: number; approve: boolean; note?: string }): Promise<void>
   getProviderSetup(): Promise<ProviderSetupStatus>
+  getModelPool(): Promise<unknown>
   testProvider(body: { provider: 'openai' | 'openrouter'; model: string; apiKey: string; acknowledgeRemote: true }): Promise<ProviderTestResponse>
   saveProvider(body: { testId: string; bindingConsent: true; projectConsent: true }): Promise<ProviderSaveResponse>
   grantProjectConsent(): Promise<unknown>
@@ -912,6 +913,9 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
     },
     async resolveApproval(body) {
       await this.postJson('/api/v1/approvals/resolve', body)
+    },
+    async getModelPool() {
+      return request('/api/v1/model-pool')
     },
     async getProviderSetup() {
       const value = await request('/api/v1/provider-setup')
