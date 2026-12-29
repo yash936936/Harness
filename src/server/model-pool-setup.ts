@@ -10,7 +10,50 @@ import { validateModelPoolConfig } from '../bundles/model-pool/config.js'
 import type { ModelPoolService } from '../bundles/model-pool/index.js'
 import type { ModelPoolPersistedSettings, ModelPoolSQLiteStore, ModelPoolStoredProviderEntry } from '../bundles/model-pool/persistence.js'
 import type { ProviderSetupAudit, ProviderSetupAuditAction, ProviderSetupAuditEvent } from './provider-setup-audit.js'
-import { SUPPORTED_REMOTE_PROVIDERS, type SupportedRemoteProvider } from './provider-setup.js'
+import { loadSavedProviderConfig, providerSetupStorageKey, SUPPORTED_REMOTE_PROVIDERS, type SupportedRemoteProvider } from './provider-setup.js'
+
+/** One-time, idempotent migration from the former single-provider credential record. */
+export async function migrateLegacyProviderSetup(
+  credentials: CredentialStore,
+  persistence: ModelPoolSQLiteStore,
+  projectId: string,
+): Promise<readonly ModelPoolStoredProviderEntry[]> {
+  const current = await persistence.listProviderEntries()
+  if (current.length) return current
+  const legacyKey = providerSetupStorageKey(projectId)
+  const legacy = await loadSavedProviderConfig(credentials, legacyKey)
+  if (!legacy) return current
+  const id = `legacy-${legacy.provider}`
+  const keyRef = `model-pool:${projectId}:provider:${id}`
+  const alias = `pool-${id}`
+  const normalized = validateModelPoolConfig({
+    enabled: false,
+    entries: [{
+      id, label: `Legacy ${SUPPORTED_REMOTE_PROVIDERS[legacy.provider].label} provider`,
+      provider: alias, model: legacy.model, tier: 'medium', roles: ['coder','executor'],
+      capabilities: ['text','tool-calling'], dataClasses: ['public','internal'],
+      priority: 50, enabled: true, baseUrl: legacy.baseUrl, keyRef,
+      hostAllowlist: [legacy.host], bindingConsent: false, perMinute: 30, maxConcurrent: 1, maxPending: 8,
+    }],
+  }).entries[0]!
+  const saved: ModelPoolStoredProviderEntry = Object.freeze({
+    ...normalized, baseUrl: legacy.baseUrl, keyRef,
+    providerKind: legacy.provider, host: legacy.host, bindingConsent: legacy.bindingConsent,
+    hostConsented: true,
+    ...(legacy.lastTestedAt ? { lastTestedAt: legacy.lastTestedAt } : {}),
+    ...(legacy.lastTestLatencyMs !== undefined ? { lastTestLatencyMs: legacy.lastTestLatencyMs } : {}),
+  })
+  await credentials.set(keyRef, legacy.apiKey)
+  try {
+    await persistence.saveProviderEntry(saved)
+    await credentials.delete(legacyKey)
+  } catch (error) {
+    await persistence.deleteProviderEntry(id).catch(() => {})
+    await credentials.delete(keyRef).catch(() => {})
+    throw error
+  }
+  return Object.freeze([saved])
+}
 
 export const MODEL_POOL_PROVIDER_TEST_TTL_MS = 5 * 60_000
 export const MODEL_POOL_PROVIDER_MAX_PENDING = 5
