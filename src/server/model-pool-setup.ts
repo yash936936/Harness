@@ -327,11 +327,6 @@ export class ModelPoolProviderSetupService {
     const entries = await this.dependencies.persistence.listProviderEntries()
     const current = entries.find((entry) => entry.id === entryId)
     if (!current) throw new Error('modelPool: provider entry not found')
-    const { id: _id, label: _label, provider: _provider, model: _model, tier: _tier, roles: _roles,
-      capabilities: _capabilities, dataClasses: _dataClasses, priority: _priority, enabled: _enabled,
-      baseUrl: _baseUrl, keyRef: _keyRef, hostAllowlist: _hosts, bindingConsent: _bindingConsent,
-      providerKind: _kind, host: _host, hostConsented: _hostConsented, lastTestedAt: _tested,
-      lastTestLatencyMs: _latency, ...limits } = current
     const updated = { ...current, ...value }
     const configUpdates = Object.fromEntries(Object.entries(value)) as Partial<Omit<ModelPoolEntryConfig, 'id' | 'bindingConsent'>>
     await this.dependencies.modelPool.updateEntry(entryId, configUpdates)
