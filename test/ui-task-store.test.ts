@@ -36,7 +36,7 @@ describe('SQLite UI task store', () => {
     const created = await tasks.create(input())
     expect(created.task.status).toBe('queued')
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 17, targetVersion: 17, pending: [] })
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 19, targetVersion: 19, pending: [] })
   })
   it('preserves legacy task rows while migrating the approval-waiting status constraint', async () => {
     const path = join(temp(), 'state.sqlite')
