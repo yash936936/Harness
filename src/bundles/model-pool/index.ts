@@ -2,7 +2,7 @@
 import { Service, type Context } from 'cordis'
 import { estimateRequestTokens, type CompletionRequest, type CompletionResponse, type LLMProvider } from '../model-adapter/index.js'
 import { DEFAULT_MODEL_POOL_CONFIG, validateModelPoolConfig } from './config.js'
-import type { ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRouteDecision, ModelRoutingInput } from './types.js'
+import type { ModelPoolAttempt, ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelPoolTier, ModelRouteDecision, ModelRoutingInput } from './types.js'
 import { ModelPoolStateMachine } from './state.js'
 import { ModelPoolRouter } from './router.js'
 import { ModelPoolAttemptRunner, type ModelPoolAttemptRunResult } from './attempt-runner.js'
@@ -13,6 +13,10 @@ interface RegisteredEntry {
   readonly providerAlias: string
   readonly host: string
   readonly dispose: () => void
+}
+
+function tierRank(tier: ModelPoolTier): number {
+  return tier === 'small' ? 0 : tier === 'medium' ? 1 : 2
 }
 
 export class ModelPoolService extends Service {
@@ -28,6 +32,9 @@ export class ModelPoolService extends Service {
   private lastActiveEntryId?: string
   private lastSwitchAt?: string
   private lastAttemptAt?: string
+  private lastAttempt?: ModelPoolAttempt
+  private totalFailovers = 0
+  private totalEscalations = 0
   private initializePromise?: Promise<void>
   private readonly disposeModelPoolHook: () => void
 
@@ -44,11 +51,17 @@ export class ModelPoolService extends Service {
       onAttempt: async (attempt) => {
         if (!ctx.log?.append) throw new Error('modelPool: session log is required for provider attempt audit')
         await ctx.log.append(attempt.sessionId, 'model.pool.attempt', attempt, 'model-pool')
-        if (this.lastActiveEntryId !== attempt.entryId) {
-          this.lastActiveEntryId = attempt.entryId
-          this.lastSwitchAt = attempt.createdAt
+        const previous = this.lastAttempt
+        if (previous?.requestId === attempt.requestId) {
+          if (previous.entryId !== attempt.entryId) {
+            this.totalFailovers++
+            this.lastSwitchAt = attempt.createdAt
+          }
+          if (tierRank(attempt.tier) > tierRank(previous.tier)) this.totalEscalations++
         }
+        this.lastActiveEntryId = attempt.entryId
         this.lastAttemptAt = attempt.createdAt
+        this.lastAttempt = attempt
       },
     })
     this.disposeModelPoolHook = ctx.llm.useModelPool((request, signal, completeDirect) =>
@@ -300,6 +313,10 @@ export class ModelPoolService extends Service {
     activeEntryId?: string
     lastSwitchAt?: string
     lastAttemptAt?: string
+    lastAttempt?: Pick<ModelPoolAttempt, 'entryId' | 'tier' | 'role' | 'outcome' | 'reason' | 'createdAt'>
+    totalFailovers: number
+    totalEscalations: number
+    paused: boolean
   }> {
     return Object.freeze({
       enabled: this.configValue.enabled,
@@ -318,6 +335,14 @@ export class ModelPoolService extends Service {
       ...(this.lastActiveEntryId ? { activeEntryId: this.lastActiveEntryId } : {}),
       ...(this.lastSwitchAt ? { lastSwitchAt: this.lastSwitchAt } : {}),
       ...(this.lastAttemptAt ? { lastAttemptAt: this.lastAttemptAt } : {}),
+      ...(this.lastAttempt ? { lastAttempt: Object.freeze({
+        entryId: this.lastAttempt.entryId, tier: this.lastAttempt.tier, role: this.lastAttempt.role,
+        outcome: this.lastAttempt.outcome, ...(this.lastAttempt.reason ? { reason: this.lastAttempt.reason } : {}),
+        createdAt: this.lastAttempt.createdAt,
+      }) } : {}),
+      totalFailovers: this.totalFailovers,
+      totalEscalations: this.totalEscalations,
+      paused: !this.configValue.enabled,
     })
   }
 }
