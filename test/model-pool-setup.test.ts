@@ -124,7 +124,15 @@ describe('multi-provider model-pool setup', () => {
     })).rejects.toThrow(/provider-not-registered|routing failed/)
     const listed = await setup.list()
     expect(listed.entries[0]).toMatchObject({ bindingConsent: false, registered: false })
-    expect(audit.length).toBeGreaterThanOrEqual(3)
+    await setup.grantBindingConsent('small-openai')
+    expect(ctx.modelPool.isProviderRegistered('small-openai')).toBe(true)
+    await setup.revokeHostConsent('api.openai.com')
+    expect(ctx.modelPool.isProviderRegistered('small-openai')).toBe(false)
+    expect((await setup.list()).entries[0]).toMatchObject({ hostConsented: false })
+    await setup.grantHostConsent('api.openai.com')
+    expect(ctx.modelPool.isProviderRegistered('small-openai')).toBe(true)
+    expect((await setup.list()).entries[0]).toMatchObject({ hostConsented: true, bindingConsent: true, registered: true })
+    expect(audit.length).toBeGreaterThanOrEqual(6)
   })
 
   it('supports multiple entries using the same host without removing shared host consent', async () => {
