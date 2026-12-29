@@ -1,11 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { validateModelPoolConfig } from '../src/bundles/model-pool/config.js'
 import { ModelPoolAccounting, ModelPoolAuditError } from '../src/bundles/model-pool/accounting.js'
 import { ModelPoolProviderAttemptError } from '../src/bundles/model-pool/attempt-runner.js'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach } from 'vitest'
 import { ModelPoolSQLiteStore } from '../src/bundles/model-pool/persistence.js'
 
 function makeEntry(overrides: Record<string, unknown> = {}) {
