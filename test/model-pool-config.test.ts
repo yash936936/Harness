@@ -95,7 +95,7 @@ describe('model pool configuration', () => {
     const config = validateModelPoolConfig({ entries: [entry({ maxTokensPerTask: 50_000, maxTokensPerDay: 1_000_000, maxCostUsdPerTask: 2.5, maxCostUsdPerDay: 25, inputCostUsdPerMillionTokens: 0.5, outputCostUsdPerMillionTokens: 1.5 })] })
     expect(config.entries[0]).toMatchObject({ maxTokensPerTask: 50_000, maxTokensPerDay: 1_000_000, maxCostUsdPerTask: 2.5, maxCostUsdPerDay: 25, inputCostUsdPerMillionTokens: 0.5, outputCostUsdPerMillionTokens: 1.5 })
     expect(() => validateModelPoolConfig({ entries: [entry({ maxTokensPerTask: 0 })] })).toThrow(/maxTokensPerTask/)
-    expect(() => validateModelPoolConfig({ entries: [entry({ maxCostUsdPerTask: Number.NaN })] })).toThrow(/maxCostUsdPerTask/)
+    expect(() => validateModelPoolConfig({ entries: [entry({ maxCostUsdPerTask: Number.NaN, inputCostUsdPerMillionTokens: 0.5, outputCostUsdPerMillionTokens: 1.5 })] })).toThrow(/maxCostUsdPerTask/)
     expect(() => validateModelPoolConfig({ entries: [entry({ maxCostUsdPerTask: 2 })] })).toThrow(/require input and output token prices/)
   })
 
