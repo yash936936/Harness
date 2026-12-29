@@ -546,8 +546,8 @@ Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246
 | M1 | Added Small/Medium/Large tier, logical role and capability contracts; strict config validation; per-entry request/concurrency/context/token/USD limits; min/max tier bounds; disabled-by-default `ctx.modelPool` registration. Static config cannot grant consent, private hosts and local inference providers are rejected. | Config/profile tests added; CI pending. |
 | M2 | Injected-clock provider state machine for ready/cooling/exhausted/blocked/disabled; 5-second exponential backoff capped at 5 minutes; provider retry-after, quota reset, no-switch error classes and bounded wait eligibility. | State-machine tests added; CI pending. |
 | M3 | Deterministic selection by tier, role, capabilities, risk, data class, context, token budget, latency, consent, provider registration and host allowlist; bounded failover tries each entry once and honors cancellation. | Router and attempt-runner tests added; CI pending. |
-| M4 | Per-entry sliding-window/daily request limits, concurrency/pending caps, token/USD reservations, actual-usage settlement and append-only `model.pool.attempt` session-log events. | Accounting tests added; CI pending. |
-| M5 | Persist provider health, daily counters and budget reservations in project SQLite with cross-process coordination. | Pending. |
+| M4 | Per-entry sliding-window/daily request limits, concurrency/pending caps, token/USD reservations, actual-usage settlement and append-only `model.pool.attempt` session-log events. | Accounting tests added; Ubuntu CI passed; Windows CI pending. |
+| M5 | Persist provider health, task/day token and USD reservations in the canonical project SQLite database, with bounded reservation expiry and cross-process coordination. | Migration 17, SQLite store, health hydration and persistence tests added; CI pending. |
 
 M1 does not intercept `ctx.llm.complete()` or select a provider. Local inference remains excluded by D-117 and needs a separate owner decision. D-121 is approved; live provider use still requires explicit binding consent and project-host consent.
 
