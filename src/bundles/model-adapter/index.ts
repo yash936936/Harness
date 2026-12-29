@@ -95,6 +95,7 @@ declare module 'cordis' {
  * `model.error`). If the log write fails, the model is never called.
  */
 export class LLMService extends Service {
+  private modelPoolHandler?: (request: CompletionRequest, signal: AbortSignal | undefined, completeDirect: (request: CompletionRequest) => Promise<CompletionResponse>) => Promise<CompletionResponse>
   static inject = ['log', 'egress']
   private providers = new Map<string, LLMProvider>()
   private providerEgress = new Map<string, EgressInfo>()
@@ -236,7 +237,20 @@ export class LLMService extends Service {
     return this.limiter?.status()
   }
 
+  useModelPool(handler: (request: CompletionRequest, signal: AbortSignal | undefined, completeDirect: (request: CompletionRequest) => Promise<CompletionResponse>) => Promise<CompletionResponse>): () => void {
+    if (this.modelPoolHandler) throw new LLMError('config', 'a model-pool completion handler is already attached', '(model-pool)')
+    this.modelPoolHandler = handler
+    return () => { if (this.modelPoolHandler === handler) this.modelPoolHandler = undefined }
+  }
+
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
+    const request = structuredClone(req)
+    const handler = this.modelPoolHandler
+    if (handler) return handler(request, signal, (direct) => this.completeDirect(direct, signal))
+    return this.completeDirect(request, signal)
+  }
+
+  private async completeDirect(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
     // Snapshot at entry so an async consent check cannot make the logged prompt
     // differ from the request eventually sent to the provider.
     const request = structuredClone(req)
