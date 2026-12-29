@@ -1,3 +1,12 @@
+## DBG-214 — B4 escalation target was rejected by the router's requested-tier check — 2026-12-30
+
+**Severity:** P1 routing correctness  
+**Status:** Corrected in the B4 branch; fresh PR #246 CI pending.
+
+Run #2810 found that the attempt runner raised `minimumTier` when escalating but left the router's derived desired tier unchanged. The router correctly rejected the inconsistent request as `requested-tier-outside-user-bounds`. The runner now sets the next tier as its internal target only when no explicit user tier override exists, while retaining the configured/user maximum. This preserves explicit user choices and allows bounded automatic escalation.
+
+---
+
 ## DBG-213 — B4 escalation configuration was not enforced by the attempt runner — 2026-12-30
 
 **Severity:** P1 routing policy correctness  
