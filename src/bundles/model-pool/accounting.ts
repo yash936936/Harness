@@ -22,6 +22,7 @@ export interface ModelPoolExecutionContext {
   readonly sessionId: string
   readonly estimatedInputTokens: number
   readonly estimatedOutputTokens: number
+  readonly selectionReason?: string
 }
 
 export interface ModelPoolAccountingOptions {
