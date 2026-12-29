@@ -18,7 +18,6 @@ interface RegisteredEntry {
 export class ModelPoolService extends Service {
   static inject = ['llm', 'egress']
 
-  private readonly ctx: Context
   private configValue: ModelPoolConfig
   readonly state: ModelPoolStateMachine
   private routerValue: ModelPoolRouter
@@ -31,7 +30,6 @@ export class ModelPoolService extends Service {
 
   constructor(ctx: Context, config: unknown = DEFAULT_MODEL_POOL_CONFIG) {
     super(ctx, 'modelPool')
-    this.ctx = ctx
     this.configValue = validateModelPoolConfig(config)
     this.state = new ModelPoolStateMachine()
     for (const entry of this.configValue.entries) this.state.register(entry.id, this.configValue.enabled && entry.enabled)
@@ -242,7 +240,7 @@ export class ModelPoolService extends Service {
       estimatedInputTokens,
       estimatedOutputTokens,
       ...(signal ? { signal } : {}),
-      usageOf: (response) => response.usage,
+      usageOf: (response) => (response as CompletionResponse).usage,
     })
     return result.value
   }
