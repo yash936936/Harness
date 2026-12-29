@@ -364,11 +364,12 @@ export class ModelPoolProviderSetupService {
     await this.dependencies.persistence.saveProviderEntry({ ...current, bindingConsent: true })
     try {
       await this.dependencies.modelPool.registerProvider(entryId, provider, true)
+      await this.recordAudit('binding-consent-grant', 'succeeded', current.providerKind, current.host)
     } catch (error) {
+      this.dependencies.modelPool.unregisterProvider(entryId)
       await this.dependencies.persistence.saveProviderEntry({ ...current, bindingConsent: false }).catch(() => {})
       throw error
     }
-    await this.recordAudit('binding-consent-grant', 'succeeded', current.providerKind, current.host)
   }
 
   async grantHostConsent(host: string): Promise<void> {
@@ -396,6 +397,7 @@ export class ModelPoolProviderSetupService {
           }), true)
         }
       }
+      await this.recordAudit('host-consent-grant', 'succeeded', affected[0]!.providerKind, normalized)
     } catch (error) {
       for (const entry of updated) {
         this.dependencies.modelPool.unregisterProvider(entry.id)
@@ -438,19 +440,29 @@ export class ModelPoolProviderSetupService {
   }
 
   async grantProjectConsent(): Promise<void> {
-    await this.dependencies.egress.grantConsent()
+    const alreadyConsented = await this.dependencies.egress.hasConsent()
+    if (!alreadyConsented) await this.dependencies.egress.grantConsent()
     const entries = await this.dependencies.persistence.listProviderEntries()
-    for (const entry of entries) {
-      if (entry.bindingConsent && entry.hostConsented && this.dependencies.egress.isAllowedHost(entry.host)) {
-        const key = await this.dependencies.credentials.get(entry.keyRef)
-        if (!key) continue
-        this.dependencies.egress.registerSecret(entry.keyRef, key)
-        await this.dependencies.modelPool.registerProvider(entry.id, this.createProvider({
-          name: entry.provider, baseUrl: entry.baseUrl, model: entry.model, apiKey: key,
-        }), true)
+    const registered: string[] = []
+    try {
+      for (const entry of entries) {
+        if (entry.bindingConsent && entry.hostConsented && this.dependencies.egress.isAllowedHost(entry.host) &&
+            !this.dependencies.modelPool.isProviderRegistered(entry.id)) {
+          const key = await this.dependencies.credentials.get(entry.keyRef)
+          if (!key) continue
+          this.dependencies.egress.registerSecret(entry.keyRef, key)
+          await this.dependencies.modelPool.registerProvider(entry.id, this.createProvider({
+            name: entry.provider, baseUrl: entry.baseUrl, model: entry.model, apiKey: key,
+          }), true)
+          registered.push(entry.id)
+        }
       }
+      await this.recordAudit('project-consent-grant', 'succeeded')
+    } catch (error) {
+      for (const entryId of registered) this.dependencies.modelPool.unregisterProvider(entryId)
+      if (!alreadyConsented) await this.dependencies.egress.revokeConsent().catch(() => {})
+      throw error
     }
-    await this.recordAudit('project-consent-grant', 'succeeded')
   }
 
   async deleteEntry(entryId: string): Promise<void> {
