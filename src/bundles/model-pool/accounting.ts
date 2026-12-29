@@ -292,8 +292,9 @@ export class ModelPoolAccounting {
     return result
   }
 
-  clearTask(taskId: string): void {
+  async clearTask(taskId: string): Promise<void> {
     this.budgets.clearTask(taskId)
+    await this.options.persistence?.clearTask(taskId)
   }
 
   private limiter(entry: ModelPoolEntryConfig): RateLimiter {
