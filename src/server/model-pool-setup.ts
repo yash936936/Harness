@@ -340,7 +340,7 @@ export class ModelPoolProviderSetupService {
         this.dependencies.egress.isAllowedHost(updated.host) && !this.dependencies.modelPool.isProviderRegistered(entryId)) {
       const apiKey = await this.dependencies.credentials.get(updated.keyRef)
       if (!apiKey) throw new Error('modelPool: saved provider credential is missing')
-      this.dependencies.egress.registerSecret(apiKey)
+      this.dependencies.egress.registerSecret(updated.keyRef, apiKey)
       await this.dependencies.modelPool.registerProvider(entryId, this.createProvider({
         name: updated.provider, baseUrl: updated.baseUrl, model: updated.model, apiKey,
       }), true)
