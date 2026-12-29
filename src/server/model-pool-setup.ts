@@ -412,8 +412,8 @@ export class ModelPoolProviderSetupService {
     const entries = await this.dependencies.persistence.listProviderEntries()
     const current = entries.find((entry) => entry.id === entryId)
     if (!current) throw new Error('modelPool: provider entry not found')
-    this.dependencies.modelPool.unregisterProvider(entryId)
     await this.dependencies.persistence.saveProviderEntry({ ...current, bindingConsent: false })
+    this.dependencies.modelPool.unregisterProvider(entryId)
     await this.recordAudit('binding-consent-revoke', 'succeeded', current.providerKind, current.host)
   }
 
@@ -423,11 +423,11 @@ export class ModelPoolProviderSetupService {
     const affected = entries.filter((entry) => entry.host === normalized)
     if (!affected.length) throw new Error('modelPool: no provider entries use that host')
     for (const entry of affected) {
-      this.dependencies.modelPool.unregisterProvider(entry.id)
       await this.dependencies.persistence.saveProviderEntry({ ...entry, hostConsented: false })
+      this.dependencies.modelPool.unregisterProvider(entry.id)
     }
     this.dependencies.egress.removeAllowedHost(normalized)
-    await this.recordAudit('project-consent-revoke', 'succeeded', affected[0]!.providerKind, normalized)
+    await this.recordAudit('host-consent-revoke', 'succeeded', affected[0]!.providerKind, normalized)
   }
 
   async revokeProjectConsent(): Promise<void> {
