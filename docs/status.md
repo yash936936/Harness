@@ -1,3 +1,21 @@
+## 2026-12-30 Build-plan B4 model-pool core (M1-M5 implementation)
+
+Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246 stacked on B3 PR #242. D-121 is approved by the owner; orchestration remains disabled by default and live provider use still requires separate binding and project-host consent.
+
+| Loop | Work added | Verification status |
+|---|---|---|
+| M1 | Small/Medium/Large tiers, logical roles and capabilities; strict config validation; per-entry request/concurrency/context/token/USD limits; tier bounds; disabled-by-default `ctx.modelPool` registration after `ctx.llm`. Static config cannot grant consent; private hosts and local inference providers are rejected. | Config/profile tests committed; current-head CI pending. |
+| M2 | Injected-clock provider health state machine with ready/cooling/exhausted/blocked/disabled states, bounded exponential backoff, provider retry-after, quota reset and stop/skip failure classes. | State-machine tests committed; current-head CI pending. |
+| M3 | Deterministic routing by tier, task, complexity, role, capability, risk, data class, context, token budget, latency, consent, provider registration and host allowlist. Bounded failover tries each entry once and honors cancellation. | Router and attempt-runner tests committed; current-head CI pending. |
+| M4 | Per-entry sliding-window/daily request limits, concurrency/pending caps, token/USD reservations, actual-usage settlement and append-only `model.pool.attempt` SessionLog events. | Accounting tests committed; current-head CI pending. |
+| M5 | Migration 17 adds provider-health and task/day token/USD reservation tables to the canonical project SQLite ledger. Health is restored before first execution; reservations are bounded, settled and released; completed task scopes are cleared safely. | SQLite persistence, legacy migration, competing-reservation and health-restoration tests committed; current-head CI pending. |
+
+The first M3/M4 CI run exposed eight test failures. The unsupported fixture field, cost-budget test setup and tier-bound error precedence were corrected. The next run exposed a stale generated component inventory; it was regenerated using the repository's generator rules. Current PR-head CI run #52626838016 is pending. No local development commands, host subprocesses, browser acceptance or live provider acceptance were run.
+
+B4 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until required CI checks are green. T4 feature acceptance has not started; per D-120, build first, then test feature by feature. T1 browser acceptance remains deferred.
+
+---
+
 ## 2026-12-29 Build-plan B3 review changes (implementation in progress)
 
 PR #242 remains open. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
