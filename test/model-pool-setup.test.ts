@@ -8,12 +8,41 @@ import { EgressPolicy } from '../src/bundles/egress/index.js'
 import { LLMService } from '../src/bundles/model-adapter/index.js'
 import { ModelPoolService } from '../src/bundles/model-pool/index.js'
 import { ModelPoolSQLiteStore } from '../src/bundles/model-pool/persistence.js'
-import { ModelPoolProviderSetupService } from '../src/server/model-pool-setup.js'
+import { ModelPoolProviderSetupService, migrateLegacyProviderSetup } from '../src/server/model-pool-setup.js'
+import { providerSetupStorageKey } from '../src/server/provider-setup.js'
 
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 describe('multi-provider model-pool setup', () => {
+  it('migrates the legacy single-provider secret into a key reference and SQLite metadata', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-model-pool-legacy-'))
+    dirs.push(dir)
+    const databasePath = join(dir, 'project.sqlite')
+    const projectId = 'pool-setup-test'
+    const values = new Map<string, string>([[providerSetupStorageKey(projectId), JSON.stringify({
+      version: 1, provider: 'openai', baseUrl: 'https://api.openai.com/v1', host: 'api.openai.com',
+      model: 'gpt-6-mini', apiKey: 'legacy-secret-value', bindingConsent: true,
+      lastTestedAt: '2026-12-29T10:00:00.000Z', lastTestLatencyMs: 8,
+    })]])
+    const credentials = {
+      get: async (key: string) => values.get(key),
+      set: async (key: string, value: string) => { values.set(key,value) },
+      delete: async (key: string) => { values.delete(key) },
+    }
+    const persistence = new ModelPoolSQLiteStore({ databasePath, projectId })
+    const migrated = await migrateLegacyProviderSetup(credentials, persistence, projectId)
+    expect(migrated).toHaveLength(1)
+    expect(migrated[0]).toMatchObject({
+      id: 'legacy-openai', provider: 'pool-legacy-openai', providerKind: 'openai',
+      tier: 'medium', bindingConsent: true, hostConsented: true,
+    })
+    expect(values.has(providerSetupStorageKey(projectId))).toBe(false)
+    expect(await credentials.get(migrated[0]!.keyRef)).toBe('legacy-secret-value')
+    expect(JSON.stringify(await persistence.listProviderEntries())).not.toContain('legacy-secret-value')
+    await expect(migrateLegacyProviderSetup(credentials, persistence, projectId)).resolves.toHaveLength(1)
+  })
+
   it('tests, stores and registers a provider with separate binding and host consent', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'harness-model-pool-setup-'))
     dirs.push(dir)
