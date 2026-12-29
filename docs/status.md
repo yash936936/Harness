@@ -10,7 +10,7 @@ Working branch: feat/buildplan-b5-model-pool-setup-2026-12-30-v2, draft PR #248 
 
 CI run #2780 passed typecheck, lint, UI build, dependency/security and generated-doc checks, but the Ubuntu Node 22 test job failed six tests. The failures exposed an undeclared SessionLog injection, stale migration expectations for the integrated version-19 ledger, an accounting fixture with invalid task/day ceilings, and a model-adapter hook-disposal assertion that expected no default provider fallback. Corrections are now committed; a fresh PR-head run is required. The earlier run #2777 also failed type/lint/docs checks and is not green.
 
-PR #248 run #2783 is now running against the clean B4-based branch. B5 remains todo in docs/BUILD-PLAN.md until the current required CI matrix passes. Live provider acceptance and browser T1 remain deferred. No local commands, real API-key use, or live provider requests were run.
+PR #248 is running against the clean B4-based branch. Run #2783 was canceled by subsequent status commits; current PR-head CI is pending. B5 remains todo in docs/BUILD-PLAN.md until the required matrix passes. Live provider acceptance and browser T1 remain deferred. No local commands, real API-key use, or live provider requests were run.
 
 ---
 ## 2026-12-30 Build-plan B4 model-pool core (M1-M5 implementation)
