@@ -222,7 +222,16 @@ export class ModelPoolSQLiteStore {
     })
   }
 
-  async releaseBudget(reservations: readonly ReservationRow[]): Promise<void> {
+  async clearTask(taskId: string): Promise<void> {
+    validId(taskId, 'taskId')
+    await this.ready()
+    await this.database.transaction((db) => {
+      db.run("DELETE FROM model_pool_budget_reservations WHERE project_id=? AND scope='task' AND scope_key=?", [this.options.projectId,taskId])
+      db.run("DELETE FROM model_pool_budget_usage WHERE project_id=? AND scope='task' AND scope_key=?", [this.options.projectId,taskId])
+    })
+  }
+
+  async releaseBudget(reservations: readonly ModelPoolBudgetReservation[]): Promise<void> {
     if (!reservations.length) return
     await this.ready()
     const now = this.now()
