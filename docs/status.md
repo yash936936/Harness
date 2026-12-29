@@ -1,3 +1,14 @@
+## 2026-12-30 B4 CI correction ledger
+
+| Loop | Finding | Status | Evidence |
+|---|---|---|---|
+| B4-MIGRATION | B3 already uses migration 17 for task write diffs. B4 reused 17 for model-pool state, breaking the shared SQLite ledger. B4 model-pool migration is now version 18. | corrected; CI matrix pending | PR #246 run #2778: Ubuntu Node 20 and 22 test jobs passed; Windows jobs still running |
+| B4-ACCOUNTING-TEST | The accounting fixture set per-task token/cost ceilings above daily ceilings. Config validation correctly rejected it. The test now uses consistent task/day limits and distinct task IDs to exercise shared daily reservations. | corrected; latest CI running | PR #246 head 979bfbcb7e29e8ab73415ac6d2826fa8aa280e53, run #2778 |
+| B4-VERIFICATION | Generated component docs, dependency/security checks and architecture benchmark passed on run #2778. Windows verification remains in progress. | in progress | PR #246 run #2778 |
+
+B4 remains todo in docs/BUILD-PLAN.md until every mandatory CI job passes. T4 feature acceptance has not started. T1 browser acceptance remains deferred. No local commands or live-provider requests were run.
+
+---
 ## 2026-12-30 Build-plan B4 model-pool core (M1-M5 implementation)
 
 Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246 stacked on B3 PR #242. D-121 is approved by the owner; orchestration remains disabled by default and live provider use still requires separate binding and project-host consent.
