@@ -1,12 +1,20 @@
-## 2026-12-30 B4 CI correction ledger
+## 2026-12-30 Build-plan B5 provider setup and UI (M6-M8)
 
-| Loop | Finding | Status | Evidence |
-|---|---|---|---|
-| B4-MIGRATION | B3 already uses migration 17 for task write diffs. B4 reused 17 for model-pool state, breaking the shared SQLite ledger. B4 model-pool migration is now version 18. | corrected; CI matrix pending | PR #246 run #2778: Ubuntu Node 20 and 22 test jobs passed; Windows jobs still running |
-| B4-ACCOUNTING-TEST | The accounting fixture set per-task token/cost ceilings above daily ceilings. Config validation correctly rejected it. The test now uses consistent task/day limits and distinct task IDs to exercise shared daily reservations. | corrected; latest CI running | PR #246 head 979bfbcb7e29e8ab73415ac6d2826fa8aa280e53, run #2778 |
-| B4-VERIFICATION | Generated component docs, dependency/security checks and architecture benchmark passed on run #2778. Windows verification remains in progress. | in progress | PR #246 run #2778 |
+Working branch: feat/buildplan-b5-model-pool-setup-2026-12-30-v3, draft PR #249 stacked on B4 PR #246. PR #247 base is the B4 branch so its diff contains B5 setup/UI changes rather than duplicating the B3/B4 implementation.
 
-PR #246 run #2812 passed the full required matrix after the escalation and SessionLog fixes: Ubuntu/Windows Node 20/22 typecheck, UI build, lint and tests; docs/component drift; dependency/security; license inventory; architecture performance baseline; and ci-pass. B4 is built, not tested. T4 feature acceptance has not started. T1 browser acceptance remains deferred. No local commands or live-provider requests were run.
+| Loop | Work added | Verification status |
+|---|---|---|
+| B5-M6 | Persist provider metadata/settings in the canonical project SQLite ledger; store API keys only in CredentialStore; migrate legacy single-provider configuration to key references; test OpenAI/OpenRouter before save; require separate binding, host and project egress consent; restore providers only when all gates remain valid. | Service regression tests added. Current PR-head run #2780 has dependency/security and docs checks passed; platform matrix and benchmark are running. |
+| B5-M7 | Add local API routes and a Setup panel to test, save, list, enable/disable, reprioritize, delete and renew provider/host/project consent. Routing settings expose enabled/default tier/failover/escalation controls. Keys are sent only in the one-off local API request and are not persisted in browser storage. | UI build passed on run #2777. New controls and consent-renewal tests are committed; fresh PR-head CI required. Browser acceptance remains deferred. |
+| B5-M8 | Show selected tier/model, deterministic selection reason, provider health, failover/escalation counts, last switch and routing pause state. | Runtime status and UI display implemented with regression assertions; durable recurring-job controls are deferred because the repository has no recurring-job queue. Fresh CI and T4 feature acceptance remain pending. |
+
+Additional M7/M8 controls now include explicit provider-binding and host-consent renewal, project-consent grant/revoke, enable/disable, priority ordering, delete, routing settings, per-entry health and active-entry/last-switch status. Consent renewal audit events are validated and the service rolls back registration when required audit appends fail.
+
+PR #248 run #2800 then caught a missing `selectionReason` field on `ModelPoolExecutionContext`; the type was corrected. This failure is recorded as DBG-212 and requires a fresh CI pass.
+
+CI run #2780 passed typecheck, lint, UI build, dependency/security and generated-doc checks, but the Ubuntu Node 22 test job failed six tests. The failures exposed an undeclared SessionLog injection, stale migration expectations for the integrated version-19 ledger, an accounting fixture with invalid task/day ceilings, and a model-adapter hook-disposal assertion that expected no default provider fallback. Corrections are now committed; a fresh PR-head run is required. The earlier run #2777 also failed type/lint/docs checks and is not green.
+
+PR #249 is running against the clean current B4-based branch. Its PR-head CI is pending. B5 remains todo in docs/BUILD-PLAN.md until the required matrix passes. Live provider acceptance and browser T1 remain deferred. No local commands, real API-key use, or live provider requests were run.
 
 ---
 ## 2026-12-30 Build-plan B4 model-pool core (M1-M5 implementation)
@@ -21,7 +29,7 @@ Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246
 | M4 | Per-entry sliding-window/daily request limits, concurrency/pending caps, token/USD reservations, actual-usage settlement and append-only `model.pool.attempt` SessionLog events. | Accounting tests committed; current-head CI pending. |
 | M5 | Migration 17 adds provider-health and task/day token/USD reservation tables to the canonical project SQLite ledger. Health is restored before first execution; reservations are bounded, settled and released; completed task scopes are cleared safely. | SQLite persistence, legacy migration, competing-reservation and health-restoration tests committed; current-head CI pending. |
 
-The first M3/M4 CI run exposed eight test failures. The unsupported fixture field, cost-budget test setup and tier-bound error precedence were corrected. The next run exposed a stale generated component inventory; it was regenerated using the repository's generator rules. CI run #2764 failed typecheck on all four OS/Node jobs because the attempt runner did not retain its options object for the health-persistence callback. The constructor now stores those options; fresh PR-head CI run #2767 is queued. No local development commands, host subprocesses, browser acceptance or live provider acceptance were run.
+The first M3/M4 CI run exposed eight test failures. The unsupported fixture field, cost-budget test setup and tier-bound error precedence were corrected. The next run exposed a stale generated component inventory; it was regenerated using the repository's generator rules. Current PR-head CI run #2763 is pending. No local development commands, host subprocesses, browser acceptance or live provider acceptance were run.
 
 B4 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until required CI checks are green. T4 feature acceptance has not started; per D-120, build first, then test feature by feature. T1 browser acceptance remains deferred.
 
@@ -560,8 +568,8 @@ B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains de
 | B3-C10 | Durable waiting-approval lifecycle, cancellation/timeout, pagination and pending badge | built | PR #242, CI run #2682 passed |
 | B3-C11 | Per-task file-change hashes and bounded full-diff loading with integrity verification | built | PR #242, CI run #2682 passed |
 | T3 | Feature-by-feature acceptance | pending | Run after build phases; browser acceptance remains deferred |
-| B4-M1–M5 | Model registry, routing, escalation, budgets and state | M1 in progress | D-121 approved by owner on 2026-12-29 in PR #243; M2-M5 pending |
-| B5-M6–M8 | Provider setup, credentials, consent and UI | pending | Depends on B4 M1-M5; provider binding and project-host consent remain separate |
+| B4-M1–M5 | Model registry, routing, escalation, budgets and state | built | PR #246 run #2812 passed all mandatory CI jobs; T4 feature acceptance remains pending |
+| B5-M6–M8 | Provider setup, credentials, consent and UI | in progress | PR #247 stacked on B4; CI failures are documented in DBG-209/210 and corrected pending fresh CI |
 | D-121 | Multi-tier Small/Medium/Large orchestration | approved | Owner approved 2026-12-29; PR #243 mandatory CI passed on approved head; latest spec-status correction is under CI #2683 |
 | Event log | Append review events via `scripts/events/log-event.mjs` | blocked | No authorized repository command runner; no host commands were run |
 | Vercel | Deployment acceptance | blocked | Vercel check reports build-rate-limit failure; no deployment performed |
