@@ -1,3 +1,12 @@
+## DBG-213 — B4 escalation configuration was not enforced by the attempt runner — 2026-12-30
+
+**Severity:** P1 routing policy correctness  
+**Status:** Separate bounded escalation implementation and regression tests added; fresh PR #246 CI pending.
+
+Source review found that `maxEscalations` and `escalation.enabled` were validated and exposed in status but never enforced. The runner treated cross-tier provider selection as ordinary failover. It now keeps failover within the selected tier, escalates to the next permitted tier only when enabled and within `maxEscalations`, respects explicit user tier overrides and maximum-tier bounds, and does not escalate budget, consent, invalid-request or other stop-request failures. Regression tests cover independent failover/escalation limits and override bounds.
+
+---
+
 # Technical debug history
 
 ---
