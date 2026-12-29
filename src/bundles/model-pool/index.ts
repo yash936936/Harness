@@ -25,6 +25,9 @@ export class ModelPoolService extends Service {
   readonly accounting: ModelPoolAccounting
   readonly persistence?: ModelPoolSQLiteStore
   private readonly registered = new Map<string, RegisteredEntry>()
+  private lastActiveEntryId?: string
+  private lastSwitchAt?: string
+  private lastAttemptAt?: string
   private initializePromise?: Promise<void>
   private readonly disposeModelPoolHook: () => void
 
@@ -40,6 +43,11 @@ export class ModelPoolService extends Service {
       ...(this.persistence ? { persistence: this.persistence } : {}),
       onAttempt: async (attempt) => {
         if (!ctx.log?.append) throw new Error('modelPool: session log is required for provider attempt audit')
+        if (this.lastActiveEntryId !== attempt.entryId) {
+          this.lastActiveEntryId = attempt.entryId
+          this.lastSwitchAt = attempt.createdAt
+        }
+        this.lastAttemptAt = attempt.createdAt
         await ctx.log.append(attempt.sessionId, 'model.pool.attempt', attempt, 'model-pool')
       },
     })
@@ -286,6 +294,9 @@ export class ModelPoolService extends Service {
     registeredEntries: number
     failoverEnabled: boolean
     escalationEnabled: boolean
+    activeEntryId?: string
+    lastSwitchAt?: string
+    lastAttemptAt?: string
   }> {
     return Object.freeze({
       enabled: this.configValue.enabled,
@@ -298,6 +309,9 @@ export class ModelPoolService extends Service {
       registeredEntries: this.registered.size,
       failoverEnabled: this.configValue.failover.enabled,
       escalationEnabled: this.configValue.escalation.enabled,
+      ...(this.lastActiveEntryId ? { activeEntryId: this.lastActiveEntryId } : {}),
+      ...(this.lastSwitchAt ? { lastSwitchAt: this.lastSwitchAt } : {}),
+      ...(this.lastAttemptAt ? { lastAttemptAt: this.lastAttemptAt } : {}),
     })
   }
 }
