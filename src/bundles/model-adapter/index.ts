@@ -98,6 +98,7 @@ export class LLMService extends Service {
   static inject = ['log', 'egress']
   private providers = new Map<string, LLMProvider>()
   private providerEgress = new Map<string, EgressInfo>()
+  private providerConsents = new Map<string, boolean>()
   private defaultName?: string
   private readonly egressConsent: boolean
   private readonly sharedBudgetConfigured: boolean
@@ -182,7 +183,7 @@ export class LLMService extends Service {
   }
 
   /** Register a provider. Returns a disposer; use inside `ctx.effect` so it unregisters with its plugin. */
-  register(name: string, provider: LLMProvider, opts: { default?: boolean } = {}): () => void {
+  register(name: string, provider: LLMProvider, opts: { default?: boolean; consent?: boolean } = {}): () => void {
     if (this.providers.has(name)) throw new LLMError('config', `provider "${name}" is already registered`, name)
     const info = provider?.egress
     if (!info || typeof info.host !== 'string' || !info.host.trim() || typeof info.remote !== 'boolean') {
@@ -190,11 +191,13 @@ export class LLMService extends Service {
     }
     this.providers.set(name, provider)
     this.providerEgress.set(name, Object.freeze({ host: info.host, remote: info.remote }))
+    if (opts.consent !== undefined) this.providerConsents.set(name, opts.consent)
     if (opts.default) this.defaultName = name
     return () => {
       if (this.providers.get(name) === provider) {
         this.providers.delete(name)
         this.providerEgress.delete(name)
+        this.providerConsents.delete(name)
       }
       if (this.defaultName === name) this.defaultName = undefined
     }
@@ -267,7 +270,8 @@ export class LLMService extends Service {
       // persisted consent record — a project that was never asked sends nothing, whatever
       // this binding's own config says.
       const projectConsented = await this.ctx.egress.hasConsent()
-      if (!projectConsented || !this.egressConsent) {
+      const bindingConsented = this.providerConsents.get(name) ?? this.egressConsent
+      if (!projectConsented || !bindingConsented) {
         const reason = !projectConsented ? 'no_project_consent' : 'no_egress_consent'
         const message = !projectConsented
           ? `${name}: refused to send to ${egress.host} - no consent record for this project. Call \`ctx.egress.grantConsent()\` after the user accepts.`
