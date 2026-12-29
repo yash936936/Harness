@@ -1,4 +1,5 @@
 import { Context, Service } from 'cordis'
+import { isIP } from 'node:net'
 import { MemoryConsentStore } from './store.js'
 import { EgressError, type ConsentRecord, type ConsentStore, type EgressStatus } from './types.js'
 
@@ -123,6 +124,28 @@ export class EgressPolicy extends Service {
       decidedAt: record?.decidedAt,
       allowedHosts: [...this.allowedHosts],
     }
+  }
+
+  /** Add one exact public host only after an explicit per-host user confirmation. */
+  addAllowedHost(host: string, userConfirmed: boolean): void {
+    if (userConfirmed !== true || typeof host !== 'string' || host !== host.toLowerCase() ||
+        host.length > 253 || host.includes('*') || host.includes('/') || host.includes('\\') ||
+        isIP(host) !== 0 || host === 'localhost' || host.endsWith('.localhost') ||
+        host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.test') ||
+        host.endsWith('.invalid') || host.endsWith('.example') || !host.includes('.')) {
+      throw new EgressError('endpoint', 'egress: adding a host requires explicit confirmation and an exact public DNS hostname')
+    }
+    let parsed: URL
+    try { parsed = new URL(`https://${host}`) } catch { throw new EgressError('endpoint', 'egress: host is not a valid DNS hostname') }
+    if (parsed.hostname !== host || parsed.username || parsed.password || parsed.port || parsed.pathname !== '/') {
+      throw new EgressError('endpoint', 'egress: host must be an exact DNS hostname without URL components')
+    }
+    this.allowedHosts.add(host)
+  }
+
+  /** Remove an exact host from the project allowlist. */
+  removeAllowedHost(host: string): boolean {
+    return this.allowedHosts.delete(host.toLowerCase())
   }
 
   isAllowedHost(host: string): boolean {
