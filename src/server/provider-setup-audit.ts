@@ -9,6 +9,8 @@ export type ProviderSetupAuditAction =
   | 'project-consent-grant'
   | 'project-consent-revoke'
   | 'binding-consent-revoke'
+  | 'binding-consent-grant'
+  | 'host-consent-grant'
   | 'delete'
 
 export type ProviderSetupAuditPhase = 'started' | 'succeeded' | 'failed'
