@@ -95,9 +95,11 @@ declare module 'cordis' {
  * `model.error`). If the log write fails, the model is never called.
  */
 export class LLMService extends Service {
+  private modelPoolHandler?: (request: CompletionRequest, signal: AbortSignal | undefined, completeDirect: (request: CompletionRequest) => Promise<CompletionResponse>) => Promise<CompletionResponse>
   static inject = ['log', 'egress']
   private providers = new Map<string, LLMProvider>()
   private providerEgress = new Map<string, EgressInfo>()
+  private providerConsents = new Map<string, boolean>()
   private defaultName?: string
   private readonly egressConsent: boolean
   private readonly sharedBudgetConfigured: boolean
@@ -182,7 +184,7 @@ export class LLMService extends Service {
   }
 
   /** Register a provider. Returns a disposer; use inside `ctx.effect` so it unregisters with its plugin. */
-  register(name: string, provider: LLMProvider, opts: { default?: boolean } = {}): () => void {
+  register(name: string, provider: LLMProvider, opts: { default?: boolean; consent?: boolean } = {}): () => void {
     if (this.providers.has(name)) throw new LLMError('config', `provider "${name}" is already registered`, name)
     const info = provider?.egress
     if (!info || typeof info.host !== 'string' || !info.host.trim() || typeof info.remote !== 'boolean') {
@@ -190,11 +192,13 @@ export class LLMService extends Service {
     }
     this.providers.set(name, provider)
     this.providerEgress.set(name, Object.freeze({ host: info.host, remote: info.remote }))
+    if (opts.consent !== undefined) this.providerConsents.set(name, opts.consent)
     if (opts.default) this.defaultName = name
     return () => {
       if (this.providers.get(name) === provider) {
         this.providers.delete(name)
         this.providerEgress.delete(name)
+        this.providerConsents.delete(name)
       }
       if (this.defaultName === name) this.defaultName = undefined
     }
@@ -233,7 +237,20 @@ export class LLMService extends Service {
     return this.limiter?.status()
   }
 
+  useModelPool(handler: (request: CompletionRequest, signal: AbortSignal | undefined, completeDirect: (request: CompletionRequest) => Promise<CompletionResponse>) => Promise<CompletionResponse>): () => void {
+    if (this.modelPoolHandler) throw new LLMError('config', 'a model-pool completion handler is already attached', '(model-pool)')
+    this.modelPoolHandler = handler
+    return () => { if (this.modelPoolHandler === handler) this.modelPoolHandler = undefined }
+  }
+
   async complete(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
+    const request = structuredClone(req)
+    const handler = this.modelPoolHandler
+    if (handler) return handler(request, signal, (direct) => this.completeDirect(direct, signal))
+    return this.completeDirect(request, signal)
+  }
+
+  private async completeDirect(req: CompletionRequest, signal?: AbortSignal): Promise<CompletionResponse> {
     // Snapshot at entry so an async consent check cannot make the logged prompt
     // differ from the request eventually sent to the provider.
     const request = structuredClone(req)
@@ -256,7 +273,7 @@ export class LLMService extends Service {
       throw new LLMError('config', `unknown provider "${name}" (registered: ${this.list().join(', ') || 'none'})`, name)
     }
 
-    const { sessionId, taskId, provider: _p, actor, ...rest } = request
+    const { sessionId, taskId, provider: _p, actor, routing: _routing, ...rest } = request
     const log = this.ctx.log
     const egress = this.providerEgress.get(name)
     if (!egress) throw new LLMError('config', `provider "${name}" has no validated egress metadata`, name)
@@ -267,7 +284,8 @@ export class LLMService extends Service {
       // persisted consent record — a project that was never asked sends nothing, whatever
       // this binding's own config says.
       const projectConsented = await this.ctx.egress.hasConsent()
-      if (!projectConsented || !this.egressConsent) {
+      const bindingConsented = this.providerConsents.get(name) ?? this.egressConsent
+      if (!projectConsented || !bindingConsented) {
         const reason = !projectConsented ? 'no_project_consent' : 'no_egress_consent'
         const message = !projectConsented
           ? `${name}: refused to send to ${egress.host} - no consent record for this project. Call \`ctx.egress.grantConsent()\` after the user accepts.`
