@@ -1,3 +1,12 @@
+## DBG-212 — B5 routing-reason telemetry context type mismatch — 2026-12-30
+
+**Severity:** P2 type safety  
+**Status:** Corrected on the B5 branch; fresh PR #248 CI pending.
+
+Adding the deterministic selection reason to attempt audit records updated `ModelPoolAttempt` but initially omitted the matching optional field from `ModelPoolExecutionContext`. PR #248 run #2800 caught the missing property in typecheck on Ubuntu Node 20. The execution-context type now includes `selectionReason`; a new PR-head run must verify the correction across all platforms.
+
+---
+
 ## DBG-211 — B5 consent-renewal audit actions rejected by the audit validator — 2026-12-30
 
 **Severity:** P1 audit correctness  
