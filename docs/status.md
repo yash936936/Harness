@@ -10,7 +10,7 @@ Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246
 | M4 | Per-entry sliding-window/daily request limits, concurrency/pending caps, token/USD reservations, actual-usage settlement and append-only `model.pool.attempt` SessionLog events. | Accounting tests committed; current-head CI pending. |
 | M5 | Migration 17 adds provider-health and task/day token/USD reservation tables to the canonical project SQLite ledger. Health is restored before first execution; reservations are bounded, settled and released; completed task scopes are cleared safely. | SQLite persistence, legacy migration, competing-reservation and health-restoration tests committed; current-head CI pending. |
 
-The first M3/M4 CI run exposed eight test failures. The unsupported fixture field, cost-budget test setup and tier-bound error precedence were corrected. The next run exposed a stale generated component inventory; it was regenerated using the repository's generator rules. Current PR-head CI run #52626838016 is pending. No local development commands, host subprocesses, browser acceptance or live provider acceptance were run.
+The first M3/M4 CI run exposed eight test failures. The unsupported fixture field, cost-budget test setup and tier-bound error precedence were corrected. The next run exposed a stale generated component inventory; it was regenerated using the repository's generator rules. Current PR-head CI run #2763 is pending. No local development commands, host subprocesses, browser acceptance or live provider acceptance were run.
 
 B4 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until required CI checks are green. T4 feature acceptance has not started; per D-120, build first, then test feature by feature. T1 browser acceptance remains deferred.
 
@@ -18,12 +18,12 @@ B4 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until required CI checks are
 
 ## 2026-12-29 Build-plan B3 review changes (implementation in progress)
 
-PR #242 remains open. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
+PR #242 remains open. C9-C11 are built and PR-head CI run #2686 passed all mandatory jobs. B3 remains `built`, not `tested`, until T3 acceptance passes; browser T1 remains deferred.
 
 | Loop | Work added | Verification status |
 |---|---|---|
-| C9 | Approval content is joined from the immutable content table during both decision validation and post-CAS read. | Corrective commit present; PR-head CI pending. |
-| C10 | Durable `waiting_approval` task state; migration 16 rebuilds the task status constraint and active-session index; approval inbox returns a live pending count for the navigation badge; full approval content is fetched in bounded redacted pages and hash-verified before approval; `harness ui --approval-timeout-ms` configures the wait. Cancellation and restart recovery include approval-waiting tasks. | Regression tests added; CI pending. |
+| C9 | Approval content is joined from the immutable content table during both decision validation and post-CAS read. | Joined-content regression correction present; PR-head CI #2686 passed. |
+| C10 | Durable `waiting_approval` task state; migration 16 rebuilds the task status constraint and active-session index; approval inbox returns a live pending count for the navigation badge; full approval content is fetched in bounded redacted pages and hash-verified before approval; `harness ui --approval-timeout-ms` configures the wait. Cancellation and restart recovery include approval-waiting tasks. | Regression tests added; PR-head CI #2686 passed. |
 | C11 | Successful `write_file` and `edit_file` calls append redacted `file.change` events with before/after SHA-256 hashes. Migration 17 stores full redacted diffs in a per-task SQLite table and serves bounded UTF-8 pages with SHA-256 verification; task timelines keep a small preview. | Regression tests added; CI pending. |
 
 No full test pass, browser acceptance, or deployment is claimed. T1 browser acceptance remains deferred. No host commands or subprocesses were run.
