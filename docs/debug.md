@@ -20,6 +20,42 @@ Source review found that `maxEscalations` and `escalation.enabled` were validate
 
 ---
 
+## DBG-212 — B5 routing-reason telemetry context type mismatch — 2026-12-30
+
+**Severity:** P2 type safety  
+**Status:** Corrected on the B5 branch; fresh PR #248 CI pending.
+
+Adding the deterministic selection reason to attempt audit records updated `ModelPoolAttempt` but initially omitted the matching optional field from `ModelPoolExecutionContext`. PR #248 run #2800 caught the missing property in typecheck on Ubuntu Node 20. The execution-context type now includes `selectionReason`; a new PR-head run must verify the correction across all platforms.
+
+---
+
+## DBG-211 — B5 consent-renewal audit actions rejected by the audit validator — 2026-12-30
+
+**Severity:** P1 audit correctness  
+**Status:** Corrected in the B5 branch; PR #248 CI run #2787 pending.
+
+Consent renewal methods introduced `binding-consent-grant` and `host-consent-grant` events, but the append-only provider audit validator's allowlist still accepted only the older actions. A successful consent renewal would therefore fail its audit append and roll back. The action validator now accepts the two explicit renewal events, and regression coverage writes both event types. Binding, host and project consent renewal paths now roll back registration/consent if their required audit append fails.
+
+---
+
+## DBG-210 — B5 integrated model-pool regression failures — 2026-12-30
+
+**Severity:** P1 audit lifecycle / P2 test-contract alignment  
+**Status:** Corrections added on the B5 branch; fresh PR-head CI required.
+
+PR #247 run #2780 passed typecheck, lint and the UI build but its Ubuntu Node 22 test job found six failures. `ModelPoolService` used `ctx.log` in the mandatory attempt-audit callback without declaring `log` in its Cordis injection list; the service now declares the SessionLog dependency. The integrated branch also contains B5 migration 19, so two task/approval store test expectations were updated from version 17 to 19. The shared accounting test fixture was aligned with the task/day token and cost invariants. The model-adapter hook-disposal test now checks that the disposed hook no longer routes through its handler while allowing the configured default provider to serve the request. A fresh CI run is required to verify all corrections.
+
+---
+
+## DBG-209 — B5 model-pool setup integration type and lint failures — 2026-12-30
+
+**Severity:** P1 integration correctness / P2 maintainability  
+**Status:** Source corrections added; latest PR #247 CI run #2780 pending.
+
+The first B5 typecheck found an illegal private `ctx` redeclaration against Cordis `Service`, an untyped completion response usage accessor, and persisted provider role/capability arrays being passed through without runtime validation. It also found four calls to `EgressPolicy.registerSecret` using one argument even though the API requires a secret name and value. The service now uses the inherited Cordis context, narrows completion usage, validates restored entries through the model-pool config validator, and registers secrets with their key reference. The following lint pass found an unused metadata destructuring result, which was removed. CI #2777 also reported generated model-pool test ordering drift; the generated block was reconciled against the repository's source/test inventory. Latest run #2780 is the verification evidence for these corrections.
+
+---
+
 ## DBG-206 — B3 per-task file change audit — 2026-12-29
 
 **Severity:** P1 auditability / P1 bounded output  
