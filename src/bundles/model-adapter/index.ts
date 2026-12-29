@@ -273,7 +273,7 @@ export class LLMService extends Service {
       throw new LLMError('config', `unknown provider "${name}" (registered: ${this.list().join(', ') || 'none'})`, name)
     }
 
-    const { sessionId, taskId, provider: _p, actor, ...rest } = request
+    const { sessionId, taskId, provider: _p, actor, routing: _routing, ...rest } = request
     const log = this.ctx.log
     const egress = this.providerEgress.get(name)
     if (!egress) throw new LLMError('config', `provider "${name}" has no validated egress metadata`, name)
