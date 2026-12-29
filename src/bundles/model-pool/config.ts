@@ -1,5 +1,6 @@
 /** Strict model-pool configuration validation with consent and local-inference safeguards. */
 import { isIP } from 'node:net'
+import { isAbsolute } from 'node:path'
 import {
   MODEL_POOL_CAPABILITIES, MODEL_POOL_DATA_CLASSES, MODEL_POOL_ROLES, MODEL_POOL_TIERS,
   type ModelPoolCapability, type ModelPoolConfig, type ModelPoolDataClass, type ModelPoolEntryConfig, type ModelPoolRole, type ModelPoolTier,
@@ -186,12 +187,22 @@ function entry(value: unknown, index: number): ModelPoolEntryConfig {
 export function validateModelPoolConfig(value: unknown = {}): ModelPoolConfig {
   const config = record(value, 'configuration')
   exactKeys(config, [
-    'enabled', 'policyVersion', 'defaultTier', 'minimumTier', 'maximumTier', 'maxEscalations', 'maxFailovers', 'maxWaitMs', 'failover', 'escalation', 'entries',
+    'enabled', 'policyVersion', 'defaultTier', 'minimumTier', 'maximumTier', 'maxEscalations', 'maxFailovers', 'maxWaitMs', 'failover', 'escalation', 'persistence', 'entries',
   ], 'configuration')
   const failover = config.failover === undefined ? {} : record(config.failover, 'failover')
   const escalation = config.escalation === undefined ? {} : record(config.escalation, 'escalation')
   exactKeys(failover, ['enabled'], 'failover')
   exactKeys(escalation, ['enabled'], 'escalation')
+  let persistence: ModelPoolConfig['persistence']
+  if (config.persistence !== undefined) {
+    const value = record(config.persistence, 'persistence')
+    exactKeys(value, ['databasePath', 'projectId', 'reservationTtlMs'], 'persistence')
+    const databasePath = text(value.databasePath, 'persistence.databasePath', 4_096)
+    if (!isAbsolute(databasePath)) throw new ModelPoolConfigError('modelPool: persistence.databasePath must be absolute')
+    const projectId = text(value.projectId, 'persistence.projectId', 256)
+    const reservationTtlMs = integer(value.reservationTtlMs, 'persistence.reservationTtlMs', 30 * 60_000, 1_000, 24 * 60 * 60_000)
+    persistence = Object.freeze({ databasePath, projectId, reservationTtlMs })
+  }
   const entries = config.entries === undefined ? [] : config.entries
   if (!Array.isArray(entries) || entries.length > 32) throw new ModelPoolConfigError('modelPool: entries must be an array with at most 32 entries')
   const normalizedEntries = entries.map(entry)
@@ -233,6 +244,7 @@ export function validateModelPoolConfig(value: unknown = {}): ModelPoolConfig {
     maxWaitMs: integer(config.maxWaitMs, 'maxWaitMs', 60_000, 0, 60_000),
     failover: Object.freeze({ enabled: failoverEnabled }),
     escalation: Object.freeze({ enabled: escalationEnabled }),
+    ...(persistence ? { persistence } : {}),
     entries: Object.freeze(normalizedEntries),
   })
 }
