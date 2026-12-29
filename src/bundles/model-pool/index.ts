@@ -16,7 +16,7 @@ interface RegisteredEntry {
 }
 
 export class ModelPoolService extends Service {
-  static inject = ['llm', 'egress']
+  static inject = ['llm', 'egress', 'log']
 
   private configValue: ModelPoolConfig
   readonly state: ModelPoolStateMachine
