@@ -294,6 +294,9 @@ export class ModelPoolService extends Service {
     registeredEntries: number
     failoverEnabled: boolean
     escalationEnabled: boolean
+    maxFailovers: number
+    maxEscalations: number
+    maxWaitMs: number
     activeEntryId?: string
     lastSwitchAt?: string
     lastAttemptAt?: string
@@ -309,6 +312,9 @@ export class ModelPoolService extends Service {
       registeredEntries: this.registered.size,
       failoverEnabled: this.configValue.failover.enabled,
       escalationEnabled: this.configValue.escalation.enabled,
+      maxFailovers: this.configValue.maxFailovers,
+      maxEscalations: this.configValue.maxEscalations,
+      maxWaitMs: this.configValue.maxWaitMs,
       ...(this.lastActiveEntryId ? { activeEntryId: this.lastActiveEntryId } : {}),
       ...(this.lastSwitchAt ? { lastSwitchAt: this.lastSwitchAt } : {}),
       ...(this.lastAttemptAt ? { lastAttemptAt: this.lastAttemptAt } : {}),
