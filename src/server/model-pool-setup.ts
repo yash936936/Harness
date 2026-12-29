@@ -115,7 +115,7 @@ function safeError(error: { kind: string; message: string }, apiKey: string): { 
   return { kind: String(error.kind).slice(0, 40), message }
 }
 
-function toConfigEntry(entry: ModelPoolStoredProviderEntry): ModelPoolEntryConfig {
+export function toConfigEntry(entry: ModelPoolStoredProviderEntry): ModelPoolEntryConfig {
   const { providerKind: _providerKind, host: _host, bindingConsent: _bindingConsent, hostConsented: _hostConsented,
     lastTestedAt: _lastTestedAt, lastTestLatencyMs: _lastTestLatencyMs, ...config } = entry
   return { ...config, bindingConsent: false }
