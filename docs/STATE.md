@@ -6,11 +6,11 @@ Updated 2026-12-29 against current main `0a41a236` (which includes B2 merge `0b4
 Local research prototype. Build and 1,583 tests pass in an outside audit sandbox (2 git tests failed there because of sandbox git restrictions; 120 skipped). The user path does not yet work end to end: see [core fixes](specs/core-fixes.md). No browser, live model or Vercel acceptance.
 
 ## Next
-B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 browser acceptance remains deferred. D-121 was approved by the owner on 2026-12-29 in PR #243 (mandatory CI passed). B4 M1 is in progress on `feat/buildplan-b4-model-pool-core-2026-12-29-v2`; M2-M5 and B5 M6-M8 remain.
+B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 browser acceptance remains deferred. D-121 was approved by the owner on 2026-12-29 in PR #243 (mandatory CI passed). B4 M1-M5 are implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2`; full PR-head CI is pending. B5 M6-M8 remain.
 
 ## B4 M1 progress
 
-The model-pool registry and strict config contract are being implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2` (draft PR #246 stacked on B3). M1 registers a disabled-by-default `ctx.modelPool` service without changing `ctx.llm.complete()`. M2 adds an injected-clock provider health state machine with bounded cooldown, quota reset, blocked states and no-switch error classes. M3 adds deterministic tier/role/capability/data/consent-aware selection and a bounded one-attempt-per-entry failover runner with cancellation-aware waits. M4 adds per-entry rate limits, token/USD reservations, actual-usage settlement and append-only session-log attempt records. M5 persistence remains pending. Local inference is not included under D-117.
+The model-pool registry and strict config contract are being implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2` (draft PR #246 stacked on B3). M1 registers a disabled-by-default `ctx.modelPool` service without changing `ctx.llm.complete()`. M2 adds an injected-clock provider health state machine with bounded cooldown, quota reset, blocked states and no-switch error classes. M3 adds deterministic tier/role/capability/data/consent-aware selection and a bounded one-attempt-per-entry failover runner with cancellation-aware waits. M4 adds per-entry rate limits, token/USD reservations, actual-usage settlement and append-only session-log attempt records. M5 adds optional shared SQLite provider-health restoration and cross-process task/day token and USD reservations on the canonical migration ledger. Reservation TTL, actual-usage settlement and completed-task cleanup are bounded. Local inference is not included under D-117.
 
 ## Waiting on the owner
 - Review or change D-122 (external memory).
