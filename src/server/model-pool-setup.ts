@@ -369,6 +369,14 @@ export class ModelPoolProviderSetupService {
     await this.recordAudit('project-consent-revoke', 'succeeded', affected[0]!.providerKind, normalized)
   }
 
+  async revokeProjectConsent(): Promise<void> {
+    this.clearPending()
+    await this.dependencies.egress.revokeConsent()
+    const entries = await this.dependencies.persistence.listProviderEntries()
+    for (const entry of entries) this.dependencies.modelPool.unregisterProvider(entry.id)
+    await this.recordAudit('project-consent-revoke', 'succeeded')
+  }
+
   async grantProjectConsent(): Promise<void> {
     await this.dependencies.egress.grantConsent()
     const entries = await this.dependencies.persistence.listProviderEntries()
