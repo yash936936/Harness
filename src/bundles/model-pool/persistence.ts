@@ -37,7 +37,7 @@ export class ModelPoolPersistentBudgetError extends ModelPoolPersistenceError {
   override name = 'ModelPoolPersistentBudgetError'
 }
 
-interface ReservationRow {
+export interface ModelPoolBudgetReservation {
   readonly reservationId: string
   readonly entryId: string
   readonly scope: 'task' | 'day'
@@ -155,7 +155,7 @@ export class ModelPoolSQLiteStore {
     })
   }
 
-  async reserveBudget(input: ModelPoolBudgetReservationInput): Promise<readonly ReservationRow[]> {
+  async reserveBudget(input: ModelPoolBudgetReservationInput): Promise<readonly ModelPoolBudgetReservation[]> {
     validId(input.entryId, 'entryId')
     const taskId = input.taskId ? validId(input.taskId, 'taskId') : undefined
     const inputTokens = finiteNonNegative(input.inputTokens, 'inputTokens')
@@ -181,7 +181,7 @@ export class ModelPoolSQLiteStore {
     const expiresAt = now + this.reservationTtlMs
     return this.database.transaction((db) => {
       db.run("UPDATE model_pool_budget_reservations SET state='expired', updated_at=? WHERE state='reserved' AND expires_at<=?", [now, now])
-      const reservations: ReservationRow[] = []
+      const reservations: ModelPoolBudgetReservation[] = []
       for (const spec of specs) {
         const key = [this.options.projectId,input.entryId,spec.scope,spec.scopeKey,spec.metric]
         const usage = rows(db, 'SELECT committed_amount, hard_limit FROM model_pool_budget_usage WHERE project_id=? AND entry_id=? AND scope=? AND scope_key=? AND metric=?', key)[0]
@@ -203,7 +203,7 @@ export class ModelPoolSQLiteStore {
     })
   }
 
-  async settleBudget(reservations: readonly ReservationRow[], usage: ModelPoolBudgetSettlement): Promise<void> {
+  async settleBudget(reservations: readonly ModelPoolBudgetReservation[], usage: ModelPoolBudgetSettlement): Promise<void> {
     if (!reservations.length) return
     const tokens = finiteNonNegative(usage.inputTokens,'actual inputTokens') + finiteNonNegative(usage.outputTokens,'actual outputTokens')
     const costMicros = Math.ceil(finiteNonNegative(usage.costUsd,'actual costUsd')*1_000_000)
