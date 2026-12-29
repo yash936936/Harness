@@ -6,7 +6,7 @@
 | B4-ACCOUNTING-TEST | The accounting fixture set per-task token/cost ceilings above daily ceilings. Config validation correctly rejected it. The test now uses consistent task/day limits and distinct task IDs to exercise shared daily reservations. | corrected; latest CI running | PR #246 head 979bfbcb7e29e8ab73415ac6d2826fa8aa280e53, run #2778 |
 | B4-VERIFICATION | Generated component docs, dependency/security checks and architecture benchmark passed on run #2778. Windows verification remains in progress. | in progress | PR #246 run #2778 |
 
-B4 remains todo in docs/BUILD-PLAN.md until every mandatory CI job passes. T4 feature acceptance has not started. T1 browser acceptance remains deferred. No local commands or live-provider requests were run.
+B4 source implementation and required CI are now green: PR #246 run #2781 passed Ubuntu/Windows on Node 20/22, docs/component drift, dependency/security, license inventory, architecture performance baseline, and ci-pass. B4 is built, not tested; T4 feature acceptance has not started. T1 browser acceptance remains deferred. No local commands or live-provider requests were run.
 
 ---
 ## 2026-12-30 Build-plan B4 model-pool core (M1-M5 implementation)
