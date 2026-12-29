@@ -124,6 +124,40 @@ export class ModelPoolService extends Service {
     return true
   }
 
+  async updateSettings(settings: {
+    enabled: boolean
+    policyVersion: number
+    defaultTier: ModelPoolConfig['defaultTier']
+    minimumTier: ModelPoolConfig['minimumTier']
+    maximumTier: ModelPoolConfig['maximumTier']
+    maxFailovers: number
+    maxEscalations: number
+    maxWaitMs: number
+    failoverEnabled: boolean
+    escalationEnabled: boolean
+  }): Promise<void> {
+    const next = validateModelPoolConfig({
+      ...this.configValue,
+      enabled: settings.enabled,
+      policyVersion: settings.policyVersion,
+      defaultTier: settings.defaultTier,
+      minimumTier: settings.minimumTier,
+      maximumTier: settings.maximumTier,
+      maxFailovers: settings.maxFailovers,
+      maxEscalations: settings.maxEscalations,
+      maxWaitMs: settings.maxWaitMs,
+      failover: { enabled: settings.failoverEnabled },
+      escalation: { enabled: settings.escalationEnabled },
+    })
+    this.configValue = next
+    for (const entry of next.entries) {
+      const health = this.state.setEnabled(entry.id, next.enabled && entry.enabled)
+      await this.persistence?.saveHealth(entry.id, health)
+    }
+    await this.persistence?.saveSettings(settings)
+    this.rebuildRouter()
+  }
+
   async setEnabled(enabled: boolean): Promise<void> {
     if (typeof enabled !== 'boolean') throw new TypeError('modelPool: enabled must be boolean')
     this.configValue = validateModelPoolConfig({ ...this.configValue, enabled })
@@ -149,6 +183,10 @@ export class ModelPoolService extends Service {
     if (!await this.ctx.egress.hasConsent()) throw new Error('modelPool: project model-egress consent is required')
     const dispose = this.ctx.llm.register(entry.provider, provider, { consent: true })
     this.registered.set(entryId, { providerAlias: entry.provider, host, dispose })
+  }
+
+  isProviderRegistered(entryId: string): boolean {
+    return this.registered.has(entryId)
   }
 
   unregisterProvider(entryId: string): boolean {
