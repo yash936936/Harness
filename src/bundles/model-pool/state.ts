@@ -78,6 +78,28 @@ export class ModelPoolStateMachine {
     return this.snapshot(state)
   }
 
+  restore(entryId: string, health: ModelPoolEntryHealth): ModelPoolEntryHealth {
+    const state = this.required(entryId)
+    if (!health || !['ready', 'cooling', 'exhausted', 'blocked', 'disabled'].includes(health.state) ||
+        !Number.isSafeInteger(health.consecutiveFailures) || health.consecutiveFailures < 0 ||
+        (health.averageLatencyMs !== undefined && (!Number.isFinite(health.averageLatencyMs) || health.averageLatencyMs < 0))) {
+      throw new ModelPoolStateError('modelPool: persisted provider health is invalid')
+    }
+    for (const value of [health.lastFailureAt, health.retryAt, health.lastSuccessAt]) {
+      if (value !== undefined && !Number.isFinite(Date.parse(value))) throw new ModelPoolStateError('modelPool: persisted provider health timestamp is invalid')
+    }
+    state.state = health.state
+    state.consecutiveFailures = health.consecutiveFailures
+    state.lastFailureAt = health.lastFailureAt
+    state.retryAt = health.retryAt === undefined ? undefined : Date.parse(health.retryAt)
+    state.lastSuccessAt = health.lastSuccessAt
+    state.averageLatencyMs = health.averageLatencyMs
+    state.latencySamples = health.averageLatencyMs === undefined ? 0 : 1
+    state.lastFailureKind = health.lastFailureKind
+    this.refresh(state)
+    return this.snapshot(state)
+  }
+
   get(entryId: string): ModelPoolEntryHealth {
     const state = this.required(entryId)
     this.refresh(state)
