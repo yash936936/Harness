@@ -349,6 +349,64 @@ export class ModelPoolProviderSetupService {
     await this.dependencies.modelPool.updateSettings(settings)
   }
 
+  async grantBindingConsent(entryId: string): Promise<void> {
+    const entries = await this.dependencies.persistence.listProviderEntries()
+    const current = entries.find((entry) => entry.id === entryId)
+    if (!current) throw new Error('modelPool: provider entry not found')
+    if (!current.hostConsented || !this.dependencies.egress.isAllowedHost(current.host) ||
+        !await this.dependencies.egress.hasConsent()) {
+      throw new Error('modelPool: project host and egress consent are required before binding consent')
+    }
+    const apiKey = await this.dependencies.credentials.get(current.keyRef)
+    if (!apiKey) throw new Error('modelPool: saved provider credential is missing')
+    this.dependencies.egress.registerSecret(current.keyRef, apiKey)
+    const provider = this.createProvider({ name: current.provider, baseUrl: current.baseUrl, model: current.model, apiKey })
+    await this.dependencies.persistence.saveProviderEntry({ ...current, bindingConsent: true })
+    try {
+      await this.dependencies.modelPool.registerProvider(entryId, provider, true)
+    } catch (error) {
+      await this.dependencies.persistence.saveProviderEntry({ ...current, bindingConsent: false }).catch(() => {})
+      throw error
+    }
+    await this.recordAudit('binding-consent-grant', 'succeeded', current.providerKind, current.host)
+  }
+
+  async grantHostConsent(host: string): Promise<void> {
+    const normalized = host.toLowerCase()
+    const entries = await this.dependencies.persistence.listProviderEntries()
+    const affected = entries.filter((entry) => entry.host === normalized)
+    if (!affected.length) throw new Error('modelPool: no provider entries use that host')
+    const alreadyAllowed = this.dependencies.egress.isAllowedHost(normalized)
+    if (!alreadyAllowed) this.dependencies.egress.addAllowedHost(normalized, true)
+    const updated: ModelPoolStoredProviderEntry[] = []
+    try {
+      for (const entry of affected) {
+        const next = { ...entry, hostConsented: true }
+        await this.dependencies.persistence.saveProviderEntry(next)
+        updated.push(next)
+      }
+      if (await this.dependencies.egress.hasConsent()) {
+        for (const entry of updated) {
+          if (!entry.bindingConsent || this.dependencies.modelPool.isProviderRegistered(entry.id)) continue
+          const apiKey = await this.dependencies.credentials.get(entry.keyRef)
+          if (!apiKey) continue
+          this.dependencies.egress.registerSecret(entry.keyRef, apiKey)
+          await this.dependencies.modelPool.registerProvider(entry.id, this.createProvider({
+            name: entry.provider, baseUrl: entry.baseUrl, model: entry.model, apiKey,
+          }), true)
+        }
+      }
+    } catch (error) {
+      for (const entry of updated) {
+        this.dependencies.modelPool.unregisterProvider(entry.id)
+        await this.dependencies.persistence.saveProviderEntry({ ...entry, hostConsented: false }).catch(() => {})
+      }
+      if (!alreadyAllowed) this.dependencies.egress.removeAllowedHost(normalized)
+      throw error
+    }
+    await this.recordAudit('host-consent-grant', 'succeeded', affected[0]!.providerKind, normalized)
+  }
+
   async revokeBindingConsent(entryId: string): Promise<void> {
     const entries = await this.dependencies.persistence.listProviderEntries()
     const current = entries.find((entry) => entry.id === entryId)
