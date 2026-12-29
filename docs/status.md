@@ -8,7 +8,7 @@ Working branch: feat/buildplan-b5-model-pool-setup-2026-12-30, draft PR #247 sta
 | B5-M7 | Add local API routes and a Setup panel to test, save and list tiered providers. The browser sends keys only in the one-off local API request and does not persist them. | UI build passed on earlier run #2777; latest PR-head run #2780 is rechecking the full matrix. Browser acceptance remains deferred. |
 | B5-M8 | Show configured tier, provider/model, registration and separate consent states in the Setup panel. | Initial status display implemented; active-entry/last-switch observability and feature acceptance still need review. |
 
-Known CI findings corrected before the current run: Cordis context property conflict, unknown completion usage type, persisted role/capability validation, the two-argument egress secret registration contract, unused update metadata destructuring, and generated component test ordering. The prior run #2777 exposed these type/lint/docs failures; do not treat that run as green.
+CI run #2780 passed typecheck, lint, UI build, dependency/security and generated-doc checks, but the Ubuntu Node 22 test job failed six tests. The failures exposed an undeclared SessionLog injection, stale migration expectations for the integrated version-19 ledger, an accounting fixture with invalid task/day ceilings, and a model-adapter hook-disposal assertion that expected no default provider fallback. Corrections are now committed; a fresh PR-head run is required. The earlier run #2777 also failed type/lint/docs checks and is not green.
 
 B5 remains todo in docs/BUILD-PLAN.md until the current required CI matrix passes. Live provider acceptance and browser T1 remain deferred. No local commands, real API-key use, or live provider requests were run.
 
