@@ -98,7 +98,7 @@ export class ModelPoolAttemptRunner {
       if (!this.config.escalation.enabled || escalationCount >= this.config.maxEscalations || input.userTierOverride) return false
       const next = nextTier(tier)
       if (!next) return false
-      currentInput = { ...input, minimumTier: next, maximumTier }
+      currentInput = { ...input, userTierOverride: next, minimumTier: next, maximumTier }
       escalationCount++
       return true
     }
