@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from 'cordis'
+import { SessionLog } from '../src/bundles/session-log/index.js'
 import { ModelPoolService } from '../src/bundles/model-pool/index.js'
 import {
   DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig,
@@ -32,6 +33,7 @@ describe('model pool configuration', () => {
 
   it('registers a disabled model-pool service without changing provider selection', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionLog, { memory: true })
     await ctx.plugin(ModelPoolService)
     expect(ctx.modelPool.status).toMatchObject({
       enabled: false, defaultTier: 'medium', configuredEntries: 0, enabledEntries: 0,
