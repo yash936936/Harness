@@ -6,7 +6,7 @@ Updated 2026-12-29 against current main `0a41a236` (which includes B2 merge `0b4
 Local research prototype. Build and 1,583 tests pass in an outside audit sandbox (2 git tests failed there because of sandbox git restrictions; 120 skipped). The user path does not yet work end to end: see [core fixes](specs/core-fixes.md). No browser, live model or Vercel acceptance.
 
 ## Next
-B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 browser acceptance remains deferred. D-121 was approved by the owner on 2026-12-29 in PR #243 (mandatory CI passed). B4 M1-M5 are implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2`; full PR-head CI is pending. B5 M6-M8 remain.
+B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 browser acceptance remains deferred. D-121 was approved by the owner on 2026-12-29 in PR #243 (mandatory CI passed). B4 M1-M5 are implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2`; required PR-head CI passed in run #2781 on Ubuntu/Windows Node 20/22; B4 is built, not tested. B5 M6-M8 remain.
 
 ## B4 M1-M5 progress
 
@@ -16,7 +16,7 @@ The model-pool registry and strict config contract are being implemented on `fea
 
 Provider setup now has a dedicated `ModelPoolProviderSetupService`, project-scoped SQLite metadata/settings, legacy single-provider migration, separate provider-binding/host/project-egress consent, runtime provider registration and revocation, and authenticated local API routes. The Setup page includes Small/Medium/Large provider testing, explicit consent confirmation, and a bounded provider status list. Credentials remain in CredentialStore and never enter browser storage or persisted provider metadata.
 
-PR #247 is stacked on B4 PR #246. CI run #2780 had passed the dependency/security and docs checks at the time of the latest status update; platform typecheck/lint/test jobs and the architecture benchmark were still running. The earlier run #2777 failed on type/lint/docs issues, which have been corrected but require a fresh green run. B5 is not built or tested yet. Live provider acceptance and browser T1 remain deferred.
+PR #247 is stacked on B4 PR #246. CI run #2780 passed typecheck, lint, UI build, dependency/security and docs checks but failed six tests. The fixes are committed and need a fresh PR-head run. The earlier run #2777 failed on type/lint/docs issues, which have been corrected but require a fresh green run. B5 is not built or tested yet. Live provider acceptance and browser T1 remain deferred.
 
 ## Waiting on the owner
 - Review or change D-122 (external memory).
