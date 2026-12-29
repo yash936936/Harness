@@ -16,7 +16,7 @@ The model-pool registry and strict config contract are being implemented on `fea
 
 Provider setup now has a dedicated `ModelPoolProviderSetupService`, project-scoped SQLite metadata/settings, legacy single-provider migration, separate provider-binding/host/project-egress consent, runtime provider registration and revocation, and authenticated local API routes. The Setup page includes Small/Medium/Large provider testing, explicit consent confirmation, and a bounded provider status list. Credentials remain in CredentialStore and never enter browser storage or persisted provider metadata.
 
-PR #248 is stacked on B4 PR #246. CI run #2780 passed typecheck, lint, UI build, dependency/security and docs checks but failed six tests. The fixes are committed and need a fresh PR-head run. The earlier run #2777 failed on type/lint/docs issues, which have been corrected but require a fresh green run. B5 PR #248 run #2783 is pending; B5 is not built or tested yet. Live provider acceptance and browser T1 remain deferred.
+PR #248 is stacked on B4 PR #246. CI run #2780 passed typecheck, lint, UI build, dependency/security and docs checks but failed six tests. The fixes are committed and need a fresh PR-head run. The earlier run #2777 failed on type/lint/docs issues, which have been corrected but require a fresh green run. B5 PR #248 has a fresh CI run pending after status updates; B5 is not built or tested yet. Live provider acceptance and browser T1 remain deferred.
 
 ## Waiting on the owner
 - Review or change D-122 (external memory).
