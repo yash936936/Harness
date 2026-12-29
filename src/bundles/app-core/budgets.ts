@@ -760,7 +760,7 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
     `,
   },
   {
-    version: 17,
+    version: 18,
     id: 'tiered-model-pool-state-and-budgets',
     sql: `
       CREATE TABLE model_pool_entry_health (
@@ -807,7 +807,7 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
     `,
   },
   {
-    version: 18,
+    version: 19,
     id: 'model-pool-provider-registry-and-settings',
     sql: `
       CREATE TABLE model_pool_provider_entries (
