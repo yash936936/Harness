@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { validateModelPoolConfig } from '../src/bundles/model-pool/config.js'
 import { ModelPoolAccounting, ModelPoolAuditError } from '../src/bundles/model-pool/accounting.js'
 import { ModelPoolProviderAttemptError } from '../src/bundles/model-pool/attempt-runner.js'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach } from 'vitest'
+import { ModelPoolSQLiteStore } from '../src/bundles/model-pool/persistence.js'
 
 function makeEntry(overrides: Record<string, unknown> = {}) {
   return validateModelPoolConfig({
@@ -24,6 +29,9 @@ function context(overrides: Record<string, unknown> = {}) {
     estimatedInputTokens: 100, estimatedOutputTokens: 100, ...overrides,
   }
 }
+
+const tempDirs: string[] = []
+afterEach(() => { for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 describe('model pool accounting', () => {
   it('reserves and settles actual token and USD usage and appends an attempt record', async () => {
@@ -100,6 +108,24 @@ describe('model pool accounting', () => {
     const accounting = new ModelPoolAccounting({ onAttempt: async () => { throw new Error('disk full') } })
     await expect(accounting.run(makeEntry(), 'executor', context(), async () => 'provider returned'))
       .rejects.toBeInstanceOf(ModelPoolAuditError)
+  })
+
+  it('uses shared SQLite reservations when project persistence is configured', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-model-pool-accounting-'))
+    tempDirs.push(dir)
+    const path = join(dir, 'project.sqlite')
+    const persistence = new ModelPoolSQLiteStore({ databasePath: path, projectId: 'project-a' })
+    const accounting = new ModelPoolAccounting({ persistence, onAttempt: () => undefined })
+    const entry = makeEntry({ maxTokensPerDay: 100, maxCostUsdPerDay: 0.001 })
+    await accounting.run(entry, 'executor', context({ estimatedInputTokens: 30, estimatedOutputTokens: 20 }), async () => 'ok', undefined, () => ({
+      inputTokens: 30, outputTokens: 20,
+    }))
+    const second = new ModelPoolAccounting({
+      persistence: new ModelPoolSQLiteStore({ databasePath: path, projectId: 'project-a' }),
+      onAttempt: () => undefined,
+    })
+    await expect(second.run(entry, 'executor', context({ requestId: 'request-2', estimatedInputTokens: 60, estimatedOutputTokens: 50 }), async () => 'never'))
+      .rejects.toMatchObject({ failure: { kind: 'budget' } })
   })
 
   it('requires task IDs when per-task budgets are configured', async () => {
