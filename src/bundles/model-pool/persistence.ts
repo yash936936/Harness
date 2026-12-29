@@ -23,6 +23,53 @@ export interface ModelPoolBudgetReservationInput {
   readonly maxCostUsdPerDay?: number
 }
 
+export interface ModelPoolStoredProviderEntry {
+  readonly id: string
+  readonly label: string
+  readonly provider: string
+  readonly providerKind: 'openai' | 'openrouter'
+  readonly model: string
+  readonly tier: 'small' | 'medium' | 'large'
+  readonly roles: readonly string[]
+  readonly capabilities: readonly string[]
+  readonly dataClasses: readonly string[]
+  readonly priority: number
+  readonly enabled: boolean
+  readonly baseUrl: string
+  readonly host: string
+  readonly keyRef: string
+  readonly hostAllowlist: readonly string[]
+  readonly bindingConsent: boolean
+  readonly hostConsented: boolean
+  readonly perMinute?: number
+  readonly perDay?: number
+  readonly maxConcurrent?: number
+  readonly maxPending?: number
+  readonly maxContextTokens?: number
+  readonly maxOutputTokens?: number
+  readonly maxTokensPerTask?: number
+  readonly maxTokensPerDay?: number
+  readonly maxCostUsdPerTask?: number
+  readonly maxCostUsdPerDay?: number
+  readonly inputCostUsdPerMillionTokens?: number
+  readonly outputCostUsdPerMillionTokens?: number
+  readonly lastTestedAt?: string
+  readonly lastTestLatencyMs?: number
+}
+
+export interface ModelPoolPersistedSettings {
+  readonly enabled: boolean
+  readonly policyVersion: number
+  readonly defaultTier: 'small' | 'medium' | 'large'
+  readonly minimumTier: 'small' | 'medium' | 'large'
+  readonly maximumTier: 'small' | 'medium' | 'large'
+  readonly maxFailovers: number
+  readonly maxEscalations: number
+  readonly maxWaitMs: number
+  readonly failoverEnabled: boolean
+  readonly escalationEnabled: boolean
+}
+
 export interface ModelPoolBudgetSettlement {
   readonly inputTokens: number
   readonly outputTokens: number
@@ -110,6 +157,76 @@ export class ModelPoolSQLiteStore {
       await this.database.verify()
     })()
     await this.readyPromise
+  }
+
+  async listProviderEntries(): Promise<readonly ModelPoolStoredProviderEntry[]> {
+    await this.ready()
+    return this.database.read((db) => {
+      const result: ModelPoolStoredProviderEntry[] = []
+      for (const row of rows(db, 'SELECT entry_json FROM model_pool_provider_entries WHERE project_id=? ORDER BY entry_id LIMIT 32', [this.options.projectId])) {
+        let parsed: unknown
+        try { parsed = JSON.parse(String(row['entry_json'])) as unknown } catch { throw new ModelPoolPersistenceError('modelPool: stored provider metadata is malformed') }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof (parsed as Record<string, unknown>)['id'] !== 'string') {
+          throw new ModelPoolPersistenceError('modelPool: stored provider metadata is invalid')
+        }
+        result.push(Object.freeze(parsed as ModelPoolStoredProviderEntry))
+      }
+      return Object.freeze(result)
+    })
+  }
+
+  async saveProviderEntry(entry: ModelPoolStoredProviderEntry): Promise<void> {
+    validId(entry.id, 'entry.id')
+    const serialized = JSON.stringify(entry)
+    if (serialized.length > 32_768 || /"(?:apiKey|secret|password|authorization|bearerToken)"\s*:/i.test(serialized)) {
+      throw new ModelPoolPersistenceError('modelPool: provider metadata exceeds its bound or contains a secret field')
+    }
+    await this.ready()
+    await this.database.transaction((db) => {
+      db.run(`INSERT INTO model_pool_provider_entries (project_id,entry_id,entry_json,updated_at)
+        VALUES (?,?,?,?) ON CONFLICT(project_id,entry_id) DO UPDATE SET entry_json=excluded.entry_json,updated_at=excluded.updated_at`,
+      [this.options.projectId,entry.id,serialized,new Date(this.now()).toISOString()])
+    })
+  }
+
+  async deleteProviderEntry(entryId: string): Promise<boolean> {
+    validId(entryId, 'entryId')
+    await this.ready()
+    return this.database.transaction((db) => {
+      db.run('DELETE FROM model_pool_provider_entries WHERE project_id=? AND entry_id=?', [this.options.projectId,entryId])
+      return true
+    })
+  }
+
+  async getSettings(): Promise<ModelPoolPersistedSettings | undefined> {
+    await this.ready()
+    return this.database.read((db) => {
+      const row = rows(db, 'SELECT settings_json FROM model_pool_settings WHERE project_id=?', [this.options.projectId])[0]
+      if (!row) return undefined
+      try { return Object.freeze(JSON.parse(String(row['settings_json'])) as ModelPoolPersistedSettings) }
+      catch { throw new ModelPoolPersistenceError('modelPool: persisted settings are malformed') }
+    })
+  }
+
+  async saveSettings(settings: ModelPoolPersistedSettings): Promise<void> {
+    if (!settings || typeof settings.enabled !== 'boolean' ||
+        !['small','medium','large'].includes(settings.defaultTier) ||
+        !['small','medium','large'].includes(settings.minimumTier) ||
+        !['small','medium','large'].includes(settings.maximumTier) ||
+        !Number.isSafeInteger(settings.policyVersion) || settings.policyVersion < 1 ||
+        !Number.isSafeInteger(settings.maxFailovers) || settings.maxFailovers < 0 || settings.maxFailovers > 32 ||
+        !Number.isSafeInteger(settings.maxEscalations) || settings.maxEscalations < 0 || settings.maxEscalations > 32 ||
+        !Number.isSafeInteger(settings.maxWaitMs) || settings.maxWaitMs < 0 || settings.maxWaitMs > 60_000 ||
+        typeof settings.failoverEnabled !== 'boolean' || typeof settings.escalationEnabled !== 'boolean') {
+      throw new ModelPoolPersistenceError('modelPool: persisted settings are invalid')
+    }
+    const serialized = JSON.stringify(settings)
+    await this.ready()
+    await this.database.transaction((db) => {
+      db.run(`INSERT INTO model_pool_settings (project_id,settings_json,updated_at)
+        VALUES (?,?,?) ON CONFLICT(project_id) DO UPDATE SET settings_json=excluded.settings_json,updated_at=excluded.updated_at`,
+      [this.options.projectId,serialized,new Date(this.now()).toISOString()])
+    })
   }
 
   async getHealth(entryId: string): Promise<ModelPoolEntryHealth | undefined> {
