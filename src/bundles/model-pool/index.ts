@@ -69,8 +69,8 @@ export class ModelPoolService extends Service {
     { signal: options.signal })
   }
 
-  finishTask(taskId: string): void {
-    this.accounting.clearTask(taskId)
+  finishTask(taskId: string): Promise<void> {
+    return this.accounting.clearTask(taskId)
   }
 
   route(input: ModelRoutingInput, environment: ModelPoolRoutingEnvironment) {
