@@ -77,9 +77,9 @@ export class ModelPoolRouter {
     const policyMinimum = input.risk === 'high' ? 'medium' : 'small'
     const required = maximum(requiredTier(input, this.config.defaultTier), policyMinimum)
     const desired = input.userTierOverride ?? required
+    if (rank(required) > rank(maxTier)) return blocked('maximum-tier-insufficient', required)
     if (rank(desired) < rank(policyMinimum)) return blocked('tier-override-below-policy-minimum', desired)
     if (rank(desired) < rank(minTier) || rank(desired) > rank(maxTier)) return blocked('requested-tier-outside-user-bounds', desired)
-    if (rank(required) > rank(maxTier)) return blocked('maximum-tier-insufficient', required)
 
     const eligible: Array<{ id: string; tier: ModelPoolTier; priority: number; latency: number; state: string }> = []
     let missingConsent = false
