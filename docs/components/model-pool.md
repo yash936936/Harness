@@ -8,7 +8,7 @@ Defines the tiered model registry and strict configuration contract for Small, M
 
 ## Route (how control reaches it)
 
-The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately after `ctx.llm`. The service validates configuration, owns injected-clock provider health state, and exposes deterministic route/attempt-runner APIs. It does not intercept `ctx.llm.complete()`; callers must explicitly invoke the runner and supply provider execution and consent state.
+The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately after `ctx.llm`. The service validates configuration, owns provider health state, and exposes deterministic route/attempt-runner APIs. It does not intercept `ctx.llm.complete()`; callers must explicitly invoke the runner and supply provider execution and consent state.
 
 ## Config surface and invariants
 
@@ -24,9 +24,9 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 
 ## Known limits
 
-- M1 implements contracts, validation and profile registration. M2 implements the injected-clock state machine. M3 implements deterministic selection plus a bounded failover runner that tries each entry at most once and honors cancellation. M4 adds per-entry rate limiting, token/USD reservations and append-only session-log attempt records. M5 persists health and shared budgets.
+- M1 implements contracts, validation and profile registration. M2 implements the injected-clock state machine. M3 implements deterministic selection plus a bounded failover runner that tries each entry at most once and honors cancellation. M4 adds per-entry rate limiting, token/USD reservations and append-only session-log attempt records. M5 adds shared SQLite provider health and token/USD budget reservations.
 - Provider credentials, runtime registration, live host consent and setup UI are B5 work.
-- M4 rate-limit and budget counters are process-local; M5 moves durable coordination into project SQLite. Task-budget keys must be cleared with `finishTask(taskId)` when a task completes.
+- Shared persistence is optional and uses the canonical per-project SQLite migration ledger. It restores provider health before the first execute call, shares task/day token and USD reservations across processes, and requires `finishTask(taskId)` after task completion. Without persistence configuration, counters remain process-local.
 - No live provider request, local inference, browser acceptance or adaptive routing is enabled by this component.
 - See D-121, D-117 and `docs/specs/model-pool.md`.
 
@@ -40,13 +40,14 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 | `src/bundles/model-pool/attempt-runner.ts` | `ModelPoolProviderAttemptError`, `ModelPoolRoutingError`, `ModelPoolAttemptRunResult`, `ModelPoolAttemptRunnerOptions`, `ModelPoolAttemptRunner` | Executes model inference attempts with bounded, provider-aware failover. |
 | `src/bundles/model-pool/config.ts` | `ModelPoolConfigError`, `DEFAULT_MODEL_POOL_CONFIG`, `validateModelPoolConfig` | Strict model-pool configuration validation with consent and local-inference safeguards. |
 | `src/bundles/model-pool/index.ts` | `ModelPoolService`, `name`, `apply`, `DEFAULT_MODEL_POOL_CONFIG`, `ModelPoolConfigError`, `validateModelPoolConfig` | Disabled-by-default Cordis service exposing the validated model-pool registry. |
+| `src/bundles/model-pool/persistence.ts` | `ModelPoolPersistenceOptions`, `ModelPoolBudgetReservationInput`, `ModelPoolBudgetSettlement`, `ModelPoolPersistenceError`, `ModelPoolPersistentBudgetError`, `ModelPoolBudgetReservation`, `ModelPoolSQLiteStore` | Shared SQLite persistence for provider health and model-pool budget reservations. |
 | `src/bundles/model-pool/router.ts` | `ModelPoolRouter` | Deterministic, consent-aware model selection. It never performs provider I/O. |
 | `src/bundles/model-pool/state.ts` | `ModelPoolStateError`, `ModelPoolClock`, `ModelPoolStateOptions`, `ModelPoolFailureDisposition`, `ModelPoolStateMachine` | Injected-clock provider health state machine for bounded model-pool retries. |
-| `src/bundles/model-pool/types.ts` | `MODEL_POOL_TIERS`, `ModelPoolTier`, `MODEL_POOL_ROLES`, `ModelPoolRole`, `MODEL_POOL_CAPABILITIES`, `ModelPoolCapability`, `MODEL_POOL_TASK_CATEGORIES`, `ModelPoolTaskCategory`, `ModelPoolRisk`, `MODEL_POOL_DATA_CLASSES`, `ModelPoolDataClass`, `ModelPoolEntryConfig`, `ModelPoolConfig`, `ModelRoutingInput`, `ModelRouteDecision`, `ModelPoolRoutingEnvironment`, `ModelPoolFailureKind`, `ModelPoolFailure`, `ModelPoolEntryHealth`, `ModelPoolAttempt` | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
+| `src/bundles/model-pool/types.ts` | `MODEL_POOL_TIERS`, `ModelPoolTier`, `MODEL_POOL_ROLES`, `ModelPoolRole`, `MODEL_POOL_CAPABILITIES`, `ModelPoolCapability`, `MODEL_POOL_TASK_CATEGORIES`, `ModelPoolTaskCategory`, `ModelPoolRisk`, `MODEL_POOL_DATA_CLASSES`, `ModelPoolDataClass`, `ModelPoolEntryConfig`, `ModelPoolPersistenceConfig`, `ModelPoolConfig`, `ModelRoutingInput`, `ModelRouteDecision`, `ModelPoolRoutingEnvironment`, `ModelPoolFailureKind`, `ModelPoolFailure`, `ModelPoolEntryHealth`, `ModelPoolAttempt` | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
 
-**Imports other areas:** `model-adapter`
+**Imports other areas:** `model-adapter`, `app-core`, `util/sqlite`
 
-**Tests:** `test/model-pool-accounting.test.ts`, `test/model-pool-attempt-runner.test.ts`, `test/model-pool-config.test.ts`, `test/model-pool-router.test.ts`, `test/model-pool-state.test.ts`
+**Tests:** `test/model-pool-accounting.test.ts`, `test/model-pool-attempt-runner.test.ts`, `test/model-pool-config.test.ts`, `test/model-pool-persistence.test.ts`, `test/model-pool-router.test.ts`, `test/model-pool-state.test.ts`
 
 <!-- END GENERATED -->
 
