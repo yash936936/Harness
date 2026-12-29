@@ -1,3 +1,18 @@
+## 2026-12-30 Build-plan B5 provider setup and UI (M6-M8)
+
+Working branch: feat/buildplan-b5-model-pool-setup-2026-12-30, draft PR #247 stacked on B4 PR #246. PR #247 base is the B4 branch so its diff contains B5 setup/UI changes rather than duplicating the B3/B4 implementation.
+
+| Loop | Work added | Verification status |
+|---|---|---|
+| B5-M6 | Persist provider metadata/settings in the canonical project SQLite ledger; store API keys only in CredentialStore; migrate legacy single-provider configuration to key references; test OpenAI/OpenRouter before save; require separate binding, host and project egress consent; restore providers only when all gates remain valid. | Service regression tests added. Current PR-head run #2780 has dependency/security and docs checks passed; platform matrix and benchmark are running. |
+| B5-M7 | Add local API routes and a Setup panel to test, save and list tiered providers. The browser sends keys only in the one-off local API request and does not persist them. | UI build passed on earlier run #2777; latest PR-head run #2780 is rechecking the full matrix. Browser acceptance remains deferred. |
+| B5-M8 | Show configured tier, provider/model, registration and separate consent states in the Setup panel. | Initial status display implemented; active-entry/last-switch observability and feature acceptance still need review. |
+
+Known CI findings corrected before the current run: Cordis context property conflict, unknown completion usage type, persisted role/capability validation, the two-argument egress secret registration contract, unused update metadata destructuring, and generated component test ordering. The prior run #2777 exposed these type/lint/docs failures; do not treat that run as green.
+
+B5 remains todo in docs/BUILD-PLAN.md until the current required CI matrix passes. Live provider acceptance and browser T1 remain deferred. No local commands, real API-key use, or live provider requests were run.
+
+---
 ## 2026-12-30 Build-plan B4 model-pool core (M1-M5 implementation)
 
 Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246 stacked on B3 PR #242. D-121 is approved by the owner; orchestration remains disabled by default and live provider use still requires separate binding and project-host consent.
