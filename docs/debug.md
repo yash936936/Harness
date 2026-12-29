@@ -1,3 +1,12 @@
+## DBG-210 — B5 integrated model-pool regression failures — 2026-12-30
+
+**Severity:** P1 audit lifecycle / P2 test-contract alignment  
+**Status:** Corrections added on the B5 branch; fresh PR-head CI required.
+
+PR #247 run #2780 passed typecheck, lint and the UI build but its Ubuntu Node 22 test job found six failures. `ModelPoolService` used `ctx.log` in the mandatory attempt-audit callback without declaring `log` in its Cordis injection list; the service now declares the SessionLog dependency. The integrated branch also contains B5 migration 19, so two task/approval store test expectations were updated from version 17 to 19. The shared accounting test fixture was aligned with the task/day token and cost invariants. The model-adapter hook-disposal test now checks that the disposed hook no longer routes through its handler while allowing the configured default provider to serve the request. A fresh CI run is required to verify all corrections.
+
+---
+
 ## DBG-209 — B5 model-pool setup integration type and lint failures — 2026-12-30
 
 **Severity:** P1 integration correctness / P2 maintainability  
