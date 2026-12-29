@@ -354,6 +354,75 @@ function renderSetup(): string {
     <section class="notice"><div><strong>Separate consent controls</strong><p>Provider binding consent and project model-egress consent are stored separately. Revoking project consent blocks remote model calls immediately. Revoking binding consent also revokes project egress and requires a restart to unload the provider.</p></div></section>`;
 }
 
+async function handleModelPoolTest(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault();
+  const data = new FormData(form);
+  const id = String(data.get('id') ?? '').trim();
+  const provider = data.get('provider');
+  const tier = data.get('tier');
+  const model = String(data.get('model') ?? '').trim();
+  const apiKey = String(data.get('apiKey') ?? '');
+  if (!/^[a-z0-9][a-z0-9._-]{0,57}$/.test(id) ||
+      (provider !== 'openai' && provider !== 'openrouter') ||
+      (tier !== 'small' && tier !== 'medium' && tier !== 'large') ||
+      !model || !apiKey || data.get('acknowledgeRemote') !== 'on') {
+    modelPoolMessage = 'Enter a valid entry ID, provider, tier, model and key, then acknowledge the one-off test.';
+    render();
+    return;
+  }
+  modelPoolTest = undefined;
+  modelPoolMessage = 'Testing the provider. This sends one short remote request.';
+  render();
+  try {
+    const response = await api.postJson('/api/v1/model-pool/providers/test', {
+      id, provider, tier, model, apiKey, acknowledgeRemote: true,
+    }, 30_000);
+    const payload = response && typeof response === 'object' && 'data' in response
+      ? (response as { data: unknown }).data : response;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+        typeof (payload as Record<string, unknown>).ok !== 'boolean') {
+      throw new ApiClientError('invalid-response', 'The model-pool test returned an invalid response.');
+    }
+    modelPoolTest = payload as Record<string, unknown>;
+    modelPoolMessage = modelPoolTest.ok === true
+      ? 'Test passed. Review all three separate consent choices before saving.'
+      : 'The test failed. The API key was not saved.';
+  } catch (error) {
+    modelPoolMessage = error instanceof ApiClientError ? error.message : 'The tiered provider test failed.';
+  }
+  render();
+}
+
+async function handleModelPoolSave(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault();
+  const data = new FormData(form);
+  if (typeof modelPoolTest?.testId !== 'string' ||
+      data.get('bindingConsent') !== 'on' ||
+      data.get('projectHostConsent') !== 'on' ||
+      data.get('projectConsent') !== 'on') {
+    modelPoolMessage = 'All three consent choices and a successful test are required.';
+    render();
+    return;
+  }
+  modelPoolMessage = 'Saving the credential, provider entry and consent records...';
+  render();
+  try {
+    await api.postJson('/api/v1/model-pool/providers/save', {
+      testId: modelPoolTest.testId, bindingConsent: true, projectHostConsent: true, projectConsent: true,
+    });
+    modelPoolTest = undefined;
+    const response = await api.getModelPool();
+    if (response && typeof response === 'object' && 'data' in response &&
+        (response as { data: unknown }).data && typeof (response as { data: unknown }).data === 'object') {
+      modelPoolSnapshot = (response as { data: Record<string, unknown> }).data;
+    }
+    modelPoolMessage = 'Provider saved. It is registered only when both consent gates and runtime policy allow it.';
+  } catch (error) {
+    modelPoolMessage = error instanceof ApiClientError ? error.message : 'The tiered provider could not be saved.';
+  }
+  render();
+}
+
 async function handleProviderTest(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
   event.preventDefault();
   const data = new FormData(form);
@@ -1223,6 +1292,12 @@ function render(): void {
   app!.querySelectorAll<HTMLElement>('[data-workspace-select]').forEach((element) => element.addEventListener('click', () => { void selectWorkspace(element.dataset.workspaceSelect ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-settings-setup]')?.addEventListener('click', () => router.navigate('setup'));
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
+  app!.querySelector<HTMLFormElement>('#model-pool-test-form')?.addEventListener('submit', (event) => {
+    void handleModelPoolTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
+  });
+  app!.querySelector<HTMLFormElement>('#model-pool-save-form')?.addEventListener('submit', (event) => {
+    void handleModelPoolSave(event as SubmitEvent, event.currentTarget as HTMLFormElement);
+  });
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
     void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
   });
@@ -1259,6 +1334,11 @@ async function checkHealth(): Promise<void> {
   });
 
   const providerSetupCheck = api.getProviderSetup().then((snapshot) => { providerSetup = snapshot; }).catch(() => { providerSetup = undefined; });
+  const modelPoolCheck = api.getModelPool().then((response) => {
+    if (response && typeof response === 'object' && 'data' in response && (response as { data: unknown }).data && typeof (response as { data: unknown }).data === 'object') {
+      modelPoolSnapshot = (response as { data: Record<string, unknown> }).data;
+    }
+  }).catch(() => { modelPoolSnapshot = undefined; });
 
   const capabilityCheck = api.getCapabilities().then((snapshot) => {
     capabilities = snapshot;
@@ -1273,7 +1353,7 @@ async function checkHealth(): Promise<void> {
   const budgetCheck = api.getBudgets().then((snapshot) => { budgets = snapshot; }).catch(() => { budgets = undefined; });
   const doctorCheck = api.getDoctor().then((snapshot) => { doctor = snapshot; }).catch(() => { doctor = undefined; });
 
-  await Promise.all([healthCheck, capabilityCheck, providerCheck, toolCheck, toolActivityCheck, egressCheck, budgetCheck, providerSetupCheck, doctorCheck]);
+  await Promise.all([healthCheck, capabilityCheck, providerCheck, toolCheck, toolActivityCheck, egressCheck, budgetCheck, providerSetupCheck, modelPoolCheck, doctorCheck]);
   render();
 }
 
