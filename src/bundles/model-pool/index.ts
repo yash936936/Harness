@@ -9,6 +9,7 @@ import { ModelPoolAccounting, type ModelPoolExecuteOptions, type ModelPoolUsage 
 import { ModelPoolSQLiteStore } from './persistence.js'
 
 export class ModelPoolService extends Service {
+  static inject = ['log']
   readonly config: ModelPoolConfig
   readonly state: ModelPoolStateMachine
   readonly router: ModelPoolRouter
