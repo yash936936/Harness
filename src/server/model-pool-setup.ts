@@ -199,6 +199,8 @@ export class ModelPoolProviderSetupService {
       credentialSaved = true
       const saved: ModelPoolStoredProviderEntry = Object.freeze({
         ...pending.entry,
+        baseUrl: pending.entry.baseUrl!,
+        keyRef,
         providerKind: pending.providerKind,
         host,
         bindingConsent: true,
@@ -282,9 +284,18 @@ export class ModelPoolProviderSetupService {
       providerKind: _kind, host: _host, hostConsented: _hostConsented, lastTestedAt: _tested,
       lastTestLatencyMs: _latency, ...limits } = current
     const updated = { ...current, ...value }
-    const configUpdates = Object.fromEntries(Object.entries(value))
+    const configUpdates = Object.fromEntries(Object.entries(value)) as Partial<Omit<ModelPoolEntryConfig, 'id' | 'bindingConsent'>>
     await this.dependencies.modelPool.updateEntry(entryId, configUpdates)
     await this.dependencies.persistence.saveProviderEntry(updated as ModelPoolStoredProviderEntry)
+    if (updated.enabled && updated.bindingConsent && updated.hostConsented && await this.dependencies.egress.hasConsent() &&
+        this.dependencies.egress.isAllowedHost(updated.host) && !this.dependencies.modelPool.isProviderRegistered(entryId)) {
+      const apiKey = await this.dependencies.credentials.get(updated.keyRef)
+      if (!apiKey) throw new Error('modelPool: saved provider credential is missing')
+      this.dependencies.egress.registerSecret(apiKey)
+      await this.dependencies.modelPool.registerProvider(entryId, this.createProvider({
+        name: updated.provider, baseUrl: updated.baseUrl, model: updated.model, apiKey,
+      }), true)
+    }
   }
 
   async updateSettings(value: unknown): Promise<void> {
@@ -339,7 +350,6 @@ export class ModelPoolProviderSetupService {
     await this.dependencies.modelPool.removeEntry(entryId)
     await this.dependencies.persistence.deleteProviderEntry(entryId)
     await this.dependencies.credentials.delete(current.keyRef)
-    if (!entries.some((entry) => entry.id !== entryId && entry.host === current.host)) this.dependencies.egress.removeAllowedHost(current.host)
     await this.recordAudit('delete', 'succeeded', current.providerKind, current.host)
   }
 
