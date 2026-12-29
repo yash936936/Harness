@@ -6,6 +6,7 @@ import type { EgressPolicy } from '../bundles/egress/index.js'
 import type { LLMProvider } from '../bundles/model-adapter/index.js'
 import { OpenAICompatibleProvider } from '../bundles/model-adapter/index.js'
 import type { ModelPoolEntryConfig } from '../bundles/model-pool/types.js'
+import type { ModelPoolEntryHealth } from '../bundles/model-pool/types.js'
 import { validateModelPoolConfig } from '../bundles/model-pool/config.js'
 import type { ModelPoolService } from '../bundles/model-pool/index.js'
 import type { ModelPoolPersistedSettings, ModelPoolSQLiteStore, ModelPoolStoredProviderEntry } from '../bundles/model-pool/persistence.js'
@@ -127,12 +128,12 @@ export function toConfigEntry(entry: ModelPoolStoredProviderEntry): ModelPoolEnt
   }] }).entries[0]!
 }
 
-function publicEntry(entry: ModelPoolStoredProviderEntry, registered: boolean) {
+function publicEntry(entry: ModelPoolStoredProviderEntry, registered: boolean, health: ModelPoolEntryHealth) {
   return Object.freeze({
     id: entry.id, label: entry.label, provider: entry.providerKind, model: entry.model, host: entry.host,
     tier: entry.tier, roles: entry.roles, capabilities: entry.capabilities, dataClasses: entry.dataClasses,
     priority: entry.priority, enabled: entry.enabled, bindingConsent: entry.bindingConsent,
-    hostConsented: entry.hostConsented, registered, lastTestedAt: entry.lastTestedAt,
+    hostConsented: entry.hostConsented, registered, health, lastTestedAt: entry.lastTestedAt,
     lastTestLatencyMs: entry.lastTestLatencyMs,
     limits: Object.freeze({
       perMinute: entry.perMinute, perDay: entry.perDay, maxConcurrent: entry.maxConcurrent, maxPending: entry.maxPending,
@@ -313,7 +314,7 @@ export class ModelPoolProviderSetupService {
     ])
     return Object.freeze({
       status: this.dependencies.modelPool.status,
-      entries: Object.freeze(entries.map((entry) => publicEntry(entry, this.dependencies.modelPool.isProviderRegistered(entry.id)))),
+      entries: Object.freeze(entries.map((entry) => publicEntry(entry, this.dependencies.modelPool.isProviderRegistered(entry.id), this.dependencies.modelPool.state.get(entry.id)))),
       ...(settings ? { settings } : {}),
       projectConsent,
       allowedHosts: Object.freeze(egress.allowedHosts),
