@@ -32,6 +32,7 @@ export interface ModelPoolAttemptRunResult<T> {
 export interface ModelPoolAttemptRunnerOptions {
   readonly now?: () => number
   readonly wait?: (ms: number, signal?: AbortSignal) => Promise<void>
+  readonly onHealthChange?: (entryId: string, health: ReturnType<ModelPoolStateMachine['get']>) => void | Promise<void>
 }
 
 function abortError(): Error {
@@ -92,7 +93,8 @@ export class ModelPoolAttemptRunner {
         try {
           const value = await attempt(entry, decision, options.signal)
           const latencyMs = Math.max(0, this.now() - startedAt)
-          this.state.recordSuccess(entry.id, latencyMs)
+          const health = this.state.recordSuccess(entry.id, latencyMs)
+          await this.options.onHealthChange?.(entry.id, health)
           return Object.freeze({
             value, entryId: entry.id, tier: entry.tier, failoverCount,
             attemptedEntryIds: Object.freeze([...attempted]), waitedMs, latencyMs,
@@ -100,6 +102,7 @@ export class ModelPoolAttemptRunner {
         } catch (error) {
           const failure = error instanceof ModelPoolProviderAttemptError ? error.failure : { kind: 'unknown' as const }
           const outcome = this.state.recordFailure(entry.id, failure)
+          await this.options.onHealthChange?.(entry.id, outcome.health)
           if (outcome.disposition === 'stop-request') throw error
           if (outcome.disposition === 'skip-entry') continue
           if (!this.config.failover.enabled || failoverCount >= this.config.maxFailovers) throw error
