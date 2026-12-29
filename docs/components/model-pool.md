@@ -45,7 +45,7 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 | `src/bundles/model-pool/state.ts` | `ModelPoolStateError`, `ModelPoolClock`, `ModelPoolStateOptions`, `ModelPoolFailureDisposition`, `ModelPoolStateMachine` | Injected-clock provider health state machine for bounded model-pool retries. |
 | `src/bundles/model-pool/types.ts` | `MODEL_POOL_TIERS`, `ModelPoolTier`, `MODEL_POOL_ROLES`, `ModelPoolRole`, `MODEL_POOL_CAPABILITIES`, `ModelPoolCapability`, `MODEL_POOL_TASK_CATEGORIES`, `ModelPoolTaskCategory`, `ModelPoolRisk`, `MODEL_POOL_DATA_CLASSES`, `ModelPoolDataClass`, `ModelPoolEntryConfig`, `ModelPoolPersistenceConfig`, `ModelPoolConfig`, `ModelRoutingInput`, `ModelRouteDecision`, `ModelPoolRoutingEnvironment`, `ModelPoolFailureKind`, `ModelPoolFailure`, `ModelPoolEntryHealth`, `ModelPoolAttempt` | Model-pool contracts for tiered model routing, specialization, and bounded attempts. |
 
-**Imports other areas:** `model-adapter`, `app-core`, `util/sqlite`
+**Imports other areas:** `app-core`, `model-adapter`
 
 **Tests:** `test/model-pool-accounting.test.ts`, `test/model-pool-attempt-runner.test.ts`, `test/model-pool-config.test.ts`, `test/model-pool-persistence.test.ts`, `test/model-pool-router.test.ts`, `test/model-pool-state.test.ts`
 
