@@ -52,6 +52,12 @@ export interface ModelPoolEntryConfig {
   readonly outputCostUsdPerMillionTokens?: number
 }
 
+export interface ModelPoolPersistenceConfig {
+  readonly databasePath: string
+  readonly projectId: string
+  readonly reservationTtlMs?: number
+}
+
 export interface ModelPoolConfig {
   readonly enabled: boolean
   readonly policyVersion: number
@@ -63,6 +69,7 @@ export interface ModelPoolConfig {
   readonly maxWaitMs: number
   readonly failover: { readonly enabled: boolean }
   readonly escalation: { readonly enabled: boolean }
+  readonly persistence?: ModelPoolPersistenceConfig
   readonly entries: readonly ModelPoolEntryConfig[]
 }
 
