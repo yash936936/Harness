@@ -564,8 +564,8 @@ B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains de
 | B3-C10 | Durable waiting-approval lifecycle, cancellation/timeout, pagination and pending badge | built | PR #242, CI run #2682 passed |
 | B3-C11 | Per-task file-change hashes and bounded full-diff loading with integrity verification | built | PR #242, CI run #2682 passed |
 | T3 | Feature-by-feature acceptance | pending | Run after build phases; browser acceptance remains deferred |
-| B4-M1–M5 | Model registry, routing, escalation, budgets and state | M1 in progress | D-121 approved by owner on 2026-12-29 in PR #243; M2-M5 pending |
-| B5-M6–M8 | Provider setup, credentials, consent and UI | pending | Depends on B4 M1-M5; provider binding and project-host consent remain separate |
+| B4-M1–M5 | Model registry, routing, escalation, budgets and state | built | PR #246 run #2781 passed all mandatory CI jobs; T4 feature acceptance remains pending |
+| B5-M6–M8 | Provider setup, credentials, consent and UI | in progress | PR #247 stacked on B4; CI failures are documented in DBG-209/210 and corrected pending fresh CI |
 | D-121 | Multi-tier Small/Medium/Large orchestration | approved | Owner approved 2026-12-29; PR #243 mandatory CI passed on approved head; latest spec-status correction is under CI #2683 |
 | Event log | Append review events via `scripts/events/log-event.mjs` | blocked | No authorized repository command runner; no host commands were run |
 | Vercel | Deployment acceptance | blocked | Vercel check reports build-rate-limit failure; no deployment performed |
