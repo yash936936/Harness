@@ -1,3 +1,12 @@
+## DBG-211 — B5 consent-renewal audit actions rejected by the audit validator — 2026-12-30
+
+**Severity:** P1 audit correctness  
+**Status:** Corrected in the B5 branch; PR #248 CI run #2787 pending.
+
+Consent renewal methods introduced `binding-consent-grant` and `host-consent-grant` events, but the append-only provider audit validator's allowlist still accepted only the older actions. A successful consent renewal would therefore fail its audit append and roll back. The action validator now accepts the two explicit renewal events, and regression coverage writes both event types. Binding, host and project consent renewal paths now roll back registration/consent if their required audit append fails.
+
+---
+
 ## DBG-210 — B5 integrated model-pool regression failures — 2026-12-30
 
 **Severity:** P1 audit lifecycle / P2 test-contract alignment  
