@@ -125,6 +125,8 @@ No silent provider addition, automatic consent, or hidden tier changes.
 | M7 | Setup UI for tiers, roles, ordering, test, enablement, budgets and separate consent | Every mutation is authenticated and validated server-side; no automatic consent |
 | M8 | Task/Settings routing visibility and recurring-job controls | Shows selected tier/model, reason, health, escalations, failovers and pause state |
 
+**M8 boundary:** Routing status now reports selected tier/model, deterministic selection reason, provider health, failover/escalation counters, last switch and pause state. Durable recurring-job scheduling and per-job pause/resume controls are not implemented because the repository has no recurring-job queue; keep this acceptance item open for a later scheduler batch.
+
 ## Verification stages
 
 - T4 tests disabled-path compatibility, routing boundaries, per-entry limits, provider 429/5xx/timeout, authentication and budget refusal, missing consent, cancellation, restart persistence, side-effect replay prevention, and credential/log/DTO exclusion.
