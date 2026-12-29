@@ -43,12 +43,12 @@ export class ModelPoolService extends Service {
       ...(this.persistence ? { persistence: this.persistence } : {}),
       onAttempt: async (attempt) => {
         if (!ctx.log?.append) throw new Error('modelPool: session log is required for provider attempt audit')
+        await ctx.log.append(attempt.sessionId, 'model.pool.attempt', attempt, 'model-pool')
         if (this.lastActiveEntryId !== attempt.entryId) {
           this.lastActiveEntryId = attempt.entryId
           this.lastSwitchAt = attempt.createdAt
         }
         this.lastAttemptAt = attempt.createdAt
-        await ctx.log.append(attempt.sessionId, 'model.pool.attempt', attempt, 'model-pool')
       },
     })
     this.disposeModelPoolHook = ctx.llm.useModelPool((request, signal, completeDirect) =>
