@@ -135,6 +135,7 @@ export class ModelPoolSQLiteStore {
   async saveHealth(entryId: string, health: ModelPoolEntryHealth): Promise<void> {
     validId(entryId, 'entryId')
     if (!health || !['ready', 'cooling', 'exhausted', 'blocked', 'disabled'].includes(health.state) ||
+        (health.lastFailureKind !== undefined && !['rate_limit','server','network','timeout','quota','auth','payment','budget','invalid_request','config','consent','cancelled','unknown'].includes(health.lastFailureKind)) ||
         !Number.isSafeInteger(health.consecutiveFailures) || health.consecutiveFailures < 0 ||
         (health.averageLatencyMs !== undefined && (!Number.isFinite(health.averageLatencyMs) || health.averageLatencyMs < 0))) {
       throw new TypeError('modelPool persistence: provider health snapshot is invalid')
