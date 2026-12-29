@@ -4,6 +4,7 @@ import { RateLimiter } from '../model-adapter/rate-limiter.js'
 import { LLMError } from '../model-adapter/types.js'
 import { ModelPoolProviderAttemptError } from './attempt-runner.js'
 import type { ModelPoolAttempt, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRole } from './types.js'
+import type { ModelPoolBudgetReservation, ModelPoolSQLiteStore } from './persistence.js'
 
 export interface ModelPoolUsage {
   readonly inputTokens: number
@@ -27,6 +28,7 @@ export interface ModelPoolAccountingOptions {
   readonly now?: () => number
   readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
   readonly onAttempt: (attempt: ModelPoolAttempt) => void | Promise<void>
+  readonly persistence?: ModelPoolSQLiteStore
 }
 
 export class ModelPoolBudgetError extends Error {
@@ -191,9 +193,22 @@ export class ModelPoolAccounting {
     const requestId = context.requestId ?? randomUUID()
     const startedAt = this.now()
     let reservation: Reservation
+    let persistedReservations: readonly ModelPoolBudgetReservation[] = []
     try {
+      if (this.options.persistence) {
+        persistedReservations = await this.options.persistence.reserveBudget({
+          entryId: entry.id, ...(context.taskId ? { taskId: context.taskId } : {}),
+          inputTokens: context.estimatedInputTokens, outputTokens: context.estimatedOutputTokens,
+          costUsd: costUsd(entry, { inputTokens: context.estimatedInputTokens, outputTokens: context.estimatedOutputTokens }),
+          ...(entry.maxTokensPerTask !== undefined ? { maxTokensPerTask: entry.maxTokensPerTask } : {}),
+          ...(entry.maxTokensPerDay !== undefined ? { maxTokensPerDay: entry.maxTokensPerDay } : {}),
+          ...(entry.maxCostUsdPerTask !== undefined ? { maxCostUsdPerTask: entry.maxCostUsdPerTask } : {}),
+          ...(entry.maxCostUsdPerDay !== undefined ? { maxCostUsdPerDay: entry.maxCostUsdPerDay } : {}),
+        })
+      }
       reservation = this.budgets.reserve(entry, context)
     } catch (error) {
+      if (persistedReservations.length && this.options.persistence) await this.options.persistence.releaseBudget(persistedReservations).catch(() => undefined)
       await this.audit({
         requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
         entryId: entry.id, tier: entry.tier, role, outcome: 'blocked', reason: 'budget',
@@ -210,8 +225,16 @@ export class ModelPoolAccounting {
         return attempt()
       }, signal)
     } catch (error) {
-      if (dispatched) reservation.fail()
-      else reservation.release()
+      if (dispatched) {
+        reservation.fail()
+        await this.options.persistence?.settleBudget(persistedReservations, {
+          inputTokens: context.estimatedInputTokens, outputTokens: 0,
+          costUsd: costUsd(entry, { inputTokens: context.estimatedInputTokens, outputTokens: 0 }),
+        })
+      } else {
+        reservation.release()
+        await this.options.persistence?.releaseBudget(persistedReservations)
+      }
       const failure = failureFor(error)
       await this.audit({
         requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
@@ -230,6 +253,10 @@ export class ModelPoolAccounting {
       usage = usageOf ? usageOf(result) : { inputTokens: context.estimatedInputTokens, outputTokens: context.estimatedOutputTokens }
     } catch (error) {
       reservation.fail()
+      await this.options.persistence?.settleBudget(persistedReservations, {
+        inputTokens: context.estimatedInputTokens, outputTokens: 0,
+        costUsd: costUsd(entry, { inputTokens: context.estimatedInputTokens, outputTokens: 0 }),
+      })
       await this.audit({
         requestId, ...(context.taskId ? { taskId: context.taskId } : {}), sessionId: context.sessionId,
         entryId: entry.id, tier: entry.tier, role, outcome: 'failure', reason: 'unknown',
@@ -240,6 +267,9 @@ export class ModelPoolAccounting {
     }
     try {
       reservation.settle(usage)
+      await this.options.persistence?.settleBudget(persistedReservations, {
+        inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: costUsd(entry, usage),
+      })
     } catch (error) {
       const kind = error instanceof ModelPoolBudgetError ? 'budget' : 'unknown'
       await this.audit({
