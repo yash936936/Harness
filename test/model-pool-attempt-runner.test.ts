@@ -7,9 +7,9 @@ import type { ModelPoolRoutingEnvironment } from '../src/bundles/model-pool/type
 
 function harness(options: { failover?: boolean; maxWaitMs?: number; now?: () => number; wait?: (ms: number, signal?: AbortSignal) => Promise<void> } = {}) {
   const definitions = [
-    { id: 'small', provider: 'openai', tier: 'small', host: 'api.openai.com', priority: 1 },
-    { id: 'medium', provider: 'openrouter', tier: 'medium', host: 'openrouter.ai', priority: 2 },
-    { id: 'large', provider: 'anthropic', tier: 'large', host: 'api.anthropic.com', priority: 3 },
+    { id: 'small', provider: 'openai', tier: 'small', hostName: 'api.openai.com', priority: 1 },
+    { id: 'medium', provider: 'openrouter', tier: 'medium', hostName: 'openrouter.ai', priority: 2 },
+    { id: 'large', provider: 'anthropic', tier: 'large', hostName: 'api.anthropic.com', priority: 3 },
   ] as const
   const config = validateModelPoolConfig({
     enabled: true,
@@ -17,8 +17,9 @@ function harness(options: { failover?: boolean; maxWaitMs?: number; now?: () => 
     maxFailovers: options.failover ? 2 : 0,
     failover: { enabled: options.failover ?? false },
     entries: definitions.map((item) => ({
-      ...item, label: item.id, model: item.id, roles: ['executor'], capabilities: ['text'],
-      enabled: true, hostAllowlist: [item.host], baseUrl: `https://${item.host}/v1`,
+      id: item.id, provider: item.provider, tier: item.tier, priority: item.priority,
+      label: item.id, model: item.id, roles: ['executor'], capabilities: ['text'],
+      enabled: true, hostAllowlist: [item.hostName], baseUrl: `https://${item.hostName}/v1`,
     })),
   })
   const clock = options.now ? { now: options.now } : { now: () => Date.now() }
@@ -28,8 +29,8 @@ function harness(options: { failover?: boolean; maxWaitMs?: number; now?: () => 
   const environment: ModelPoolRoutingEnvironment = {
     registeredProviders: new Set(definitions.map((item) => item.provider)),
     consentedEntryIds: new Set(definitions.map((item) => item.id)),
-    projectAllowedHosts: new Set(definitions.map((item) => item.host)),
-    providerHostByEntryId: new Map(definitions.map((item) => [item.id, item.host])),
+    projectAllowedHosts: new Set(definitions.map((item) => item.hostName)),
+    providerHostByEntryId: new Map(definitions.map((item) => [item.id, item.hostName])),
   }
   const runner = new ModelPoolAttemptRunner(config, router, state, {
     ...(options.now ? { now: options.now } : {}),
