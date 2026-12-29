@@ -555,18 +555,7 @@ B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains de
 | Event log | Append review events via `scripts/events/log-event.mjs` | blocked | No authorized repository command runner; no host commands were run |
 | Vercel | Deployment acceptance | blocked | Vercel check reports build-rate-limit failure; no deployment performed |
 
-## 2026-12-29 Build-plan B4 model-pool core (M1 in progress)
+## 2026-12-29 Build-plan B4 model-pool core (superseded status snapshot)
 
-Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246 stacked on B3 PR #242.
+This initial implementation snapshot is superseded by the 2026-12-30 B4 M1-M5 execution ledger at the top of this file. The current PR head and verification status are recorded there.
 
-| Loop | Work added | Verification status |
-|---|---|---|
-| M1 | Added Small/Medium/Large tier, logical role and capability contracts; strict config validation; per-entry request/concurrency/context/token/USD limits; min/max tier bounds; disabled-by-default `ctx.modelPool` registration. Static config cannot grant consent, private hosts and local inference providers are rejected. | Config/profile tests added; CI pending. |
-| M2 | Injected-clock provider state machine for ready/cooling/exhausted/blocked/disabled; 5-second exponential backoff capped at 5 minutes; provider retry-after, quota reset, no-switch error classes and bounded wait eligibility. | State-machine tests added; CI pending. |
-| M3 | Deterministic selection by tier, role, capabilities, risk, data class, context, token budget, latency, consent, provider registration and host allowlist; bounded failover tries each entry once and honors cancellation. | Router and attempt-runner tests added; CI pending. |
-| M4 | Per-entry sliding-window/daily request limits, concurrency/pending caps, token/USD reservations, actual-usage settlement and append-only `model.pool.attempt` session-log events. | Accounting tests added; Ubuntu CI passed; Windows CI pending. |
-| M5 | Persist provider health, task/day token and USD reservations in the canonical project SQLite database, with bounded reservation expiry and cross-process coordination. | Migration 17, SQLite store, health hydration and persistence tests added; CI pending. |
-
-M1 does not intercept `ctx.llm.complete()` or select a provider. Local inference remains excluded by D-117 and needs a separate owner decision. D-121 is approved; live provider use still requires explicit binding consent and project-host consent.
-
-B3 is built, not fully accepted. No merge was performed.
