@@ -47,7 +47,7 @@ The coding profile installs `ModelPoolService` as `ctx.modelPool` immediately af
 
 **Imports other areas:** `app-core`, `model-adapter`
 
-**Tests:** `test/model-pool-accounting.test.ts`, `test/model-pool-attempt-runner.test.ts`, `test/model-pool-config.test.ts`, `test/model-pool-persistence.test.ts`, `test/model-pool-router.test.ts`, `test/model-pool-state.test.ts`, `test/model-pool-setup.test.ts`
+**Tests:** `test/model-pool-accounting.test.ts`, `test/model-pool-attempt-runner.test.ts`, `test/model-pool-config.test.ts`, `test/model-pool-persistence.test.ts`, `test/model-pool-router.test.ts`, `test/model-pool-setup.test.ts`, `test/model-pool-state.test.ts`
 
 <!-- END GENERATED -->
 
