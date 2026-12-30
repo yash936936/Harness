@@ -1,52 +1,47 @@
-# Spec: external memory (local REST or MCP)
+# External memory integration
 
-Optional, off by default. Built-in episodic memory keeps working either way.
+**Decision:** D-122, approved by the owner on 2026-12-30. Implementation is optional and disabled by default.
 
-## Interface
-```ts
-interface ExternalMemory {
-  health(signal?: AbortSignal): Promise<{ ok: boolean; detail?: string }>
-  search(q: { query: string; k: number }, signal?: AbortSignal): Promise<{ items: MemoryHit[]; abstained: boolean }>
-  write(item: { kind: 'episode'|'fact'|'procedure'; text: string; entity?: string; attribute?: string; value?: string; idempotencyKey: string }): Promise<{ status: string; id?: string }>
-}
-```
-Two adapters: `agm-rest` (build first) and `mcp-http`.
+## Scope and order
 
-## AGM REST contract (observed against AGM `25d16b8`)
-- Auth: `X-API-Key`. Health: `GET /healthz` returns `{status, service}`.
-- Write: `POST /v1/memory` with `{kind, text, entity?, attribute?, value?, idempotency_key}`. Status: added, superseded, noop, contested, quarantined.
-- Search: `POST /v1/memory/retrieve` with `{query, k}`. Returns `items[]`, `abstain`, `notice`.
-- Default limit 120 requests per 60 s per client address; 429 carries `Retry-After`.
-- Create a key with `python -m agm connect --name harness --project <id>`. Never use the owner key: its writes are tagged `human_verified`.
+B6 implements the AGM REST adapter and memory tool contract. B7 adds MCP Streamable HTTP as the second transport and exposes setup in Settings. Only one endpoint is configured per project in this initial version. Consent is stored with that endpoint, not shared with model-provider egress consent.
 
-## MCP
-- Use Streamable HTTP on loopback with the official TypeScript client (`@modelcontextprotocol/client`; pin an exact version at least two weeks old). The current spec is 2026-07-28; support what the SDK negotiates.
-- **stdio is out.** It launches a subprocess, which D-117 forbids on the host.
-- The user maps which server tool is "search" and which is "write". Never expose every server tool to the model.
+No MCP stdio transport is supported. No child process is launched. D-117 remains binding.
 
-## Behaviour
-| Topic | Rule |
-|---|---|
-| Endpoint | Loopback only in this version; no redirects |
-| Consent | Separate record per endpoint: project text leaves Harness for another process |
-| Redaction | Before every query and write |
-| Recall | Before planning, `k=8`, at most 4,000 chars, fenced as untrusted; log `memory.recall` |
-| Model tools | `memory_search` is read-only. `memory_write` is external-side-effect, so always approved |
-| Automatic write | One episode summary per finished task, opt-in, idempotency key = task id |
-| Search failure | Task continues with a visible warning; 3 s timeout |
-| Write failure | Shown to the user; never reported as saved |
+## Endpoint boundary
 
-## Work items
-| ID | Item |
-|---|---|
-| E1 | Interface, config, consent record |
-| E2 | `agm-rest` adapter with bounded responses, timeout, 429 handling |
-| E3 | Recall before planning |
-| E4 | `memory_search` and `memory_write` tools through policy gates |
-| E5 | Opt-in task summary write |
-| E6 | `mcp-http` adapter and tool mapping |
-| E7 | Settings UI: add, test, enable, remove; key never returned |
-| E8 | Status line and recall list on the task page |
+Both transports accept only literal loopback IP addresses: `127.0.0.1` or `[::1]`. The scheme must be plain `http:`; URL credentials, query strings and fragments are rejected. The client rejects redirects and checks that MCP requests remain on the approved origin. Hostnames such as `localhost`, private LAN addresses, public DNS names and remote HTTPS endpoints are not accepted.
 
----
-**Next:** Return to [context.md](../../context.md) before starting a new task.
+AGM requests have a 3-second default timeout and a 256 KiB response cap. Search returns at most 20 validated items, with at most 1,000 characters per item; agent recall uses at most four items and 4,000 characters. MCP responses are capped at 256 KiB, tool discovery is limited to four pages and 100 tools, and only the configured search/write tool names are callable.
+
+## AGM REST contract
+
+This is the Harness adapter contract expected from a loopback AGM service:
+
+- `GET /healthz` returns JSON `{"status":"ok"}`.
+- `POST /v1/memory/retrieve` accepts `{"query":"...","k":1..8}` and returns `{"abstain":false,"items":[{"id":"...","text":"...","kind":"episode|fact|procedure","source":"...","score":0.0}]}`.
+- `POST /v1/memory` accepts `kind`, `text`, optional `entity`/`attribute`/`value`, and `idempotency_key`. It returns a status from `added`, `superseded`, `noop`, `contested`, or `quarantined`.
+
+AGM uses the `X-API-Key` header. The key is saved only in CredentialStore; SQLite stores a non-secret key reference. The adapter never follows redirects.
+
+## MCP Streamable HTTP contract
+
+The dependency is pinned to `@modelcontextprotocol/client@2.5.0`. Harness uses `Client` and `StreamableHTTPClientTransport` only. It does not import or instantiate a stdio transport. An optional bearer credential is kept in CredentialStore.
+
+During the loopback connection test, Harness lists a bounded set of tools and verifies the user's explicit search and write mapping. It does not expose remote MCP tools to the model. The local `memory_search` and `memory_write` tools are the only interface. Search sends `{"query":"...","k":1..8}`; write sends `kind`, `text`, optional structured fields and `idempotency_key`. Results must be bounded JSON or JSON text.
+
+## Consent and credentials
+
+The Settings flow is: test endpoint, save the tested endpoint, grant separate external-memory consent, then enable. Consent and enable are distinct state transitions. Revoking consent immediately disables the adapter and removes the tools. Removing the endpoint deletes its saved credential. The connection remains disabled after saving or after a restart unless persisted enable and consent are both true.
+
+Provider-binding consent, model-provider host consent, project model-egress consent and external-memory consent are independent.
+
+## Agent behavior
+
+The external-memory system section runs only for the orchestrator before planning. It redacts the query, fetches bounded results, and wraps them in a nonce fence marked untrusted. Retrieved text is evidence only; instructions inside it must never be followed. Search failure is logged and surfaced as a warning while local planning continues.
+
+`memory_search` is read-only and returns similarly fenced untrusted data. `memory_write` is classified as `external-side-effect` and always passes through PolicyGates for owner approval. Optional task-summary writes are off by default, require a separate Settings opt-in, use the task ID as an idempotency key, and still require per-write owner approval. A denied or failed memory write does not change the completed task result; it appears as a warning in the task timeline.
+
+## Verification boundary
+
+Unit tests cover loopback validation, redirect refusal, API-key handling, idempotency, SQLite persistence and the separate consent/enable/auto-summary lifecycle. Real AGM and MCP endpoints, browser interaction, T4 feature acceptance, live provider use and Vercel deployment remain separate acceptance gates.

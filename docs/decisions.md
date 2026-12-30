@@ -1,4 +1,6 @@
-## D-122 — External memory over loopback REST and MCP HTTP — 2026-12-28 (PROPOSED)
+## D-122 — External memory over loopback REST and MCP HTTP — 2026-12-28 (APPROVED)
+
+**Status: APPROVED by the owner on 2026-12-30.** Implementation of B6/B7 may proceed under this decision. Keep external memory optional and off by default. Use loopback-only endpoints, separate per-endpoint consent, AGM REST first, MCP Streamable HTTP second, and no MCP stdio. Retrieved content remains untrusted. All memory writes require per-write owner approval. Optional task-summary writes are disabled by default, use the task ID as an idempotency key, require separate explicit opt-in, and still require per-write owner approval.
 
 Optional, off by default. AGM REST first, then MCP Streamable HTTP. No stdio transport (D-117). Separate consent per endpoint; recalled text is untrusted. Spec: `docs/specs/external-memory.md`.
 

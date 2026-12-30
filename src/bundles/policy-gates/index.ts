@@ -19,7 +19,7 @@ declare module 'cordis' {
 
 /** The input field a real-fs-write call may carry to report the model's own confidence (0..1). Declare it in the tool's schema. */
 export const CONFIDENCE_FIELD = 'confidence'
-export const confidenceProperty = { type: 'number', minimum: 0, maximum: 1, description: 'Your confidence (0 to 1) that this write is correct and safe.' } as const
+export const confidenceProperty = { type: 'number', minimum: 0, maximum: 1, description: 'Your own estimate as the model (0 to 1) that this write is correct and safe. This value alone never authorizes a write; independent signals and policy gates still apply.' } as const
 
 function immutableSnapshot<T>(value: T): T {
   const snapshot = structuredClone(value)

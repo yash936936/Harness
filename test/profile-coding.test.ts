@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bootProfileCoding, missingServices, verifyGates, ProfileError, MIN_CONFIDENCE_THRESHOLD, type ProfileCodingConfig } from '../src/profiles/profile-coding.js'
+import { bootProfileCoding, missingServices, verifyGates, ProfileError, MIN_CONFIDENCE_THRESHOLD, DEFAULT_CODING_BUDGETS, type ProfileCodingConfig } from '../src/profiles/profile-coding.js'
 import { SessionLog, type SessionEvent } from '../src/bundles/session-log/index.js'
 import { ToolRegistry } from '../src/bundles/tool-registry/index.js'
 import { EgressPolicy } from '../src/bundles/egress/index.js'
@@ -73,6 +73,15 @@ describe('boot', () => {
     expect(by).toEqual({ read_file: 'read-only', edit_file: 'real-fs-write', write_file: 'real-fs-write', search_code: 'read-only', list_code_files: 'read-only' })
     expect(by).not.toHaveProperty('run_command')
     expect(by).not.toHaveProperty('__profile_selftest') // the probe is gone
+  })
+  it('applies persistent default daily request and token ceilings', async () => {
+    expect(DEFAULT_CODING_BUDGETS.requests?.day).toEqual({ soft: 1_200, hard: 2_000 })
+    expect(DEFAULT_CODING_BUDGETS.tokens?.day).toEqual({ soft: 5_000_000, hard: 7_500_000 })
+    const ctx = await bootProfileCoding(cfg(project()))
+    await expect(ctx.llm.budget!.statusAsync()).resolves.toMatchObject({
+      requests: { day: { soft: 1_200, hard: 2_000 } },
+      tokens: { day: { soft: 5_000_000, hard: 7_500_000 } },
+    })
   })
   it('rejects attempts to configure the host subprocess service under D-117', async () => {
     const root = project()

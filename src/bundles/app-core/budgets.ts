@@ -806,7 +806,35 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
         ON model_pool_budget_reservations (state, expires_at);
     `,
   },
-
+  {
+    version: 19,
+    id: 'model-pool-provider-registry-and-settings',
+    sql: `
+      CREATE TABLE model_pool_provider_entries (
+        project_id TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        entry_json TEXT NOT NULL CHECK (length(entry_json) <= 32768),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, entry_id)
+      );
+      CREATE TABLE model_pool_settings (
+        project_id TEXT PRIMARY KEY,
+        settings_json TEXT NOT NULL CHECK (length(settings_json) <= 4096),
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
+  {
+    version: 20,
+    id: 'external-memory-settings',
+    sql: `
+      CREATE TABLE external_memory_settings (
+        project_id TEXT PRIMARY KEY,
+        settings_json TEXT NOT NULL CHECK (length(settings_json) <= 8192),
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ]
 
 /**

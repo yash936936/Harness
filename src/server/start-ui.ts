@@ -23,6 +23,12 @@ import { createSessionReadRoutes, createSessionMutationRoutes } from './session-
 import { createProjectReadRoutes } from './project-routes.js'
 import { createTaskReadRoutes, createTaskMutationRoutes, summarizeTaskSessionEvent, reconcileSessionIndex, type TaskMutationRuntime } from './task-routes.js'
 import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService, SUPPORTED_REMOTE_PROVIDERS } from './provider-setup.js'
+import { ModelPoolSQLiteStore } from '../bundles/model-pool/persistence.js'
+import { migrateLegacyProviderSetup, ModelPoolProviderSetupService, toConfigEntry } from './model-pool-setup.js'
+import { createModelPoolSetupMutationRoutes } from './model-pool-setup-routes.js'
+import { ExternalMemorySQLiteStore } from '../bundles/memory-external/persistence.js'
+import { ExternalMemorySetupService } from '../bundles/memory-external/setup.js'
+import { createExternalMemoryReadRoutes, createExternalMemoryMutationRoutes } from './external-memory-routes.js'
 import type { WizardIO } from '../cli/io.js'
 import { LockTimeoutError, withFileLock } from '../util/filelock.js'
 
@@ -93,27 +99,64 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
   let ctx: Context | undefined
   let api: LocalApiServer | undefined
   let disposeTaskTimeline: (() => void) | undefined
+  let modelPoolSetup: ModelPoolProviderSetupService | undefined
+  let externalMemorySetup: ExternalMemorySetupService | undefined
   try {
     const credentials = new AutoCredentialStore(
       new KeychainCredentialStore('harness'),
       new FileCredentialStore({ path: join(projectRoot, '.harness', 'credentials.json') }),
     )
     const providerStorageKey = providerSetupStorageKey(projectId)
+    const modelPoolStore = new ModelPoolSQLiteStore({ databasePath: statePath, projectId })
+    const savedPoolEntries = await migrateLegacyProviderSetup(credentials, modelPoolStore, projectId)
     const savedProvider = await loadSavedProviderConfig(credentials, providerStorageKey)
+    const savedPoolSecrets: Record<string, string> = {}
+    for (const entry of savedPoolEntries) {
+      const secret = await credentials.get(entry.keyRef)
+      if (secret) savedPoolSecrets[entry.keyRef] = secret
+    }
+    const poolDefault = savedPoolEntries.find((entry) => entry.bindingConsent && entry.hostConsented && savedPoolSecrets[entry.keyRef])
+    const poolSettings = await modelPoolStore.getSettings()
     const consentStore = new FileConsentStore(join(projectRoot, '.harness', 'consent.json'))
     await taskStore.recoverInterrupted(projectId)
+    const modelAdapterConfig = savedProvider ? {
+      openaiCompatible: { name: savedProvider.provider, baseUrl: savedProvider.baseUrl, model: savedProvider.model, apiKey: savedProvider.apiKey },
+      default: savedProvider.provider,
+      egress: { consent: savedProvider.bindingConsent },
+    } : poolDefault ? {
+      openaiCompatible: { name: 'pool-default-fallback', baseUrl: poolDefault.baseUrl, model: poolDefault.model, apiKey: savedPoolSecrets[poolDefault.keyRef] },
+      default: 'pool-default-fallback',
+      egress: { consent: true },
+    } : undefined
+    const allowedHosts = [...new Set([
+      ...savedPoolEntries.filter((entry) => entry.hostConsented).map((entry) => entry.host),
+      ...(savedProvider ? [savedProvider.host] : []),
+    ])]
     ctx = await bootProfileCoding({
       policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
       memory: { path: join(projectRoot, '.harness', 'memory') },
-      egress: { allowedHosts: savedProvider ? [savedProvider.host] : [], consentStore, secrets: savedProvider ? { 'provider-setup-key': savedProvider.apiKey } : {} },
-      ...(savedProvider ? { modelAdapter: {
-        openaiCompatible: { name: savedProvider.provider, baseUrl: savedProvider.baseUrl, model: savedProvider.model, apiKey: savedProvider.apiKey },
-        default: savedProvider.provider,
-        egress: { consent: savedProvider.bindingConsent },
-      } } : {}),
+      egress: {
+        allowedHosts, consentStore,
+        secrets: { ...savedPoolSecrets, ...(savedProvider ? { 'provider-setup-key': savedProvider.apiKey } : {}) },
+      },
+      modelPool: {
+        enabled: poolSettings?.enabled ?? false,
+        policyVersion: poolSettings?.policyVersion ?? 1,
+        defaultTier: poolSettings?.defaultTier ?? 'medium',
+        minimumTier: poolSettings?.minimumTier ?? 'small',
+        maximumTier: poolSettings?.maximumTier ?? 'large',
+        maxFailovers: poolSettings?.maxFailovers ?? 1,
+        maxEscalations: poolSettings?.maxEscalations ?? 1,
+        maxWaitMs: poolSettings?.maxWaitMs ?? 60_000,
+        failover: { enabled: poolSettings?.failoverEnabled ?? false },
+        escalation: { enabled: poolSettings?.escalationEnabled ?? false },
+        entries: savedPoolEntries.map(toConfigEntry),
+        persistence: { databasePath: statePath, projectId },
+      },
+      ...(modelAdapterConfig ? { modelAdapter: modelAdapterConfig } : {}),
     })
     disposeTaskTimeline = ctx.log.addListener(async (event, metadata) => {
       const eventData = event.data && typeof event.data === 'object' && !Array.isArray(event.data) ? event.data as Record<string, unknown> : undefined
@@ -151,6 +194,15 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       }
     })
     const providerSetupAudit = new FileProviderSetupAudit(join(projectRoot, '.harness', 'provider-setup-events.jsonl'))
+    const modelPoolSetupAudit = new FileProviderSetupAudit(join(projectRoot, '.harness', 'model-pool-setup-events.jsonl'))
+    modelPoolSetup = new ModelPoolProviderSetupService({
+      projectId, credentials, persistence: modelPoolStore, modelPool: ctx.modelPool,
+      egress: ctx.egress, audit: modelPoolSetupAudit,
+    })
+    await modelPoolSetup.loadAndRegister()
+    const externalMemoryStore = new ExternalMemorySQLiteStore({ databasePath: statePath, projectId })
+    externalMemorySetup = new ExternalMemorySetupService({ projectId, credentials, store: externalMemoryStore, memory: ctx.memoryExternal, egress: ctx.egress })
+    await externalMemorySetup.loadAndConfigure()
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
     const activeRemoteProviders = () => Object.keys(SUPPORTED_REMOTE_PROVIDERS).filter((name) => ctx!.llm.has(name))
 
@@ -159,6 +211,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       redact: (value) => ctx!.egress.redactValue(value),
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
+        ...createExternalMemoryReadRoutes(externalMemorySetup),
         ...createApprovalReadRoutes(ctx),
         ...createApprovalContentReadRoutes(ctx),
         ...createTaskReadRoutes(ctx, taskStore, projectId, sessionIndexStore),
@@ -172,6 +225,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         '/api/v1/egress': async () => ctx!.egress.status(),
         '/api/v1/budgets': async () => ctx!.llm.budget ? { configured: true, status: await ctx!.llm.budget.statusAsync() } : { configured: false },
         '/api/v1/provider-setup': async () => providerSetup.status(activeRemoteProviders()),
+        '/api/v1/model-pool': async () => modelPoolSetup!.list(),
         '/api/v1/doctor': async () => ({
           budgets: ctx!.llm.budget ? { configured: true, status: await ctx!.llm.budget.statusAsync() } : { configured: false },
           credentials: { active: await describeCredentialStore(credentials) },
@@ -182,6 +236,8 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       },
       mutationRoutes: {
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
+        ...createModelPoolSetupMutationRoutes(modelPoolSetup),
+        ...createExternalMemoryMutationRoutes(externalMemorySetup),
         ...createApprovalMutationRoutes(ctx),
         ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns, taskRuntime),
         ...createSessionMutationRoutes(ctx, sessionIndexStore, projectId),
@@ -198,6 +254,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
           memory: !!ctx!.memory,
           orchestrator: !!ctx!.orchestrator,
           evaluation: !!ctx!.eval,
+          externalMemory: !!ctx!.memoryExternal,
         },
         routes: {
           health: true,
@@ -205,6 +262,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
           doctor: true,
           providers: true,
           providerSetup: true,
+          modelPool: true,
           tools: true,
           toolActivity: true,
           budgets: true,
@@ -221,15 +279,20 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
           evaluation: true,
           memoryEpisodes: true,
           memoryCompaction: true,
+          externalMemory: true,
         },
       }),
     })
     const address = await api.start(options.port ?? 4173)
     io.print(`Harness UI listening at ${address.url}`)
+    io.print(`One-time browser bootstrap secret: ${api.takeBootstrapSecret()}`)
+    io.print('Enter the secret in the browser prompt. It can be used once; the session is retained for this tab.')
     io.print('Press Ctrl+C to stop. Browser access is local to this machine.')
     await waitForShutdown()
   } finally {
     taskRuntime.accepting = false
+    modelPoolSetup?.clearPending()
+    externalMemorySetup?.clearPending()
     try {
       await api?.stop()
     } finally {

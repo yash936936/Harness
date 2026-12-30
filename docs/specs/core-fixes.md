@@ -15,10 +15,10 @@ Source: audit of commit `b97c35c9`, 2026-12-28. "Reproduced" means observed by r
 | C9 | Approval snapshot cap 32 KB, write cap 100,000 chars | reproduced | Store content separately, bind the approval to its SHA-256 | A 90 KB write can be approved |
 | C10 | Inbox shows only 2,000 chars; 120 s timeout with no alert | read | Full paged diff; waiting-for-approval task status; nav badge; configurable timeout | Every byte is viewable before approval |
 | C11 | No diff after a task | read | Record before and after for each write; show per-task diff | Result page lists changed files with diffs |
-| C12 | Task list exceeds 256 KB response cap | reproduced | List returns short previews; detail pages the full result | 100 long Hindi tasks list correctly |
-| C13 | Any local account can fetch the token by forging Origin | partly reproduced | Print a one-time secret at startup; exchange it for the session token | A request without the secret gets 403 |
-| C14 | Unlimited concurrent tasks; no daily budget | read | Queue with default concurrency 1; default day limits | Second task shows queued |
-| C15 | `confidence` schema tells the model to use the value the user requested | read | Describe it as the model's own estimate; a prompt cannot set it to bypass a hold | Description changed; decision recorded |
+| C12 | Task list exceeds 256 KB response cap | reproduced | List returns 256-character previews; detail returns full stored prompt/result/error | Both 50-item pages for 100 long Hindi tasks stay below 256 KB; detail preserves full text |
+| C13 | Any local account can fetch the token by forging Origin | partly reproduced | Print a one-time 256-bit secret at startup; exact same-origin POST exchanges it once; tab-scoped token survives reload | Missing, forged, wrong, and replayed secrets get 403; the exchanged token is shared across tabs through same-origin localStorage |
+| C14 | Unlimited concurrent tasks; no daily budget | read | FIFO project queue, one active task, 100 pending ceiling; persistent daily defaults of 2,000 requests and 7.5M tokens (soft warnings at 1,200 and 5M) | Second task remains queued until the first completes; daily limits persist across restart |
+| C15 | `confidence` schema tells the model to use the value the user requested | read | Describe it as the model's own estimate, not an approval override; retain D-121 independent-signal requirement | Schema explicitly says self-report never authorizes a write; D-121 remains binding |
 
 ---
 **Next:** Return to [context.md](../../context.md) before starting a new task.

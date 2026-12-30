@@ -1,3 +1,52 @@
+## 2026-12-31 B8 hardening implementation (C12-C15)
+
+PR #250 remains open and unmerged. The B8 implementation has been added to the existing B5-B7 branch to keep the build-plan sequence in one task PR. Latest B8 source head: `c5caaf21f527550e7c077e5813a9b46c2b69cb26`. Required GitHub Actions verification is pending; no B8 loop is marked built or tested yet.
+
+| Loop | Implementation | Verification |
+|---|---|---|
+| C12 | 256-character task-list previews, full bounded task detail, 16,000-character sanitizer limit, 256 KiB response ceiling. | Regression test covers 100 long Hindi tasks over two 50-item pages and full detail. CI pending. |
+| C13 | One-time 256-bit startup secret, exact same-origin POST exchange, constant-time digest comparison, replay rejection, shared same-origin session token across browser tabs. | Tests cover missing origin, wrong secret, replay, legacy GET refusal and web-client bootstrap. CI pending. |
+| C14 | FIFO task queue, one active task, 100 pending-task ceiling, shutdown dispatch guard, persistent daily request/token defaults. | Regression test holds the first task and confirms the second stays queued; profile test checks daily budgets. CI pending. |
+| C15 | Confidence field explicitly describes the model's own estimate and says it cannot authorize a write. | Schema test added; existing independent-signal and hold tests remain. CI pending. |
+
+No local development commands were run. Browser testing remains pending under the owner's prior direction. Real provider, AGM, MCP and deployment acceptance remain separate pending gates.
+
+---
+
+## 2026-12-30 B5-B7 built and CI verified
+
+D-122 was approved by the owner on 2026-12-30. PR #250 carries the B5 reconciliation plus B6 external-memory and B7 MCP/Settings implementation. Latest implementation head: `52549223164cece7af08c7fbdc5ae58ddc2067ec`; the current follow-up commit changes documentation only. PR remains open and unmerged.
+
+**Required CI:** implementation run #52772814926 and documentation follow-up run #52774175915 passed all required jobs. Ubuntu Node 20/22: 1,796 passed, 19 skipped (105 files passed, 1 skipped). Windows Node 20/22: 1,768 passed, 47 skipped (104 files passed, 2 skipped). TypeScript, UI build, lint, docs/component drift, license inventory, secrets/dependencies and architecture performance baseline passed. The acceptance-gates job was explicitly NOT RUN.
+
+| Loop | Implementation | Verification |
+|---|---|---|
+| B5 M6-M8 | Reconciles provider setup, credential references, consent lifecycle, authenticated setup routes and model-pool UI from the B4 integration branch onto current main. | Built; CI green. Browser acceptance remains pending. |
+| B6 E1-E5 | Adds AGM REST adapter, bounded pre-plan recall, fenced untrusted results, read-only `memory_search`, approval-gated `memory_write`, SQLite consent/settings, and opt-in idempotent task summaries with per-write approval. | Built; adapter, persistence, consent and agent-recall tests pass. No real AGM endpoint tested. |
+| B7 E6-E8 | Adds MCP Streamable HTTP adapter pinned to `@modelcontextprotocol/client@2.5.0`, maps only search/write tools, and adds Settings plus task-page recall UI. MCP stdio is prohibited. | Built; loopback, mapping and untrusted-data tests pass. No real MCP server or browser test run. |
+
+Security boundaries: endpoints must use literal loopback IPs; redirects are rejected; response sizes and result counts are bounded; endpoint consent is separate from model-provider egress; secrets stay in CredentialStore; retrieved text is fenced as untrusted; all memory writes require approval. External memory is off by default.
+
+T1 browser acceptance, T4 live model-pool acceptance, T5 real AGM, T6 real MCP, live-provider acceptance, accessibility, and Vercel deployment remain pending. No real credentials or live external-memory requests were used.
+
+---
+
+## 2026-12-30 B5-B7 implementation after D-122 approval
+
+D-122 was approved by the owner on 2026-12-30. PR #250 now carries the B5 reconciliation plus B6 external-memory and B7 MCP/Settings implementation on one branch. Latest head at this update: `99798cd0dd239860bddca2565b84bb1197578e9b`. Required PR-head CI is pending; B5-B7 remain in progress, not built or tested.
+
+| Loop | Implementation | Verification |
+|---|---|---|
+| B5 M6-M8 | Reconciles provider setup, credential references, consent lifecycle, setup routes and model-pool UI from the B4 integration branch onto current main. | Original PR #248 had 10/10 checks successful, but acceptance gates were NOT RUN. Fresh PR #250 CI pending. |
+| B6 E1-E5 | Adds AGM REST adapter, bounded pre-plan recall, fenced untrusted results, `memory_search`, approval-gated `memory_write`, SQLite consent/settings, and opt-in idempotent task summaries with per-write approval. | Adapter, persistence and consent lifecycle tests added. PR #250 CI pending. No real AGM endpoint tested. |
+| B7 E6-E8 | Adds MCP Streamable HTTP adapter pinned to `@modelcontextprotocol/client@2.5.0`, maps only search/write tools, and adds Settings plus task-page recall UI. MCP stdio is prohibited. | Loopback validation and mapping tests added. PR #250 CI pending. No real MCP server or browser test run. |
+
+Security boundaries: endpoints must use literal loopback IPs; redirects are rejected; response sizes and result counts are bounded; endpoint consent is separate from model-provider egress; secrets stay in CredentialStore; retrieved text is fenced as untrusted; all memory writes require approval. External memory is off by default.
+
+T1 browser acceptance, T4 feature acceptance, live-provider/AGM/MCP acceptance, accessibility, and Vercel deployment remain pending. No host commands, real credentials, or live external-memory requests were used.
+
+---
+
 ## 2026-12-30 B4 mainline reconciliation
 
 B3 PR #242 and D-121 PR #243 are merged into `main`. B4 PR #246 was merged into its integration branch; the B4-only tree was then reconciled onto current `main` in PR #249 so the final change set does not depend on the already-merged B3 branch. PR #249 currently targets `main` and is mergeable. Its source implementation matches the B4 head previously verified by CI run #2814; fresh CI on the reconciled PR head is still required before merging.

@@ -229,6 +229,8 @@ export interface ApiClient {
   getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
   resolveApproval(body: { id: string; expectedVersion: number; approve: boolean; note?: string }): Promise<void>
   getProviderSetup(): Promise<ProviderSetupStatus>
+  getModelPool(): Promise<unknown>
+  getExternalMemory(): Promise<unknown>
   testProvider(body: { provider: 'openai' | 'openrouter'; model: string; apiKey: string; acknowledgeRemote: true }): Promise<ProviderTestResponse>
   saveProvider(body: { testId: string; bindingConsent: true; projectConsent: true }): Promise<ProviderSaveResponse>
   grantProjectConsent(): Promise<unknown>
@@ -628,12 +630,31 @@ function parseBudgets(value: unknown): BudgetSnapshot {
   return { configured: true, status: parsed }
 }
 
-/** Create an API client whose process token stays in memory for this page lifetime only. */
-export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): ApiClient {
+const SESSION_TOKEN_STORAGE_KEY = 'harness.local-api.session-token'
+
+function readStoredSessionToken(): string | undefined {
+  try { return typeof localStorage === 'undefined' ? undefined : localStorage.getItem(SESSION_TOKEN_STORAGE_KEY) ?? undefined } catch { return undefined }
+}
+function writeStoredSessionToken(token: string | undefined): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (token) localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token)
+    else localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY)
+  } catch { /* Storage may be unavailable; the in-memory token still works for this page. */ }
+}
+
+/** Create an API client with a same-origin session token shared across browser tabs and one-time startup-secret bootstrap. */
+export function createApiClient(
+  fetcher: Fetcher = fetch,
+  timeoutMs = 5_000,
+  bootstrapSecretProvider: () => string | null = () =>
+    typeof window === 'undefined' ? null : window.prompt('Enter the one-time Harness UI startup secret printed in the terminal.'),
+): ApiClient {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
     throw new RangeError('API timeout must be an integer from 1 to 60000 ms')
   }
-  let sessionToken: string | undefined
+  let sessionToken: string | undefined = readStoredSessionToken()
+  let sessionBootstrapPromise: Promise<void> | undefined
 
   async function performRequest(path: string, init: RequestInit, timeoutOverrideMs: number): Promise<unknown> {
     const controller = new AbortController()
@@ -674,26 +695,37 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
   }
 
   async function refreshSessionToken(timeoutOverrideMs: number): Promise<void> {
-    const session = await performRequest('/api/v1/session', {}, timeoutOverrideMs)
-    if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
-      throw new ApiClientError('invalid-response', 'The local API did not provide an API session.')
-    }
-    sessionToken = session.token
+    if (sessionToken) return
+    if (sessionBootstrapPromise) return sessionBootstrapPromise
+    const pending = (async () => {
+      const secret = bootstrapSecretProvider()
+      if (typeof secret !== 'string' || !secret.trim()) {
+        throw new ApiClientError('http', 'A one-time Harness startup secret is required to open this browser session.', 403, 'forbidden')
+      }
+      const session = await performRequest('/api/v1/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret }),
+      }, timeoutOverrideMs)
+      if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
+        throw new ApiClientError('invalid-response', 'The local API did not provide an API session.')
+      }
+      sessionToken = session.token
+      writeStoredSessionToken(sessionToken)
+    })()
+    sessionBootstrapPromise = pending
+    try { await pending } finally { if (sessionBootstrapPromise === pending) sessionBootstrapPromise = undefined }
   }
 
   async function request(path: string, init: RequestInit = {}, timeoutOverrideMs = timeoutMs): Promise<unknown> {
     if (path !== '/api/v1/session' && !sessionToken) await refreshSessionToken(timeoutOverrideMs)
+    const tokenAtStart = sessionToken
     try {
       return await performRequest(path, init, timeoutOverrideMs)
     } catch (error) {
-      const staleSession = path !== '/api/v1/session' &&
-        error instanceof ApiClientError &&
-        error.kind === 'http' &&
-        error.status === 403 &&
-        error.code === 'forbidden' &&
-        /session token/i.test(error.message)
+      const staleSession = path !== '/api/v1/session' && error instanceof ApiClientError && error.kind === 'http' && error.status === 403 && error.code === 'forbidden' && /session token/i.test(error.message)
       if (!staleSession) throw error
-      sessionToken = undefined
+      if (sessionToken === tokenAtStart) { sessionToken = undefined; writeStoredSessionToken(undefined) }
       await refreshSessionToken(timeoutOverrideMs)
       return performRequest(path, init, timeoutOverrideMs)
     }
@@ -912,6 +944,12 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
     },
     async resolveApproval(body) {
       await this.postJson('/api/v1/approvals/resolve', body)
+    },
+    async getModelPool() {
+      return request('/api/v1/model-pool')
+    },
+    async getExternalMemory() {
+      return request('/api/v1/external-memory')
     },
     async getProviderSetup() {
       const value = await request('/api/v1/provider-setup')

@@ -12,6 +12,7 @@ One file per area (bundle, cli, profiles, util). Generated parts stay in sync wi
 | `eval-runner` | bundle | `src/bundles/eval-runner/` |
 | `input-guard` | bundle | `src/bundles/input-guard/` |
 | `memory` | bundle | `src/bundles/memory/` |
+| `memory-external` | bundle | `src/bundles/memory-external/` |
 | `model-adapter` | bundle | `src/bundles/model-adapter/` |
 | `model-pool` | bundle | `src/bundles/model-pool/` |
 | `model-store` | bundle | `src/bundles/model-store/` |

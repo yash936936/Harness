@@ -11,6 +11,7 @@ import { SubagentScope } from '../bundles/subagent-scope/index.js'
 import { PolicyGates, type PolicyConfig } from '../bundles/policy-gates/index.js'
 import { InputGuard, type InputGuardConfig } from '../bundles/input-guard/index.js'
 import { Memory, MemorySemantic, type MemoryConfig, type SemanticConfig } from '../bundles/memory/index.js'
+import { MemoryExternalService, type ExternalMemoryRuntimeConfig } from '../bundles/memory-external/index.js'
 import { RetrievalTreesitter, type RetrievalTreesitterConfig } from '../bundles/retrieval-treesitter/index.js'
 import { Embeddings, type EmbeddingsConfig } from '../bundles/embeddings/index.js'
 import { LanceVectorStore, type VectorStoreConfig } from '../bundles/vectorstore-lancedb/index.js'
@@ -27,13 +28,13 @@ export { ProfileError, SELFTEST_SESSION, verifyGates }
 
 /** The lowest `confidenceThreshold` the profile accepts. At 0 every real-fs-write with any signal would be auto-approved, which is the gate switched off by another name. */
 /**
- * ARCH-03: a runaway guard applied when `modelAdapter.budgets` is not set, so a multi-agent run is never unmetered by omission.
- * Session scope (this process) because `task` only resets when a caller says so. Generous on purpose: a normal run uses a small
- * fraction; the point is that a loop or a fan-out bug stops. Pass `modelAdapter: { budgets: {} }` for none, or your own limits.
+ * ARCH-03: default runaway guards for a coding profile. Session ceilings stop one process from
+ * fanning out; daily ceilings persist in the per-project SQLite reservation store across restarts.
+ * Pass `modelAdapter: { budgets: {} }` to explicitly disable defaults, or supply your own limits.
  */
 export const DEFAULT_CODING_BUDGETS: BudgetsConfig = {
-  requests: { session: { soft: 400, hard: 600 } },
-  tokens: { session: { soft: 1_500_000, hard: 2_500_000 } },
+  requests: { session: { soft: 400, hard: 600 }, day: { soft: 1_200, hard: 2_000 } },
+  tokens: { session: { soft: 1_500_000, hard: 2_500_000 }, day: { soft: 5_000_000, hard: 7_500_000 } },
 }
 
 function hasHardBudgetLimits(config: BudgetsConfig): boolean {
@@ -90,11 +91,13 @@ export interface ProfileCodingConfig {
    * without them it is not loaded. When enabled, the profile registers a bounded, actor-checked retrieval tool that is fenced and source-attributed.
    */
   semanticMemory?: SemanticConfig
+  /** Optional external memory. Disabled unless both enabled and consented are true. */
+  externalMemory?: ExternalMemoryRuntimeConfig
   /** Eval runner (Phase 6): scorer set and pass threshold. Defaults score a run from its session log alone. */
   eval?: EvalConfig
 }
 
-const ALLOWED_KEYS = new Set(['projectId', 'projectRoot', 'sessionLog', 'egress', 'modelAdapter', 'modelPool', 'toolRegistry', 'agentLoop', 'policy', 'inputGuard', 'localTools', 'memory', 'skills', 'retrieval', 'orchestrator', 'router', 'eval', 'semanticMemory'])
+const ALLOWED_KEYS = new Set(['projectId', 'projectRoot', 'sessionLog', 'egress', 'modelAdapter', 'modelPool', 'toolRegistry', 'agentLoop', 'policy', 'inputGuard', 'localTools', 'memory', 'skills', 'retrieval', 'orchestrator', 'router', 'eval', 'semanticMemory', 'externalMemory'])
 const GATE_WORDS = /(polic|gate|guardrail|approval|confidence|deny)/i
 
 /** Refuse, at boot and by name, anything that tries to switch the gates off or weaken them below the floor. */
@@ -137,7 +140,7 @@ function validate(config: unknown): asserts config is ProfileCodingConfig {
 /** Services this profile must end up with. A plugin whose dependency is absent is never started and does not throw, so boot checks for them by name. */
 export const CODING_REQUIRED_SERVICES = [
   'log', 'egress', 'llm', 'tools', 'sandbox', 'router', 'agentLoop', 'memory', 'subagents', 'policy', 'inputGuard',
-  'retrievalParse', 'localTools', 'orchestrator', 'eval',
+  'retrievalParse', 'localTools', 'orchestrator', 'eval', 'memoryExternal',
 ] as const
 
 /**
@@ -187,6 +190,8 @@ export async function bootProfileCoding(config: ProfileCodingConfig): Promise<Co
     await ctx.plugin(SubagentScope)
     const userSignals = (config.policy?.signals ?? []).filter((s) => s !== commandRisk)
     await ctx.plugin(PolicyGates, { ...config.policy, projectRoot: root, signals: [commandRisk, ...userSignals] })
+    await ctx.plugin(MemoryExternalService)
+    if (config.externalMemory) ctx.memoryExternal.configure(config.externalMemory)
 
     const r = config.retrieval ?? {}
     await ctx.plugin(InputGuard, config.inputGuard)

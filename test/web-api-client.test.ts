@@ -10,7 +10,7 @@ function createTestApiClient(fetcher: (input: RequestInfo | URL, init?: RequestI
   return createApiClient(async (input, init) => {
     if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
     return fetcher(input, init)
-  }, timeoutMs)
+  }, timeoutMs, () => 'test-bootstrap-secret')
 }
 
 describe('web API client', () => {
@@ -56,11 +56,12 @@ describe('web API client', () => {
       if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
       return json({ data: { accepted: true } })
     })
-    const api = createApiClient(fetcher)
+    const api = createApiClient(fetcher, 5_000, () => 'test-bootstrap-secret')
     await api.postJson('/api/v1/provider/consent', { consent: true })
     await api.postJson('/api/v1/provider/consent', { consent: false })
     expect(fetcher).toHaveBeenCalledTimes(3)
     expect(fetcher.mock.calls[0]?.[0]).toBe('/api/v1/session')
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ secret: 'test-bootstrap-secret' }) })
     expect(fetcher.mock.calls[1]?.[1]).toMatchObject({
       method: 'POST',
       credentials: 'same-origin',
@@ -69,6 +70,38 @@ describe('web API client', () => {
     expect(fetcher.mock.calls[2]?.[1]).toMatchObject({
       headers: { 'X-Harness-Session': 'process-token' },
     })
+  })
+
+  it('shares the bootstrapped process token across browser tabs', async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    const values = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => { values.set(key, value) },
+        removeItem: (key: string) => { values.delete(key) },
+      },
+    })
+    try {
+      let bootstrapRequests = 0
+      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/v1/session') {
+          bootstrapRequests++
+          return json({ token: 'shared-process-token' })
+        }
+        return json({ status: 'ok', apiVersion: 1 })
+      })
+      const firstTab = createApiClient(fetcher, 5_000, () => 'test-bootstrap-secret')
+      await expect(firstTab.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
+      const secondTab = createApiClient(fetcher, 5_000, () => null)
+      await expect(secondTab.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
+      expect(bootstrapRequests).toBe(1)
+      expect(fetcher).toHaveBeenCalledTimes(3)
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original)
+      else Reflect.deleteProperty(globalThis, 'localStorage')
+    }
   })
 
   it('refreshes a stale process token once after a token-specific 403', async () => {
@@ -86,7 +119,7 @@ describe('web API client', () => {
       }
       return json({ status: 'ok', apiVersion: 1 })
     })
-    const api = createApiClient(fetcher)
+    const api = createApiClient(fetcher, 5_000, () => 'test-bootstrap-secret')
     await expect(api.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
     expect(sessionRequests).toBe(2)
     expect(protectedTokens).toEqual(['old-token', 'new-token'])
@@ -151,14 +184,14 @@ describe('web API client', () => {
     })
   })
 
-  it('uses the in-memory session token for provider setup mutations', async () => {
+  it('uses the shared local session token for provider setup mutations', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input) === '/api/v1/session') return json({ token: 'session-secret' })
       if (String(input) === '/api/v1/providers/test') return json({ data: { ok: true, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', testId: 't'.repeat(32), latencyMs: 12 } })
       if (String(input) === '/api/v1/providers/save') return json({ data: { saved: true, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', restartRequired: true } })
       return json({ data: { stored: true, saved: true, active: false, registered: false, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', bindingConsent: true, projectConsent: true, allowedHosts: [], activeRemoteProviders: [], lastTestedAt: '2026-12-25T00:00:00.000Z', lastTestLatencyMs: 12, restartRequired: true } })
     })
-    const api = createApiClient(fetcher)
+    const api = createApiClient(fetcher, 5_000, () => 'test-bootstrap-secret')
     const tested = await api.testProvider({ provider: 'openai', model: 'gpt-4.1', apiKey: 'secret-key-value', acknowledgeRemote: true })
     expect(tested).toMatchObject({ ok: true, testId: 't'.repeat(32), host: 'api.openai.com' })
     expect(fetcher.mock.calls[1]?.[1]).toMatchObject({

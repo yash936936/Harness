@@ -135,6 +135,108 @@ describe('task API routes', () => {
       .resolves.toMatchObject({ task: { id: response.task.id } })
   })
 
+  it('keeps 100 long Hindi task previews below the response cap and returns full detail', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    const prompt = 'हिंदी कार्य विवरण '.repeat(700)
+    const result = 'परिणाम विवरण '.repeat(700)
+    const ids: string[] = []
+    for (let index = 0; index < 100; index++) {
+      const created = await store.create({
+        projectId: 'project-a', sessionId: `hindi-session-${index}`,
+        idempotencyKey: `hindi-task-${index}`, prompt,
+      })
+      const running = await store.transition({ projectId: 'project-a', taskId: created.task.id, expectedVersion: 1, to: 'running' })
+      await store.transition({ projectId: 'project-a', taskId: created.task.id, expectedVersion: running.version, to: 'completed', result })
+      ids.push(created.task.id)
+    }
+    const reads = createTaskReadRoutes(fakeContext().ctx, store, 'project-a', sessions)
+    const page = await reads['/api/v1/tasks']!({ request: { method: 'GET', path: '/api/v1/tasks', query: { limit: '50' } } }) as { items: Array<{ id: string; prompt: string; result?: string; promptTruncated?: boolean; resultTruncated?: boolean }>; nextCursor?: string }
+    expect(page.items).toHaveLength(50)
+    expect(page.items.every((task) => task.prompt.length <= 256 && task.promptTruncated)).toBe(true)
+    expect(page.items.every((task) => (task.result?.length ?? 0) <= 256 && task.resultTruncated)).toBe(true)
+    expect(Buffer.byteLength(JSON.stringify(page), 'utf8')).toBeLessThan(256 * 1024)
+    expect(page.nextCursor).toBeTruthy()
+    const secondPage = await reads['/api/v1/tasks']!({ request: { method: 'GET', path: '/api/v1/tasks', query: { limit: '50', cursor: page.nextCursor! } } }) as { items: Array<{ prompt: string; result?: string; promptTruncated?: boolean; resultTruncated?: boolean }> }
+    expect(secondPage.items).toHaveLength(50)
+    expect(secondPage.items.every((task) => task.prompt.length <= 256 && task.promptTruncated && (task.result?.length ?? 0) <= 256 && task.resultTruncated)).toBe(true)
+    expect(Buffer.byteLength(JSON.stringify(secondPage), 'utf8')).toBeLessThan(256 * 1024)
+    const detail = await reads['/api/v1/tasks/detail']!({ request: { method: 'GET', path: '/api/v1/tasks/detail', query: { id: ids[0]! } } }) as { task: { prompt: string; result?: string; promptTruncated?: boolean; resultTruncated?: boolean } }
+    expect(detail.task.prompt).toBe(prompt)
+    expect(detail.task.result).toBe(result)
+    expect(detail.task.promptTruncated).toBe(false)
+    expect(detail.task.resultTruncated).toBe(false)
+  })
+
+  it('queues project tasks and runs only one orchestrator task at a time', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    let planCalls = 0
+    let releaseFirst: () => void = () => {}
+    let markFirstStarted: () => void = () => {}
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+    const firstStarted = new Promise<void>((resolve) => { markFirstStarted = resolve })
+    const { ctx } = fakeContext(async () => {
+      planCalls++
+      if (planCalls === 1) { markFirstStarted(); await firstGate }
+      return { plan: { task: 'x', subtasks: [] }, attempts: 1 }
+    })
+    const activeRuns = new Set<Promise<void>>()
+    const create = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), sessions, activeRuns)['/api/v1/tasks/create']!
+    const first = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'First task', idempotencyKey: 'queue-first',
+    } } }) as { task: { id: string; status: string } }
+    await firstStarted
+    const second = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'Second task', idempotencyKey: 'queue-second',
+    } } }) as { task: { id: string; status: string } }
+    expect(first.task.status).toBe('queued')
+    expect(second.task.status).toBe('queued')
+    expect(planCalls).toBe(1)
+    expect(activeRuns.size).toBe(1)
+    releaseFirst()
+    await until(async () => (await store.get('project-a', first.task.id))?.status === 'completed')
+    await until(async () => (await store.get('project-a', second.task.id))?.status === 'completed')
+    await until(async () => activeRuns.size === 0)
+    expect(planCalls).toBe(2)
+  })
+
+  it('does not dispatch queued tasks after shutdown begins', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    let planCalls = 0
+    let releaseFirst: () => void = () => {}
+    let markFirstStarted: () => void = () => {}
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+    const firstStarted = new Promise<void>((resolve) => { markFirstStarted = resolve })
+    const { ctx } = fakeContext(async () => {
+      planCalls++
+      if (planCalls === 1) { markFirstStarted(); await firstGate }
+      return { plan: { task: 'x', subtasks: [] }, attempts: 1 }
+    })
+    const activeRuns = new Set<Promise<void>>()
+    const runtime = { accepting: true, activeCreations: 0, waiters: new Set<() => void>() }
+    const create = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), sessions, activeRuns, runtime)['/api/v1/tasks/create']!
+    const first = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'First task', idempotencyKey: 'shutdown-first',
+    } } }) as { task: { id: string } }
+    await firstStarted
+    const second = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'Queued task', idempotencyKey: 'shutdown-second',
+    } } }) as { task: { id: string } }
+    runtime.accepting = false
+    releaseFirst()
+    await until(async () => (await store.get('project-a', first.task.id))?.status === 'completed')
+    await until(async () => activeRuns.size === 0)
+    expect(planCalls).toBe(1)
+    expect((await store.get('project-a', second.task.id))?.status).toBe('queued')
+    await store.recoverInterrupted('project-a')
+    expect((await store.get('project-a', second.task.id))?.status).toBe('interrupted')
+  })
+
   it('serves full task diffs in bounded chunks through the authenticated read route', async () => {
     const path = join(temp(), 'state.sqlite')
     const store = new SQLiteTaskStore(path)

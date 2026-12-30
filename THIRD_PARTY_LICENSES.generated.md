@@ -1,18 +1,18 @@
 # Third-party dependency license inventory
 
-Generated from package-lock.json (274 package entries). Lockfile metadata only; not a legal conclusion or a shipped-artifact inventory.
+Generated from package-lock.json (280 package entries). Lockfile metadata only; not a legal conclusion or a shipped-artifact inventory.
 
 ## Counts
 
 - (BSD-2-Clause OR MIT OR Apache-2.0): 1
 - (MIT OR WTFPL): 1
 - 0BSD: 1
-- Apache-2.0: 32
+- Apache-2.0: 35
 - BSD-2-Clause: 1
 - BSD-3-Clause: 6
 - ISC: 14
 - LGPL-3.0: 1
-- MIT: 203
+- MIT: 206
 - MPL-2.0: 12
 - UNDECLARED: 1
 - Unlicense: 1
@@ -58,6 +58,8 @@ Generated from package-lock.json (274 package entries). Lockfile metadata only; 
 | `@lancedb/lancedb-win32-arm64-msvc` | 0.30.0 | Apache-2.0 |
 | `@lancedb/lancedb-win32-x64-msvc` | 0.30.0 | Apache-2.0 |
 | `@mixmark-io/domino` | 2.2.0 | BSD-2-Clause |
+| `@modelcontextprotocol/client` | 2.5.0 | Apache-2.0 |
+| `@modelcontextprotocol/core` | 2.5.0 | Apache-2.0 |
 | `@mongodb-js/zstd` | 7.0.0 | Apache-2.0 |
 | `@napi-rs/keyring` | 2.1.0 | MIT |
 | `@napi-rs/keyring-darwin-arm64` | 2.1.0 | MIT |
@@ -73,6 +75,7 @@ Generated from package-lock.json (274 package entries). Lockfile metadata only; 
 | `@napi-rs/keyring-win32-ia32-msvc` | 2.1.0 | MIT |
 | `@napi-rs/keyring-win32-x64-msvc` | 2.1.0 | MIT |
 | `@nodable/entities` | 3.1.0 | MIT |
+| `@opentelemetry/api` | 1.9.1 | Apache-2.0 |
 | `@oxc-project/types` | 0.164.0 | MIT |
 | `@rolldown/binding-android-arm-eabi` | 1.6.0 | MIT |
 | `@rolldown/binding-android-arm64` | 1.6.0 | MIT |
@@ -155,6 +158,8 @@ Generated from package-lock.json (274 package entries). Lockfile metadata only; 
 | `esbuild` | 0.28.2 | MIT |
 | `estree-walker` | 3.0.3 | MIT |
 | `events-universal` | 1.0.1 | Apache-2.0 |
+| `eventsource` | 3.0.7 | MIT |
+| `eventsource-parser` | 3.1.0 | MIT |
 | `execa` | 5.1.1 | MIT |
 | `expand-template` | 2.0.3 | (MIT OR WTFPL) |
 | `expect-type` | 1.4.0 | Apache-2.0 |
@@ -227,6 +232,7 @@ Generated from package-lock.json (274 package entries). Lockfile metadata only; 
 | `pathe` | 2.0.3 | MIT |
 | `picocolors` | 1.1.1 | ISC |
 | `picomatch` | 4.0.7 | MIT |
+| `pkce-challenge` | 5.0.1 | MIT |
 | `postcss` | 8.5.35 | MIT |
 | `prebuild-install` | 7.1.3 | MIT |
 | `pump` | 3.0.4 | MIT |
