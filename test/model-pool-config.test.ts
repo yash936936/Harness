@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from 'cordis'
 import { SessionLog } from '../src/bundles/session-log/index.js'
+import { EgressPolicy } from '../src/bundles/egress/index.js'
+import { LLMService } from '../src/bundles/model-adapter/index.js'
 import { ModelPoolService } from '../src/bundles/model-pool/index.js'
 import {
   DEFAULT_MODEL_POOL_CONFIG, ModelPoolConfigError, validateModelPoolConfig,
@@ -34,11 +36,73 @@ describe('model pool configuration', () => {
   it('registers a disabled model-pool service without changing provider selection', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionLog, { memory: true })
+    await ctx.plugin(EgressPolicy, { projectId: 'model-pool-test' })
+    await ctx.plugin(LLMService, {})
     await ctx.plugin(ModelPoolService)
     expect(ctx.modelPool.status).toMatchObject({
       enabled: false, defaultTier: 'medium', configuredEntries: 0, enabledEntries: 0,
       failoverEnabled: false, escalationEnabled: false,
     })
+  })
+
+  it('routes enabled LLM calls through an explicitly consented model-pool entry', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionLog, { memory: true })
+    await ctx.plugin(EgressPolicy, { projectId: 'model-pool-test', allowedHosts: ['api.example.com'] })
+    await ctx.egress.grantConsent()
+    await ctx.plugin(LLMService, {})
+    await ctx.plugin(ModelPoolService, {
+      enabled: true,
+      entries: [entry({
+        provider: 'pool-small-openai',
+        hostAllowlist: ['api.example.com'],
+        baseUrl: 'https://api.example.com/v1',
+        dataClasses: ['public', 'internal'],
+        bindingConsent: false,
+      })],
+    })
+    const provider = {
+      egress: { host: 'api.example.com', remote: true },
+      complete: async (request: any) => ({
+        provider: 'pool-small-openai', model: request.model ?? 'small-model',
+        text: 'routed-small', content: [], toolCalls: [], stopReason: 'end_turn' as const,
+        usage: { inputTokens: 12, outputTokens: 3 },
+      }),
+    }
+    await ctx.modelPool.registerProvider('small-openai', provider, true)
+    await expect(ctx.llm.complete({
+      sessionId: 'model-pool-session',
+      messages: [{ role: 'user', content: 'summarize this short note' }],
+      routing: { taskCategory: 'routine', role: 'summarizer', complexity: 'low', dataSensitivity: 'public' },
+    })).resolves.toMatchObject({ text: 'routed-small', provider: 'pool-small-openai' })
+    expect(ctx.modelPool.status).toMatchObject({ enabled: true, registeredEntries: 1 })
+    expect((await ctx.log.read('model-pool-session')).some((event) => event.type === 'model.pool.attempt')).toBe(true)
+  })
+
+  it('removes a runtime provider binding before it can be selected again', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionLog, { memory: true })
+    await ctx.plugin(EgressPolicy, { projectId: 'model-pool-test', allowedHosts: ['api.example.com'] })
+    await ctx.egress.grantConsent()
+    await ctx.plugin(LLMService, {})
+    await ctx.plugin(ModelPoolService, {
+      enabled: true,
+      entries: [entry({
+        provider: 'pool-small-openai', hostAllowlist: ['api.example.com'], baseUrl: 'https://api.example.com/v1',
+        dataClasses: ['public', 'internal'], bindingConsent: false,
+      })],
+    })
+    const provider = {
+      egress: { host: 'api.example.com', remote: true },
+      complete: async () => ({ provider: 'pool-small-openai', model: 'small', text: 'ok', content: [], toolCalls: [], stopReason: 'end_turn' as const, usage: { inputTokens: 1, outputTokens: 1 } }),
+    }
+    await ctx.modelPool.registerProvider('small-openai', provider, true)
+    expect(ctx.modelPool.unregisterProvider('small-openai')).toBe(true)
+    await expect(ctx.llm.complete({
+      sessionId: 'model-pool-session',
+      messages: [{ role: 'user', content: 'routine' }],
+      routing: { taskCategory: 'routine', role: 'summarizer', complexity: 'low', dataSensitivity: 'public' },
+    })).rejects.toThrow(/no-compatible-provider|no candidate|routing failed/)
   })
 
   it('normalizes an explicit remote model entry without granting consent', () => {

@@ -57,6 +57,9 @@ let egress: EgressSnapshot | undefined
 let budgets: BudgetSnapshot | undefined
 let doctor: DoctorSnapshot | undefined
 let providerSetup: ProviderSetupStatus | undefined
+let modelPoolSnapshot: Record<string, unknown> | undefined
+let modelPoolTest: Record<string, unknown> | undefined
+let modelPoolMessage = ''
 let providerTest: ProviderTestResponse | undefined
 let providerSetupMessage = ''
 let memoryEpisodes: MemoryEpisodeItem[] | undefined
@@ -296,6 +299,35 @@ function renderTools(): string {
 }
 
 function renderSetup(): string {
+  const pool = modelPoolSnapshot
+  const poolStatus = pool && typeof pool.status === 'object' && pool.status ? pool.status as Record<string, unknown> : {}
+  const lastPoolAttempt = poolStatus.lastAttempt && typeof poolStatus.lastAttempt === 'object' ? poolStatus.lastAttempt as Record<string, unknown> : {}
+  const poolEntries = pool && Array.isArray(pool.entries) ? pool.entries.filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === 'object' && !Array.isArray(entry)) : []
+  const poolHtml = `<section class="setup-panel"><div class="section-heading"><div><p class="eyebrow">02 / MODEL TIERS</p><h3>Small, medium and large models</h3></div><span class="pill">${poolStatus.enabled === true ? 'Enabled' : 'Off by default'}</span></div>
+    <p class="setup-disclosure">Routine tasks can use Small models, regular development can use Medium, and complex planning or review can use Large. Routing stays off until enabled. Each provider needs separate binding and project-host consent.</p>
+    <div class="memory-provenance"><span>Last active entry: ${escapeHtml(String(poolStatus.activeEntryId ?? 'none yet'))}</span><span>Last switch: ${escapeHtml(String(poolStatus.lastSwitchAt ?? 'not yet'))}</span><span>Last attempt: ${escapeHtml(String(poolStatus.lastAttemptAt ?? 'not yet'))}</span></div>
+    <div class="memory-provenance"><span>Routing: ${poolStatus.paused === true ? 'Paused' : 'Enabled'}</span><span>Failovers: ${escapeHtml(String(poolStatus.totalFailovers ?? 0))}</span><span>Escalations: ${escapeHtml(String(poolStatus.totalEscalations ?? 0))}</span></div>
+    <p class="muted">Last route: ${escapeHtml(String(lastPoolAttempt.tier ?? 'none'))} / ${escapeHtml(String(lastPoolAttempt.role ?? 'none'))} · ${escapeHtml(String(lastPoolAttempt.selectionReason ?? 'no route reason'))} · ${escapeHtml(String(lastPoolAttempt.outcome ?? 'no attempt'))}${lastPoolAttempt.reason ? ` · ${escapeHtml(String(lastPoolAttempt.reason))}` : ''}</p>
+    <div class="setup-actions"><span class="muted">Project egress: ${pool?.projectConsent === true ? 'granted' : 'blocked'}</span>${pool?.projectConsent === true ? '<button class="button button-secondary" type="button" data-model-pool-action="revoke-project">Revoke project consent</button>' : '<button class="button button-primary" type="button" data-model-pool-action="grant-project">Grant project consent</button>'}</div>
+    <form id="model-pool-settings-form" class="setup-form">
+      <label class="consent-row"><input type="checkbox" name="enabled" ${poolStatus.enabled === true ? 'checked' : ''}><span><strong>Enable automatic routing</strong><small>When off, Harness uses the normal default provider.</small></span></label>
+      <label class="setup-field"><span>Default tier</span><select name="defaultTier"><option value="small" ${poolStatus.defaultTier === 'small' ? 'selected' : ''}>Small</option><option value="medium" ${poolStatus.defaultTier === 'medium' ? 'selected' : ''}>Medium</option><option value="large" ${poolStatus.defaultTier === 'large' ? 'selected' : ''}>Large</option></select></label>
+      <label class="consent-row"><input type="checkbox" name="failoverEnabled" ${poolStatus.failoverEnabled === true ? 'checked' : ''}><span><strong>Enable provider failover</strong></span></label>
+      <label class="consent-row"><input type="checkbox" name="escalationEnabled" ${poolStatus.escalationEnabled === true ? 'checked' : ''}><span><strong>Enable tier escalation</strong></span></label>
+      <button class="button button-primary" type="submit">Save routing settings</button>
+    </form>
+    ${poolEntries.length ? poolEntries.map((entry) => { const health = entry.health && typeof entry.health === 'object' ? entry.health as Record<string, unknown> : {}; const id = escapeHtml(String(entry.id ?? '')); const host = escapeHtml(String(entry.host ?? '')); const priority = Number(entry.priority ?? 50); const bindingReady = entry.hostConsented === true && pool?.projectConsent === true; return `<div class="panel settings-panel"><div class="memory-provenance"><span><strong>${escapeHtml(String(entry.label ?? entry.id ?? 'Provider'))}</strong> · ${escapeHtml(String(entry.tier ?? 'medium'))}</span><span>${escapeHtml(String(entry.provider ?? 'provider'))} / ${escapeHtml(String(entry.model ?? 'model'))}</span><span>${entry.registered === true ? 'Registered' : 'Not active'} · ${escapeHtml(String(health.state ?? 'unknown'))} · binding ${entry.bindingConsent === true ? 'granted' : 'off'} · host ${entry.hostConsented === true ? 'granted' : 'off'}</span></div><div class="setup-actions"><button class="button button-secondary" type="button" data-model-pool-action="toggle" data-id="${id}" data-enabled="${entry.enabled === true ? 'true' : 'false'}">${entry.enabled === true ? 'Disable' : 'Enable'}</button><button class="button button-secondary" type="button" data-model-pool-action="priority-up" data-id="${id}" data-priority="${priority}">Raise priority</button><button class="button button-secondary" type="button" data-model-pool-action="priority-down" data-id="${id}" data-priority="${priority}">Lower priority</button><button class="button button-secondary" type="button" data-model-pool-action="${entry.bindingConsent === true ? 'revoke-binding' : 'grant-binding'}" data-id="${id}" ${entry.bindingConsent !== true && !bindingReady ? 'disabled' : ''}>${entry.bindingConsent === true ? 'Revoke binding' : 'Grant binding'}</button><button class="button button-secondary" type="button" data-model-pool-action="${entry.hostConsented === true ? 'revoke-host' : 'grant-host'}" data-host="${host}">${entry.hostConsented === true ? 'Revoke host' : 'Grant host'}</button><button class="button button-danger" type="button" data-model-pool-action="delete" data-id="${id}">Delete</button></div></div>`; }).join('') : '<p class="muted">No tiered model providers are configured.</p>'}
+    <form id="model-pool-test-form" class="setup-form">
+      <label class="setup-field"><span>Entry ID</span><input name="id" required maxlength="58" pattern="[a-z0-9][a-z0-9._-]{0,57}" placeholder="small-openai"></label>
+      <label class="setup-field"><span>Provider</span><select name="provider"><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option></select></label>
+      <label class="setup-field"><span>Tier</span><select name="tier"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></label>
+      <label class="setup-field"><span>Model ID</span><input name="model" required maxlength="128" placeholder="Exact provider model ID"></label>
+      <label class="setup-field"><span>API key</span><input name="apiKey" type="password" required minlength="8" maxlength="4096" autocomplete="off"></label>
+      <label class="consent-row"><input type="checkbox" name="acknowledgeRemote" required><span><strong>One-off remote test</strong><small>Send one short test request to this provider.</small></span></label>
+      <button class="button button-primary" type="submit">Test tiered provider</button>
+    </form>
+    ${modelPoolTest?.ok === true && typeof modelPoolTest.testId === 'string' ? `<form id="model-pool-save-form" class="setup-form"><label class="consent-row"><input type="checkbox" name="bindingConsent" required><span><strong>Provider binding consent</strong><small>Allow Harness to use this provider.</small></span></label><label class="consent-row"><input type="checkbox" name="projectHostConsent" required><span><strong>Project host consent</strong><small>Allow requests to this provider host.</small></span></label><label class="consent-row"><input type="checkbox" name="projectConsent" required><span><strong>Project egress consent</strong><small>Allow model requests to leave this machine.</small></span></label><button class="button button-primary" type="submit">Save tiered provider</button></form>` : ''}
+    ${modelPoolMessage ? `<p class="setup-message" role="status" aria-live="polite">${escapeHtml(modelPoolMessage)}</p>` : ''}</section>`
   const status = providerSetup;
   const runtimeState = !status ? 'Provider setup status is loading.'
     : status.stored && !status.saved ? 'A stored provider record is invalid. Delete it before configuring a new provider.'
@@ -331,7 +363,162 @@ function renderSetup(): string {
       ${providerSetupMessage ? `<p class="setup-message" role="status" aria-live="polite">${escapeHtml(providerSetupMessage)}</p>` : ''}
       ${controls}
     </section>
+    ${poolHtml}
     <section class="notice"><div><strong>Separate consent controls</strong><p>Provider binding consent and project model-egress consent are stored separately. Revoking project consent blocks remote model calls immediately. Revoking binding consent also revokes project egress and requires a restart to unload the provider.</p></div></section>`;
+}
+
+async function refreshModelPoolSnapshot(): Promise<void> {
+  const response = await api.getModelPool();
+  const payload = response && typeof response === 'object' && 'data' in response
+    ? (response as { data: unknown }).data : response;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new ApiClientError('invalid-response', 'The model-pool status endpoint returned an invalid response.');
+  }
+  modelPoolSnapshot = payload as Record<string, unknown>;
+}
+
+async function handleModelPoolAction(element: HTMLElement): Promise<void> {
+  const action = element.dataset.modelPoolAction ?? '';
+  const id = element.dataset.id ?? '';
+  const host = element.dataset.host ?? '';
+  const priority = Number(element.dataset.priority ?? 50);
+  try {
+    if (action === 'toggle') {
+      await api.postJson('/api/v1/model-pool/entry/update', { id, changes: { enabled: element.dataset.enabled !== 'true' } });
+    } else if (action === 'priority-up' || action === 'priority-down') {
+      const next = Math.max(0, Math.min(10_000, priority + (action === 'priority-up' ? -1 : 1)));
+      await api.postJson('/api/v1/model-pool/entry/update', { id, changes: { priority: next } });
+    } else if (action === 'grant-binding') {
+      if (!window.confirm('Grant this provider binding consent? Harness will be able to use its saved credential when project egress and host consent are also active.')) return;
+      await api.postJson('/api/v1/model-pool/entry/grant-binding', { id, confirm: true });
+    } else if (action === 'revoke-binding') {
+      if (!window.confirm('Revoke provider binding consent? This provider will be unregistered immediately.')) return;
+      await api.postJson('/api/v1/model-pool/entry/revoke-binding', { id });
+    } else if (action === 'grant-host') {
+      if (!window.confirm(`Allow model requests to ${host} for this project? This is separate from project egress consent.`)) return;
+      await api.postJson('/api/v1/model-pool/host/grant', { host, confirm: true });
+    } else if (action === 'revoke-host') {
+      if (!window.confirm(`Revoke host consent for ${host}? Every provider entry using this host will be unregistered.`)) return;
+      await api.postJson('/api/v1/model-pool/host/revoke', { host });
+    } else if (action === 'delete') {
+      if (!window.confirm(`Delete provider entry ${id} and its saved credential?`)) return;
+      await api.postJson('/api/v1/model-pool/entry/delete', { id });
+    } else if (action === 'grant-project') {
+      if (!window.confirm('Grant project model-egress consent? Model requests may leave this machine for the explicitly host-consented providers.')) return;
+      await api.postJson('/api/v1/model-pool/project-consent/grant', { confirm: true });
+    } else if (action === 'revoke-project') {
+      if (!window.confirm('Revoke project model-egress consent? All tiered remote provider calls will be blocked.')) return;
+      await api.postJson('/api/v1/model-pool/project-consent/revoke', { confirm: true });
+    } else {
+      return;
+    }
+    await refreshModelPoolSnapshot();
+    modelPoolMessage = 'Model-pool settings updated.';
+  } catch (error) {
+    modelPoolMessage = error instanceof ApiClientError ? error.message : 'The model-pool action could not be completed.';
+  }
+  render();
+}
+
+async function handleModelPoolSettingsSave(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault();
+  const data = new FormData(form);
+  const status = modelPoolSnapshot?.status && typeof modelPoolSnapshot.status === 'object'
+    ? modelPoolSnapshot.status as Record<string, unknown> : {};
+  const defaultTier = data.get('defaultTier');
+  if (defaultTier !== 'small' && defaultTier !== 'medium' && defaultTier !== 'large') {
+    modelPoolMessage = 'Select a valid default tier.';
+    render();
+    return;
+  }
+  try {
+    await api.postJson('/api/v1/model-pool/settings', {
+      enabled: data.get('enabled') === 'on',
+      policyVersion: Number(status.policyVersion ?? 1),
+      defaultTier,
+      minimumTier: status.minimumTier === 'medium' || status.minimumTier === 'large' ? status.minimumTier : 'small',
+      maximumTier: status.maximumTier === 'small' || status.maximumTier === 'medium' ? status.maximumTier : 'large',
+      maxFailovers: Number(status.maxFailovers ?? 1),
+      maxEscalations: Number(status.maxEscalations ?? 1),
+      maxWaitMs: Number(status.maxWaitMs ?? 60_000),
+      failoverEnabled: data.get('failoverEnabled') === 'on',
+      escalationEnabled: data.get('escalationEnabled') === 'on',
+    });
+    await refreshModelPoolSnapshot();
+    modelPoolMessage = 'Routing settings saved.';
+  } catch (error) {
+    modelPoolMessage = error instanceof ApiClientError ? error.message : 'Routing settings could not be saved.';
+  }
+  render();
+}
+
+async function handleModelPoolTest(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault();
+  const data = new FormData(form);
+  const id = String(data.get('id') ?? '').trim();
+  const provider = data.get('provider');
+  const tier = data.get('tier');
+  const model = String(data.get('model') ?? '').trim();
+  const apiKey = String(data.get('apiKey') ?? '');
+  if (!/^[a-z0-9][a-z0-9._-]{0,57}$/.test(id) ||
+      (provider !== 'openai' && provider !== 'openrouter') ||
+      (tier !== 'small' && tier !== 'medium' && tier !== 'large') ||
+      !model || !apiKey || data.get('acknowledgeRemote') !== 'on') {
+    modelPoolMessage = 'Enter a valid entry ID, provider, tier, model and key, then acknowledge the one-off test.';
+    render();
+    return;
+  }
+  modelPoolTest = undefined;
+  modelPoolMessage = 'Testing the provider. This sends one short remote request.';
+  render();
+  try {
+    const response = await api.postJson('/api/v1/model-pool/providers/test', {
+      id, provider, tier, model, apiKey, acknowledgeRemote: true,
+    }, 30_000);
+    const payload = response && typeof response === 'object' && 'data' in response
+      ? (response as { data: unknown }).data : response;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+        typeof (payload as Record<string, unknown>).ok !== 'boolean') {
+      throw new ApiClientError('invalid-response', 'The model-pool test returned an invalid response.');
+    }
+    modelPoolTest = payload as Record<string, unknown>;
+    modelPoolMessage = modelPoolTest.ok === true
+      ? 'Test passed. Review all three separate consent choices before saving.'
+      : 'The test failed. The API key was not saved.';
+  } catch (error) {
+    modelPoolMessage = error instanceof ApiClientError ? error.message : 'The tiered provider test failed.';
+  }
+  render();
+}
+
+async function handleModelPoolSave(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault();
+  const data = new FormData(form);
+  if (typeof modelPoolTest?.testId !== 'string' ||
+      data.get('bindingConsent') !== 'on' ||
+      data.get('projectHostConsent') !== 'on' ||
+      data.get('projectConsent') !== 'on') {
+    modelPoolMessage = 'All three consent choices and a successful test are required.';
+    render();
+    return;
+  }
+  modelPoolMessage = 'Saving the credential, provider entry and consent records...';
+  render();
+  try {
+    await api.postJson('/api/v1/model-pool/providers/save', {
+      testId: modelPoolTest.testId, bindingConsent: true, projectHostConsent: true, projectConsent: true,
+    });
+    modelPoolTest = undefined;
+    const response = await api.getModelPool();
+    if (response && typeof response === 'object' && 'data' in response &&
+        (response as { data: unknown }).data && typeof (response as { data: unknown }).data === 'object') {
+      modelPoolSnapshot = (response as { data: Record<string, unknown> }).data;
+    }
+    modelPoolMessage = 'Provider saved. It is registered only when both consent gates and runtime policy allow it.';
+  } catch (error) {
+    modelPoolMessage = error instanceof ApiClientError ? error.message : 'The tiered provider could not be saved.';
+  }
+  render();
 }
 
 async function handleProviderTest(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
@@ -1203,6 +1390,18 @@ function render(): void {
   app!.querySelectorAll<HTMLElement>('[data-workspace-select]').forEach((element) => element.addEventListener('click', () => { void selectWorkspace(element.dataset.workspaceSelect ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-settings-setup]')?.addEventListener('click', () => router.navigate('setup'));
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
+  app!.querySelectorAll<HTMLElement>('[data-model-pool-action]').forEach((element) => {
+    element.addEventListener('click', () => { void handleModelPoolAction(element); });
+  });
+  app!.querySelector<HTMLFormElement>('#model-pool-settings-form')?.addEventListener('submit', (event) => {
+    void handleModelPoolSettingsSave(event as SubmitEvent, event.currentTarget as HTMLFormElement);
+  });
+  app!.querySelector<HTMLFormElement>('#model-pool-test-form')?.addEventListener('submit', (event) => {
+    void handleModelPoolTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
+  });
+  app!.querySelector<HTMLFormElement>('#model-pool-save-form')?.addEventListener('submit', (event) => {
+    void handleModelPoolSave(event as SubmitEvent, event.currentTarget as HTMLFormElement);
+  });
   app!.querySelector<HTMLFormElement>('#provider-test-form')?.addEventListener('submit', (event) => {
     void handleProviderTest(event as SubmitEvent, event.currentTarget as HTMLFormElement);
   });
@@ -1239,6 +1438,11 @@ async function checkHealth(): Promise<void> {
   });
 
   const providerSetupCheck = api.getProviderSetup().then((snapshot) => { providerSetup = snapshot; }).catch(() => { providerSetup = undefined; });
+  const modelPoolCheck = api.getModelPool().then((response) => {
+    if (response && typeof response === 'object' && 'data' in response && (response as { data: unknown }).data && typeof (response as { data: unknown }).data === 'object') {
+      modelPoolSnapshot = (response as { data: Record<string, unknown> }).data;
+    }
+  }).catch(() => { modelPoolSnapshot = undefined; });
 
   const capabilityCheck = api.getCapabilities().then((snapshot) => {
     capabilities = snapshot;
@@ -1253,7 +1457,7 @@ async function checkHealth(): Promise<void> {
   const budgetCheck = api.getBudgets().then((snapshot) => { budgets = snapshot; }).catch(() => { budgets = undefined; });
   const doctorCheck = api.getDoctor().then((snapshot) => { doctor = snapshot; }).catch(() => { doctor = undefined; });
 
-  await Promise.all([healthCheck, capabilityCheck, providerCheck, toolCheck, toolActivityCheck, egressCheck, budgetCheck, providerSetupCheck, doctorCheck]);
+  await Promise.all([healthCheck, capabilityCheck, providerCheck, toolCheck, toolActivityCheck, egressCheck, budgetCheck, providerSetupCheck, modelPoolCheck, doctorCheck]);
   render();
 }
 

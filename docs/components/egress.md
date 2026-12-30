@@ -15,6 +15,7 @@ Profiles install `EgressPolicy` as `ctx.egress`. The model-adapter injects it as
 - `projectId` is required and consent is scoped to that project.
 - `consentStore` selects persistence; the default is in-memory.
 - `allowedHosts` is an explicit hostname allowlist. An empty list allows no remote host.
+- `addAllowedHost(host, userConfirmed)` adds one exact public DNS hostname only when the caller passes explicit confirmation. It rejects IP literals, wildcards, URL components, and local/private hostnames. `removeAllowedHost(host)` revokes that hostname from the in-memory project allowlist.
 - `secrets` registers named values for redaction. Longer values are replaced first.
 - Remote calls require both project consent and an allowed destination.
 - The UI provider-setup flow uses this policy for model-provider egress only. Sandbox-provider consent and host allowlisting are a separate destination under D-117/D-118; never reuse this model consent record for sandbox network access.
