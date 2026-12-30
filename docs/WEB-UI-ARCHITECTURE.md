@@ -48,7 +48,7 @@ Implemented read routes:
 - `GET /api/v1/tool-activity` with a 100-entry process-local metadata snapshot; it excludes tool inputs, outputs, session IDs, and approval payloads.
 - `GET /api/v1/memory/episodes` with bounded cursor pages (maximum 40 API records; 25 per UI request), strict filters, bounded fields, and source session/event-sequence references.
 - `GET /api/v1/memory/compaction` with current-process automatic-compaction counts/status and bounded error text only; it is not durable history.
-- `GET /api/v1/session` returns the per-process mutation token to the same-origin UI; it is not a session-history API.
+- `POST /api/v1/session` exchanges the one-time 256-bit startup secret for the per-process mutation token after exact same-origin validation. Legacy `GET /api/v1/session` is rejected; the UI retains the token in tab-scoped `sessionStorage`. This is not a session-history API.
 
 Implemented mutations:
 - `POST /api/v1/providers/test` requires an explicit one-off remote-test acknowledgement and accepts only OpenAI/OpenRouter with fixed HTTPS hosts.
@@ -58,7 +58,7 @@ Implemented mutations:
 
 Provider credentials use the existing keychain-first/file-fallback credential store under a key namespaced by the active project identity. The default identity combines a safe directory label with a SHA-256 suffix of the resolved project-root string; an explicit project ID intentionally shares identity. Pending successful one-off test credentials remain in memory for at most five minutes, are capped at five entries, and are cleared on consent revocation or deletion. Failed test keys are not retained. Project egress is revoked before binding-consent writes/deletion; in-flight tests and saves are cancelled when consent changes. Project consent can be renewed only when binding consent remains and the saved host is already on the active allowlist. A new provider binding and its host allowlist become active after restarting the UI process.
 
-The server enforces loopback binding, exact Host checks, same-origin mutation protection, a per-process token, no permissive CORS, bounded bodies/responses/assets, concurrency/rate limits, CSP, no-follow static reads, stable error envelopes, and response redaction. Read routes are exact-path handlers. Query parameters are accepted only for configured read routes and are bounded by a 2 KiB query ceiling, eight-parameter ceiling, duplicate-key rejection, 32-character key limit, and 1 KiB value limit. Built-in health/capability/session routes, mutation routes, and static assets reject query strings. Provider setup request DTOs reject unexpected fields. No duplicate AppCore, BudgetGate, CredentialStore, or EgressPolicy is created.
+The server enforces loopback binding, exact Host checks, one-time startup-secret bootstrap, same-origin mutation protection, a per-process token, no permissive CORS, bounded bodies/responses/assets, concurrency/rate limits, CSP, no-follow static reads, stable error envelopes, and response redaction. Read routes are exact-path handlers. Query parameters are accepted only for configured read routes and are bounded by a 2 KiB query ceiling, eight-parameter ceiling, duplicate-key rejection, 32-character key limit, and 1 KiB value limit. Built-in health/capability/session routes, mutation routes, and static assets reject query strings. Provider setup request DTOs reject unexpected fields. No duplicate AppCore, BudgetGate, CredentialStore, or EgressPolicy is created.
 
 Phase 3 diagnostics and governed tool activity metadata are implemented. The activity snapshot is process-local and metadata-only; shared SQLite rate-window usage across processes is not reported. Sandbox-provider egress/consent is not exposed because the active coding profile has no registered sandbox provider and separate consent owner. Model egress is not reused for sandbox consent.
 
@@ -89,7 +89,7 @@ Do not implement an endpoint by reaching around a profile and constructing a wea
 ## Security and acceptance requirements
 
 1. Loopback-only bind by default; reject non-loopback bind unless a future explicit security decision defines authentication and transport.
-2. Require an unpredictable per-process session token for mutating requests. Keep it out of URLs and logs; use a same-origin secure mechanism and strict Origin/Host validation.
+2. Require an unpredictable per-process session token for protected requests. Bootstrap it only through a one-time 256-bit secret printed by the CLI and an exact same-origin POST. Keep the token out of URLs and logs; retain it in tab-scoped sessionStorage and enforce strict Origin/Host validation.
 3. No permissive CORS. Reject cross-origin requests.
 4. Validate every request and response with bounded schemas; enforce body, path, pagination, output and concurrency limits.
 5. Redact secrets from all responses and logs.
