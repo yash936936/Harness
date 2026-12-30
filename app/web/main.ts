@@ -185,6 +185,14 @@ function renderOverview(): string {
         <div><dt>Task execution</dt><dd>${capabilities?.routes.tasks ? 'Available' : 'Not exposed'}</dd></div>
       </dl>
       <div class="runtime-actions">${taskAction}<a class="button button-secondary" href="/setup" data-route="setup">Provider setup</a></div>
+    </section>
+    <section class="runtime-summary getting-started" aria-labelledby="start-heading">
+      <h3 id="start-heading">Getting started</h3>
+      <ol>
+        <li><a href="/setup" data-route="setup">Set up a provider</a>: test your key, then grant both consents.</li>
+        <li>Restart Harness so the saved provider is loaded, and open the new sign-in link.</li>
+        <li><a href="/tasks" data-route="tasks">Create a task</a>. It can read and write files in this project.</li>
+      </ol>
     </section>`
 }
 

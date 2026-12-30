@@ -20,7 +20,7 @@ The target is a governed coding agent that uses cloud-hosted model inference and
 - The persistent VercelWorkspaceSessionProvider has fake-client tests but is not integrated with the coding profile or CLI. Main has provider-backed metadata-only enumeration with secret-path, symlink, special-file, case-collision, root-containment, and quota checks. PR #212 adds exact root/entry realpath identity (including in-root symlink-swap rejection), hard-link exclusion via `nlink === 1`, and early local `maxEntries` rejection after `readdir()`; the SDK's initial array allocation remains unbounded. No provider byte reader/writer, actual-byte hash/manifest production, conflict-safe apply, or live Vercel acceptance exists. Provider-validated recovery/adoption is implemented by PRs #203-204; uncertain remote tag/snapshot reconciliation and cleanup after egress revocation remain open. COMMAND_TOOL must remain disabled.
 - Model egress and sandbox egress require separate project consent and host allowlists. Sandbox network access is deny-by-default.
 - D-116 D3 and D-109 remain the evaluation rule: three sessions are qualitative; scoring requires at least 10 genuine sessions, owner-authored good/bad labels, and a committed hash before scorer output.
-- D-115 keeps this a sample/research prototype, with no distribution or release artifact.
+- D-115 keeps this a sample/research prototype, amended by D-123 to allow a tagged source release.
 
 PR #187 removed three unreferenced one-off documentation migration scripts. The current Git tree contains 372 tracked files; this is an inventory count, not proof of complete file review.
 

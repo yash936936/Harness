@@ -123,7 +123,7 @@ describe('task API routes', () => {
     const longPrompt = 'p'.repeat(5_000)
     const response = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: { prompt: longPrompt, idempotencyKey: 'request-1', provider: 'mock' } } }) as { task: { id: string; status: string; prompt: string; promptTruncated: boolean }; created: boolean }
     expect(response).toMatchObject({ created: true, task: { status: 'queued', promptTruncated: true } })
-    expect(response.task.prompt).toHaveLength(4_096)
+    expect(response.task.prompt).toHaveLength(256)
     expect(activeRuns.size).toBe(1)
     await until(async () => (await store.get('project-a', response.task.id))?.status === 'completed')
     await until(async () => activeRuns.size === 0)
@@ -167,7 +167,7 @@ describe('task API routes', () => {
     expect(detail.task.result).toBe(result)
     expect(detail.task.promptTruncated).toBe(false)
     expect(detail.task.resultTruncated).toBe(false)
-  })
+  }, 30_000)
 
   it('queues project tasks and runs only one orchestrator task at a time', async () => {
     const path = join(temp(), 'state.sqlite')

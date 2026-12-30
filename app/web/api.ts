@@ -643,16 +643,31 @@ function writeStoredSessionToken(token: string | undefined): void {
   } catch { /* Storage may be unavailable; the in-memory token still works for this page. */ }
 }
 
+/** Read the one-time startup secret from a `#key=` link and remove it from the address bar. */
+export function takeSecretFromLink(
+  location: Pick<Location, 'hash' | 'pathname' | 'search'>,
+  history: Pick<History, 'replaceState'>,
+): string | null {
+  const match = /^#key=([A-Za-z0-9_-]{43})$/.exec(location.hash)
+  if (!match) return null
+  history.replaceState(null, '', location.pathname + location.search)
+  return match[1] ?? null
+}
+
 /** Create an API client with a same-origin session token shared across browser tabs and one-time startup-secret bootstrap. */
 export function createApiClient(
   fetcher: Fetcher = fetch,
   timeoutMs = 5_000,
   bootstrapSecretProvider: () => string | null = () =>
-    typeof window === 'undefined' ? null : window.prompt('Enter the one-time Harness UI startup secret printed in the terminal.'),
+    typeof window === 'undefined' ? null
+      : takeSecretFromLink(window.location, window.history)
+        ?? window.prompt('Open the sign-in link printed in the terminal, or paste its key here.'),
 ): ApiClient {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
     throw new RangeError('API timeout must be an integer from 1 to 60000 ms')
   }
+  const hasSignInLink = typeof window !== 'undefined' && window.location.hash.startsWith('#key=')
+  if (hasSignInLink) writeStoredSessionToken(undefined)
   let sessionToken: string | undefined = readStoredSessionToken()
   let sessionBootstrapPromise: Promise<void> | undefined
 

@@ -259,10 +259,10 @@ export class LocalApiServer {
       if (!body || typeof body !== 'object' || Array.isArray(body) ||
           Object.keys(body).length !== 1 || !Object.hasOwn(body, 'secret') ||
           typeof (body as Record<string, unknown>).secret !== 'string' ||
-          ((body as Record<string, string>).secret).length > 128) {
+          String((body as Record<string, unknown>).secret).length > 128) {
         throw new ApiError(400, 'invalid_request', 'session bootstrap requires only a startup secret')
       }
-      this.sendJson(response, 200, { token: this.exchangeBootstrapSecret((body as Record<string, string>).secret) })
+      this.sendJson(response, 200, { token: this.exchangeBootstrapSecret(String((body as Record<string, unknown>).secret)) })
       return
     }
     this.assertSessionToken(request)
@@ -456,7 +456,9 @@ export class LocalApiServer {
     response.setHeader('Referrer-Policy', 'no-referrer')
     response.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     response.setHeader('X-Frame-Options', 'DENY')
-    response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+    response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+    response.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
+    response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
   }
 }
 

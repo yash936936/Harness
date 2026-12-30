@@ -17,7 +17,7 @@ This file is the single authoritative instruction set for coding agents. Start w
 - **D-118:** Vercel Sandbox is the first selected cloud provider. Selection is not integration or acceptance. Keep `COMMAND_TOOL` disabled until workspace transfer, safe result synchronization, lifecycle audit, and policy integration are implemented and tested.
 - Model-provider egress and sandbox-provider egress are separate destinations. Each requires explicit project consent and host allowlisting. Sandbox network access is deny-by-default.
 - **D-116 D3 / D-109:** Three demo sessions are qualitative only. Scorer output requires at least 10 genuine sessions (20+ when available), owner-authored good and bad labels committed and hashed before scoring.
-- **D-115:** This is a research/sample prototype. No package, release, hosted distribution, or model-weight distribution is in scope.
+- **D-115:** This is a research/sample prototype. D-123 allows a tagged source release; no npm package, hosted distribution, or model-weight distribution is in scope.
 - Qwen 7B artifact work remains excluded. D-114's 3B-only testing rule is superseded only where D-117 selects cloud-hosted models for new acceptance testing.
 
 ## Evidence rules

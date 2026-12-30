@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -27,6 +27,7 @@
     "bench:architecture": "tsx scripts/architecture-baseline.ts && tsx scripts/architecture-reservation-baseline.ts && tsx scripts/architecture-indexing-baseline.ts && tsx scripts/architecture-semantic-reindex-baseline.ts && tsx scripts/architecture-output-capture-baseline.ts && npm run bench:semantic-page && npm run bench:retrieval-memory",
     "bench:semantic-page": "tsx scripts/architecture-semantic-page-baseline.ts",
     "bench:retrieval-memory": "tsx scripts/architecture-retrieval-memory-baseline.ts",
+    "start": "npm run build:ui && tsx src/cli/index.ts ui",
     "dev:ui": "vite app/web",
     "build:ui": "vite build app/web --outDir ../../dist/web",
     "preview:ui": "vite preview app/web"

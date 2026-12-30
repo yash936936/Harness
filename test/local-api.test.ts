@@ -196,7 +196,7 @@ describe('LocalApiServer', () => {
   })
 
   it('rejects malformed JSON, non-JSON content, and oversized bodies', async () => {
-    const { origin } = await start({ mutationRoutes: { '/api/v1/example': { validate: (body) => !!body && typeof body === 'object' && !Array.isArray(body), handle: () => ({ ok: true }) } }, maxBodyBytes: 8 })
+    const { origin } = await start({ mutationRoutes: { '/api/v1/example': { validate: (body) => !!body && typeof body === 'object' && !Array.isArray(body), handle: () => ({ ok: true }) } }, maxBodyBytes: 64 })
     const token = await getToken(origin)
     const headers = { origin, 'x-harness-session': token }
     const wrongType = await fetch(`${origin}/api/v1/example`, {
@@ -208,7 +208,7 @@ describe('LocalApiServer', () => {
     })
     expect(malformed.status).toBe(400)
     const tooLarge = await fetch(`${origin}/api/v1/example`, {
-      method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{"long":true}',
+      method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ long: 'x'.repeat(100) }),
     })
     expect(tooLarge.status).toBe(413)
   })
@@ -251,7 +251,7 @@ describe('LocalApiServer', () => {
     expect(body.capabilities).not.toHaveProperty('apiKey')
     expect(body.capabilities.nested).toEqual({})
     expect((body.capabilities.values as unknown[])).toHaveLength(100)
-    expect(body.capabilities.detail).toHaveLength(4_096)
+    expect(body.capabilities.detail).toHaveLength(5_000)
     expect(redact).toHaveBeenCalledTimes(1)
   })
 

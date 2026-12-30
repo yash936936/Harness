@@ -1,5 +1,5 @@
 // Harness-owned local browser control room process.
-import { mkdir, stat } from 'node:fs/promises'
+import { mkdir, writeFile, stat } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { basename, join, resolve } from 'node:path'
@@ -64,12 +64,22 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   const projectInfo = await stat(projectRoot).catch(() => undefined)
   if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
   await mkdir(join(projectRoot, '.harness'), { recursive: true })
+  await ignoreStateDirectory(join(projectRoot, '.harness'))
   const lockPath = join(projectRoot, '.harness', 'ui-instance.lock')
   try {
     await withFileLock(lockPath, () => runUiLocked(io, { ...options, projectRoot }), { timeoutMs: 0 })
   } catch (error) {
     if (error instanceof LockTimeoutError) throw new Error('ui: another Harness UI process already owns this project. Stop it before starting another instance.')
     throw error
+  }
+}
+
+/** Keep local state, including the encrypted credential file and its key, out of the project's Git history. */
+export async function ignoreStateDirectory(stateDirectory: string): Promise<void> {
+  try {
+    await writeFile(join(stateDirectory, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
   }
 }
 
@@ -285,8 +295,8 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
     })
     const address = await api.start(options.port ?? 4173)
     io.print(`Harness UI listening at ${address.url}`)
-    io.print(`One-time browser bootstrap secret: ${api.takeBootstrapSecret()}`)
-    io.print('Enter the secret in the browser prompt. It can be used once; the session is retained for this tab.')
+    io.print(`Sign in (works once): ${address.url}/#key=${api.takeBootstrapSecret()}`)
+    io.print('Keep that link private. Restart Harness to get a new one.')
     io.print('Press Ctrl+C to stop. Browser access is local to this machine.')
     await waitForShutdown()
   } finally {

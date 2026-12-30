@@ -1,3 +1,7 @@
+## D-123 — Tagged source release of the local prototype — 2026-12-31
+
+The owner asked to release a working prototype and keep developing it. This amends D-115 only to allow a tagged GitHub source release (v0.1.0). npm packages, hosted distribution and model weights stay out of scope. D-110, D-117 and D-118 are unchanged.
+
 ## D-122 — External memory over loopback REST and MCP HTTP — 2026-12-28 (APPROVED)
 
 **Status: APPROVED by the owner on 2026-12-30.** Implementation of B6/B7 may proceed under this decision. Keep external memory optional and off by default. Use loopback-only endpoints, separate per-endpoint consent, AGM REST first, MCP Streamable HTTP second, and no MCP stdio. Retrieved content remains untrusted. All memory writes require per-write owner approval. Optional task-summary writes are disabled by default, use the task ID as an idempotency key, require separate explicit opt-in, and still require per-write owner approval.

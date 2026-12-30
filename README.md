@@ -4,13 +4,29 @@ Harness is a TypeScript multi-agent coding platform built on [Cordis](https://gi
 
 **Project status (2026-11-21):** the repository has completed the Phase 2 shared SQLite implementation and the Phase 3 memory/retrieval storage slices. Main CI run #44822435655 passed the full Ubuntu/Windows Node 20/22 matrix and mandatory architecture, docs, dependency/security, and license checks. The full file-by-file audit is still in progress. D-118 selects Vercel Sandbox as the first provider, but end-to-end workspace transfer, result synchronization, lifecycle acceptance, and live provider acceptance remain incomplete. The command tool stays disabled.
 
+## Quick start (v0.1.0 prototype)
+
+Needs Node 20.19+ or 22.12+ and an OpenAI or OpenRouter API key.
+
+```sh
+npm ci
+npm start -- --project-root /path/to/your/project
+```
+
+1. Open the one-time sign-in link printed in the terminal.
+2. Under **Setup**, test your provider key and grant both consents.
+3. Stop Harness (Ctrl+C), start it again and open the new link.
+4. Under **Tasks**, describe the change you want.
+
+Harness can create and edit files inside the project root, and some writes run without asking, so use a Git repository and review the diff. It cannot run commands. Local state, including the encrypted API key and its key file, lives in `.harness/`; never share that folder.
+
 ## Current decisions
 
 - D-110: Docker/WSL/Crabbox S0 is permanently held; S1 is deferred.
 - D-117: no host command execution or local fallback. Model and sandbox egress require separate consent and host allowlists.
 - D-118: Vercel Sandbox is the first provider, not yet end-to-end accepted.
 - D-109: scoring requires 10+ genuine sessions and owner labels committed/hashed before scoring.
-- D-115: no package, release, hosted distribution, or model-weight distribution is planned.
+- D-123: source release of the v0.1.0 local prototype. No npm package, hosted service, or model weights.
 
 See [current state](docs/STATE.md), [build plan](docs/BUILD-PLAN.md), and [roadmap](docs/ROADMAP.md).
 

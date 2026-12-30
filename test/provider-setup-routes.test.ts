@@ -54,7 +54,10 @@ async function fixture(options: { failSecondCredentialWrite?: boolean } = {}) {
     mutationRoutes: createProviderSetupMutationRoutes(service, () => []),
   })
   const address = await server.start(0)
-  const session = await fetch(`${address.url}/api/v1/session`, { headers: { origin: address.url } })
+  const session = await fetch(`${address.url}/api/v1/session`, {
+    method: 'POST', headers: { origin: address.url, 'content-type': 'application/json' },
+    body: JSON.stringify({ secret: server.takeBootstrapSecret() }),
+  })
   const { token } = await session.json() as { token: string }
   const post = async (path: string, body: unknown) => fetch(`${address.url}${path}`, {
     method: 'POST',

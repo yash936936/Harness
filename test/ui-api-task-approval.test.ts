@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ApiClientError, createApiClient, type TaskRecord } from '../app/web/api.js'
+import { ApiClientError, createApiClient, takeSecretFromLink, type TaskRecord } from '../app/web/api.js'
 
 const task: TaskRecord = {
   id: 'a2e4b9f0-3a2c-4d5e-8f90-123456789abc',
@@ -21,7 +21,7 @@ function createTestApiClient(fetcher: TestFetcher) {
   return createApiClient(async (input, init) => {
     if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
     return fetcher(input, init)
-  })
+  }, undefined, () => 'startup-secret')
 }
 
 describe('typed task and approval API client', () => {
@@ -246,7 +246,7 @@ describe('typed task and approval API client', () => {
       if (String(input) === '/api/v1/approvals/resolve') return json({ data: { resolved: true } })
       return json({ data: { task } })
     })
-    const api = createApiClient(fetcher)
+    const api = createApiClient(fetcher, undefined, () => 'startup-secret')
     await expect(api.createTask({ prompt: 'Inspect', idempotencyKey: 'request-1' })).resolves.toMatchObject({ created: true, task: { id: task.id } })
     await expect(api.resolveApproval({ id: 'ap-2e4b9f03-a2c4-4d5e-8f90-123456789abc', expectedVersion: 1, approve: true })).resolves.toBeUndefined()
     const mutation = fetcher.mock.calls.find(([input]) => String(input) === '/api/v1/approvals/resolve')
@@ -277,5 +277,20 @@ describe('typed task and approval API client', () => {
     await expect(malformed.getTasks()).rejects.toBeInstanceOf(ApiClientError)
     const oversized = createTestApiClient(async () => json({ data: { items: Array.from({ length: 51 }, () => task) } }))
     await expect(oversized.getTasks()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+})
+
+describe('one-time sign-in link', () => {
+  it('returns the key and strips it from the address bar', () => {
+    const replaceState = vi.fn()
+    const key = 'a'.repeat(43)
+    expect(takeSecretFromLink({ hash: '#key=' + key, pathname: '/tasks', search: '' }, { replaceState })).toBe(key)
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/tasks')
+  })
+
+  it('ignores any other fragment', () => {
+    const replaceState = vi.fn()
+    expect(takeSecretFromLink({ hash: '#key=short', pathname: '/', search: '' }, { replaceState })).toBeNull()
+    expect(replaceState).not.toHaveBeenCalled()
   })
 })
