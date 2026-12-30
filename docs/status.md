@@ -1,3 +1,19 @@
+## 2026-12-30 B5-B7 implementation after D-122 approval
+
+D-122 was approved by the owner on 2026-12-30. PR #250 now carries the B5 reconciliation plus B6 external-memory and B7 MCP/Settings implementation on one branch. Latest head at this update: `99798cd0dd239860bddca2565b84bb1197578e9b`. Required PR-head CI is pending; B5-B7 remain in progress, not built or tested.
+
+| Loop | Implementation | Verification |
+|---|---|---|
+| B5 M6-M8 | Reconciles provider setup, credential references, consent lifecycle, setup routes and model-pool UI from the B4 integration branch onto current main. | Original PR #248 had 10/10 checks successful, but acceptance gates were NOT RUN. Fresh PR #250 CI pending. |
+| B6 E1-E5 | Adds AGM REST adapter, bounded pre-plan recall, fenced untrusted results, `memory_search`, approval-gated `memory_write`, SQLite consent/settings, and opt-in idempotent task summaries with per-write approval. | Adapter, persistence and consent lifecycle tests added. PR #250 CI pending. No real AGM endpoint tested. |
+| B7 E6-E8 | Adds MCP Streamable HTTP adapter pinned to `@modelcontextprotocol/client@2.5.0`, maps only search/write tools, and adds Settings plus task-page recall UI. MCP stdio is prohibited. | Loopback validation and mapping tests added. PR #250 CI pending. No real MCP server or browser test run. |
+
+Security boundaries: endpoints must use literal loopback IPs; redirects are rejected; response sizes and result counts are bounded; endpoint consent is separate from model-provider egress; secrets stay in CredentialStore; retrieved text is fenced as untrusted; all memory writes require approval. External memory is off by default.
+
+T1 browser acceptance, T4 feature acceptance, live-provider/AGM/MCP acceptance, accessibility, and Vercel deployment remain pending. No host commands, real credentials, or live external-memory requests were used.
+
+---
+
 ## 2026-12-30 B4 mainline reconciliation
 
 B3 PR #242 and D-121 PR #243 are merged into `main`. B4 PR #246 was merged into its integration branch; the B4-only tree was then reconciled onto current `main` in PR #249 so the final change set does not depend on the already-merged B3 branch. PR #249 currently targets `main` and is mergeable. Its source implementation matches the B4 head previously verified by CI run #2814; fresh CI on the reconciled PR head is still required before merging.

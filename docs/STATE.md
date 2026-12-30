@@ -1,22 +1,34 @@
 # Current state
 
-Updated 2026-12-29 against current main `0a41a236` (which includes B2 merge `0b43a272`). B1 PR #239 and B2 PR #240 are squash-merged; B2 final CI run #2544 passed all mandatory jobs on head `a5fc75a`. T2 passed. B3 PR #242 CI run #2686 passed all mandatory jobs on head `9a553124`; C9-C11 are built. Browser feature acceptance remains pending. T1 browser acceptance remains deferred. History: [archive](archive/STATE-pre-2026-12-28.md) and [status.md](status.md).
+Updated 2026-12-30 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B3 PR #242 and B4 mainline reconciliation PR #249 are merged. D-121 is approved (2026-12-29). D-122 was approved by the owner on 2026-12-30. B5, B6 and B7 are being implemented together on PR #250; they remain in progress until current-head CI passes. T1 browser acceptance and T4 feature acceptance remain pending.
 
 ## Where we are
-Local research prototype. Build and 1,583 tests pass in an outside audit sandbox (2 git tests failed there because of sandbox git restrictions; 120 skipped). The user path does not yet work end to end: see [core fixes](specs/core-fixes.md). No browser, live model or Vercel acceptance.
 
-## Next
-B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 browser acceptance remains deferred. D-121 was approved by the owner on 2026-12-29 in PR #243 (mandatory CI passed). B4 M1-M5 are implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2`; required PR-head CI passed in run #2812 on Ubuntu/Windows Node 20/22, including the separate escalation and SessionLog dependency fixes; B4 is built, not tested. B5 M6-M8 remain.
+Harness is still a local research prototype. The current mainline has B1-B4. No browser acceptance, live provider acceptance, real AGM/MCP endpoint acceptance, or Vercel deployment acceptance is claimed.
 
-## B4 M1-M5 progress
+## B5-B7 implementation
 
-The model-pool registry and strict config contract are being implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2` (draft PR #246 stacked on B3). M1 registers a disabled-by-default `ctx.modelPool` service without changing `ctx.llm.complete()`. M2 adds an injected-clock provider health state machine with bounded cooldown, quota reset, blocked states and no-switch error classes. M3 adds deterministic tier/role/capability/data/consent-aware selection and a bounded one-attempt-per-entry failover runner with cancellation-aware waits. M4 adds per-entry rate limits, token/USD reservations, actual-usage settlement and append-only session-log attempt records. M5 adds optional shared SQLite provider-health restoration and cross-process task/day token and USD reservations on the canonical migration ledger. Reservation TTL, actual-usage settlement and completed-task cleanup are bounded. Local inference is not included under D-117.
+Working branch: `feat/buildplan-b5-b7-approved-d122-2026-12-30`, PR #250 targeting `main`.
 
-## Waiting on the owner
-- Review or change D-122 (external memory).
+- **B5 M6-M8:** reconciles the provider setup, credential references, separate provider/host/project consent, model-pool setup routes and UI from PR #248 onto current main. PR #248 had merged only into its B4 integration branch, not main.
+- **B6 E1-E5:** adds loopback-only AGM REST, bounded recall before planning, fenced untrusted retrieval, read-only `memory_search`, approval-gated `memory_write`, a separate external-memory consent record in SQLite migration 20, and opt-in idempotent task summaries that still require owner approval.
+- **B7 E6-E8:** adds the official MCP Streamable HTTP client pinned to `@modelcontextprotocol/client@2.5.0`, explicit search/write tool mapping, Settings controls for test/save/consent/enable/revoke/remove, and task-page recall status. No MCP stdio transport or host process launch is used.
+- External memory stays disabled until the user saves an endpoint, grants its separate consent, and enables it. Only literal loopback IP endpoints are accepted. API keys remain in CredentialStore; SQLite stores only a key reference.
+- PR #250 CI is pending on the latest head. Original B5 PR #248 had 10/10 CI checks green, but its acceptance-gates job was explicitly NOT RUN. That result does not substitute for PR #250 CI or browser acceptance.
 
-## Binding
-D-110, D-117, D-118 unchanged. D-117 still excludes local inference from D-121; local models require a separate owner decision. Provider binding consent and project-host consent remain separate. `COMMAND_TOOL` stays disabled. D-120: build first, test by feature afterwards.
+## Acceptance still pending
+
+- T1 browser acceptance.
+- T3 approval and diff feature acceptance.
+- T4 model-pool and external-memory feature acceptance, including actual local AGM and MCP server workflows.
+- Live provider acceptance with owner-supplied credentials and consent.
+- Accessibility and Vercel deployment acceptance.
+
+## Decisions
+
+- D-121 approved: model-pool orchestration remains disabled by default; no automatic local inference.
+- D-122 approved: loopback-only external-memory endpoints, separate per-endpoint consent, AGM REST first, MCP Streamable HTTP second, no MCP stdio, retrieved data treated as untrusted, and memory writes gated by owner approval.
+- D-110, D-117 and D-118 remain binding. `COMMAND_TOOL` remains disabled. Do not run host development commands, Docker/WSL/Crabbox, or host-command fallbacks.
 
 ---
 **Next:** Return to [context.md](../context.md) before starting a new task.
