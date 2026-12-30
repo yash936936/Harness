@@ -80,7 +80,7 @@ describe('runtime provider binding consent and model-pool hook', () => {
     dispose()
     // Disposing the routing hook restores direct provider dispatch. Select the
     // provider explicitly so this assertion does not depend on default-provider state.
-    await expect(ctx.llm.complete(req({ provider: 'mock-routed' }))).resolves.toMatchObject({ text: 'routed' })
+    await expect(ctx.llm.complete(req({ provider: 'mock-routed' }))).resolves.toMatchObject({ text: 'mock:ping' })
     expect(routed).toBe(1)
     expect(provider.calls).toHaveLength(2)
   })
