@@ -9,6 +9,9 @@ export type ProviderSetupAuditAction =
   | 'project-consent-grant'
   | 'project-consent-revoke'
   | 'binding-consent-revoke'
+  | 'binding-consent-grant'
+  | 'host-consent-grant'
+  | 'host-consent-revoke'
   | 'delete'
 
 export type ProviderSetupAuditPhase = 'started' | 'succeeded' | 'failed'
@@ -31,7 +34,7 @@ const MAX_EVENT_BYTES = 2048
 
 function validateEvent(event: ProviderSetupAuditEvent): void {
   if (!event || typeof event !== 'object' || Array.isArray(event) || Object.keys(event).some((key) => !['action', 'phase', 'provider', 'host', 'reason'].includes(key)) ||
-      !['test', 'save', 'project-consent-grant', 'project-consent-revoke', 'binding-consent-revoke', 'delete'].includes(event.action) ||
+      !['test', 'save', 'project-consent-grant', 'project-consent-revoke', 'binding-consent-grant', 'binding-consent-revoke', 'host-consent-grant', 'host-consent-revoke', 'delete'].includes(event.action) ||
       !['started', 'succeeded', 'failed'].includes(event.phase)) throw new TypeError('provider setup audit: invalid event')
   if (event.provider !== undefined && event.provider !== 'openai' && event.provider !== 'openrouter') throw new TypeError('provider setup audit: invalid provider')
   if (event.host !== undefined && event.host !== 'api.openai.com' && event.host !== 'openrouter.ai') throw new TypeError('provider setup audit: invalid host')

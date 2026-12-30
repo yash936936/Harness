@@ -12,6 +12,12 @@ B2, T2 and B3 are built. B3 feature acceptance remains pending under T3; T1 brow
 
 The model-pool registry and strict config contract are being implemented on `feat/buildplan-b4-model-pool-core-2026-12-29-v2` (draft PR #246 stacked on B3). M1 registers a disabled-by-default `ctx.modelPool` service without changing `ctx.llm.complete()`. M2 adds an injected-clock provider health state machine with bounded cooldown, quota reset, blocked states and no-switch error classes. M3 adds deterministic tier/role/capability/data/consent-aware selection and a bounded one-attempt-per-entry failover runner with cancellation-aware waits. M4 adds per-entry rate limits, token/USD reservations, actual-usage settlement and append-only session-log attempt records. M5 adds optional shared SQLite provider-health restoration and cross-process task/day token and USD reservations on the canonical migration ledger. Reservation TTL, actual-usage settlement and completed-task cleanup are bounded. Local inference is not included under D-117.
 
+## B5 M6-M8 progress
+
+Provider setup now has a dedicated `ModelPoolProviderSetupService`, project-scoped SQLite metadata/settings, legacy single-provider migration, separate provider-binding/host/project-egress consent, runtime provider registration and revocation, and authenticated local API routes. The Setup page includes Small/Medium/Large provider testing, explicit consent confirmation, and a bounded provider status list. Credentials remain in CredentialStore and never enter browser storage or persisted provider metadata.
+
+PR #248 is stacked on B4 PR #246. CI run #2780 passed typecheck, lint, UI build, dependency/security and docs checks but failed six tests. The fixes are committed and need a fresh PR-head run. The earlier run #2777 failed on type/lint/docs issues, which have been corrected but require a fresh green run. B5 PR #248 has a fresh CI run pending after status updates; B5 is not built or tested yet. Live provider acceptance and browser T1 remain deferred.
+
 ## Waiting on the owner
 - Review or change D-122 (external memory).
 

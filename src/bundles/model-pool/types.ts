@@ -135,6 +135,7 @@ export interface ModelPoolAttempt {
   readonly role: ModelPoolRole
   readonly outcome: 'success' | 'failure' | 'blocked' | 'cancelled'
   readonly reason?: string
+  readonly selectionReason?: string
   readonly inputTokens?: number
   readonly outputTokens?: number
   readonly costUsd?: number
