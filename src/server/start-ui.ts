@@ -201,7 +201,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
     })
     await modelPoolSetup.loadAndRegister()
     const externalMemoryStore = new ExternalMemorySQLiteStore({ databasePath: statePath, projectId })
-    externalMemorySetup = new ExternalMemorySetupService({ projectId, credentials, store: externalMemoryStore, memory: ctx.memoryExternal })
+    externalMemorySetup = new ExternalMemorySetupService({ projectId, credentials, store: externalMemoryStore, memory: ctx.memoryExternal, egress: ctx.egress })
     await externalMemorySetup.loadAndConfigure()
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
     const activeRemoteProviders = () => Object.keys(SUPPORTED_REMOTE_PROVIDERS).filter((name) => ctx!.llm.has(name))
