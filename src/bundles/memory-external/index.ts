@@ -71,6 +71,8 @@ export class MemoryExternalService extends Service {
     if (config.enabled !== undefined && typeof config.enabled !== 'boolean') throw new ExternalMemoryError('external memory: enabled must be boolean')
     if (config.consented !== undefined && typeof config.consented !== 'boolean') throw new ExternalMemoryError('external memory: consented must be boolean')
     if (config.autoWriteSummaries !== undefined && typeof config.autoWriteSummaries !== 'boolean') throw new ExternalMemoryError('external memory: autoWriteSummaries must be boolean')
+    if (config.enabled === true && config.consented !== true) throw new ExternalMemoryError('external memory: explicit endpoint consent is required before enabling')
+    if (config.autoWriteSummaries === true && (config.enabled !== true || config.consented !== true)) throw new ExternalMemoryError('external memory: automatic summaries require enabled endpoint consent')
     const previous = this.adapter
     this.disposeTools()
     this.adapter = config.adapter
