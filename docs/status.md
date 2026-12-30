@@ -1,3 +1,21 @@
+## 2026-12-30 B5-B7 built and CI verified
+
+D-122 was approved by the owner on 2026-12-30. PR #250 carries the B5 reconciliation plus B6 external-memory and B7 MCP/Settings implementation. Latest head: `52549223164cece7af08c7fbdc5ae58ddc2067ec`. PR remains open and unmerged.
+
+**Required CI:** run #52772814926 passed all required jobs on Ubuntu and Windows with Node 20.19.0 and 22.12.0. Each test matrix: 1,796 passed, 19 skipped (105 files passed, 1 skipped). TypeScript, UI build, lint, docs/component drift, license inventory, secrets/dependencies and architecture performance baseline passed. The acceptance-gates job was explicitly NOT RUN.
+
+| Loop | Implementation | Verification |
+|---|---|---|
+| B5 M6-M8 | Reconciles provider setup, credential references, consent lifecycle, authenticated setup routes and model-pool UI from the B4 integration branch onto current main. | Built; CI green. Browser acceptance remains pending. |
+| B6 E1-E5 | Adds AGM REST adapter, bounded pre-plan recall, fenced untrusted results, read-only `memory_search`, approval-gated `memory_write`, SQLite consent/settings, and opt-in idempotent task summaries with per-write approval. | Built; adapter, persistence, consent and agent-recall tests pass. No real AGM endpoint tested. |
+| B7 E6-E8 | Adds MCP Streamable HTTP adapter pinned to `@modelcontextprotocol/client@2.5.0`, maps only search/write tools, and adds Settings plus task-page recall UI. MCP stdio is prohibited. | Built; loopback, mapping and untrusted-data tests pass. No real MCP server or browser test run. |
+
+Security boundaries: endpoints must use literal loopback IPs; redirects are rejected; response sizes and result counts are bounded; endpoint consent is separate from model-provider egress; secrets stay in CredentialStore; retrieved text is fenced as untrusted; all memory writes require approval. External memory is off by default.
+
+T1 browser acceptance, T4 live model-pool acceptance, T5 real AGM, T6 real MCP, live-provider acceptance, accessibility, and Vercel deployment remain pending. No real credentials or live external-memory requests were used.
+
+---
+
 ## 2026-12-30 B5-B7 implementation after D-122 approval
 
 D-122 was approved by the owner on 2026-12-30. PR #250 now carries the B5 reconciliation plus B6 external-memory and B7 MCP/Settings implementation on one branch. Latest head at this update: `99798cd0dd239860bddca2565b84bb1197578e9b`. Required PR-head CI is pending; B5-B7 remain in progress, not built or tested.

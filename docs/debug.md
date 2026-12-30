@@ -1,3 +1,57 @@
+## DBG-216 — Cordis effect callback did not return a cleanup function — 2026-12-30
+
+**Severity:** P1 lifecycle correctness  
+**Status:** Resolved; typecheck passes on all four OS/Node matrix jobs.
+
+The external-memory service initially passed a void-returning callback to `ctx.effect`. Cordis expects the callback to return the cleanup effect. The plugin now returns a disposer that removes its system section and tools and closes the adapter.
+
+---
+
+## DBG-217 — External-memory server routes retained bundle-relative imports after relocation — 2026-12-30
+
+**Severity:** P1 build correctness  
+**Status:** Resolved; typecheck passes on all four OS/Node matrix jobs.
+
+The local API route adapter was moved from the memory bundle into `src/server/` to preserve dependency direction, but its imports still pointed to bundle-local files. Imports now resolve to `../bundles/memory-external/` and the local API module resolves from the server directory.
+
+---
+
+## DBG-218 — Generated component inventory did not match the external-memory test prefix — 2026-12-30
+
+**Severity:** P2 documentation drift  
+**Status:** Resolved; docs/component drift check passes.
+
+The component generator associates tests by area-name prefix. The test file was named `external-memory.test.ts`, while the component area is `memory-external`. Renamed it to `memory-external.test.ts` and regenerated the component inventory.
+
+---
+
+## DBG-219 — Memory component inventory was stale after B5 source reconciliation — 2026-12-30
+
+**Severity:** P2 documentation drift  
+**Status:** Resolved; docs/component drift check passes.
+
+B5 changed the existing memory bundle, but its generated component block had not been refreshed. Regenerated `docs/components/memory.md` from the reconciled source tree and current tests.
+
+---
+
+## DBG-220 — SQLite store tests still expected migration 19 after migration 20 — 2026-12-30
+
+**Severity:** P2 regression-test maintenance  
+**Status:** Resolved; all four test matrices pass.
+
+The external-memory settings table added canonical SQLite migration 20. Two existing UI store tests still asserted target version 19. Updated those assertions to 20; no migration was skipped or weakened.
+
+---
+
+## DBG-221 — Task routes assumed external-memory service existed in minimal test contexts — 2026-12-30
+
+**Severity:** P1 task lifecycle correctness  
+**Status:** Resolved; task-route tests pass on Ubuntu and Windows.
+
+The coding profile always installs `memoryExternal`, but minimal task-route fixtures intentionally do not boot the full profile. Task completion now treats the service as optional and skips the summary write when it is absent. When present, write failures remain visible warnings and do not change the completed task result.
+
+---
+
 ## DBG-215 — External-memory test expiry used a boolean timestamp — 2026-12-30
 
 **Severity:** P2 setup lifecycle correctness  
