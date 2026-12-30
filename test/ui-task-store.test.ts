@@ -158,6 +158,16 @@ describe('SQLite UI task store', () => {
     await expect(store.get(task.projectId, task.id)).resolves.toMatchObject({ status: 'running', version: 4 })
   })
 
+  it.each(['denied', 'timeout'])('returns to running after a %s approval so the task can finish', async (outcome) => {
+    const store = new SQLiteTaskStore(join(temp(), 'state.sqlite'))
+    const { task } = await store.create(input())
+    await store.transition({ projectId: task.projectId, taskId: task.id, expectedVersion: 1, to: 'running' })
+    const id = 'ap-00000000-0000-0000-0000-000000000002'
+    await store.appendTimelineEvent(task.projectId, { sessionId: task.sessionId, seq: 1, ts: new Date().toISOString(), type: 'approval.pending' }, { id, tool: 'write_file' })
+    await store.appendTimelineEvent(task.projectId, { sessionId: task.sessionId, seq: 2, ts: new Date().toISOString(), type: 'approval.resolved' }, { id, outcome })
+    await expect(store.get(task.projectId, task.id)).resolves.toMatchObject({ status: 'running' })
+  })
+
   it('restores the session mapping for a task waiting on approval when paging tasks', async () => {
     const path = join(temp(), 'state.sqlite')
     const first = new SQLiteTaskStore(path)

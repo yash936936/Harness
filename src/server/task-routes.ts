@@ -389,6 +389,7 @@ export function createTaskMutationRoutes(
   const run = async (task: TaskRecord): Promise<void> => {
     const controller = new AbortController()
     controllers.set(task.id, controller)
+    const disposers: Array<() => void> = []
     try {
       const queued = await store.get(projectId, task.id)
       if (!queued || queued.status !== 'queued') return
@@ -400,6 +401,13 @@ export function createTaskMutationRoutes(
         throw error
       }
       try {
+        // Scoped to this run: a session can hold several tasks.
+        let refusedActions = 0
+        const stopWatching = ctx.log.addListener?.((event) => {
+          const data = event.data as { outcome?: unknown } | undefined
+          if (event.sessionId === task.sessionId && event.type === 'approval.resolved' && data?.outcome !== 'approved') refusedActions++
+        })
+        if (stopWatching) disposers.push(stopWatching)
         await ctx.log.append(task.sessionId, 'task.started', { taskId: task.id, version: running.version }, 'ui-task')
         const context = await priorTaskContext(ctx, store, projectId, task)
         const hostProcessTools = new Set([COMMAND_TOOL])
@@ -430,7 +438,7 @@ export function createTaskMutationRoutes(
         if (controller.signal.aborted || latest.status === 'cancel_requested') {
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
           await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
-        } else if (execution.status === 'completed' && execution.audit.complete) {
+        } else if (execution.status === 'completed' && execution.audit.complete && refusedActions === 0) {
           const memoryWrite = ctx.memoryExternal
             ? await ctx.memoryExternal.writeTaskSummary(task.sessionId, task.id, `${task.prompt}\n\n${result}`.slice(0, 1_000)).catch((error) => ({ attempted: true, ok: false, warning: error instanceof Error ? error.message.slice(0, 180) : 'external memory write failed' }))
             : { attempted: false, ok: false }
@@ -439,7 +447,8 @@ export function createTaskMutationRoutes(
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'completed', result: typeof safeResult === 'string' ? safeResult : String(safeResult) })
           await ctx.log.append(task.sessionId, 'task.completed', { taskId: task.id, auditComplete: true }, 'ui-task')
         } else {
-          const reason = execution.audit.complete ? 'one or more subtasks failed' : 'execution audit is incomplete'
+          const reason = refusedActions > 0 ? 'an action was denied or timed out, so the task did not finish as requested'
+            : execution.audit.complete ? 'one or more subtasks failed' : 'execution audit is incomplete'
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'failed', error: reason })
           await ctx.log.append(task.sessionId, 'task.failed', { taskId: task.id, reason }, 'ui-task')
         }
@@ -465,7 +474,8 @@ export function createTaskMutationRoutes(
         await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: cancelled ? 'cancelled' : 'failed', ...(cancelled ? {} : { error: 'task runtime failed before execution completed' }) }).catch(() => undefined)
       }
     } finally {
-      if (controllers.get(task.id) === controller) controllers.delete(task.id)
+      if (controllers.get(task.id) === controller) for (const dispose of disposers) dispose()
+      controllers.delete(task.id)
     }
   }
 

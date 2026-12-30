@@ -310,7 +310,7 @@ export class SQLiteTaskStore {
       }
       if (event.type === 'approval.pending' && task['status'] === 'running') {
         db.run("UPDATE ui_tasks SET status = 'waiting_approval', updated_at = ?, version = version + 1 WHERE project_id = ? AND task_id = ? AND status = 'running'", [Date.parse(event.ts), projectId, taskId])
-      } else if (event.type === 'approval.resolved' && summary['outcome'] === 'approved' && task['status'] === 'waiting_approval') {
+      } else if (event.type === 'approval.resolved' && task['status'] === 'waiting_approval') {
         db.run("UPDATE ui_tasks SET status = 'running', updated_at = ?, version = version + 1 WHERE project_id = ? AND task_id = ? AND status = 'waiting_approval'", [Date.parse(event.ts), projectId, taskId])
       }
       db.run(
