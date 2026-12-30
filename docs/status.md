@@ -1,12 +1,12 @@
 ## 2026-12-31 B8 hardening implementation (C12-C15)
 
-PR #250 remains open and unmerged. The B8 implementation has been added to the existing B5-B7 branch to keep the build-plan sequence in one task PR. Latest B8 source head: `514562d0edb1c08c627112a118a3b04a1d0ed23c`. Required GitHub Actions verification is pending; no B8 loop is marked built or tested yet.
+PR #250 remains open and unmerged. The B8 implementation has been added to the existing B5-B7 branch to keep the build-plan sequence in one task PR. Latest B8 source head: `c5caaf21f527550e7c077e5813a9b46c2b69cb26`. Required GitHub Actions verification is pending; no B8 loop is marked built or tested yet.
 
 | Loop | Implementation | Verification |
 |---|---|---|
 | C12 | 256-character task-list previews, full bounded task detail, 16,000-character sanitizer limit, 256 KiB response ceiling. | Regression test covers 100 long Hindi tasks over two 50-item pages and full detail. CI pending. |
 | C13 | One-time 256-bit startup secret, exact same-origin POST exchange, constant-time digest comparison, replay rejection, shared same-origin session token across browser tabs. | Tests cover missing origin, wrong secret, replay, legacy GET refusal and web-client bootstrap. CI pending. |
-| C14 | FIFO task queue, one active task, 100 pending-task ceiling, persistent daily request/token defaults. | Regression test holds the first task and confirms the second stays queued; profile test checks daily budgets. CI pending. |
+| C14 | FIFO task queue, one active task, 100 pending-task ceiling, shutdown dispatch guard, persistent daily request/token defaults. | Regression test holds the first task and confirms the second stays queued; profile test checks daily budgets. CI pending. |
 | C15 | Confidence field explicitly describes the model's own estimate and says it cannot authorize a write. | Schema test added; existing independent-signal and hold tests remain. CI pending. |
 
 No local development commands were run. Browser testing remains pending under the owner's prior direction. Real provider, AGM, MCP and deployment acceptance remain separate pending gates.

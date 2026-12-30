@@ -1,6 +1,6 @@
 # Current state
 
-Updated 2026-12-31 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B5-B7 are built on PR #250. B8 C12-C15 implementation is now committed on the same PR; latest B8 source head `514562d0edb1c08c627112a118a3b04a1d0ed23c` has required CI pending in run #52842174394. B8 is not marked built until the latest PR-head checks pass. Browser, real provider, real AGM/MCP and Vercel acceptance remain pending.
+Updated 2026-12-31 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B5-B7 are built on PR #250. B8 C12-C15 implementation is now committed on the same PR; latest B8 source head `c5caaf21f527550e7c077e5813a9b46c2b69cb26` has required CI pending in run #52842458890. B8 is not marked built until the latest PR-head checks pass. Browser, real provider, real AGM/MCP and Vercel acceptance remain pending.
 
 
 ## B8 hardening implementation
@@ -9,7 +9,7 @@ Working branch: `feat/buildplan-b5-b7-approved-d122-2026-12-30`, PR #250.
 
 - **C12:** task list responses now use 256-character previews, while task detail returns the full bounded stored prompt/result/error. The local API sanitizer allows up to 16,000 characters per field while retaining the 256 KiB response ceiling.
 - **C13:** the CLI prints a one-time 256-bit startup secret. An exact same-origin POST exchanges it once for the process session token. Wrong, missing and replayed secrets are rejected. The browser retains the session token in same-origin `localStorage` token shared across browser tabs.
-- **C14:** task execution uses a FIFO queue with one active task and at most 100 pending tasks. Default daily coding budgets are 2,000 requests and 7.5M tokens, with soft warnings at 1,200 requests and 5M tokens; daily reservations use the project SQLite store.
+- **C14:** task execution uses a FIFO queue with one active task and at most 100 pending tasks; shutdown stops further dispatch and restart recovery marks queued tasks interrupted. Default daily coding budgets are 2,000 requests and 7.5M tokens, with soft warnings at 1,200 requests and 5M tokens; daily reservations use the project SQLite store.
 - **C15:** the confidence schema now identifies the value as the model's own estimate and states that it cannot authorize a write by itself. D-121's independent-signal policy remains unchanged.
 - Regression coverage has been added for 100 long Hindi task records, full task details, bootstrap-secret rejection/replay, serialized task execution and persistent daily budget defaults. Current-head CI is pending; these are implementation claims, not verified test results.
 
