@@ -1,3 +1,17 @@
+## 2026-12-29 Build-plan B3 review changes (implementation in progress)
+
+PR #242 remains open and draft. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
+
+| Loop | Work added | Verification status |
+|---|---|---|
+| C9 | Approval content is joined from the immutable content table during both decision validation and post-CAS read. | Corrective commit present; PR-head CI pending. |
+| C10 | Durable `waiting_approval` task state; migration 16 rebuilds the task status constraint and active-session index; approval inbox returns a live pending count for the navigation badge; full approval content is fetched in bounded redacted pages and hash-verified before approval; `harness ui --approval-timeout-ms` configures the wait. Cancellation and restart recovery include approval-waiting tasks. | Regression tests added; CI pending. |
+| C11 | Successful `write_file` and `edit_file` calls append redacted `file.change` events with before/after SHA-256 hashes. Migration 17 stores full redacted diffs in a per-task SQLite table and serves bounded UTF-8 pages with SHA-256 verification; task timelines keep a small preview. | Regression tests added; CI pending. |
+
+No full test pass, browser acceptance, or deployment is claimed. T1 browser acceptance remains deferred. No host commands or subprocesses were run.
+
+---
+
 ## 2026-12-29 Build-plan B2 agent can work (tested)
 
 Baseline: B1 PR #239 was squash-merged to `main` as `0e0f573b4752211a993aaa5b01194b0cee361882` after CI #2505 passed. B2 PR #240 was squash-merged to `main` as `0b43a272c40e68e5e8956a497ff9ad655a42a980`. Final PR-head CI run #2544 passed all mandatory jobs on head `a5fc75a4a097e8104e212eaec012019d2997dae1`; T2 acceptance regressions passed.
@@ -491,3 +505,36 @@ Task intake now closes before API teardown; in-flight task creation requests are
 - UI-BROWSER-ACCEPTANCE: deferred by explicit owner instruction until implementation and CI finish.
 - UI-VERCEL-ACCEPTANCE: deferred until the final stage and owner egress authorization. The observed Vercel status is build-rate-limit failure, not acceptance.
 - Structured docs/logs/events.jsonl updates were not run because the required scripts/events/log-event.mjs cannot be executed in the available authorized environment; no host command runner was used. This documentation limitation remains open for the next authorized remote execution workflow.
+
+
+## 2026-12-29 Build-plan B3 review changes (in progress)
+
+PR #242 implements C9-C11: separated and hash-bound large approval content; durable waiting_approval task lifecycle, paged approval review, pending-count badge and configurable timeout; and bounded per-task file-change diffs. Review corrections cover session-page DTO validation, approval-count validation, waiting-task session mapping, and secret-like path diff suppression.
+
+A further approval-transparency review found that the UI's 2,000-character preview and API string clipping could permit approval without showing the full large snapshot. Added a process-owned bounded content route, UTF-8-safe chunk paging, redaction before chunking, client SHA-256 verification, and an approval guard that requires the full snapshot to be loaded. The 90 KB integration regression spans multiple content pages.
+
+Latest PR-head CI verification is pending. Earlier runs #2594 and #2601 were cancelled and are not evidence. Vercel currently reports a build-rate-limit check failure. T1 browser acceptance remains deferred. No host commands or local tests were run; COMMAND_TOOL remains disabled.
+
+
+## B3 review follow-up: complete approval snapshot visibility
+
+The approval inbox now loads the complete redacted immutable input through the process-owned /api/v1/approvals/content route in bounded UTF-8-safe pages. The client verifies the reconstructed SHA-256 and does not enable approval until verification succeeds. The inbox SQL projection reads metadata and content hashes only; full content is fetched only for the selected live approval. Approval history is owner-scoped. Regression tests cover a 90 KB snapshot, metadata-only paging, history isolation, and malformed content cursors.
+
+B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains deferred. No local host commands or tests were run.
+
+
+## Execution ledger — 2026-12-29
+
+| Loop | Scope | Status | Evidence or gate |
+| --- | --- | --- | --- |
+| B3-C9 | Content-separated, hash-bound approval snapshots; metadata-only inbox/history; owner isolation | built | PR #242, CI run #2682 passed |
+| B3-C10 | Durable waiting-approval lifecycle, cancellation/timeout, pagination and pending badge | built | PR #242, CI run #2682 passed |
+| B3-C11 | Per-task file-change hashes and bounded full-diff loading with integrity verification | built | PR #242, CI run #2682 passed |
+| T3 | Feature-by-feature acceptance | pending | Run after build phases; browser acceptance remains deferred |
+| B4-M1–M5 | Model registry, routing, escalation, budgets and state | blocked | Revised D-121 still proposed; explicit owner approval required |
+| B5-M6–M8 | Provider setup, credentials, consent and UI | blocked | Depends on B4 and explicit D-121 approval |
+| D-121 | Multi-tier Small/Medium/Large orchestration | proposed | PR #243 CI run #2679 passed; owner approval pending. PR #244 is an older duplicate draft |
+| Event log | Append review events via `scripts/events/log-event.mjs` | blocked | No authorized repository command runner; no host commands were run |
+| Vercel | Deployment acceptance | blocked | Vercel check reports build-rate-limit failure; no deployment performed |
+
+B3 is built, not fully accepted. No merge was performed.

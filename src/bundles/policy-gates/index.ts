@@ -1,5 +1,5 @@
 import { Context, Service } from 'cordis'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import '../session-log/index.js'
 import '../tool-registry/index.js'
 import { ToolDeniedError, type ToolCallEvent } from '../tool-registry/index.js'
@@ -179,7 +179,21 @@ export class PolicyGates extends Service {
     })
     // Pending is registered before it is logged or offered, so an approver or a UI can answer immediately.
     try {
-      await this.ctx.log.append(sid, 'approval.pending', { ...req }, ev.actor)
+      const inputJson = JSON.stringify(req.input)
+      if (typeof inputJson !== 'string') throw new PolicyError('policy: approval snapshot is not JSON serializable')
+      await this.ctx.log.append(sid, 'approval.pending', {
+        id: req.id,
+        sessionId: req.sessionId,
+        ...(req.actor ? { actor: req.actor } : {}),
+        tool: req.tool,
+        class: req.class,
+        reason: req.reason,
+        ...(req.score !== undefined ? { score: req.score } : {}),
+        requestedAt: req.requestedAt,
+        expiresAt,
+        inputBytes: Buffer.byteLength(inputJson, 'utf8'),
+        inputSha256: createHash('sha256').update(inputJson, 'utf8').digest('hex'),
+      }, ev.actor)
     } catch (e) {
       await this.settleExternal(req.id, { approve: false, by: 'system:audit-failure', note: 'could not log the request' })
       throw e
@@ -219,22 +233,35 @@ export class PolicyGates extends Service {
     pending.settle(safe, safe.approve ? 'approved' : 'denied')
   }
 
+  /** Return one live process-owned approval snapshot for bounded review. */
+  pendingApproval(id: string): ApprovalRequest | undefined {
+    const pending = this.pendingMap.get(id)
+    return pending ? Object.freeze(structuredClone(pending.req)) : undefined
+  }
+
   /** Holds waiting for an answer. */
   pending(): ApprovalRequest[] {
     return [...this.pendingMap.values()].map((p) => Object.freeze(structuredClone(p.req)))
   }
 
-  /** Answer a hold. Throws if there is no such pending hold (already answered, timed out, or unknown). */
+
   async approvalPage(options: { limit?: number; cursor?: string } = {}) {
-    if (!this.config.approvalStore) return { items: [] as const, nextCursor: undefined }
+    if (!this.config.approvalStore) return { items: [] as const, pendingCount: 0, nextCursor: undefined }
     await this.config.approvalStore.expirePending(this.config.approvalProjectId!, this.config.approvalOwnerId!)
-    const page = await this.config.approvalStore.page(this.config.approvalProjectId!, this.config.approvalOwnerId!, { ...options, status: 'pending' })
-    return { ...page, items: page.items.filter((item) => this.pendingMap.has(item.request.id)) }
+    const page = await (this.config.approvalStore.pageMetadata ?? this.config.approvalStore.page).call(this.config.approvalStore, this.config.approvalProjectId!, this.config.approvalOwnerId!, { ...options, status: 'pending' })
+    return {
+      ...page,
+      pendingCount: this.pendingMap.size,
+      items: page.items.filter((item) => this.pendingMap.has(item.request.id)).map((item) => {
+        const live = this.pendingMap.get(item.request.id)!
+        return { ...item, request: Object.freeze(structuredClone(live.req)) }
+      }),
+    }
   }
 
   async approvalHistory(options: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' } = {}) {
     if (!this.config.approvalStore) return { items: [] as const, nextCursor: undefined }
-    return this.config.approvalStore.history(this.config.approvalProjectId!, options)
+    return this.config.approvalStore.history(this.config.approvalProjectId!, this.config.approvalOwnerId!, options)
   }
 
   async resolvePersisted(id: string, expectedVersion: number, decision: ApprovalDecision): Promise<void> {

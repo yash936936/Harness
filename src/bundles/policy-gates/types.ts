@@ -87,7 +87,8 @@ export interface PersistedApprovalRecord {
 export interface ApprovalPersistenceStore {
   create(projectId: string, ownerId: string, request: ApprovalRequest, expiresAt: string): Promise<PersistedApprovalRecord>
   page(projectId: string, ownerId: string, options?: { limit?: number; cursor?: string; status?: PersistedApprovalRecord['status'] }): Promise<{ items: readonly PersistedApprovalRecord[]; nextCursor?: string }>
-  history(projectId: string, options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<{ items: readonly PersistedApprovalRecord[]; nextCursor?: string }>
+  pageMetadata?(projectId: string, ownerId: string, options?: { limit?: number; cursor?: string; status?: PersistedApprovalRecord['status'] }): Promise<{ items: readonly PersistedApprovalRecord[]; nextCursor?: string }>
+  history(projectId: string, ownerId: string, options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<{ items: readonly PersistedApprovalRecord[]; nextCursor?: string }>
   resolve(projectId: string, ownerId: string, id: string, expectedVersion: number, decision: { approve: boolean; by: string; note?: string }): Promise<PersistedApprovalRecord>
   expirePending(projectId: string, ownerId: string): Promise<PersistedApprovalRecord[]>
 }

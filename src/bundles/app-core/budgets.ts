@@ -682,7 +682,83 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
         ON ui_tasks (project_id, session_id)
         WHERE status IN ('queued', 'running', 'cancel_requested');
     `,
-  }
+  },
+  {
+    version: 15,
+    id: 'approval-snapshot-content-blobs',
+    sql: `
+      CREATE TABLE policy_approval_content (
+        approval_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        input_json TEXT NOT NULL,
+        input_sha256 TEXT NOT NULL CHECK (length(input_sha256) = 64),
+        input_bytes INTEGER NOT NULL CHECK (input_bytes >= 0)
+      );
+      CREATE INDEX policy_approval_content_owner
+        ON policy_approval_content (project_id, owner_id, approval_id);
+    `,
+  },
+  {
+    version: 16,
+    id: 'waiting-approval-task-state',
+    sql: `
+      DROP INDEX ui_tasks_project_created;
+      DROP INDEX ui_tasks_active;
+      DROP INDEX ui_tasks_active_session;
+      ALTER TABLE ui_tasks RENAME TO ui_tasks_v15;
+      CREATE TABLE ui_tasks (
+        task_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('queued','running','waiting_approval','cancel_requested','completed','failed','cancelled','interrupted')),
+        prompt TEXT NOT NULL,
+        provider TEXT,
+        model TEXT,
+        result TEXT,
+        error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        version INTEGER NOT NULL CHECK (version > 0),
+        UNIQUE (project_id, idempotency_key)
+      );
+      INSERT INTO ui_tasks (task_id, project_id, session_id, idempotency_key, request_hash, status, prompt, provider, model, result, error, created_at, updated_at, version)
+        SELECT task_id, project_id, session_id, idempotency_key, request_hash, status, prompt, provider, model, result, error, created_at, updated_at, version
+        FROM ui_tasks_v15;
+      DROP TABLE ui_tasks_v15;
+      CREATE INDEX ui_tasks_project_created ON ui_tasks (project_id, created_at DESC, task_id DESC);
+      CREATE INDEX ui_tasks_active ON ui_tasks (project_id, status, updated_at);
+      CREATE UNIQUE INDEX ui_tasks_active_session
+        ON ui_tasks (project_id, session_id)
+        WHERE status IN ('queued', 'running', 'waiting_approval', 'cancel_requested');
+    `,
+  },
+
+  {
+    version: 17,
+    id: 'durable-task-write-diffs',
+    sql: `
+      CREATE TABLE ui_task_diffs (
+        project_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        seq INTEGER NOT NULL CHECK (seq > 0),
+        path TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('create', 'edit')),
+        before_sha256 TEXT NOT NULL CHECK (length(before_sha256) = 64),
+        after_sha256 TEXT NOT NULL CHECK (length(after_sha256) = 64),
+        before_bytes INTEGER NOT NULL CHECK (before_bytes >= 0),
+        after_bytes INTEGER NOT NULL CHECK (after_bytes >= 0),
+        diff_text TEXT NOT NULL,
+        diff_bytes INTEGER NOT NULL CHECK (diff_bytes >= 0 AND diff_bytes <= 2097152),
+        diff_sha256 TEXT NOT NULL CHECK (length(diff_sha256) = 64),
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, task_id, seq)
+      );
+      CREATE INDEX ui_task_diffs_task_seq ON ui_task_diffs (project_id, task_id, seq);
+    `,
+  },
 ]
 
 /**

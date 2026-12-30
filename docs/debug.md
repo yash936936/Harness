@@ -2,6 +2,31 @@
 
 ---
 
+## DBG-206 — B3 per-task file change audit — 2026-12-29
+
+**Severity:** P1 auditability / P1 bounded output  
+**Status:** Implementation and regression coverage added in PR #242; CI pending.
+
+Successful `write_file` and `edit_file` operations now append a redacted `file.change` event after the atomic write succeeds. The event carries the project-relative path, operation, before/after SHA-256 hashes, byte counts, and the unified diff. Task timelines persist a bounded preview while migration 17 stores the full redacted diff in a per-task SQLite record for bounded UTF-8 paging and SHA-256 verification. Secret-like paths are rejected for writes unless the explicit secret-access option is enabled; if enabled, diff content is still omitted for those paths. Raw file snapshots are not copied into task timeline records.
+
+The diff preview is capped; truncated previews are labelled and the hashes still cover the full before/after text. A failure to append the required event causes the tool call to report an error rather than silently claiming a fully audited success. Regression tests cover creation/edit events and safe task timeline projection. CI and browser acceptance are pending.
+
+---
+
+## DBG-205 — B3 approval-waiting task lifecycle — 2026-12-29
+
+**Severity:** P1 task lifecycle correctness  
+**Status:** Implementation and regression coverage added in PR #242; CI pending.
+
+C10 adds `waiting_approval` to the durable task state machine. The session-log projection changes a running task to waiting when an `approval.pending` event is committed, and returns it to running only after an approved `approval.resolved` event. Denied or expired holds remain waiting until the worker records the terminal failure. Cancellation and restart recovery include waiting tasks. Migration 16 rebuilds the SQLite task table's status check and active-session partial index without dropping existing task rows.
+
+The approval inbox exposes a count of live process-owned pending holds for the navigation badge. The UI CLI accepts `--approval-timeout-ms`, with bounded integer validation. Regression tests cover status transitions, cancellation, restart recovery, and inbox count. CI and browser acceptance are pending.
+
+---
+
+
+---
+
 ## DBG-204 — B2 agent discovery and session continuity — 2026-12-29
 
 **Severity:** P1 task continuity / P1 bounded filesystem discovery  
@@ -2674,3 +2699,18 @@ The project SQLite session index previously retained every event and could grow 
 Background polling previously replaced loaded task/session timeline pages with page one and could discard older list/history pages. Polling now merges fresh first-page records with already loaded pages, preserves continuation cursors, and only polls timeline tails once older pages have been exhausted. A locally resolved approval is removed from the pending inbox. The local API sanitizer caps strings at 4,096 characters and arrays at 100 entries; task and project text DTOs now return explicit truncation flags, while evaluation readiness returns 100 label details plus complete aggregate counts and an explicit sample-truncated flag. Memory explorer filters now cover the supported session, agent, task, outcome, and date dimensions.
 
 **Validation boundary:** Added API/client and route regression coverage for task/project clipping, evaluation label sample bounds, and memory filter serialization. Browser interaction and accessibility acceptance remain deferred. Full CI is pending.
+
+
+## DBG-200: approval UI must expose the complete immutable snapshot before approval
+
+**Severity:** P1 approval transparency and policy correctness  
+**Status:** Corrected in PR #242; current-head CI verification pending.
+
+Review found that the approval inbox rendered only the first 2,000 characters of each request snapshot. The local API response sanitizer also clips long strings. A 90 KB write could therefore be approved while the UI showed only a partial preview. The approval list also joined the separately stored content for every row, increasing response and memory pressure for large pages.
+
+Added a process-owned approval-content route that serves only live pending snapshots in bounded UTF-8-safe chunks. The route redacts the complete input before chunking, returns a display-content SHA-256, and rejects invalid offsets. The typed client validates page bounds and cursor continuity. The UI verifies the reconstructed content hash and disables approval until the full redacted snapshot has loaded and passed integrity validation. Denial remains available without loading the full content.
+
+Regression coverage exercises a 90 KB approval across multiple pages, inactive approval refusal, malformed content cursors, and client-side content validation. GitHub Actions on the latest PR head is required to verify the change. Browser acceptance remains deferred.
+
+
+**Follow-up correction:** The inbox now uses a metadata-only SQLite page query that reads the content hash and byte count without loading every large input body. The active process-owned snapshot is attached from the live pending map. Approval history is also owner-scoped, preventing one Harness process from seeing another process's completed decisions. The full-content route serves only a selected live pending snapshot.

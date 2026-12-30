@@ -78,6 +78,20 @@ export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<
       copyNumber('attempt')
       copyBoolean('retryable')
       return summary
+    case 'file.change':
+      copyString('path', 256)
+      copyString('operation', 16)
+      copyString('beforeSha256', 64)
+      copyString('afterSha256', 64)
+      copyNumber('beforeBytes')
+      copyNumber('afterBytes')
+      if (typeof data['diff'] === 'string') {
+        summary['diffPreview'] = data['diff'].slice(0, 350)
+        summary['diffPreviewTruncated'] = data['diff'].length > 350
+        summary['diffBytes'] = Buffer.byteLength(data['diff'], 'utf8')
+      }
+      copyBoolean('diffTruncated')
+      return summary
     case 'approval.pending':
       copyString('id', 64)
       copyString('tool', 128)
@@ -115,6 +129,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
+function fileChangeDiff(event: { type: string; data?: unknown }): string | undefined {
+  if (event.type !== 'file.change' || !isRecord(event.data) || typeof event.data.diff !== 'string') return undefined
+  return event.data.diff
+}
+
+function splitTaskDiffContent(value: string): string[] {
+  const chunks: string[] = []
+  for (let offset = 0; offset < value.length;) {
+    let end = Math.min(value.length, offset + 3_000)
+    if (end < value.length) {
+      const last = value.charCodeAt(end - 1)
+      const next = value.charCodeAt(end)
+      if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) end--
+    }
+    chunks.push(value.slice(offset, end))
+    offset = end
+  }
+  return chunks
+}
+
 export async function reconcileSessionIndex(
   ctx: Context,
   store: SQLiteSessionIndexStore,
@@ -137,7 +171,7 @@ export async function reconcileSessionIndex(
   let nextByteOffset = checkpoint?.nextByteOffset ?? 0
   for (const event of missing) {
     nextByteOffset += Buffer.byteLength(JSON.stringify(event), 'utf8') + 1
-    if (taskStore) await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+    if (taskStore) await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event), fileChangeDiff(event))
     await store.append(projectId, event, summarizeTaskSessionEvent(event), nextByteOffset)
   }
   return missing.length
@@ -259,6 +293,30 @@ export function createTaskReadRoutes(ctx: Context, store: SQLiteTaskStore, proje
         return { items: page.items.map(dto), ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) }
       } catch (error) { return mapStoreError(error) }
     },
+    '/api/v1/tasks/diff': async ({ request }) => {
+      const query = request.query ?? {}
+      if (Object.keys(query).some((key) => !['taskId', 'seq', 'offsetBytes', 'limitBytes'].includes(key)) ||
+          typeof query.taskId !== 'string' || !/^[0-9a-f-]{36}$/i.test(query.taskId)) {
+        throw new LocalApiRouteError(400, 'invalid_request', 'task diff requires a valid taskId')
+      }
+      const seq = query.seq === undefined ? 0 : Number(query.seq)
+      const offsetBytes = query.offsetBytes === undefined ? 0 : Number(query.offsetBytes)
+      const limitBytes = query.limitBytes === undefined ? 64 * 1024 : Number(query.limitBytes)
+      if ((query.seq !== undefined && !/^[0-9]+$/.test(query.seq)) ||
+          (query.offsetBytes !== undefined && !/^[0-9]+$/.test(query.offsetBytes)) ||
+          (query.limitBytes !== undefined && !/^[0-9]+$/.test(query.limitBytes)) ||
+          !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 || offsetBytes > 2 * 1024 * 1024 ||
+          !Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > 64 * 1024) {
+        throw new LocalApiRouteError(400, 'invalid_request', 'task diff sequence, offset or page size is invalid')
+      }
+      const task = await store.get(projectId, query.taskId)
+      if (!task) throw new LocalApiRouteError(404, 'not_found', 'task was not found')
+      await reconcileSessionIndex(ctx, sessions, projectId, task.sessionId, 1_000, store)
+      const page = await store.readDiffPage(projectId, query.taskId, seq, offsetBytes, limitBytes)
+      if (!page) throw new LocalApiRouteError(404, 'not_found', 'task diff was not found')
+      const { content, ...metadata } = page
+      return { ...metadata, chunks: splitTaskDiffContent(content) }
+    },
     '/api/v1/tasks/events': async ({ request }) => {
       const query = request.query ?? {}
       if (Object.keys(query).some((key) => !['taskId', 'limit', 'afterSeq'].includes(key)) ||
@@ -349,7 +407,7 @@ export function createTaskMutationRoutes(
         })
         const result = Object.entries(execution.outputs).map(([id, text]) => `${id}: ${text}`).join('\n\n').slice(0, 16_000)
         const latest = await store.get(projectId, task.id)
-        if (!latest || !['running', 'cancel_requested'].includes(latest.status)) return
+        if (!latest || !['running', 'waiting_approval', 'cancel_requested'].includes(latest.status)) return
         if (controller.signal.aborted || latest.status === 'cancel_requested') {
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
           await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
@@ -364,7 +422,7 @@ export function createTaskMutationRoutes(
         }
       } catch (error) {
         const latest = await store.get(projectId, task.id)
-        if (latest && ['running', 'cancel_requested'].includes(latest.status)) {
+        if (latest && ['running', 'waiting_approval', 'cancel_requested'].includes(latest.status)) {
           if (controller.signal.aborted || latest.status === 'cancel_requested') {
             await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
             await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
@@ -379,7 +437,7 @@ export function createTaskMutationRoutes(
       }
     } catch (error) {
       const latest = await store.get(projectId, task.id).catch(() => undefined)
-      if (latest && ['running', 'cancel_requested'].includes(latest.status)) {
+      if (latest && ['running', 'waiting_approval', 'cancel_requested'].includes(latest.status)) {
         const cancelled = controller.signal.aborted || latest.status === 'cancel_requested'
         await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: cancelled ? 'cancelled' : 'failed', ...(cancelled ? {} : { error: 'task runtime failed before execution completed' }) }).catch(() => undefined)
       }
