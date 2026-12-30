@@ -42,7 +42,7 @@ The coding profile installs `MemoryExternalService` after PolicyGates. When a se
 
 **Imports other areas:** `app-core`, `egress`
 
-**Tests:** `test/external-memory.test.ts`
+**Tests:** `test/memory-external.test.ts`
 
 <!-- END GENERATED -->
 
