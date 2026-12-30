@@ -157,6 +157,10 @@ describe('task API routes', () => {
     expect(page.items.every((task) => task.prompt.length <= 256 && task.promptTruncated)).toBe(true)
     expect(page.items.every((task) => (task.result?.length ?? 0) <= 256 && task.resultTruncated)).toBe(true)
     expect(Buffer.byteLength(JSON.stringify(page), 'utf8')).toBeLessThan(256 * 1024)
+    const secondPage = await reads['/api/v1/tasks']!({ request: { method: 'GET', path: '/api/v1/tasks', query: { limit: '50', cursor: (page as { nextCursor?: string }).nextCursor! } } }) as { items: Array<{ prompt: string; result?: string; promptTruncated?: boolean; resultTruncated?: boolean }> }
+    expect(secondPage.items).toHaveLength(50)
+    expect(secondPage.items.every((task) => task.prompt.length <= 256 && task.promptTruncated && (task.result?.length ?? 0) <= 256 && task.resultTruncated)).toBe(true)
+    expect(Buffer.byteLength(JSON.stringify(secondPage), 'utf8')).toBeLessThan(256 * 1024)
     const detail = await reads['/api/v1/tasks/detail']!({ request: { method: 'GET', path: '/api/v1/tasks/detail', query: { id: ids[0]! } } }) as { task: { prompt: string; result?: string; promptTruncated?: boolean; resultTruncated?: boolean } }
     expect(detail.task.prompt).toBe(prompt)
     expect(detail.task.result).toBe(result)

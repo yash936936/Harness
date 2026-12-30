@@ -14,6 +14,7 @@ The coding profile composes session logging, egress, model adapter, disabled-by-
 
 - Project IDs scope egress consent; the coding profile requires an absolute project root.
 - The coding profile refuses unknown options and attempts to weaken policy gates.
+- Default session ceilings are 600 requests and 2.5M tokens; persistent daily ceilings are 2,000 requests and 7.5M tokens, with soft warnings at 1,200 requests and 5M tokens. The defaults use the per-project SQLite reservation store across restarts.
 - Command risk is wired into policy signals.
 - Tool registration occurs after policy hooks are installed.
 - Optional skills and semantic memory load only when explicitly configured.
