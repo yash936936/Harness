@@ -34,9 +34,10 @@ export class MemoryExternalService extends Service {
         let used = 0
         const items: string[] = []
         for (const hit of result.items.slice(0, 4)) {
-          const text = safeText(hit.text, 1_000)
-          const source = typeof hit.source === 'string' ? hit.source.slice(0, 128) : 'external'
-          const item = `[id=${hit.id.slice(0, 128)} source=${source}] ${text}`
+          const text = this.ctx.egress.redact(safeText(hit.text, 1_000))
+          const source = this.ctx.egress.redact(typeof hit.source === 'string' ? hit.source.slice(0, 128) : 'external')
+          const id = this.ctx.egress.redact(hit.id.slice(0, 128))
+          const item = `[id=${id} source=${source}] ${text}`
           if (used + item.length > 4_000) break
           items.push(item)
           used += item.length
@@ -115,7 +116,7 @@ export class MemoryExternalService extends Service {
         if (!this.adapter || !this.enabled || !this.consented) throw new ExternalMemoryError('external memory is disabled or consent has been revoked')
         const query = this.ctx.egress.redact(safeText(input.query, 500))
         const result = await this.adapter.search({ query, k: 8 }, call.signal)
-        const items = result.items.slice(0, 4).map((hit) => ({ id: hit.id.slice(0, 128), source: hit.source?.slice(0, 128), text: safeText(hit.text, 1_000) }))
+        const items = result.items.slice(0, 4).map((hit) => ({ id: this.ctx.egress.redact(hit.id.slice(0, 128)), source: hit.source ? this.ctx.egress.redact(hit.source.slice(0, 128)) : undefined, text: this.ctx.egress.redact(safeText(hit.text, 1_000)) }))
         await this.ctx.log.append(call.sessionId, 'memory.search', { count: items.length, abstained: result.abstained }, call.actor)
         const nonce = randomBytes(12).toString('hex')
         return [

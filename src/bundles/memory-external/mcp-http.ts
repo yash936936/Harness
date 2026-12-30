@@ -23,40 +23,56 @@ function endpointUrl(value: string): URL {
   return url
 }
 
-function boundedFetch(endpoint: URL, fetcher: typeof fetch): typeof fetch {
+function boundedFetch(endpoint: URL, fetcher: typeof fetch, timeoutMs: number): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = input instanceof Request ? new URL(input.url) : new URL(input.toString())
     if (url.origin !== endpoint.origin) throw new ExternalMemoryError('external memory: MCP request escaped its approved loopback origin')
-    const response = await fetcher(input, { ...init, redirect: 'error' })
-    if (response.status >= 300 && response.status < 400) {
-      await response.body?.cancel().catch(() => {})
-      throw new ExternalMemoryError('external memory: MCP redirects are not allowed')
+    const controller = new AbortController()
+    const abort = () => controller.abort(init?.signal?.reason)
+    init?.signal?.addEventListener('abort', abort, { once: true })
+    if (init?.signal?.aborted) abort()
+    const timer = setTimeout(() => controller.abort(new Error('MCP request timed out')), timeoutMs)
+    const cleanup = () => {
+      clearTimeout(timer)
+      init?.signal?.removeEventListener('abort', abort)
     }
-    const declared = Number(response.headers.get('content-length'))
-    if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
-      await response.body?.cancel().catch(() => {})
-      throw new ExternalMemoryError('external memory: MCP response exceeded the size limit')
+    try {
+      const response = await fetcher(input, { ...init, redirect: 'error', signal: controller.signal })
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel().catch(() => {})
+        throw new ExternalMemoryError('external memory: MCP redirects are not allowed')
+      }
+      const declared = Number(response.headers.get('content-length'))
+      if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
+        await response.body?.cancel().catch(() => {})
+        throw new ExternalMemoryError('external memory: MCP response exceeded the size limit')
+      }
+      if (!response.body || response.status === 204) { cleanup(); return response }
+      const reader = response.body.getReader()
+      let total = 0
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(streamController) {
+          try {
+            const next = await reader.read()
+            if (next.done) { cleanup(); reader.releaseLock(); streamController.close(); return }
+            total += next.value.byteLength
+            if (total > MAX_RESPONSE_BYTES) {
+              await reader.cancel().catch(() => {})
+              cleanup()
+              streamController.error(new ExternalMemoryError('external memory: MCP response exceeded the size limit'))
+              return
+            }
+            streamController.enqueue(next.value)
+          } catch (error) { cleanup(); streamController.error(error) }
+        },
+        async cancel(reason) { cleanup(); await reader.cancel(reason).catch(() => {}) },
+      })
+      return new Response(stream, { status: response.status, statusText: response.statusText, headers: response.headers })
+    } catch (error) {
+      cleanup()
+      if (controller.signal.aborted) throw new ExternalMemoryError('external memory: MCP request timed out or was cancelled')
+      throw error
     }
-    if (!response.body || response.status === 204) return response
-    const reader = response.body.getReader()
-    let total = 0
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        try {
-          const next = await reader.read()
-          if (next.done) { controller.close(); reader.releaseLock(); return }
-          total += next.value.byteLength
-          if (total > MAX_RESPONSE_BYTES) {
-            await reader.cancel().catch(() => {})
-            controller.error(new ExternalMemoryError('external memory: MCP response exceeded the size limit'))
-            return
-          }
-          controller.enqueue(next.value)
-        } catch (error) { controller.error(error) }
-      },
-      async cancel(reason) { await reader.cancel(reason).catch(() => {}) },
-    })
-    return new Response(stream, { status: response.status, statusText: response.statusText, headers: response.headers })
   }
 }
 
@@ -84,7 +100,7 @@ export class MCPHttpAdapter implements ExternalMemoryAdapter {
       const client = new Client({ name: 'harness-external-memory', version: '1.0.0' }, { listMaxPages: 4 })
       const transport = new StreamableHTTPClientTransport(this.url, {
         requestInit: { redirect: 'error', ...(this.config.apiKey ? { headers: { authorization: `Bearer ${this.config.apiKey}` } } : {}) },
-        fetch: boundedFetch(this.url, this.config.fetch ?? fetch),
+        fetch: boundedFetch(this.url, this.config.fetch ?? fetch, this.timeoutMs),
       })
       try {
         await client.connect(transport)
