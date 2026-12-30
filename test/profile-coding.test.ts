@@ -78,7 +78,7 @@ describe('boot', () => {
     expect(DEFAULT_CODING_BUDGETS.requests?.day).toEqual({ soft: 1_200, hard: 2_000 })
     expect(DEFAULT_CODING_BUDGETS.tokens?.day).toEqual({ soft: 5_000_000, hard: 7_500_000 })
     const ctx = await bootProfileCoding(cfg(project()))
-    await expect(ctx.llm.budget.statusAsync()).resolves.toMatchObject({
+    await expect(ctx.llm.budget!.statusAsync()).resolves.toMatchObject({
       requests: { day: { soft: 1_200, hard: 2_000 } },
       tokens: { day: { soft: 5_000_000, hard: 7_500_000 } },
     })

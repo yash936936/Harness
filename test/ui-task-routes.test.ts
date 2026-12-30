@@ -135,6 +135,35 @@ describe('task API routes', () => {
       .resolves.toMatchObject({ task: { id: response.task.id } })
   })
 
+  it('keeps 100 long Hindi task previews below the response cap and returns full detail', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    const prompt = 'हिंदी कार्य विवरण '.repeat(700)
+    const result = 'परिणाम विवरण '.repeat(700)
+    const ids: string[] = []
+    for (let index = 0; index < 100; index++) {
+      const created = await store.create({
+        projectId: 'project-a', sessionId: `hindi-session-${index}`,
+        idempotencyKey: `hindi-task-${index}`, prompt,
+      })
+      const running = await store.transition({ projectId: 'project-a', taskId: created.task.id, expectedVersion: 1, to: 'running' })
+      await store.transition({ projectId: 'project-a', taskId: created.task.id, expectedVersion: running.version, to: 'completed', result })
+      ids.push(created.task.id)
+    }
+    const reads = createTaskReadRoutes(fakeContext().ctx, store, 'project-a', sessions)
+    const page = await reads['/api/v1/tasks']!({ request: { method: 'GET', path: '/api/v1/tasks', query: { limit: '50' } } }) as { items: Array<{ id: string; prompt: string; result?: string; promptTruncated?: boolean; resultTruncated?: boolean }> }
+    expect(page.items).toHaveLength(50)
+    expect(page.items.every((task) => task.prompt.length <= 256 && task.promptTruncated)).toBe(true)
+    expect(page.items.every((task) => (task.result?.length ?? 0) <= 256 && task.resultTruncated)).toBe(true)
+    expect(Buffer.byteLength(JSON.stringify(page), 'utf8')).toBeLessThan(256 * 1024)
+    const detail = await reads['/api/v1/tasks/detail']!({ request: { method: 'GET', path: '/api/v1/tasks/detail', query: { id: ids[0]! } } }) as { task: { prompt: string; result?: string; promptTruncated?: boolean; resultTruncated?: boolean } }
+    expect(detail.task.prompt).toBe(prompt)
+    expect(detail.task.result).toBe(result)
+    expect(detail.task.promptTruncated).toBe(false)
+    expect(detail.task.resultTruncated).toBe(false)
+  })
+
   it('queues project tasks and runs only one orchestrator task at a time', async () => {
     const path = join(temp(), 'state.sqlite')
     const store = new SQLiteTaskStore(path)
