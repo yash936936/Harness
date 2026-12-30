@@ -230,6 +230,7 @@ export interface ApiClient {
   resolveApproval(body: { id: string; expectedVersion: number; approve: boolean; note?: string }): Promise<void>
   getProviderSetup(): Promise<ProviderSetupStatus>
   getModelPool(): Promise<unknown>
+  getExternalMemory(): Promise<unknown>
   testProvider(body: { provider: 'openai' | 'openrouter'; model: string; apiKey: string; acknowledgeRemote: true }): Promise<ProviderTestResponse>
   saveProvider(body: { testId: string; bindingConsent: true; projectConsent: true }): Promise<ProviderSaveResponse>
   grantProjectConsent(): Promise<unknown>
@@ -916,6 +917,9 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
     },
     async getModelPool() {
       return request('/api/v1/model-pool')
+    },
+    async getExternalMemory() {
+      return request('/api/v1/external-memory')
     },
     async getProviderSetup() {
       const value = await request('/api/v1/provider-setup')

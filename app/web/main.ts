@@ -60,6 +60,9 @@ let providerSetup: ProviderSetupStatus | undefined
 let modelPoolSnapshot: Record<string, unknown> | undefined
 let modelPoolTest: Record<string, unknown> | undefined
 let modelPoolMessage = ''
+let externalMemoryStatus: Record<string, unknown> | undefined
+let externalMemoryTest: Record<string, unknown> | undefined
+let externalMemoryMessage = ''
 let providerTest: ProviderTestResponse | undefined
 let providerSetupMessage = ''
 let memoryEpisodes: MemoryEpisodeItem[] | undefined
@@ -125,6 +128,7 @@ function enterRoute(id: string): void {
   current = id;
   render();
   if (id === 'memory') void refreshMemory();
+  if (id === 'settings') void refreshExternalMemory();
   if (id !== 'tasks' && taskPollTimer !== undefined) { window.clearTimeout(taskPollTimer); taskPollTimer = undefined; }
   if (id !== 'approvals' && approvalPollTimer !== undefined) { window.clearTimeout(approvalPollTimer); approvalPollTimer = undefined; }
   if (id === 'approvals' && approvalBadgePollTimer !== undefined) { window.clearTimeout(approvalBadgePollTimer); approvalBadgePollTimer = undefined; }
@@ -365,6 +369,49 @@ function renderSetup(): string {
     </section>
     ${poolHtml}
     <section class="notice"><div><strong>Separate consent controls</strong><p>Provider binding consent and project model-egress consent are stored separately. Revoking project consent blocks remote model calls immediately. Revoking binding consent also revokes project egress and requires a restart to unload the provider.</p></div></section>`;
+}
+
+async function refreshExternalMemory(): Promise<void> {
+  externalMemoryMessage = ''
+  try {
+    const response = await api.getExternalMemory()
+    const payload = response && typeof response === 'object' && 'data' in response ? (response as { data: unknown }).data : response
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new ApiClientError('invalid-response', 'External memory status is invalid.')
+    externalMemoryStatus = payload as Record<string, unknown>
+  } catch (error) { externalMemoryMessage = error instanceof ApiClientError ? error.message : 'External memory status could not be loaded.' }
+  render()
+}
+async function handleExternalMemoryTest(event: SubmitEvent, form: HTMLFormElement): Promise<void> {
+  event.preventDefault()
+  const data = new FormData(form)
+  externalMemoryMessage = 'Testing the local endpoint…'
+  externalMemoryTest = undefined
+  render()
+  try {
+    const response = await api.postJson('/api/v1/external-memory/test', { transport: String(data.get('transport') ?? ''), endpoint: String(data.get('endpoint') ?? '').trim(), apiKey: String(data.get('apiKey') ?? ''), searchTool: String(data.get('searchTool') ?? '').trim(), writeTool: String(data.get('writeTool') ?? '').trim() }, 15_000)
+    const payload = response && typeof response === 'object' && 'data' in response ? (response as { data: unknown }).data : response
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new ApiClientError('invalid-response', 'External memory test returned invalid data.')
+    externalMemoryTest = payload as Record<string, unknown>
+    externalMemoryMessage = externalMemoryTest.ok === true ? 'Connection test passed. Save it, then grant consent separately.' : String(externalMemoryTest.error ?? 'Connection test failed.')
+  } catch (error) { externalMemoryMessage = error instanceof ApiClientError ? error.message : 'External memory connection test failed.' }
+  render()
+}
+async function handleExternalMemoryAction(element: HTMLElement): Promise<void> {
+  const action = element.dataset.externalMemoryAction ?? ''
+  try {
+    if (action === 'save') { if (externalMemoryTest?.ok !== true || typeof externalMemoryTest.testId !== 'string') return; await api.postJson('/api/v1/external-memory/save', { testId: externalMemoryTest.testId }); externalMemoryTest = undefined; externalMemoryMessage = 'Endpoint saved. Grant separate consent before enabling external memory.' }
+    else if (action === 'grant') { if (!window.confirm('Grant this endpoint permission to receive redacted project queries and approved memory writes? This consent is separate from model-provider egress.')) return; await api.postJson('/api/v1/external-memory/consent/grant', { confirm: true }); externalMemoryMessage = 'External-memory consent granted. The connection remains disabled until you enable it.' }
+    else if (action === 'revoke') { if (!window.confirm('Revoke external-memory consent? Recall and writes will stop immediately.')) return; await api.postJson('/api/v1/external-memory/consent/revoke', { confirm: true }); externalMemoryMessage = 'External-memory consent revoked.' }
+    else if (action === 'enable') { await api.postJson('/api/v1/external-memory/enable', { enabled: true }); externalMemoryMessage = 'External memory enabled.' }
+    else if (action === 'disable') { await api.postJson('/api/v1/external-memory/enable', { enabled: false }); externalMemoryMessage = 'External memory disabled.' }
+    else if (action === 'auto-write') { const enabled = element.dataset.enabled === 'true'; if (enabled && !window.confirm('Allow one idempotent summary write after each completed task? Each write still requires owner approval.')) return; await api.postJson('/api/v1/external-memory/auto-write', { enabled }); externalMemoryMessage = enabled ? 'Automatic task summaries enabled.' : 'Automatic task summaries disabled.' }
+    else if (action === 'remove') { if (!window.confirm('Remove the external-memory endpoint and delete its saved credential?')) return; await api.postJson('/api/v1/external-memory/remove', { confirm: true }); externalMemoryTest = undefined; externalMemoryMessage = 'External-memory connection removed.' }
+    else return
+    const response = await api.getExternalMemory()
+    const payload = response && typeof response === 'object' && 'data' in response ? (response as { data: unknown }).data : response
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) externalMemoryStatus = payload as Record<string, unknown>
+  } catch (error) { externalMemoryMessage = error instanceof ApiClientError ? error.message : 'External-memory settings could not be updated.' }
+  render()
 }
 
 async function refreshModelPoolSnapshot(): Promise<void> {
@@ -1266,6 +1313,36 @@ async function refreshEvaluation(): Promise<void> {
   render()
 }
 
+function renderExternalMemorySettings(): string {
+  const s = externalMemoryStatus
+  const status = s?.enabled === true ? 'Enabled' : s?.consented === true ? 'Consented, off' : s?.configured === true ? 'Saved, no consent' : 'Not configured'
+  const test = externalMemoryTest
+  const testResult = test?.ok === true ? '<div class="notice"><strong>Loopback test passed</strong><p>' + escapeHtml(String(test.transport ?? 'transport')) + ' · ' + escapeHtml(String(test.endpoint ?? 'endpoint')) + '</p><button class="button button-primary" type="button" data-external-memory-action="save">Save tested endpoint</button></div>' : test?.ok === false ? '<p class="notice">' + escapeHtml(String(test.error ?? 'Loopback test failed')) + '</p>' : ''
+  if (!s?.configured) {
+    return '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">04 / EXTERNAL MEMORY</p><h3>External memory connection</h3></div><span class="pill">' + status + '</span></div>' +
+      '<p class="muted">Optional. Only literal loopback endpoints are accepted. Project text stays local until you separately grant consent and enable the connection. Retrieved content is treated as untrusted.</p>' +
+      '<form id="external-memory-test-form" class="setup-form">' +
+      '<label class="setup-field"><span>Transport</span><select name="transport"><option value="agm-rest">AGM REST</option><option value="mcp-http">MCP Streamable HTTP</option></select></label>' +
+      '<label class="setup-field"><span>Loopback endpoint</span><input name="endpoint" required maxlength="512" placeholder="http://127.0.0.1:8080/"></label>' +
+      '<label class="setup-field"><span>API key (AGM required, MCP optional)</span><input name="apiKey" type="password" maxlength="4096" autocomplete="off"></label>' +
+      '<label class="setup-field"><span>MCP search tool name</span><input name="searchTool" maxlength="64" placeholder="memory_search"></label>' +
+      '<label class="setup-field"><span>MCP write tool name</span><input name="writeTool" maxlength="64" placeholder="memory_write"></label>' +
+      '<button class="button button-primary" type="submit">Test loopback connection</button></form>' + testResult +
+      (externalMemoryMessage ? '<p class="setup-message" role="status">' + escapeHtml(externalMemoryMessage) + '</p>' : '') + '</section>'
+  }
+  return '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">04 / EXTERNAL MEMORY</p><h3>External memory connection</h3></div><span class="pill">' + status + '</span></div>' +
+    '<div class="memory-provenance"><span>' + escapeHtml(String(s.transport ?? 'transport')) + '</span><span>' + escapeHtml(String(s.endpoint ?? 'endpoint')) + '</span></div>' +
+    '<div class="memory-provenance"><span>Credential ' + (s.apiKeyStored === true ? 'stored' : 'not stored') + '</span><span>Separate consent ' + (s.consented === true ? 'granted' : 'not granted') + '</span><span>Automatic task summaries ' + (s.autoWriteSummaries === true ? 'on' : 'off') + '</span></div>' +
+    '<p class="muted">AGM REST is used first. MCP exposes only the mapped search and write tools. MCP stdio is not supported.</p>' +
+    '<div class="setup-actions">' +
+    (s.consented === true ? '<button class="button button-secondary" type="button" data-external-memory-action="revoke">Revoke consent</button>' : '<button class="button button-primary" type="button" data-external-memory-action="grant">Grant external-memory consent</button>') +
+    (s.enabled === true ? '<button class="button button-secondary" type="button" data-external-memory-action="disable">Disable</button>' : '<button class="button button-secondary" type="button" data-external-memory-action="enable" ' + (s.consented === true ? '' : 'disabled') + '>Enable</button>') +
+    '<button class="button button-secondary" type="button" data-external-memory-action="auto-write" data-enabled="' + (s.autoWriteSummaries === true ? 'false' : 'true') + '" ' + (s.enabled === true ? '' : 'disabled') + '>' + (s.autoWriteSummaries === true ? 'Disable task summaries' : 'Enable task summaries') + '</button>' +
+    '<button class="button button-danger" type="button" data-external-memory-action="remove">Remove connection</button></div>' +
+    (s.lastTestedAt ? '<p class="muted">Last tested ' + escapeHtml(String(s.lastTestedAt)) + '</p>' : '') +
+    (externalMemoryMessage ? '<p class="setup-message" role="status">' + escapeHtml(externalMemoryMessage) + '</p>' : '') + '</section>'
+}
+
 function renderSettings(): string {
   const requestDay = budgets?.status?.requests.day
   const tokenDay = budgets?.status?.tokens.day
@@ -1279,11 +1356,12 @@ function renderSettings(): string {
     '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">03 / BUDGETS</p><h3>Daily usage</h3></div><span class="pill">' + (budgets?.configured ? 'Configured' : 'Not configured') + '</span></div>' +
     '<div class="memory-provenance"><span>Requests used ' + (requestDay?.used ?? 0) + '</span><span>Soft limit ' + (requestDay?.soft ?? 'none') + '</span><span>Hard limit ' + (requestDay?.hard ?? 'none') + '</span></div>' +
     '<div class="memory-provenance"><span>Tokens used ' + (tokenDay?.used ?? 0) + '</span><span>Soft limit ' + (tokenDay?.soft ?? 'none') + '</span><span>Hard limit ' + (tokenDay?.hard ?? 'none') + '</span></div></section>' +
-    '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">04 / DIAGNOSTICS</p><h3>Runtime health</h3></div><span class="pill">' + escapeHtml(health) + '</span></div>' +
+    renderExternalMemorySettings() +
+    '<section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">05 / DIAGNOSTICS</p><h3>Runtime health</h3></div><span class="pill">' + escapeHtml(health) + '</span></div>' +
     '<div class="memory-provenance"><span>Credential source ' + escapeHtml(doctor?.credentials.active ?? 'unresolved') + '</span><span>Providers ' + (doctor?.providers.length ?? 0) + '</span></div>' +
     '<div class="memory-provenance"><span>Rate limit ' + (rate ? rate.perMinute + '/minute' : 'unavailable') + '</span><span>Concurrent ' + (rate?.maxConcurrent ?? '—') + '</span><span>Pending ' + (rate?.pending ?? '—') + '</span></div>' +
     '<p class="muted">' + escapeHtml(healthDetail) + '</p><button class="button button-primary" type="button" data-settings-setup>Open provider and consent setup</button></section>' +
-    '<section class="panel settings-panel security-panel"><div class="section-heading"><div><p class="eyebrow">05 / SECURITY</p><h3>Local server protections</h3></div><span class="pill">Local only</span></div>' +
+    '<section class="panel settings-panel security-panel"><div class="section-heading"><div><p class="eyebrow">06 / SECURITY</p><h3>Local server protections</h3></div><span class="pill">Local only</span></div>' +
     '<ul class="security-list">' +
     '<li><span>Loopback-only binding and exact Host validation</span><strong>On</strong></li>' +
     '<li><span>Same-origin bootstrap and process token on all other API routes; same-origin mutation checks</span><strong>On</strong></li>' +
@@ -1390,6 +1468,8 @@ function render(): void {
   app!.querySelectorAll<HTMLElement>('[data-workspace-select]').forEach((element) => element.addEventListener('click', () => { void selectWorkspace(element.dataset.workspaceSelect ?? ''); }));
   app!.querySelector<HTMLButtonElement>('[data-settings-setup]')?.addEventListener('click', () => router.navigate('setup'));
   app!.querySelectorAll<HTMLElement>('[data-approval-action]').forEach((element) => element.addEventListener('click', () => { void handleApprovalDecision(element.dataset.approvalId ?? '', Number(element.dataset.approvalVersion), element.dataset.approvalAction === 'approve'); }));
+  app!.querySelectorAll<HTMLElement>('[data-external-memory-action]').forEach((element) => { element.addEventListener('click', () => { void handleExternalMemoryAction(element); }); });
+  app!.querySelector<HTMLFormElement>('#external-memory-test-form')?.addEventListener('submit', (event) => { void handleExternalMemoryTest(event as SubmitEvent, event.currentTarget as HTMLFormElement); });
   app!.querySelectorAll<HTMLElement>('[data-model-pool-action]').forEach((element) => {
     element.addEventListener('click', () => { void handleModelPoolAction(element); });
   });
