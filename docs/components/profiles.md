@@ -42,7 +42,7 @@ The coding profile composes session logging, egress, model adapter, disabled-by-
 | `src/profiles/profile-minimal.yml` | - | **(no header comment)** |
 | `src/profiles/verify-gates.ts` | `SELFTEST_SESSION` | Boot-time policy enforcement self-test for profile-coding. |
 
-**Imports other areas:** `agent-loop`, `app-core`, `egress`, `embeddings`, `eval-runner`, `input-guard`, `memory`, `model-adapter`, `model-pool`, `orchestrator`, `policy-gates`, `retrieval-treesitter`, `router`, `sandbox`, `session-log`, `skills`, `subagent-scope`, `tool-registry`, `tools-local`, `vectorstore-lancedb`
+**Imports other areas:** `agent-loop`, `app-core`, `egress`, `embeddings`, `eval-runner`, `input-guard`, `memory`, `memory-external`, `model-adapter`, `model-pool`, `orchestrator`, `policy-gates`, `retrieval-treesitter`, `router`, `sandbox`, `session-log`, `skills`, `subagent-scope`, `tool-registry`, `tools-local`, `vectorstore-lancedb`
 
 **Tests:** (none matched by name)
 
