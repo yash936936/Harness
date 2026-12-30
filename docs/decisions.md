@@ -2,9 +2,21 @@
 
 Optional, off by default. AGM REST first, then MCP Streamable HTTP. No stdio transport (D-117). Separate consent per endpoint; recalled text is untrusted. Spec: `docs/specs/external-memory.md`.
 
-## D-121 — Optional model pool with failover — 2026-12-28 (PROPOSED)
+## D-121 — Multi-tier model orchestration and adaptive routing — 2026-12-29 (APPROVED)
 
-Off by default. Consent, allowlist, budget and audit apply to every attempt. Each entry is tried at most once per request. Spec: `docs/specs/model-pool.md`.
+**Status: APPROVED by the owner on 2026-12-29.** B4/B5 implementation may proceed. Orchestration remains disabled by default and the existing single-provider path remains unchanged until implementation, tests, and separate provider consent are complete.
+
+Harness would own a provider-neutral registry and deterministic router for Small, Medium and Large capability tiers, plus logical roles (Planner, Researcher, Coder, Reviewer, Executor, Monitor and Summarizer). Small models handle bounded routine/background jobs; Medium models handle ordinary daily development; Large models handle complex, high-context reasoning and research. Tier labels describe tested capabilities, not vendors or fixed model names.
+
+Routing considers task category, complexity, context size, required capabilities, risk, budget, latency, data sensitivity, explicit user overrides and provider consent. Deterministic rules remain authoritative. A model may suggest classification but cannot raise its own tier, grant tools, change policy, or authorize egress. Tool permissions, hard denials, immutable approval snapshots and human decisions remain independent of model tier.
+
+Provider failover and capability/quality escalation are separate bounded state machines. Failover handles eligible transient inference/provider failures only. Escalation requires objective validation signals; self-reported model confidence alone is insufficient. Neither path retries after a dispatched side effect unless the operation has an explicit idempotent replay contract. Every attempt repeats per-entry consent, host allowlisting, redaction, rate limiting, budget reservation and audit logging. Each entry is attempted at most once per request; cancellation and hard budget limits are respected.
+
+Routine work is event-driven and queue-based, with bounded backlog, concurrency, input/output, retries, retention and budgets. No always-on model polling. Provider credentials remain in the credential store and never enter SQLite, logs, DTOs or browser state. Registry metadata, policy version, cooldown/exhaustion and bounded health metrics use the existing per-project SQLite migration ledger.
+
+D-117 remains binding: no automatic local-model selection or local fallback. Local inference is outside this proposal and requires a separate owner decision. Model-provider egress consent remains separate from sandbox-provider egress consent. See `docs/specs/model-pool.md` for routing, roles, safety invariants, work items M1-M8 and T4 acceptance.
+
+Owner action: approved 2026-12-29. B4/B5 implementation may proceed under this decision. This approval does not authorize live provider egress or local inference; provider/project consent remains separate and D-117's local-inference restriction remains binding.
 
 ## D-120 — Build first, then test feature by feature — 2026-12-28
 
