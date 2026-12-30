@@ -654,6 +654,7 @@ export function createApiClient(
     throw new RangeError('API timeout must be an integer from 1 to 60000 ms')
   }
   let sessionToken: string | undefined = readStoredSessionToken()
+  let sessionBootstrapPromise: Promise<void> | undefined
 
   async function performRequest(path: string, init: RequestInit, timeoutOverrideMs: number): Promise<unknown> {
     const controller = new AbortController()
@@ -694,36 +695,37 @@ export function createApiClient(
   }
 
   async function refreshSessionToken(timeoutOverrideMs: number): Promise<void> {
-    const secret = bootstrapSecretProvider()
-    if (typeof secret !== 'string' || !secret.trim()) {
-      throw new ApiClientError('http', 'A one-time Harness startup secret is required to open this browser session.', 403, 'forbidden')
-    }
-    const session = await performRequest('/api/v1/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret }),
-    }, timeoutOverrideMs)
-    if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
-      throw new ApiClientError('invalid-response', 'The local API did not provide an API session.')
-    }
-    sessionToken = session.token
-    writeStoredSessionToken(sessionToken)
+    if (sessionToken) return
+    if (sessionBootstrapPromise) return sessionBootstrapPromise
+    const pending = (async () => {
+      const secret = bootstrapSecretProvider()
+      if (typeof secret !== 'string' || !secret.trim()) {
+        throw new ApiClientError('http', 'A one-time Harness startup secret is required to open this browser session.', 403, 'forbidden')
+      }
+      const session = await performRequest('/api/v1/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret }),
+      }, timeoutOverrideMs)
+      if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
+        throw new ApiClientError('invalid-response', 'The local API did not provide an API session.')
+      }
+      sessionToken = session.token
+      writeStoredSessionToken(sessionToken)
+    })()
+    sessionBootstrapPromise = pending
+    try { await pending } finally { if (sessionBootstrapPromise === pending) sessionBootstrapPromise = undefined }
   }
 
   async function request(path: string, init: RequestInit = {}, timeoutOverrideMs = timeoutMs): Promise<unknown> {
     if (path !== '/api/v1/session' && !sessionToken) await refreshSessionToken(timeoutOverrideMs)
+    const tokenAtStart = sessionToken
     try {
       return await performRequest(path, init, timeoutOverrideMs)
     } catch (error) {
-      const staleSession = path !== '/api/v1/session' &&
-        error instanceof ApiClientError &&
-        error.kind === 'http' &&
-        error.status === 403 &&
-        error.code === 'forbidden' &&
-        /session token/i.test(error.message)
+      const staleSession = path !== '/api/v1/session' && error instanceof ApiClientError && error.kind === 'http' && error.status === 403 && error.code === 'forbidden' && /session token/i.test(error.message)
       if (!staleSession) throw error
-      sessionToken = undefined
-      writeStoredSessionToken(undefined)
+      if (sessionToken === tokenAtStart) { sessionToken = undefined; writeStoredSessionToken(undefined) }
       await refreshSessionToken(timeoutOverrideMs)
       return performRequest(path, init, timeoutOverrideMs)
     }
