@@ -8,7 +8,7 @@ Composes a small number of coherent runtime bundles into named, tested startup p
 
 ## Route
 
-The coding profile composes session logging, egress, model adapter, tool registry, agent loop, subagent scope, policy gates, input guard, local file tools, syntax parsing, memory, skills, orchestrator, router, sandbox, and evaluation. It pins the project root and project ID, and validates required services after startup.
+The coding profile composes session logging, egress, model adapter, disabled-by-default model pool, tool registry, agent loop, subagent scope, policy gates, input guard, local file tools, syntax parsing, memory, skills, orchestrator, router, sandbox, and evaluation. It pins the project root and project ID, and validates required services after startup.
 
 ## Config and invariants
 
@@ -17,6 +17,7 @@ The coding profile composes session logging, egress, model adapter, tool registr
 - Command risk is wired into policy signals.
 - Tool registration occurs after policy hooks are installed.
 - Optional skills and semantic memory load only when explicitly configured.
+- The coding profile registers `ctx.modelPool` after `ctx.llm`; M1 only validates configuration and exposes registry metadata. Routing, failover and escalation remain disabled by default.
 - The profile's self-test verifies service wiring and policy enforcement.
 - The coding profile registers search_code and list_code_files through LocalTools using bounded in-process traversal; it does not load the legacy subprocess-backed retrieval adapter.
 
@@ -41,7 +42,7 @@ The coding profile composes session logging, egress, model adapter, tool registr
 | `src/profiles/profile-minimal.yml` | - | **(no header comment)** |
 | `src/profiles/verify-gates.ts` | `SELFTEST_SESSION` | Boot-time policy enforcement self-test for profile-coding. |
 
-**Imports other areas:** `agent-loop`, `app-core`, `egress`, `embeddings`, `eval-runner`, `input-guard`, `memory`, `model-adapter`, `orchestrator`, `policy-gates`, `retrieval-treesitter`, `router`, `sandbox`, `session-log`, `skills`, `subagent-scope`, `tool-registry`, `tools-local`, `vectorstore-lancedb`
+**Imports other areas:** `agent-loop`, `app-core`, `egress`, `embeddings`, `eval-runner`, `input-guard`, `memory`, `model-adapter`, `model-pool`, `orchestrator`, `policy-gates`, `retrieval-treesitter`, `router`, `sandbox`, `session-log`, `skills`, `subagent-scope`, `tool-registry`, `tools-local`, `vectorstore-lancedb`
 
 **Tests:** (none matched by name)
 
