@@ -824,8 +824,17 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       );
     `,
   },
-
-
+  {
+    version: 20,
+    id: 'external-memory-settings',
+    sql: `
+      CREATE TABLE external_memory_settings (
+        project_id TEXT PRIMARY KEY,
+        settings_json TEXT NOT NULL CHECK (length(settings_json) <= 8192),
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ]
 
 /**
