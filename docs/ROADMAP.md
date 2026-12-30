@@ -12,7 +12,7 @@ One local user can give a task, watch the agent find and change the right files,
 |---|---|---|---|---|
 | D1 Unblock | UI shows true data; no dead ends | B1 | S | none |
 | D2 Usable agent | Find files, continue sessions, review full changes, see diff | B2, B3 | L | D1 |
-| D3 Model orchestration | Optional Small/Medium/Large routing, task-specialized roles, bounded routine jobs, objective escalation and provider failover | B4, B5 | L | D1 and owner approval of D-121 |
+| D3 Model orchestration | Optional small/medium/large routing, bounded escalation, same-tier failover and configured routine jobs | B4, B5 | L | D1; revised D-121 approval |
 | D4 External memory | Local REST (AGM) and MCP over HTTP | B6, B7 | M | D2 |
 | D5 Hardening | Login secret, limits, per-page UI state | B8 | M | D1 to D4 |
 | T Testing | Each feature tested one at a time | T1 to T8 | L | D1 to D5 |
