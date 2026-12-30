@@ -1,6 +1,7 @@
 /** Executes model inference attempts with bounded, provider-aware failover. */
+import { MODEL_POOL_TIERS } from './types.js'
 import type {
-  ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRoutingInput, ModelRouteDecision,
+  ModelPoolConfig, ModelPoolEntryConfig, ModelPoolFailure, ModelPoolRoutingEnvironment, ModelRoutingInput, ModelPoolTier, ModelRouteDecision,
 } from './types.js'
 import { ModelPoolRouter } from './router.js'
 import { ModelPoolStateMachine } from './state.js'
@@ -24,6 +25,7 @@ export interface ModelPoolAttemptRunResult<T> {
   readonly entryId: string
   readonly tier: ModelPoolEntryConfig['tier']
   readonly failoverCount: number
+  readonly escalationCount: number
   readonly attemptedEntryIds: readonly string[]
   readonly waitedMs: number
   readonly latencyMs: number
@@ -78,17 +80,38 @@ export class ModelPoolAttemptRunner {
     options: { signal?: AbortSignal } = {},
   ): Promise<ModelPoolAttemptRunResult<T>> {
     const attempted = new Set<string>()
+    const maximumTier = input.maximumTier ?? this.config.maximumTier
+    let currentInput = input
     let failoverCount = 0
+    let escalationCount = 0
     let waitedMs = 0
     let waitStartedAt: number | undefined
+    let lastSelectedTier: ModelPoolTier | undefined
+    let lastProviderError: unknown
+
+    const nextTier = (tier: ModelPoolTier): ModelPoolTier | undefined => {
+      const index = MODEL_POOL_TIERS.indexOf(tier)
+      const next = MODEL_POOL_TIERS[index + 1]
+      return next && MODEL_POOL_TIERS.indexOf(next) <= MODEL_POOL_TIERS.indexOf(maximumTier) ? next : undefined
+    }
+    const escalate = (tier: ModelPoolTier): boolean => {
+      if (!this.config.escalation.enabled || escalationCount >= this.config.maxEscalations || input.userTierOverride) return false
+      const next = nextTier(tier)
+      if (!next) return false
+      currentInput = { ...input, userTierOverride: next, minimumTier: next, maximumTier }
+      escalationCount++
+      return true
+    }
 
     while (true) {
       if (options.signal?.aborted) throw abortError()
-      const decision = this.router.route(input, { ...environment, excludedEntryIds: attempted })
+      const decision = this.router.route(currentInput, { ...environment, excludedEntryIds: attempted })
       if (decision.status === 'selected' && decision.entryId) {
         const entry = this.config.entries.find((item) => item.id === decision.entryId)
         if (!entry) throw new ModelPoolRoutingError({ ...decision, status: 'no-candidate', reason: 'selected-entry-not-found' })
         attempted.add(entry.id)
+        lastSelectedTier = entry.tier
+        currentInput = { ...input, minimumTier: entry.tier, maximumTier: entry.tier }
         const startedAt = this.now()
         try {
           const value = await attempt(entry, decision, options.signal)
@@ -96,7 +119,7 @@ export class ModelPoolAttemptRunner {
           const health = this.state.recordSuccess(entry.id, latencyMs)
           await this.options.onHealthChange?.(entry.id, health)
           return Object.freeze({
-            value, entryId: entry.id, tier: entry.tier, failoverCount,
+            value, entryId: entry.id, tier: entry.tier, failoverCount, escalationCount,
             attemptedEntryIds: Object.freeze([...attempted]), waitedMs, latencyMs,
           })
         } catch (error) {
@@ -105,9 +128,13 @@ export class ModelPoolAttemptRunner {
           await this.options.onHealthChange?.(entry.id, outcome.health)
           if (outcome.disposition === 'stop-request') throw error
           if (outcome.disposition === 'skip-entry') continue
-          if (!this.config.failover.enabled || failoverCount >= this.config.maxFailovers) throw error
-          failoverCount++
-          continue
+          lastProviderError = error
+          if (this.config.failover.enabled && failoverCount < this.config.maxFailovers) {
+            failoverCount++
+            continue
+          }
+          if (escalate(entry.tier)) continue
+          throw error
         }
       }
 
@@ -118,13 +145,19 @@ export class ModelPoolAttemptRunner {
         const remaining = this.config.maxWaitMs - (now - waitStartedAt)
         if (delay <= 0) continue
         if (delay > remaining) {
-          throw new ModelPoolRoutingError({ ...decision, status: 'no-candidate', reason: 'maximum-wait-exceeded' })
+          if (escalate(lastSelectedTier ?? decision.tier)) continue
+          throw lastProviderError ?? new ModelPoolRoutingError({ ...decision, status: 'no-candidate', reason: 'maximum-wait-exceeded' })
         }
         await this.wait(delay, options.signal)
         waitedMs += delay
         continue
       }
 
+      if (decision.status === 'no-candidate' &&
+          ['no-compatible-provider', 'providers-unavailable', 'provider-not-registered', 'context-window-insufficient', 'required-capability-unavailable'].includes(decision.reason)) {
+        if (escalate(lastSelectedTier ?? decision.tier)) continue
+        if (lastProviderError) throw lastProviderError
+      }
       throw new ModelPoolRoutingError(decision)
     }
   }
