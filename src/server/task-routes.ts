@@ -404,6 +404,7 @@ export function createTaskMutationRoutes(
   }
 
   const schedule = (): void => {
+    if (runtime && !runtime.accepting) return
     while (activeRuns.size < maxConcurrentTasks && pendingTasks.length) {
       const task = pendingTasks.shift()!
       const execution = run(task)

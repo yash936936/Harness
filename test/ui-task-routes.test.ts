@@ -203,6 +203,40 @@ describe('task API routes', () => {
     expect(planCalls).toBe(2)
   })
 
+  it('does not dispatch queued tasks after shutdown begins', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    let planCalls = 0
+    let releaseFirst: () => void = () => {}
+    let markFirstStarted: () => void = () => {}
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+    const firstStarted = new Promise<void>((resolve) => { markFirstStarted = resolve })
+    const { ctx } = fakeContext(async () => {
+      planCalls++
+      if (planCalls === 1) { markFirstStarted(); await firstGate }
+      return { plan: { task: 'x', subtasks: [] }, attempts: 1 }
+    })
+    const activeRuns = new Set<Promise<void>>()
+    const runtime = { accepting: true, activeCreations: 0, waiters: new Set<() => void>() }
+    const create = createTaskMutationRoutes(ctx, store, 'project-a', new Map(), sessions, activeRuns, runtime)['/api/v1/tasks/create']!
+    const first = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'First task', idempotencyKey: 'shutdown-first',
+    } } }) as { task: { id: string } }
+    await firstStarted
+    const second = await create.handle({ request: { method: 'POST', path: '/api/v1/tasks/create', body: {
+      prompt: 'Queued task', idempotencyKey: 'shutdown-second',
+    } } }) as { task: { id: string } }
+    runtime.accepting = false
+    releaseFirst()
+    await until(async () => (await store.get('project-a', first.task.id))?.status === 'completed')
+    await until(async () => activeRuns.size === 0)
+    expect(planCalls).toBe(1)
+    expect((await store.get('project-a', second.task.id))?.status).toBe('queued')
+    await store.recoverInterrupted('project-a')
+    expect((await store.get('project-a', second.task.id))?.status).toBe('interrupted')
+  })
+
   it('serves full task diffs in bounded chunks through the authenticated read route', async () => {
     const path = join(temp(), 'state.sqlite')
     const store = new SQLiteTaskStore(path)
