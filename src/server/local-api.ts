@@ -494,7 +494,7 @@ function sanitize(value: unknown, depth = 0, budget = { nodes: 0 }): unknown {
   budget.nodes++
   if (budget.nodes > 2_000 || depth > 8) return '[truncated]'
   if (value === null || typeof value === 'boolean' || typeof value === 'number') return value
-  if (typeof value === 'string') return value.slice(0, 4_096)
+  if (typeof value === 'string') return value.slice(0, 16_000)
   if (Array.isArray(value)) return value.slice(0, 100).map((item) => sanitize(item, depth + 1, budget))
   if (typeof value !== 'object') return undefined
 

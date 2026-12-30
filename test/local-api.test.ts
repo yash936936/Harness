@@ -223,6 +223,17 @@ describe('LocalApiServer', () => {
     expect(await method.json()).toMatchObject({ error: { code: 'invalid_request' } })
   })
 
+  it('preserves bounded full task-detail text while enforcing the response byte ceiling', async () => {
+    const detail = 'हिंदी परिणाम '.repeat(1_000)
+    const { origin } = await start({ readRoutes: { '/api/v1/detail': () => ({ prompt: detail, result: detail }) } })
+    const response = await apiGet(origin, '/api/v1/detail')
+    expect(response.status).toBe(200)
+    const body = await response.json() as { data: { prompt: string; result: string } }
+    expect(body.data.prompt).toBe(detail)
+    expect(body.data.result).toBe(detail)
+    expect(Buffer.byteLength(JSON.stringify(body), 'utf8')).toBeLessThan(256 * 1024)
+  })
+
   it('sanitizes response depth, collection size, secret-bearing keys, and string length', async () => {
     const redact = vi.fn((value: unknown) => value)
     const { origin } = await start({
