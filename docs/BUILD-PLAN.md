@@ -13,6 +13,8 @@ Status values: todo, built, tested. "Built" means code exists and existing CI is
 | B7 MCP and settings UI | E6 to E8 | same, `app/web/` | todo |
 | B8 Hardening | C12 to C15 | `src/server/`, `app/web/` | todo |
 
+**Dependency:** B4 and B5 remain blocked until the proposed D-121 multi-tier orchestration revision is explicitly accepted. The status column remains limited to todo, built, or tested.
+
 ## Review checklist for every batch
 - The builder's report is not evidence. Read the diff.
 - No change to hard denials, approval binding or audit logging without a decision.

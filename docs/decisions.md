@@ -74,3 +74,19 @@ These four policy choices are approved and binding for the initial implementatio
 
 **Affects:** `docs/STATE.md`, `docs/ROADMAP.md`, `docs/BUILD-PLAN.md`, `docs/architecture.md`, and current CLI/provider guides. This decision authorizes implementation, not an assertion that it is complete.
 
+
+
+## D-121 revision proposal: Multi-tier model orchestration and adaptive routing (PROPOSED)
+
+This revision replaces the earlier D-121 failover-only proposal if accepted. It is not approval to enable routing or provider egress. Keep the feature off by default and preserve current single-model behavior until the owner explicitly enables it.
+
+- Define small, medium, and large capability tiers. Use small models for bounded routine work, medium models for ordinary development and orchestration, and large models for complex reasoning, architecture, research, difficult debugging, and explicit high-capability requests. Tier labels describe capability and policy, not fixed parameter counts or vendor names.
+- Route by task class and explicit user preference. Deterministic rules are the initial router; benchmark-driven optimization is a later, separately validated improvement. Model self-reported confidence alone must never trigger a safety-sensitive route or approval.
+- Allow bounded escalation from small to medium or large when deterministic signals show the current tier is insufficient. Keep provider failover within a tier separate from capability escalation between tiers.
+- Preserve task/session identity, bounded context, tool history, budget reservations, cancellation, and audit continuity across model changes. Switch only at safe orchestration boundaries. Never replay a completed side effect because a model changed.
+- Every provider attempt repeats project consent, per-entry binding consent, host allowlisting, redaction, budget reservation, rate limiting, and audit logging. A tier change never widens tool permissions or changes approval requirements.
+- Support user-configured daily routine jobs through bounded, event- or schedule-triggered runs with explicit budgets, concurrency limits, cancellation, and allowlisted tools. Do not use unbounded idle polling or autonomous recurring work without user configuration.
+- Treat sensitive tasks conservatively: use only explicitly permitted providers and tiers; do not silently send project data to a new provider. Local-only and maximum-tier controls must be enforceable by the router.
+- Keep provider credentials in the credential store. Never expose keys in config DTOs, logs, task history, or browser state.
+
+Specification: docs/specs/model-pool.md. B4/B5 implementation remains blocked until this revision is explicitly accepted.
