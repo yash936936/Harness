@@ -10,7 +10,7 @@ function createTestApiClient(fetcher: (input: RequestInfo | URL, init?: RequestI
   return createApiClient(async (input, init) => {
     if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
     return fetcher(input, init)
-  }, timeoutMs)
+  }, timeoutMs, () => 'test-bootstrap-secret')
 }
 
 describe('web API client', () => {
@@ -56,11 +56,12 @@ describe('web API client', () => {
       if (String(input) === '/api/v1/session') return json({ token: 'process-token' })
       return json({ data: { accepted: true } })
     })
-    const api = createApiClient(fetcher)
+    const api = createApiClient(fetcher, 5_000, () => 'test-bootstrap-secret')
     await api.postJson('/api/v1/provider/consent', { consent: true })
     await api.postJson('/api/v1/provider/consent', { consent: false })
     expect(fetcher).toHaveBeenCalledTimes(3)
     expect(fetcher.mock.calls[0]?.[0]).toBe('/api/v1/session')
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ secret: 'test-bootstrap-secret' }) })
     expect(fetcher.mock.calls[1]?.[1]).toMatchObject({
       method: 'POST',
       credentials: 'same-origin',

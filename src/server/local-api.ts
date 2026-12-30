@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, realpath, stat } from 'node:fs/promises'
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path'
@@ -83,6 +83,8 @@ const LOOPBACK_HOST = '127.0.0.1'
 export class LocalApiServer {
   private server: Server | undefined
   private readonly sessionToken = randomBytes(32)
+  private bootstrapSecretForConsole: string | undefined
+  private bootstrapSecretDigest: Buffer | undefined
   private readonly maxBodyBytes: number
   private readonly maxResponseBytes: number
   private readonly maxConcurrentRequests: number
@@ -93,6 +95,10 @@ export class LocalApiServer {
   private readonly maxStaticAssetBytes: number
 
   constructor(private readonly options: LocalApiServerOptions = {}) {
+    const bootstrapSecret = randomBytes(32)
+    this.bootstrapSecretForConsole = bootstrapSecret.toString('base64url')
+    this.bootstrapSecretDigest = createHash('sha256').update(bootstrapSecret).digest()
+    bootstrapSecret.fill(0)
     this.maxBodyBytes = boundedInteger(options.maxBodyBytes, DEFAULT_MAX_BODY, 1, 1024 * 1024, 'maxBodyBytes')
     this.maxResponseBytes = boundedInteger(options.maxResponseBytes, DEFAULT_MAX_RESPONSE, 1024, 1024 * 1024, 'maxResponseBytes')
     this.maxConcurrentRequests = boundedInteger(options.maxConcurrentRequests, DEFAULT_MAX_CONCURRENT, 1, 128, 'maxConcurrentRequests')
@@ -101,6 +107,28 @@ export class LocalApiServer {
     if (options.staticRoot !== undefined && !isAbsolute(options.staticRoot)) throw new RangeError('local-api: staticRoot must be an absolute path')
     validateRoutePaths(options.readRoutes)
     validateRoutePaths(options.mutationRoutes)
+  }
+
+  /** Return the one-time browser bootstrap secret for display in the local terminal. */
+  takeBootstrapSecret(): string {
+    const secret = this.bootstrapSecretForConsole
+    if (!secret) throw new Error('local-api: bootstrap secret has already been displayed')
+    this.bootstrapSecretForConsole = undefined
+    return secret
+  }
+
+  private exchangeBootstrapSecret(secret: string): string {
+    const expected = this.bootstrapSecretDigest
+    if (!expected) throw new ApiError(403, 'forbidden', 'one-time startup secret has already been used')
+    const supplied = Buffer.from(secret, 'base64url')
+    const digest = createHash('sha256').update(supplied).digest()
+    const matches = timingSafeEqual(digest, expected) && supplied.length === 32 && /^[A-Za-z0-9_-]{43}$/.test(secret)
+    supplied.fill(0)
+    digest.fill(0)
+    if (!matches) throw new ApiError(403, 'forbidden', 'invalid one-time startup secret')
+    expected.fill(0)
+    this.bootstrapSecretDigest = undefined
+    return this.sessionToken.toString('base64url')
   }
 
   async start(port = 0): Promise<LocalApiServerAddress> {
@@ -209,10 +237,7 @@ export class LocalApiServer {
         return
       }
       if (url.pathname === '/api/v1/session') {
-        if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
-        this.assertSessionOrigin(request, port)
-        this.sendJson(response, 200, { token: this.sessionToken.toString('base64url') })
-        return
+        throw new ApiError(405, 'invalid_request', 'session bootstrap requires POST')
       }
       const handler = this.options.readRoutes?.[url.pathname]
       if (handler) {
@@ -229,6 +254,17 @@ export class LocalApiServer {
 
     if (url.search) throw new ApiError(400, 'invalid_request', 'query parameters are not supported on this route')
     this.assertSameOrigin(request, port)
+    if (url.pathname === '/api/v1/session') {
+      const body = await this.readJsonBody(request)
+      if (!body || typeof body !== 'object' || Array.isArray(body) ||
+          Object.keys(body).length !== 1 || !Object.hasOwn(body, 'secret') ||
+          typeof (body as Record<string, unknown>).secret !== 'string' ||
+          ((body as Record<string, string>).secret).length > 128) {
+        throw new ApiError(400, 'invalid_request', 'session bootstrap requires only a startup secret')
+      }
+      this.sendJson(response, 200, { token: this.exchangeBootstrapSecret((body as Record<string, string>).secret) })
+      return
+    }
     this.assertSessionToken(request)
     const route = this.options.mutationRoutes?.[url.pathname]
     if (!route) throw new ApiError(404, 'not_found', 'route not found')
@@ -260,16 +296,6 @@ export class LocalApiServer {
   private assertOptionalSameOrigin(request: IncomingMessage, port: number): void {
     const origin = request.headers.origin
     if (origin !== undefined) this.assertSameOrigin(request, port)
-  }
-
-  private assertSessionOrigin(request: IncomingMessage, port: number): void {
-    if (request.headers.origin !== undefined) {
-      this.assertSameOrigin(request, port)
-      return
-    }
-    if (request.headers['sec-fetch-site'] !== 'same-origin') {
-      throw new ApiError(403, 'forbidden', 'same-origin browser request required')
-    }
   }
 
   private assertSameOrigin(request: IncomingMessage, port: number): void {

@@ -8,11 +8,18 @@ import { LocalApiRouteError, LocalApiServer } from '../src/server/local-api.js'
 const servers: LocalApiServer[] = []
 const directories: string[] = []
 const tokens = new Map<string, string>()
+const bootstrapSecrets = new Map<string, string>()
 async function getToken(origin: string): Promise<string> {
   const cached = tokens.get(origin)
   if (cached) return cached
-  const response = await fetch(origin + '/api/v1/session', { headers: { origin } })
+  const secret = bootstrapSecrets.get(origin)
+  if (!secret) throw new Error('test bootstrap secret is unavailable')
+  const response = await fetch(origin + '/api/v1/session', {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ secret }),
+  })
   const body = await response.json() as { token: string }
+  if (!response.ok || typeof body.token !== 'string') throw new Error('test session bootstrap failed')
+  bootstrapSecrets.delete(origin)
   tokens.set(origin, body.token)
   return body.token
 }
@@ -35,11 +42,14 @@ async function start(options: ConstructorParameters<typeof LocalApiServer>[0] = 
   const server = new LocalApiServer(options)
   servers.push(server)
   const address = await server.start()
-  return { server, address, origin: address.url }
+  const bootstrapSecret = server.takeBootstrapSecret()
+  bootstrapSecrets.set(address.url, bootstrapSecret)
+  return { server, address, origin: address.url, bootstrapSecret }
 }
 
 afterEach(async () => {
   tokens.clear()
+  bootstrapSecrets.clear()
   await Promise.all(servers.splice(0).map((server) => server.stop()))
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
@@ -55,8 +65,7 @@ describe('LocalApiServer', () => {
     const { origin } = await start({ mutationRoutes: {
       '/api/v1/provider-save': { validate: () => true, handle: () => { throw new LocalApiRouteError(409, 'conflict', 'a provider setup is already saved') } },
     } })
-    const session = await fetch(origin + '/api/v1/session', { headers: { origin } })
-    const { token } = await session.json() as { token: string }
+    const token = await getToken(origin)
     const response = await fetch(origin + '/api/v1/provider-save', {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json', 'x-harness-session': token },
@@ -90,8 +99,7 @@ describe('LocalApiServer', () => {
     })
     expect((await apiGet(origin, '/api/v1/health?extra=1')).status).toBe(400)
     expect((await apiGet(origin, '/api/v1/read?x=1&x=2')).status).toBe(400)
-    const session = await fetch(`${origin}/api/v1/session`, { headers: { origin } })
-    const { token } = await session.json() as { token: string }
+    const token = await getToken(origin)
     const mutation = await fetch(`${origin}/api/v1/write?x=1`, {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json', 'x-harness-session': token },
@@ -126,15 +134,28 @@ describe('LocalApiServer', () => {
     expect(crossSite.statusCode).toBe(403)
   })
 
-  it('requires an exact same-origin browser request to reveal the process API token', async () => {
-    const { origin } = await start()
-    const denied = await fetch(`${origin}/api/v1/session`)
-    expect(denied.status).toBe(403)
-    const allowed = await fetch(`${origin}/api/v1/session`, { headers: { origin } })
+  it('requires the one-time terminal secret to bootstrap a session and rejects replay', async () => {
+    const { origin, bootstrapSecret, server } = await start()
+    expect(() => server.takeBootstrapSecret()).toThrow(/already been displayed/)
+    const forgedOriginOnly = await fetch(`${origin}/api/v1/session`, {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ secret: 'a'.repeat(43) }),
+    })
+    expect(forgedOriginOnly.status).toBe(403)
+    const missingOrigin = await fetch(`${origin}/api/v1/session`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret: bootstrapSecret }),
+    })
+    expect(missingOrigin.status).toBe(403)
+    const allowed = await fetch(`${origin}/api/v1/session`, {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ secret: bootstrapSecret }),
+    })
     expect(allowed.status).toBe(200)
     expect(await allowed.json()).toMatchObject({ token: expect.any(String) })
-    const browserFetch = await fetch(`${origin}/api/v1/session`, { headers: { 'sec-fetch-site': 'same-origin' } })
-    expect(browserFetch.status).toBe(200)
+    const replay = await fetch(`${origin}/api/v1/session`, {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ secret: bootstrapSecret }),
+    })
+    expect(replay.status).toBe(403)
+    const legacyGet = await fetch(`${origin}/api/v1/session`, { headers: { origin } })
+    expect(legacyGet.status).toBe(405)
   })
 
   it('requires the process token for health, capability, and custom read routes', async () => {
@@ -177,7 +198,7 @@ describe('LocalApiServer', () => {
 
   it('rejects malformed JSON, non-JSON content, and oversized bodies', async () => {
     const { origin } = await start({ mutationRoutes: { '/api/v1/example': { validate: (body) => !!body && typeof body === 'object' && !Array.isArray(body), handle: () => ({ ok: true }) } }, maxBodyBytes: 8 })
-    const { token } = await (await fetch(`${origin}/api/v1/session`, { headers: { origin } })).json() as { token: string }
+    const token = await getToken(origin)
     const headers = { origin, 'x-harness-session': token }
     const wrongType = await fetch(`${origin}/api/v1/example`, {
       method: 'POST', headers: { ...headers, 'content-type': 'text/plain' }, body: 'x',

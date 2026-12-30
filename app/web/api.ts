@@ -630,12 +630,30 @@ function parseBudgets(value: unknown): BudgetSnapshot {
   return { configured: true, status: parsed }
 }
 
-/** Create an API client whose process token stays in memory for this page lifetime only. */
-export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): ApiClient {
+const SESSION_TOKEN_STORAGE_KEY = 'harness.local-api.session-token'
+
+function readStoredSessionToken(): string | undefined {
+  try { return typeof sessionStorage === 'undefined' ? undefined : sessionStorage.getItem(SESSION_TOKEN_STORAGE_KEY) ?? undefined } catch { return undefined }
+}
+function writeStoredSessionToken(token: string | undefined): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    if (token) sessionStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token)
+    else sessionStorage.removeItem(SESSION_TOKEN_STORAGE_KEY)
+  } catch { /* Storage may be unavailable; the in-memory token still works for this page. */ }
+}
+
+/** Create an API client with a tab-scoped session token and one-time startup-secret bootstrap. */
+export function createApiClient(
+  fetcher: Fetcher = fetch,
+  timeoutMs = 5_000,
+  bootstrapSecretProvider: () => string | null = () =>
+    typeof window === 'undefined' ? null : window.prompt('Enter the one-time Harness UI startup secret printed in the terminal.'),
+): ApiClient {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
     throw new RangeError('API timeout must be an integer from 1 to 60000 ms')
   }
-  let sessionToken: string | undefined
+  let sessionToken: string | undefined = readStoredSessionToken()
 
   async function performRequest(path: string, init: RequestInit, timeoutOverrideMs: number): Promise<unknown> {
     const controller = new AbortController()
@@ -676,11 +694,20 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
   }
 
   async function refreshSessionToken(timeoutOverrideMs: number): Promise<void> {
-    const session = await performRequest('/api/v1/session', {}, timeoutOverrideMs)
+    const secret = bootstrapSecretProvider()
+    if (typeof secret !== 'string' || !secret.trim()) {
+      throw new ApiClientError('http', 'A one-time Harness startup secret is required to open this browser session.', 403, 'forbidden')
+    }
+    const session = await performRequest('/api/v1/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret }),
+    }, timeoutOverrideMs)
     if (!isRecord(session) || typeof session.token !== 'string' || !session.token) {
       throw new ApiClientError('invalid-response', 'The local API did not provide an API session.')
     }
     sessionToken = session.token
+    writeStoredSessionToken(sessionToken)
   }
 
   async function request(path: string, init: RequestInit = {}, timeoutOverrideMs = timeoutMs): Promise<unknown> {
@@ -696,6 +723,7 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
         /session token/i.test(error.message)
       if (!staleSession) throw error
       sessionToken = undefined
+      writeStoredSessionToken(undefined)
       await refreshSessionToken(timeoutOverrideMs)
       return performRequest(path, init, timeoutOverrideMs)
     }

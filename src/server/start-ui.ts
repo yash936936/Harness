@@ -285,6 +285,8 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
     })
     const address = await api.start(options.port ?? 4173)
     io.print(`Harness UI listening at ${address.url}`)
+    io.print(`One-time browser bootstrap secret: ${api.takeBootstrapSecret()}`)
+    io.print('Enter the secret in the browser prompt. It can be used once; the session is retained for this tab.')
     io.print('Press Ctrl+C to stop. Browser access is local to this machine.')
     await waitForShutdown()
   } finally {
