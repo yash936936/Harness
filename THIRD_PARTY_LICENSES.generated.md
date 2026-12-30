@@ -159,7 +159,7 @@ Generated from package-lock.json (280 package entries). Lockfile metadata only; 
 | `estree-walker` | 3.0.3 | MIT |
 | `events-universal` | 1.0.1 | Apache-2.0 |
 | `eventsource` | 3.0.7 | MIT |
-| `eventsource-parser` | 3.1.1 | MIT |
+| `eventsource-parser` | 3.1.0 | MIT |
 | `execa` | 5.1.1 | MIT |
 | `expand-template` | 2.0.3 | (MIT OR WTFPL) |
 | `expect-type` | 1.4.0 | Apache-2.0 |
