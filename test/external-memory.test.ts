@@ -90,4 +90,27 @@ describe('external memory consent lifecycle', () => {
     expect(credentials.size).toBe(0)
     expect(configure).toHaveBeenCalled()
   })
+  it('expires a successful connection test before it can be saved', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-external-memory-expiry-'))
+    dirs.push(dir)
+    let now = 1_000
+    let id = 0
+    const setup = new ExternalMemorySetupService({
+      projectId: 'external-memory-expiry',
+      store: new ExternalMemorySQLiteStore({ databasePath: join(dir, 'state.sqlite'), projectId: 'external-memory-expiry' }),
+      credentials: { get: async () => undefined, set: async () => {}, delete: async () => {} },
+      memory: { configure: () => {} } as never,
+      egress: { registerSecret: () => {} },
+      now: () => now,
+      createId: () => 'expiry-' + (++id),
+      createAdapter: () => ({ health: async () => ({ ok: true }), search: async () => ({ items: [], abstained: true }), write: async () => ({ status: 'added' }), close: async () => {} }),
+    })
+    const tested = await setup.test({ transport: 'agm-rest', endpoint: 'http://127.0.0.1:8090/', apiKey: 'test-secret-123456', searchTool: '', writeTool: '' })
+    expect(tested.ok).toBe(true)
+    if (!tested.ok) throw new Error('expected successful loopback test')
+    now += 5 * 60_000 + 1
+    await expect(setup.save({ testId: tested.testId })).rejects.toThrow(/expired or is unknown/)
+    setup.clearPending()
+  })
+
 })

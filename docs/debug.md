@@ -1,3 +1,12 @@
+## DBG-215 — External-memory test expiry used a boolean timestamp — 2026-12-30
+
+**Severity:** P2 setup lifecycle correctness  
+**Status:** Corrected before PR-head CI; regression test added.
+
+Code review found that pending endpoint-test pruning subtracted the boolean result of `Number.isFinite(Date.parse(endpoint))` rather than the test's creation timestamp. A successful test could therefore be discarded immediately when a later setup action pruned the pending map. Pending tests now store `createdAt`, enforce the five-minute TTL against the injected clock, and have a regression test for expiration before save.
+
+---
+
 ## DBG-214 — B4 escalation target was rejected by the router's requested-tier check — 2026-12-30
 
 **Severity:** P1 routing correctness  
