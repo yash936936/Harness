@@ -37,7 +37,7 @@ function boundedFetch(endpoint: URL, fetcher: typeof fetch): typeof fetch {
       await response.body?.cancel().catch(() => {})
       throw new ExternalMemoryError('external memory: MCP response exceeded the size limit')
     }
-    if (!response.body) return response
+    if (!response.body || response.status === 204) return response
     const reader = response.body.getReader()
     let total = 0
     const stream = new ReadableStream<Uint8Array>({
@@ -142,7 +142,7 @@ export class MCPHttpAdapter implements ExternalMemoryAdapter {
     const value = raw as Record<string, unknown>
     const items = Array.isArray(value.items) ? value.items.slice(0, MAX_ITEMS) : []
     if (!items.every((item) => !!item && typeof item === 'object' && typeof (item as any).id === 'string' &&
-        typeof (item as any).text === 'string' && (item as any).text.length <= 1_000)) {
+        typeof (item as any).text === 'string' && (item as any).text.length <= 1_000 && (item as any).id.length <= 128 && ((item as any).source === undefined || (typeof (item as any).source === 'string' && (item as any).source.length <= 128)))) {
       throw new ExternalMemoryError('external memory: MCP search returned invalid items')
     }
     return { items: items as ExternalMemorySearchResult['items'], abstained: value.abstain === true || value.abstained === true }

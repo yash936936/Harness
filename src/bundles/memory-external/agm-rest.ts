@@ -100,7 +100,7 @@ export class AGMRestAdapter implements ExternalMemoryAdapter {
         signal: controller.signal,
       })
       if (response.status >= 300 && response.status < 400) throw new ExternalMemoryError('external memory: redirects are not allowed')
-      const data = await readBounded(response, this.maxResponseBytes)
+      const data = response.status === 429 ? {} : await readBounded(response, this.maxResponseBytes)
       return { response, data }
     } catch (error) {
       if (error instanceof ExternalMemoryError) throw error

@@ -17,7 +17,7 @@ interface TestInput {
   searchTool?: string
   writeTool?: string
 }
-interface PendingTest { input: TestInput; testId: string; generation: number; timer: ReturnType<typeof setTimeout> }
+interface PendingTest { input: TestInput; testId: string; generation: number; createdAt: number; timer: ReturnType<typeof setTimeout> }
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -95,7 +95,7 @@ export class ExternalMemorySetupService {
       if (this.pending.has(testId)) throw new ExternalMemoryError('external memory setup: test ID collision')
       const timer = setTimeout(() => this.pending.delete(testId), TEST_TTL_MS)
       timer.unref?.()
-      this.pending.set(testId, { input, testId, generation, timer })
+      this.pending.set(testId, { input, testId, generation, createdAt: this.now(), timer })
       return { ok: true, testId, transport: input.transport, endpoint: input.endpoint, testedAt: new Date(this.now()).toISOString() }
     } catch (error) {
       return { ok: false, transport: input.transport, endpoint: input.endpoint, error: sanitizeError(error, input.apiKey) }
@@ -231,7 +231,7 @@ export class ExternalMemorySetupService {
   private prune(): void {
     const now = this.now()
     for (const [id, pending] of this.pending) {
-      if (now - Number.isFinite(Date.parse(pending.input.endpoint)) > TEST_TTL_MS) {
+      if (now - pending.createdAt > TEST_TTL_MS) {
         clearTimeout(pending.timer)
         this.pending.delete(id)
       }

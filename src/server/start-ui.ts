@@ -26,6 +26,9 @@ import { loadSavedProviderConfig, providerSetupStorageKey, ProviderSetupService,
 import { ModelPoolSQLiteStore } from '../bundles/model-pool/persistence.js'
 import { migrateLegacyProviderSetup, ModelPoolProviderSetupService, toConfigEntry } from './model-pool-setup.js'
 import { createModelPoolSetupMutationRoutes } from './model-pool-setup-routes.js'
+import { ExternalMemorySQLiteStore } from '../bundles/memory-external/persistence.js'
+import { ExternalMemorySetupService } from '../bundles/memory-external/setup.js'
+import { createExternalMemoryReadRoutes, createExternalMemoryMutationRoutes } from '../bundles/memory-external/routes.js'
 import type { WizardIO } from '../cli/io.js'
 import { LockTimeoutError, withFileLock } from '../util/filelock.js'
 
@@ -97,6 +100,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
   let api: LocalApiServer | undefined
   let disposeTaskTimeline: (() => void) | undefined
   let modelPoolSetup: ModelPoolProviderSetupService | undefined
+  let externalMemorySetup: ExternalMemorySetupService | undefined
   try {
     const credentials = new AutoCredentialStore(
       new KeychainCredentialStore('harness'),
@@ -196,6 +200,9 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       egress: ctx.egress, audit: modelPoolSetupAudit,
     })
     await modelPoolSetup.loadAndRegister()
+    const externalMemoryStore = new ExternalMemorySQLiteStore({ databasePath: statePath, projectId })
+    externalMemorySetup = new ExternalMemorySetupService({ projectId, credentials, store: externalMemoryStore, memory: ctx.memoryExternal })
+    await externalMemorySetup.loadAndConfigure()
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
     const activeRemoteProviders = () => Object.keys(SUPPORTED_REMOTE_PROVIDERS).filter((name) => ctx!.llm.has(name))
 
@@ -204,6 +211,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       redact: (value) => ctx!.egress.redactValue(value),
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
+        ...createExternalMemoryReadRoutes(externalMemorySetup),
         ...createApprovalReadRoutes(ctx),
         ...createApprovalContentReadRoutes(ctx),
         ...createTaskReadRoutes(ctx, taskStore, projectId, sessionIndexStore),
@@ -229,6 +237,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       mutationRoutes: {
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
         ...createModelPoolSetupMutationRoutes(modelPoolSetup),
+        ...createExternalMemoryMutationRoutes(externalMemorySetup),
         ...createApprovalMutationRoutes(ctx),
         ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns, taskRuntime),
         ...createSessionMutationRoutes(ctx, sessionIndexStore, projectId),
@@ -245,6 +254,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
           memory: !!ctx!.memory,
           orchestrator: !!ctx!.orchestrator,
           evaluation: !!ctx!.eval,
+          externalMemory: !!ctx!.memoryExternal,
         },
         routes: {
           health: true,
@@ -269,6 +279,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
           evaluation: true,
           memoryEpisodes: true,
           memoryCompaction: true,
+          externalMemory: true,
         },
       }),
     })
@@ -279,6 +290,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
   } finally {
     taskRuntime.accepting = false
     modelPoolSetup?.clearPending()
+    externalMemorySetup?.clearPending()
     try {
       await api?.stop()
     } finally {
