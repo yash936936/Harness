@@ -148,6 +148,11 @@ describe('evaluate: the policy table', () => {
 
 describe('evaluate: confidence scoring for real-fs-write (5.4)', () => {
   const w = (input: Record<string, unknown>) => ev('real-fs-write', input)
+  it('describes confidence as the model own estimate and not an approval override', () => {
+    expect(confidenceProperty.description).toMatch(/your own estimate as the model/i)
+    expect(confidenceProperty.description).toMatch(/never authorizes a write/i)
+    expect(confidenceProperty.description).toMatch(/independent signals and policy gates still apply/i)
+  })
   it('a high self-reported score is NOT enough when an independent signal is low (it is capped by it)', async () => {
     const { ctx } = await boot()
     const d = ctx.policy.evaluate(w({ path: 'package.json', content: '{}', confidence: 0.99 }))
