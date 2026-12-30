@@ -10,6 +10,20 @@ projectRoot: /absolute/path      # required, absolute: file tools, retrieval and
 sessionLog:
   memory: true                   # or path: ./.harness/sessions
 
+modelPool:                       # D-121: registry only; routing remains disabled until explicitly enabled
+  enabled: false
+  defaultTier: medium
+  minimumTier: small
+  maximumTier: large
+  maxEscalations: 1
+  maxFailovers: 1
+  maxWaitMs: 60000
+  failover:
+    enabled: false
+  escalation:
+    enabled: false
+  entries: []                    # configured entries require explicit public host allowlists; no static consent
+
 policy:                          # optional
   confidenceThreshold: 0.8       # 0.5 .. 1 (floor enforced)
   approvalTimeoutMs: 120000      # a hold nobody answers is a denial
