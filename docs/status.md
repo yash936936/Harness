@@ -2,7 +2,7 @@
 
 D-122 was approved by the owner on 2026-12-30. PR #250 carries the B5 reconciliation plus B6 external-memory and B7 MCP/Settings implementation. Latest implementation head: `52549223164cece7af08c7fbdc5ae58ddc2067ec`; the current follow-up commit changes documentation only. PR remains open and unmerged.
 
-**Required CI:** run #52772814926 passed all required jobs on Ubuntu and Windows with Node 20.19.0 and 22.12.0. Each test matrix: 1,796 passed, 19 skipped (105 files passed, 1 skipped). TypeScript, UI build, lint, docs/component drift, license inventory, secrets/dependencies and architecture performance baseline passed. The acceptance-gates job was explicitly NOT RUN.
+**Required CI:** implementation run #52772814926 and documentation follow-up run #52774175915 passed all required jobs. Ubuntu Node 20/22: 1,796 passed, 19 skipped (105 files passed, 1 skipped). Windows Node 20/22: 1,768 passed, 47 skipped (104 files passed, 2 skipped). TypeScript, UI build, lint, docs/component drift, license inventory, secrets/dependencies and architecture performance baseline passed. The acceptance-gates job was explicitly NOT RUN.
 
 | Loop | Implementation | Verification |
 |---|---|---|

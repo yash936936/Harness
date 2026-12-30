@@ -1,6 +1,6 @@
 # Current state
 
-Updated 2026-12-30 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B3 PR #242 and B4 mainline reconciliation PR #249 are merged. D-121 is approved (2026-12-29). D-122 was approved by the owner on 2026-12-30. B5, B6 and B7 are now built together on PR #250. Implementation head `52549223164cece7af08c7fbdc5ae58ddc2067ec` passed all required CI checks in run #52772814926. The latest follow-up commit updates only status, debug and generated failure-ledger documentation; no source code changed. T1 browser acceptance and real endpoint acceptance remain pending.
+Updated 2026-12-30 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B3 PR #242 and B4 mainline reconciliation PR #249 are merged. D-121 is approved (2026-12-29). D-122 was approved by the owner on 2026-12-30. B5, B6 and B7 are now built together on PR #250. Implementation head `52549223164cece7af08c7fbdc5ae58ddc2067ec` passed run #52772814926; the documentation follow-up head `9c8c0506a5fdcf80f10b925571739f26e155d87b` passed run #52774175915. The latest follow-up is documentation-only. Ubuntu Node 20/22: 1,796 passed, 19 skipped. Windows Node 20/22: 1,768 passed, 47 skipped. All four jobs passed. T1 browser acceptance and real endpoint acceptance remain pending.
 
 ## Where we are
 
