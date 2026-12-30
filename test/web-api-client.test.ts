@@ -72,6 +72,38 @@ describe('web API client', () => {
     })
   })
 
+  it('shares the bootstrapped process token across browser tabs', async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    const values = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => { values.set(key, value) },
+        removeItem: (key: string) => { values.delete(key) },
+      },
+    })
+    try {
+      let bootstrapRequests = 0
+      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/v1/session') {
+          bootstrapRequests++
+          return json({ token: 'shared-process-token' })
+        }
+        return json({ status: 'ok', apiVersion: 1 })
+      })
+      const firstTab = createApiClient(fetcher, 5_000, () => 'test-bootstrap-secret')
+      await expect(firstTab.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
+      const secondTab = createApiClient(fetcher, 5_000, () => null)
+      await expect(secondTab.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
+      expect(bootstrapRequests).toBe(1)
+      expect(fetcher).toHaveBeenCalledTimes(3)
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original)
+      else Reflect.deleteProperty(globalThis, 'localStorage')
+    }
+  })
+
   it('refreshes a stale process token once after a token-specific 403', async () => {
     let sessionRequests = 0
     const protectedTokens: string[] = []

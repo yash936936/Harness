@@ -8,7 +8,7 @@ Updated 2026-12-31 against current `main` `02a349ec2171721cb69396745e2ae35431f9d
 Working branch: `feat/buildplan-b5-b7-approved-d122-2026-12-30`, PR #250.
 
 - **C12:** task list responses now use 256-character previews, while task detail returns the full bounded stored prompt/result/error. The local API sanitizer allows up to 16,000 characters per field while retaining the 256 KiB response ceiling.
-- **C13:** the CLI prints a one-time 256-bit startup secret. An exact same-origin POST exchanges it once for the process session token. Wrong, missing and replayed secrets are rejected. The browser retains the session token in tab-scoped `sessionStorage`.
+- **C13:** the CLI prints a one-time 256-bit startup secret. An exact same-origin POST exchanges it once for the process session token. Wrong, missing and replayed secrets are rejected. The browser retains the session token in same-origin `localStorage` token shared across browser tabs.
 - **C14:** task execution uses a FIFO queue with one active task and at most 100 pending tasks. Default daily coding budgets are 2,000 requests and 7.5M tokens, with soft warnings at 1,200 requests and 5M tokens; daily reservations use the project SQLite store.
 - **C15:** the confidence schema now identifies the value as the model's own estimate and states that it cannot authorize a write by itself. D-121's independent-signal policy remains unchanged.
 - Regression coverage has been added for 100 long Hindi task records, full task details, bootstrap-secret rejection/replay, serialized task execution and persistent daily budget defaults. Current-head CI is pending; these are implementation claims, not verified test results.

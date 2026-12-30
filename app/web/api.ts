@@ -633,13 +633,13 @@ function parseBudgets(value: unknown): BudgetSnapshot {
 const SESSION_TOKEN_STORAGE_KEY = 'harness.local-api.session-token'
 
 function readStoredSessionToken(): string | undefined {
-  try { return typeof sessionStorage === 'undefined' ? undefined : sessionStorage.getItem(SESSION_TOKEN_STORAGE_KEY) ?? undefined } catch { return undefined }
+  try { return typeof localStorage === 'undefined' ? undefined : localStorage.getItem(SESSION_TOKEN_STORAGE_KEY) ?? undefined } catch { return undefined }
 }
 function writeStoredSessionToken(token: string | undefined): void {
   try {
-    if (typeof sessionStorage === 'undefined') return
-    if (token) sessionStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token)
-    else sessionStorage.removeItem(SESSION_TOKEN_STORAGE_KEY)
+    if (typeof localStorage === 'undefined') return
+    if (token) localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token)
+    else localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY)
   } catch { /* Storage may be unavailable; the in-memory token still works for this page. */ }
 }
 

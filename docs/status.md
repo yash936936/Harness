@@ -5,7 +5,7 @@ PR #250 remains open and unmerged. The B8 implementation has been added to the e
 | Loop | Implementation | Verification |
 |---|---|---|
 | C12 | 256-character task-list previews, full bounded task detail, 16,000-character sanitizer limit, 256 KiB response ceiling. | Regression test covers 100 long Hindi tasks over two 50-item pages and full detail. CI pending. |
-| C13 | One-time 256-bit startup secret, exact same-origin POST exchange, constant-time digest comparison, replay rejection, tab-scoped session token. | Tests cover missing origin, wrong secret, replay, legacy GET refusal and web-client bootstrap. CI pending. |
+| C13 | One-time 256-bit startup secret, exact same-origin POST exchange, constant-time digest comparison, replay rejection, shared same-origin session token across browser tabs. | Tests cover missing origin, wrong secret, replay, legacy GET refusal and web-client bootstrap. CI pending. |
 | C14 | FIFO task queue, one active task, 100 pending-task ceiling, persistent daily request/token defaults. | Regression test holds the first task and confirms the second stays queued; profile test checks daily budgets. CI pending. |
 | C15 | Confidence field explicitly describes the model's own estimate and says it cannot authorize a write. | Schema test added; existing independent-signal and hold tests remain. CI pending. |
 

@@ -2829,7 +2829,7 @@ Regression coverage creates 100 long Hindi task records, checks both 50-item pag
 **Severity:** P1 local API access-control boundary  
 **Status:** Implemented with regression tests; current PR-head CI pending.
 
-The previous `GET /api/v1/session` returned the process token to any loopback client able to forge an exact Origin header. The server now creates a 256-bit random bootstrap secret, exposes it once to the CLI for terminal display, stores only its SHA-256 digest, and exchanges it once through an exact same-origin POST. The digest comparison is constant-time; wrong, missing and replayed secrets are denied. Legacy GET bootstrap is rejected. The web client stores the resulting process token in tab-scoped sessionStorage and serializes concurrent bootstrap requests.
+The previous `GET /api/v1/session` returned the process token to any loopback client able to forge an exact Origin header. The server now creates a 256-bit random bootstrap secret, exposes it once to the CLI for terminal display, stores only its SHA-256 digest, and exchanges it once through an exact same-origin POST. The digest comparison is constant-time; wrong, missing and replayed secrets are denied. Legacy GET bootstrap is rejected. The web client stores the resulting process token in same-origin localStorage shared across tabs and serializes concurrent bootstrap requests.
 
 Regression coverage checks forged-Origin-only access, missing Origin, valid exchange, replay, legacy GET and client retry behavior. This is local process access control, not multi-user authentication.
 

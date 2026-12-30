@@ -48,7 +48,7 @@ Implemented read routes:
 - `GET /api/v1/tool-activity` with a 100-entry process-local metadata snapshot; it excludes tool inputs, outputs, session IDs, and approval payloads.
 - `GET /api/v1/memory/episodes` with bounded cursor pages (maximum 40 API records; 25 per UI request), strict filters, bounded fields, and source session/event-sequence references.
 - `GET /api/v1/memory/compaction` with current-process automatic-compaction counts/status and bounded error text only; it is not durable history.
-- `POST /api/v1/session` exchanges the one-time 256-bit startup secret for the per-process mutation token after exact same-origin validation. Legacy `GET /api/v1/session` is rejected; the UI retains the token in tab-scoped `sessionStorage`. This is not a session-history API.
+- `POST /api/v1/session` exchanges the one-time 256-bit startup secret for the per-process mutation token after exact same-origin validation. Legacy `GET /api/v1/session` is rejected; the UI retains the token in same-origin `localStorage` shared across browser tabs. This is not a session-history API.
 
 Implemented mutations:
 - `POST /api/v1/providers/test` requires an explicit one-off remote-test acknowledgement and accepts only OpenAI/OpenRouter with fixed HTTPS hosts.
