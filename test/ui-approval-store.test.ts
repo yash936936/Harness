@@ -39,7 +39,7 @@ describe('SQLite policy approval store', () => {
     const created = await store.create('project-a', 'owner-a', request(), new Date(10_000).toISOString())
     expect(created).toMatchObject({ status: 'pending', version: 1, ownerId: 'owner-a' })
     const current = new SQLiteDatabase(path, BUDGET_RESERVATION_MIGRATIONS)
-    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 17, targetVersion: 17, pending: [] })
+    await expect(current.plan()).resolves.toMatchObject({ currentVersion: 18, targetVersion: 18, pending: [] })
   })
 
   it('stores an immutable bounded snapshot and isolates inbox pages by project and owner', async () => {
