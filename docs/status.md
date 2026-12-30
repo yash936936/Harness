@@ -1,3 +1,13 @@
+## 2026-12-30 B4 mainline reconciliation
+
+B3 PR #242 and D-121 PR #243 are merged into `main`. B4 PR #246 was merged into its integration branch; the B4-only tree was then reconciled onto current `main` in PR #249 so the final change set does not depend on the already-merged B3 branch. PR #249 currently targets `main` and is mergeable. Its source implementation matches the B4 head previously verified by CI run #2814; fresh CI on the reconciled PR head is still required before merging.
+
+B5 PR #248 remains stacked on the original B4 branch. Its latest CI failure was a stale assertion in `test/model-adapter.test.ts`: after disposing the model-pool hook, no default provider is configured, so direct completion must reject with a configuration error. The assertion now checks that contract in commit `2bbb784749cfb4afdea70a605a233643de2b9466`. Fresh PR-head CI has not yet been observed. B5 remains unverified until it passes.
+
+T4 feature acceptance, browser T1, live-provider owner acceptance and Vercel deployment acceptance remain separate pending gates. No host commands or live provider credentials were used.
+
+---
+
 ## 2026-12-30 B4 CI correction ledger
 
 | Loop | Finding | Status | Evidence |
