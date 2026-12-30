@@ -55,7 +55,8 @@ Every model attempt, including fallback and escalation, independently repeats:
 
 A routing change must not weaken policy gates, hard denials, approval binding, tool allowlists, or audit logging. Model output and recalled context remain untrusted. Sandbox egress consent remains separate from model-provider egress consent.
 
-## Daily routine jobs
+A provider entry contains:
+`{ id, label, provider, model, baseUrl, keyRef, tier, roles, priority, enabled, capabilities, perMinute?, perDay?, maxContextTokens?, maxOutputTokens?, maxTokensPerTask?, maxTokensPerDay?, maxCostUsdPerTask?, maxCostUsdPerDay?, inputCostUsdPerMillionTokens?, outputCostUsdPerMillionTokens?, bindingConsent }`. Rate limits are requests per minute/day; token and USD fields are hard per-entry budget ceilings.
 
 Support user-configured, bounded jobs for routine work. Jobs start from an explicit schedule or event trigger, use the small tier by default, and have a task-specific budget, maximum duration, concurrency cap, cancellation, and a restricted tool allowlist. Provide a visible run history and failure state. Do not create an always-running model loop, poll indefinitely, or run jobs that the user has not configured. Each run is an ordinary auditable task and obeys the same provider consent and policy gates.
 
@@ -86,4 +87,9 @@ Start with deterministic routing. Do not automatically learn routing preferences
 - No change to D-110, D-117, D-118, D-109, D-115 or the existing sandbox restrictions.
 
 ---
-**Next:** Return to context.md before starting a new task.
+**Next:** Return to [context.md](../../context.md) before starting a new task.
+
+
+### Durable state (M5)
+
+When `persistence.databasePath` and `persistence.projectId` are configured, model-pool health and budgets use the canonical project SQLite database and migration ledger. The store persists provider state transitions and shares task/day token and USD-micros reservations across local processes. Reservations have a bounded TTL, are settled against actual usage (including input-token charges after dispatched failures), and are released when dispatch never occurs. Completed task scopes are cleared with `finishTask(taskId)`; cleanup refuses to remove active reservations. Without persistence configuration, the service remains process-local. No second database or migration ledger is created.

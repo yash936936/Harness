@@ -759,6 +759,54 @@ export const BUDGET_RESERVATION_MIGRATIONS: readonly SQLiteMigration[] = [{
       CREATE INDEX ui_task_diffs_task_seq ON ui_task_diffs (project_id, task_id, seq);
     `,
   },
+  {
+    version: 18,
+    id: 'tiered-model-pool-state-and-budgets',
+    sql: `
+      CREATE TABLE model_pool_entry_health (
+        project_id TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('ready','cooling','exhausted','blocked','disabled')),
+        consecutive_failures INTEGER NOT NULL CHECK (consecutive_failures >= 0),
+        last_failure_at TEXT,
+        retry_at TEXT,
+        last_success_at TEXT,
+        average_latency_ms REAL,
+        last_failure_kind TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (project_id, entry_id)
+      );
+      CREATE TABLE model_pool_budget_usage (
+        project_id TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        scope TEXT NOT NULL CHECK (scope IN ('task','day')),
+        scope_key TEXT NOT NULL,
+        metric TEXT NOT NULL CHECK (metric IN ('tokens','usd_micros')),
+        committed_amount REAL NOT NULL CHECK (committed_amount >= 0),
+        hard_limit REAL NOT NULL CHECK (hard_limit >= 0),
+        PRIMARY KEY (project_id, entry_id, scope, scope_key, metric)
+      );
+      CREATE TABLE model_pool_budget_reservations (
+        reservation_id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        scope TEXT NOT NULL CHECK (scope IN ('task','day')),
+        scope_key TEXT NOT NULL,
+        metric TEXT NOT NULL CHECK (metric IN ('tokens','usd_micros')),
+        reserved_amount REAL NOT NULL CHECK (reserved_amount >= 0),
+        state TEXT NOT NULL CHECK (state IN ('reserved','settled','released','expired')),
+        expires_at INTEGER NOT NULL,
+        actual_amount REAL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX model_pool_budget_reservations_live
+        ON model_pool_budget_reservations (project_id, entry_id, scope, scope_key, metric, state, expires_at);
+      CREATE INDEX model_pool_budget_reservations_expiry
+        ON model_pool_budget_reservations (state, expires_at);
+    `,
+  },
+
 ]
 
 /**
