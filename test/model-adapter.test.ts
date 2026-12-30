@@ -78,7 +78,7 @@ describe('runtime provider binding consent and model-pool hook', () => {
     expect(routed).toBe(1)
     expect(provider.calls).toHaveLength(1)
     dispose()
-    await expect(ctx.llm.complete(req())).resolves.not.toMatchObject({ provider: 'mock-routed' })
+    await expect(ctx.llm.complete(req())).rejects.toMatchObject({ kind: 'config' })
     expect(routed).toBe(1)
   })
 })
