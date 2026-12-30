@@ -28,13 +28,13 @@ export { ProfileError, SELFTEST_SESSION, verifyGates }
 
 /** The lowest `confidenceThreshold` the profile accepts. At 0 every real-fs-write with any signal would be auto-approved, which is the gate switched off by another name. */
 /**
- * ARCH-03: a runaway guard applied when `modelAdapter.budgets` is not set, so a multi-agent run is never unmetered by omission.
- * Session scope (this process) because `task` only resets when a caller says so. Generous on purpose: a normal run uses a small
- * fraction; the point is that a loop or a fan-out bug stops. Pass `modelAdapter: { budgets: {} }` for none, or your own limits.
+ * ARCH-03: default runaway guards for a coding profile. Session ceilings stop one process from
+ * fanning out; daily ceilings persist in the per-project SQLite reservation store across restarts.
+ * Pass `modelAdapter: { budgets: {} }` to explicitly disable defaults, or supply your own limits.
  */
 export const DEFAULT_CODING_BUDGETS: BudgetsConfig = {
-  requests: { session: { soft: 400, hard: 600 } },
-  tokens: { session: { soft: 1_500_000, hard: 2_500_000 } },
+  requests: { session: { soft: 400, hard: 600 }, day: { soft: 1_200, hard: 2_000 } },
+  tokens: { session: { soft: 1_500_000, hard: 2_500_000 }, day: { soft: 5_000_000, hard: 7_500_000 } },
 }
 
 function hasHardBudgetLimits(config: BudgetsConfig): boolean {

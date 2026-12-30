@@ -378,6 +378,10 @@ export function createTaskMutationRoutes(
   activeRuns: Set<Promise<void>> = new Set(),
   runtime?: TaskMutationRuntime,
 ): Readonly<Record<string, LocalApiMutationRoute>> {
+  const pendingTasks: TaskRecord[] = []
+  const maxConcurrentTasks = 1
+  const maxPendingTasks = 100
+
   const run = async (task: TaskRecord): Promise<void> => {
     const controller = new AbortController()
     controllers.set(task.id, controller)
@@ -461,6 +465,18 @@ export function createTaskMutationRoutes(
     }
   }
 
+  const schedule = (): void => {
+    while (activeRuns.size < maxConcurrentTasks && pendingTasks.length) {
+      const task = pendingTasks.shift()!
+      const execution = run(task)
+      activeRuns.add(execution)
+      void execution.then(
+        () => { activeRuns.delete(execution); schedule() },
+        () => { activeRuns.delete(execution); schedule() },
+      )
+    }
+  }
+
   return {
     '/api/v1/tasks/create': {
       validate(body) {
@@ -480,6 +496,7 @@ export function createTaskMutationRoutes(
           if (body.provider && !ctx.llm.has(body.provider)) throw new LocalApiRouteError(400, 'invalid_request', 'provider is not registered in the active profile')
           const redacted = ctx.egress.redactValue(body.prompt)
           if (typeof redacted !== 'string' || !redacted.trim()) throw new LocalApiRouteError(400, 'invalid_request', 'task prompt is invalid after redaction')
+          if (pendingTasks.length >= maxPendingTasks) throw new LocalApiRouteError(429, 'too_many_requests', 'task queue is full')
           try {
             if (body.sessionId && !await sessions.get(projectId, body.sessionId)) throw new LocalApiRouteError(404, 'not_found', 'source session was not found')
             const created = await store.create({
@@ -491,9 +508,8 @@ export function createTaskMutationRoutes(
               ...(body.model ? { model: body.model } : {}),
             })
             if (created.created) {
-              const execution = run(created.task)
-              activeRuns.add(execution)
-              void execution.then(() => activeRuns.delete(execution), () => activeRuns.delete(execution))
+              pendingTasks.push(created.task)
+              schedule()
             }
             return { task: dto(created.task), created: created.created }
           } catch (error) { return mapStoreError(error) }
