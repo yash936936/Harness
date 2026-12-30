@@ -423,7 +423,9 @@ export function createTaskMutationRoutes(
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
           await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
         } else if (execution.status === 'completed' && execution.audit.complete) {
-          const memoryWrite = await ctx.memoryExternal.writeTaskSummary(task.sessionId, task.id, `${task.prompt}\n\n${result}`.slice(0, 1_000)).catch((error) => ({ attempted: true, ok: false, warning: error instanceof Error ? error.message.slice(0, 180) : 'external memory write failed' }))
+          const memoryWrite = ctx.memoryExternal
+            ? await ctx.memoryExternal.writeTaskSummary(task.sessionId, task.id, `${task.prompt}\n\n${result}`.slice(0, 1_000)).catch((error) => ({ attempted: true, ok: false, warning: error instanceof Error ? error.message.slice(0, 180) : 'external memory write failed' }))
+            : { attempted: false, ok: false }
           if (memoryWrite.attempted && !memoryWrite.ok) await ctx.log.append(task.sessionId, 'memory.write-warning', { warning: memoryWrite.warning ?? 'external memory write was not completed' }, 'ui-task').catch(() => {})
           const safeResult = ctx.egress.redactValue(result)
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'completed', result: typeof safeResult === 'string' ? safeResult : String(safeResult) })
