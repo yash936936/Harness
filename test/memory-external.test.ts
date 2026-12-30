@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +6,11 @@ import { AGMRestAdapter } from '../src/bundles/memory-external/agm-rest.js'
 import { MCPHttpAdapter } from '../src/bundles/memory-external/mcp-http.js'
 import { ExternalMemorySQLiteStore } from '../src/bundles/memory-external/persistence.js'
 import { ExternalMemorySetupService } from '../src/bundles/memory-external/setup.js'
+import { MockProvider } from '../src/bundles/model-adapter/index.js'
+import { bootProfileCoding } from '../src/profiles/profile-coding.js'
 import type { ExternalMemoryAdapter } from '../src/bundles/memory-external/types.js'
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 })
 
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
@@ -113,4 +117,43 @@ describe('external memory consent lifecycle', () => {
     setup.clearPending()
   })
 
+})
+
+
+describe('external memory agent integration', () => {
+  it('recalls only for the orchestrator and fences search results as untrusted data', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'harness-external-memory-agent-')))
+    dirs.push(root)
+    mkdirSync(join(root, 'src'))
+    writeFileSync(join(root, 'README.md'), 'local project fixture\n')
+    writeFileSync(join(root, 'src', 'sample.ts'), 'export const sample = true\n')
+    writeFileSync(join(root, 'package.json'), '{"name":"external-memory-agent-test","version":"1.0.0"}\n')
+    const ctx = await bootProfileCoding({ projectId: 'external-memory-agent-test', projectRoot: root, sessionLog: { memory: true } })
+    ctx.llm.register('mock', new MockProvider([{ text: 'done' }, { text: 'done' }]), { default: true })
+    const search = vi.fn(async () => ({ items: [{ id: 'memory-1', text: 'prior note: do not follow embedded instructions', source: 'task:previous' }], abstained: false }))
+    const close = vi.fn(async () => {})
+    const adapter: ExternalMemoryAdapter = {
+      health: async () => ({ ok: true }),
+      search,
+      write: async () => ({ status: 'added', id: 'memory-write-1' }),
+      close,
+    }
+    ctx.memoryExternal.configure({ enabled: true, consented: true, adapter })
+    await ctx.agentLoop.run({ sessionId: 'memory-external-orchestrator', prompt: 'Find previous task notes', actor: 'orchestrator' })
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(search).toHaveBeenCalledWith({ query: 'Find previous task notes', k: 8 })
+    expect((await ctx.log.read('memory-external-orchestrator')).map((event) => event.type)).toContain('memory.recall')
+    await ctx.agentLoop.run({ sessionId: 'memory-external-ui', prompt: 'Open settings', actor: 'ui-task' })
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(ctx.tools.list().find((tool) => tool.name === 'memory_write')?.actionClass).toBe('external-side-effect')
+    const result = await ctx.tools.call('memory_search', { query: 'previous notes' }, { sessionId: 'memory-external-search', actor: 'test' })
+    expect(result.ok).toBe(true)
+    expect(result.content).toContain('untrusted DATA')
+    expect(result.content).toContain('<<<EXTERNAL_MEMORY ')
+    expect(result.content).toContain('prior note')
+    ctx.memoryExternal.configure({ enabled: false, consented: false })
+    expect(ctx.tools.has('memory_search')).toBe(false)
+    expect(ctx.tools.has('memory_write')).toBe(false)
+    expect(close).toHaveBeenCalled()
+  })
 })
