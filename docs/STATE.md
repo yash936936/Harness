@@ -1,6 +1,17 @@
 # Current state
 
-Updated 2026-12-30 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B3 PR #242 and B4 mainline reconciliation PR #249 are merged. D-121 is approved (2026-12-29). D-122 was approved by the owner on 2026-12-30. B5, B6 and B7 are now built together on PR #250. Implementation head `52549223164cece7af08c7fbdc5ae58ddc2067ec` passed run #52772814926; the documentation follow-up head `9c8c0506a5fdcf80f10b925571739f26e155d87b` passed run #52774175915. The latest follow-up is documentation-only. Ubuntu Node 20/22: 1,796 passed, 19 skipped. Windows Node 20/22: 1,768 passed, 47 skipped. All four jobs passed. T1 browser acceptance and real endpoint acceptance remain pending.
+Updated 2026-12-31 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B5-B7 are built on PR #250. B8 C12-C15 implementation is now committed on the same PR; latest source head `25eebe07e8492c6fa0739a73aaf827822e1becca` has required CI pending. B8 is not marked built until the latest PR-head checks pass. Browser, real provider, real AGM/MCP and Vercel acceptance remain pending.
+
+
+## B8 hardening implementation
+
+Working branch: `feat/buildplan-b5-b7-approved-d122-2026-12-30`, PR #250.
+
+- **C12:** task list responses now use 256-character previews, while task detail returns the full bounded stored prompt/result/error. The local API sanitizer allows up to 16,000 characters per field while retaining the 256 KiB response ceiling.
+- **C13:** the CLI prints a one-time 256-bit startup secret. An exact same-origin POST exchanges it once for the process session token. Wrong, missing and replayed secrets are rejected. The browser retains the session token in tab-scoped `sessionStorage`.
+- **C14:** task execution uses a FIFO queue with one active task and at most 100 pending tasks. Default daily coding budgets are 2,000 requests and 7.5M tokens, with soft warnings at 1,200 requests and 5M tokens; daily reservations use the project SQLite store.
+- **C15:** the confidence schema now identifies the value as the model's own estimate and states that it cannot authorize a write by itself. D-121's independent-signal policy remains unchanged.
+- Regression coverage has been added for 100 long Hindi task records, full task details, bootstrap-secret rejection/replay, serialized task execution and persistent daily budget defaults. Current-head CI is pending; these are implementation claims, not verified test results.
 
 ## Where we are
 

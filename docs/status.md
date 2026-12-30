@@ -1,3 +1,18 @@
+## 2026-12-31 B8 hardening implementation (C12-C15)
+
+PR #250 remains open and unmerged. The B8 implementation has been added to the existing B5-B7 branch to keep the build-plan sequence in one task PR. Latest source head before this status update: `25eebe07e8492c6fa0739a73aaf827822e1becca`. Required GitHub Actions verification is pending; no B8 loop is marked built or tested yet.
+
+| Loop | Implementation | Verification |
+|---|---|---|
+| C12 | 256-character task-list previews, full bounded task detail, 16,000-character sanitizer limit, 256 KiB response ceiling. | Regression test covers 100 long Hindi tasks over two 50-item pages and full detail. CI pending. |
+| C13 | One-time 256-bit startup secret, exact same-origin POST exchange, constant-time digest comparison, replay rejection, tab-scoped session token. | Tests cover missing origin, wrong secret, replay, legacy GET refusal and web-client bootstrap. CI pending. |
+| C14 | FIFO task queue, one active task, 100 pending-task ceiling, persistent daily request/token defaults. | Regression test holds the first task and confirms the second stays queued; profile test checks daily budgets. CI pending. |
+| C15 | Confidence field explicitly describes the model's own estimate and says it cannot authorize a write. | Schema test added; existing independent-signal and hold tests remain. CI pending. |
+
+No local development commands were run. Browser testing remains pending under the owner's prior direction. Real provider, AGM, MCP and deployment acceptance remain separate pending gates.
+
+---
+
 ## 2026-12-30 B5-B7 built and CI verified
 
 D-122 was approved by the owner on 2026-12-30. PR #250 carries the B5 reconciliation plus B6 external-memory and B7 MCP/Settings implementation. Latest implementation head: `52549223164cece7af08c7fbdc5ae58ddc2067ec`; the current follow-up commit changes documentation only. PR remains open and unmerged.

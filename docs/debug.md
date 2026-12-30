@@ -2813,3 +2813,44 @@ A subsequent CI run found that the manually edited model-pool component inventor
 M5 extends the existing canonical `BUDGET_RESERVATION_MIGRATIONS` ledger with migration 17. It adds provider-health snapshots and transactional task/day token and USD-micros reservations. The store uses the existing `SQLiteDatabase` lock/transaction coordinator, restores health before the first model-pool execution, bounds reservation expiry, settles actual usage even when a reservation expires during a long call, and refuses completed-task cleanup while live reservations remain.
 
 **Regression coverage:** config/profile validation, state transitions, deterministic routing, bounded failover/cancellation, per-entry accounting, SQLite health restoration, version-16-to-17 migration, competing reservations, settlement and release. CI must verify all platform/runtime combinations and migration behavior. No local development commands or host subprocesses were run. Browser, live provider, and owner-run T4 acceptance remain unverified.
+
+
+## DBG-202 — multilingual task-list response bound and complete detail — 2026-12-31
+
+**Severity:** P2 response-size and data-integrity correctness  
+**Status:** Implemented with regression tests; current PR-head CI pending.
+
+Task DTOs previously used the same 4,096-character clipping path for list and detail responses. This made large multilingual task pages vulnerable to the 256 KiB byte ceiling and prevented the detail route from returning the complete stored result. Task lists now return 256-character previews, while the detail route returns the full bounded stored text. The transport sanitizer ceiling is 16,000 characters per field; the overall response ceiling remains 256 KiB.
+
+Regression coverage creates 100 long Hindi task records, checks both 50-item pages remain below 256 KiB, and verifies full prompt/result detail. A local API test checks multibyte detail survives sanitization.
+
+## DBG-203 — local API session bootstrap secret — 2026-12-31
+
+**Severity:** P1 local API access-control boundary  
+**Status:** Implemented with regression tests; current PR-head CI pending.
+
+The previous `GET /api/v1/session` returned the process token to any loopback client able to forge an exact Origin header. The server now creates a 256-bit random bootstrap secret, exposes it once to the CLI for terminal display, stores only its SHA-256 digest, and exchanges it once through an exact same-origin POST. The digest comparison is constant-time; wrong, missing and replayed secrets are denied. Legacy GET bootstrap is rejected. The web client stores the resulting process token in tab-scoped sessionStorage and serializes concurrent bootstrap requests.
+
+Regression coverage checks forged-Origin-only access, missing Origin, valid exchange, replay, legacy GET and client retry behavior. This is local process access control, not multi-user authentication.
+
+## DBG-204 — serialize task execution and enforce daily defaults — 2026-12-31
+
+**Severity:** P2 concurrency and runaway-resource control  
+**Status:** Implemented with regression tests; current PR-head CI pending.
+
+Task creation previously invoked every new task immediately. The project UI now dispatches a FIFO queue with one active orchestrator task and a ceiling of 100 pending tasks. Cancelled queued tasks are skipped when dispatched; shutdown/restart recovery remains fail-closed and does not replay queued side effects. The coding profile now sets persistent daily soft/hard defaults of 1,200/2,000 requests and 5M/7.5M tokens, using the existing per-project SQLite budget reservation store.
+
+Regression coverage blocks the first task and confirms the second remains queued until the first completes. Profile coverage checks the default daily ceilings. CI must verify scheduling, SQLite persistence and platform compatibility.
+
+## DBG-205 — confidence schema must describe a model estimate — 2026-12-31
+
+**Severity:** P2 policy/schema clarity  
+**Status:** Implemented with regression test; current PR-head CI pending.
+
+The tool schema previously described `confidence` as generic "your confidence", which could be read as a value requested by the user. It now identifies the field as the model's own estimate and explicitly states that it cannot authorize a write without independent signals and policy checks. D-121's existing independent-signal requirement remains unchanged.
+
+A schema regression test asserts the new wording; existing policy tests continue to cover low confidence, missing independent signals and external-side-effect holds.
+
+**Review scope:** This B8 pass inspected the changed local API transport/client, task routes and task store call paths, coding-profile budget wiring, policy confidence schema, related tests and component/spec documentation. It is a focused affected-path review, not a claim that every repository file was audited.
+
+**Validation boundary:** No local development commands were run. GitHub Actions on the latest PR head is pending. Browser acceptance, real provider, AGM and MCP tests remain unrun.
