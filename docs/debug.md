@@ -1,3 +1,12 @@
+## DBG-215 — model-pool disposal test expected a provider without a default — 2026-12-30
+
+**Severity:** P2 CI test correctness  
+**Status:** Test expectation corrected in B5 commit `2bbb784749cfb4afdea70a605a233643de2b9466`; fresh PR-head CI is not yet available.
+
+The failing assertion expected `ctx.llm.complete()` to resolve after the model-pool handler was disposed, but the fixture registers no default provider. The correct direct-path behavior is a configuration error because no provider is selected. Updated the assertion to expect `kind: 'config'`; the disposal invariant remains checked by asserting the pool handler is not invoked again. No runtime behavior or provider fallback was changed.
+
+---
+
 ## DBG-212 — B5 routing-reason telemetry context type mismatch — 2026-12-30
 
 **Severity:** P2 type safety  
