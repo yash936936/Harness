@@ -1,3 +1,9 @@
+## 2026-12-30 B5 model-adapter test correction
+
+PR #248 CI run #2802 exposed one stale assertion in `test/model-adapter.test.ts`. The test fixture has no default provider, so after the model-pool hook is disposed the direct completion path correctly rejects with a configuration error. The test now expects `kind: 'config'` in commit `2bbb784749cfb4afdea70a605a233643de2b9466`; the assertion that the disposed model-pool handler is not called again remains. This is a test-only correction, not a provider fallback or runtime behavior change. A fresh full CI run on the corrected head is still required. B5 remains unverified.
+
+---
+
 ## 2026-12-30 Build-plan B5 provider setup and UI (M6-M8)
 
 Working branch: feat/buildplan-b5-model-pool-setup-2026-12-30-v2, draft PR #248 stacked on B4 PR #246. PR #247 base is the B4 branch so its diff contains B5 setup/UI changes rather than duplicating the B3/B4 implementation.
