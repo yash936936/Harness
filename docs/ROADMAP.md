@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-28. Order of work: build everything, then test feature by feature ([TEST-PLAN.md](TEST-PLAN.md)). Previous roadmap: [archive](archive/ROADMAP-pre-2026-12-28.md).
+Updated 2026-12-30. Order of work: build everything, then test feature by feature ([TEST-PLAN.md](TEST-PLAN.md)). Previous roadmap: [archive](archive/ROADMAP-pre-2026-12-28.md).
 
 ## Goal
 
@@ -26,6 +26,9 @@ Sizes are relative (S, M, L), not dates.
 - [External memory](specs/external-memory.md)
 - [AGM recommendations](AGM-RECOMMENDATIONS.md) (tracked in the AGM repo, not blocking)
 
+## Current decisions
+D-121 and D-122 are approved. D-122 keeps external memory off by default, requires separate endpoint consent, prefers AGM REST before MCP Streamable HTTP, and prohibits MCP stdio.
+
 ## Not yet
 Vercel sandbox, workspace transfer, `COMMAND_TOOL`, evaluation scoring, semantic/vector memory inside Harness, memory explorer additions, desktop, Crabbox, CubeSandbox, multi-user, LAN or hosted use, further performance benchmarks. D-110, D-117 and D-118 are unchanged.
 
@@ -37,7 +40,7 @@ Vercel sandbox, workspace transfer, `COMMAND_TOOL`, evaluation scoring, semantic
 | A model escalates after a side effect | Escalation only on objective pre-side-effect signals; no replay without idempotency proof |
 | Local inference is enabled without policy approval | D-117 remains binding; local inference requires a separate owner decision |
 | Rotating keys does not raise limits | UI warns for entries on the same provider account |
-| MCP stdio would start a local process | HTTP only; stdio needs a new owner decision |
+| MCP stdio would start a local process | D-122 prohibits stdio; use loopback Streamable HTTP only |
 | External memory returns hostile text | Fenced as untrusted data; never changes policy or grants |
 
 ---
