@@ -27,7 +27,7 @@ export interface LocalApiMutationRoute {
 export interface LocalApiServerOptions {
   /** Read-only route handlers keyed by exact pathname, for example /api/v1/doctor. */
   readonly readRoutes?: Readonly<Record<string, LocalApiHandler>>
-  /** Mutation handlers keyed by exact pathname. Every POST requires same-origin and the session token. */
+  /** Mutation handlers keyed by exact pathname. Every POST requires same-origin; all except the one-time session bootstrap also require the session token. */
   readonly mutationRoutes?: Readonly<Record<string, LocalApiMutationRoute>>
   readonly capabilities?: () => unknown | Promise<unknown>
   readonly maxBodyBytes?: number
