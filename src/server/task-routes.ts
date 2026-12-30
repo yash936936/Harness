@@ -474,7 +474,7 @@ export function createTaskMutationRoutes(
           const task = await store.requestCancel(projectId, body.id, body.expectedVersion)
           if (task.status === 'cancel_requested') controllers.get(task.id)?.abort(new Error('task cancellation requested'))
           await ctx.log.append(task.sessionId, task.status === 'cancelled' ? 'task.cancelled' : 'task.cancel_requested', { taskId: task.id }, 'ui-task')
-          return { task: dto(task) }
+          return { task: taskDetailDto(task) }
         } catch (error) { return mapStoreError(error) }
       },
     },
