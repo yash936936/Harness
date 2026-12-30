@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { CredentialStore } from '../app-core/credentials.js'
 import type { EgressPolicy } from '../egress/index.js'
+import type { ExternalMemoryAdapter } from './types.js'
 import type { MemoryExternalService } from './index.js'
 import { AGMRestAdapter } from './agm-rest.js'
 import { MCPHttpAdapter } from './mcp-http.js'
@@ -67,12 +68,14 @@ export class ExternalMemorySetupService {
     egress: Pick<EgressPolicy, 'registerSecret'>
     createId?: () => string
     now?: () => number
+    createAdapter?: (input: { transport: TransportKind; endpoint: string; apiKey?: string; searchTool?: string; writeTool?: string }) => ExternalMemoryAdapter
   }) {}
 
   private now(): number { return (this.dependencies.now ?? Date.now)() }
   private createId(): string { return (this.dependencies.createId ?? (() => randomBytes(18).toString('base64url')))() }
 
-  private adapter(input: TestInput) {
+  private adapter(input: TestInput): ExternalMemoryAdapter {
+    if (this.dependencies.createAdapter) return this.dependencies.createAdapter(input)
     return input.transport === 'agm-rest'
       ? new AGMRestAdapter({ endpoint: input.endpoint, apiKey: input.apiKey! })
       : new MCPHttpAdapter({ endpoint: input.endpoint, searchTool: input.searchTool!, writeTool: input.writeTool!, ...(input.apiKey ? { apiKey: input.apiKey } : {}) })
