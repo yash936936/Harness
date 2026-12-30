@@ -1,11 +1,40 @@
-## 2026-12-29 Build-plan B3 review changes (implementation in progress)
+## 2026-12-30 B4 CI correction ledger
 
-PR #242 remains open and draft. The B3 branch now contains the C9 approval-content correction plus implementation work for C10 and C11. This is implementation status only; B3 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until CI and the feature acceptance plan pass.
+| Loop | Finding | Status | Evidence |
+|---|---|---|---|
+| B4-MIGRATION | B3 already uses migration 17 for task write diffs. B4 reused 17 for model-pool state, breaking the shared SQLite ledger. B4 model-pool migration is now version 18. | corrected; CI matrix pending | PR #246 run #2778: Ubuntu Node 20 and 22 test jobs passed; Windows jobs still running |
+| B4-ACCOUNTING-TEST | The accounting fixture set per-task token/cost ceilings above daily ceilings. Config validation correctly rejected it. The test now uses consistent task/day limits and distinct task IDs to exercise shared daily reservations. | corrected; latest CI running | PR #246 head 979bfbcb7e29e8ab73415ac6d2826fa8aa280e53, run #2778 |
+| B4-VERIFICATION | Generated component docs, dependency/security checks and architecture benchmark passed on run #2778. Windows verification remains in progress. | in progress | PR #246 run #2778 |
+
+PR #246 run #2812 passed the full required matrix after the escalation and SessionLog fixes: Ubuntu/Windows Node 20/22 typecheck, UI build, lint and tests; docs/component drift; dependency/security; license inventory; architecture performance baseline; and ci-pass. B4 is built, not tested. T4 feature acceptance has not started. T1 browser acceptance remains deferred. No local commands or live-provider requests were run.
+
+---
+## 2026-12-30 Build-plan B4 model-pool core (M1-M5 implementation)
+
+Working branch: `feat/buildplan-b4-model-pool-core-2026-12-29-v2`, draft PR #246 stacked on B3 PR #242. D-121 is approved by the owner; orchestration remains disabled by default and live provider use still requires separate binding and project-host consent.
 
 | Loop | Work added | Verification status |
 |---|---|---|
-| C9 | Approval content is joined from the immutable content table during both decision validation and post-CAS read. | Corrective commit present; PR-head CI pending. |
-| C10 | Durable `waiting_approval` task state; migration 16 rebuilds the task status constraint and active-session index; approval inbox returns a live pending count for the navigation badge; full approval content is fetched in bounded redacted pages and hash-verified before approval; `harness ui --approval-timeout-ms` configures the wait. Cancellation and restart recovery include approval-waiting tasks. | Regression tests added; CI pending. |
+| M1 | Small/Medium/Large tiers, logical roles and capabilities; strict config validation; per-entry request/concurrency/context/token/USD limits; tier bounds; disabled-by-default `ctx.modelPool` registration after `ctx.llm`. Static config cannot grant consent; private hosts and local inference providers are rejected. | Config/profile tests committed; current-head CI pending. |
+| M2 | Injected-clock provider health state machine with ready/cooling/exhausted/blocked/disabled states, bounded exponential backoff, provider retry-after, quota reset and stop/skip failure classes. | State-machine tests committed; current-head CI pending. |
+| M3 | Deterministic routing by tier, task, complexity, role, capability, risk, data class, context, token budget, latency, consent, provider registration and host allowlist. Bounded failover tries each entry once and honors cancellation. | Router and attempt-runner tests committed; current-head CI pending. |
+| M4 | Per-entry sliding-window/daily request limits, concurrency/pending caps, token/USD reservations, actual-usage settlement and append-only `model.pool.attempt` SessionLog events. | Accounting tests committed; current-head CI pending. |
+| M5 | Migration 17 adds provider-health and task/day token/USD reservation tables to the canonical project SQLite ledger. Health is restored before first execution; reservations are bounded, settled and released; completed task scopes are cleared safely. | SQLite persistence, legacy migration, competing-reservation and health-restoration tests committed; current-head CI pending. |
+
+The first M3/M4 CI run exposed eight test failures. The unsupported fixture field, cost-budget test setup and tier-bound error precedence were corrected. The next run exposed a stale generated component inventory; it was regenerated using the repository's generator rules. CI run #2764 failed typecheck on all four OS/Node jobs because the attempt runner did not retain its options object for the health-persistence callback. The constructor now stores those options; fresh PR-head CI run #2767 is queued. No local development commands, host subprocesses, browser acceptance or live provider acceptance were run.
+
+B4 remains `todo` in [BUILD-PLAN.md](BUILD-PLAN.md) until required CI checks are green. T4 feature acceptance has not started; per D-120, build first, then test feature by feature. T1 browser acceptance remains deferred.
+
+---
+
+## 2026-12-29 Build-plan B3 review changes (implementation in progress)
+
+PR #242 remains open. C9-C11 are built and PR-head CI run #2686 passed all mandatory jobs. B3 remains `built`, not `tested`, until T3 acceptance passes; browser T1 remains deferred.
+
+| Loop | Work added | Verification status |
+|---|---|---|
+| C9 | Approval content is joined from the immutable content table during both decision validation and post-CAS read. | Joined-content regression correction present; PR-head CI #2686 passed. |
+| C10 | Durable `waiting_approval` task state; migration 16 rebuilds the task status constraint and active-session index; approval inbox returns a live pending count for the navigation badge; full approval content is fetched in bounded redacted pages and hash-verified before approval; `harness ui --approval-timeout-ms` configures the wait. Cancellation and restart recovery include approval-waiting tasks. | Regression tests added; PR-head CI #2686 passed. |
 | C11 | Successful `write_file` and `edit_file` calls append redacted `file.change` events with before/after SHA-256 hashes. Migration 17 stores full redacted diffs in a per-task SQLite table and serves bounded UTF-8 pages with SHA-256 verification; task timelines keep a small preview. | Regression tests added; CI pending. |
 
 No full test pass, browser acceptance, or deployment is claimed. T1 browser acceptance remains deferred. No host commands or subprocesses were run.
@@ -531,10 +560,13 @@ B3 is now built after PR-head CI run #2682 passed. Browser acceptance remains de
 | B3-C10 | Durable waiting-approval lifecycle, cancellation/timeout, pagination and pending badge | built | PR #242, CI run #2682 passed |
 | B3-C11 | Per-task file-change hashes and bounded full-diff loading with integrity verification | built | PR #242, CI run #2682 passed |
 | T3 | Feature-by-feature acceptance | pending | Run after build phases; browser acceptance remains deferred |
-| B4-M1–M5 | Model registry, routing, escalation, budgets and state | blocked | Revised D-121 still proposed; explicit owner approval required |
-| B5-M6–M8 | Provider setup, credentials, consent and UI | blocked | Depends on B4 and explicit D-121 approval |
-| D-121 | Multi-tier Small/Medium/Large orchestration | proposed | PR #243 CI run #2679 passed; owner approval pending. PR #244 is an older duplicate draft |
+| B4-M1–M5 | Model registry, routing, escalation, budgets and state | M1 in progress | D-121 approved by owner on 2026-12-29 in PR #243; M2-M5 pending |
+| B5-M6–M8 | Provider setup, credentials, consent and UI | pending | Depends on B4 M1-M5; provider binding and project-host consent remain separate |
+| D-121 | Multi-tier Small/Medium/Large orchestration | approved | Owner approved 2026-12-29; PR #243 mandatory CI passed on approved head; latest spec-status correction is under CI #2683 |
 | Event log | Append review events via `scripts/events/log-event.mjs` | blocked | No authorized repository command runner; no host commands were run |
 | Vercel | Deployment acceptance | blocked | Vercel check reports build-rate-limit failure; no deployment performed |
 
-B3 is built, not fully accepted. No merge was performed.
+## 2026-12-29 Build-plan B4 model-pool core (superseded status snapshot)
+
+This initial implementation snapshot is superseded by the 2026-12-30 B4 M1-M5 execution ledger at the top of this file. The current PR head and verification status are recorded there.
+
