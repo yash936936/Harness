@@ -1,4 +1,5 @@
 import type { Context } from 'cordis'
+import '../bundles/memory-external/index.js'
 import { LocalApiRouteError, type LocalApiHandler, type LocalApiMutationRoute } from './local-api.js'
 import type { SessionEvent } from '../bundles/session-log/types.js'
 import { COMMAND_TOOL } from '../bundles/tools-local/index.js'
@@ -91,6 +92,13 @@ export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<
         summary['diffBytes'] = Buffer.byteLength(data['diff'], 'utf8')
       }
       copyBoolean('diffTruncated')
+      return summary
+    case 'memory.recall':
+      copyString('status', 32)
+      copyString('warning', 180)
+      copyNumber('count')
+      copyNumber('chars')
+      if (Array.isArray(data.sources)) summary.sources = data.sources.slice(0, 4).map((item) => typeof item === 'string' ? item.slice(0, 180) : '').filter(Boolean).join(' | ')
       return summary
     case 'approval.pending':
       copyString('id', 64)
@@ -412,6 +420,8 @@ export function createTaskMutationRoutes(
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
           await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
         } else if (execution.status === 'completed' && execution.audit.complete) {
+          const memoryWrite = await ctx.memoryExternal.writeTaskSummary(task.sessionId, task.id, `${task.prompt}\n\n${result}`.slice(0, 1_000)).catch((error) => ({ attempted: true, ok: false, warning: error instanceof Error ? error.message.slice(0, 180) : 'external memory write failed' }))
+          if (memoryWrite.attempted && !memoryWrite.ok) await ctx.log.append(task.sessionId, 'memory.write-warning', { warning: memoryWrite.warning ?? 'external memory write was not completed' }, 'ui-task').catch(() => {})
           const safeResult = ctx.egress.redactValue(result)
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'completed', result: typeof safeResult === 'string' ? safeResult : String(safeResult) })
           await ctx.log.append(task.sessionId, 'task.completed', { taskId: task.id, auditComplete: true }, 'ui-task')

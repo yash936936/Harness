@@ -128,7 +128,7 @@ export class MCPHttpAdapter implements ExternalMemoryAdapter {
     }
   }
 
-  async health(signal?: AbortSignal): Promise<{ ok: boolean; detail?: string }> {
+  async health(_signal?: AbortSignal): Promise<{ ok: boolean; detail?: string }> {
     try { await this.connect(); return { ok: true } }
     catch (error) { return { ok: false, detail: error instanceof Error ? error.message : 'MCP connection failed' } }
   }
