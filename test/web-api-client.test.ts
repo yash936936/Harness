@@ -184,7 +184,7 @@ describe('web API client', () => {
     })
   })
 
-  it('uses the in-memory session token for provider setup mutations', async () => {
+  it('uses the shared local session token for provider setup mutations', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input) === '/api/v1/session') return json({ token: 'session-secret' })
       if (String(input) === '/api/v1/providers/test') return json({ data: { ok: true, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', testId: 't'.repeat(32), latencyMs: 12 } })

@@ -643,7 +643,7 @@ function writeStoredSessionToken(token: string | undefined): void {
   } catch { /* Storage may be unavailable; the in-memory token still works for this page. */ }
 }
 
-/** Create an API client with a tab-scoped session token and one-time startup-secret bootstrap. */
+/** Create an API client with a same-origin session token shared across browser tabs and one-time startup-secret bootstrap. */
 export function createApiClient(
   fetcher: Fetcher = fetch,
   timeoutMs = 5_000,
