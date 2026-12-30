@@ -79,7 +79,6 @@ function boundedFetch(endpoint: URL, fetcher: typeof fetch, timeoutMs: number): 
 /** MCP adapter deliberately exposes only two mapped server tools. It never registers remote tools in ctx.tools. */
 export class MCPHttpAdapter implements ExternalMemoryAdapter {
   private client?: Client
-  private transport?: StreamableHTTPClientTransport
   private connecting?: Promise<void>
   private readonly url: URL
   private readonly timeoutMs: number
@@ -110,7 +109,6 @@ export class MCPHttpAdapter implements ExternalMemoryAdapter {
           throw new ExternalMemoryError('external memory: mapped MCP tools were not found in the bounded tool list')
         }
         this.client = client
-        this.transport = transport
       } catch (error) {
         await client.close().catch(() => {})
         throw error instanceof ExternalMemoryError ? error : new ExternalMemoryError('external memory: MCP connection or tool discovery failed')
@@ -179,7 +177,6 @@ export class MCPHttpAdapter implements ExternalMemoryAdapter {
   async close(): Promise<void> {
     const client = this.client
     this.client = undefined
-    this.transport = undefined
     if (client) await client.close().catch(() => {})
   }
 }
