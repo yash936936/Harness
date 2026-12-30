@@ -1,6 +1,6 @@
 import { LocalApiRouteError, type LocalApiMutationRoute, type LocalApiHandler } from './local-api.js'
-import type { ExternalMemorySetupService } from './setup.js'
-import { ExternalMemoryError } from './types.js'
+import type { ExternalMemorySetupService } from '../bundles/memory-external/setup.js'
+import { ExternalMemoryError } from '../bundles/memory-external/types.js'
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)

@@ -60,7 +60,7 @@ export class MemoryExternalService extends Service {
         return `External memory warning: recall failed (${message}). Continue using local project context.`
       }
     }, { order: 5 })
-    ctx.effect(() => {
+    ctx.effect(() => () => {
       this.removeSection()
       this.disposeTools()
       void this.adapter?.close?.()
