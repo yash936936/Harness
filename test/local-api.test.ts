@@ -177,8 +177,7 @@ describe('LocalApiServer', () => {
     expect(missing.status).toBe(403)
     expect(handler).not.toHaveBeenCalled()
 
-    const session = await fetch(`${origin}/api/v1/session`, { headers: { origin } })
-    const { token } = await session.json() as { token: string }
+    const token = await getToken(origin)
     const accepted = await fetch(`${origin}/api/v1/example`, {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json', 'x-harness-session': token },

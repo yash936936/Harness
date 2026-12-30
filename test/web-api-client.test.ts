@@ -87,7 +87,7 @@ describe('web API client', () => {
       }
       return json({ status: 'ok', apiVersion: 1 })
     })
-    const api = createApiClient(fetcher)
+    const api = createApiClient(fetcher, 5_000, () => 'test-bootstrap-secret')
     await expect(api.getHealth()).resolves.toEqual({ status: 'ok', apiVersion: 1 })
     expect(sessionRequests).toBe(2)
     expect(protectedTokens).toEqual(['old-token', 'new-token'])
@@ -159,7 +159,7 @@ describe('web API client', () => {
       if (String(input) === '/api/v1/providers/save') return json({ data: { saved: true, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', restartRequired: true } })
       return json({ data: { stored: true, saved: true, active: false, registered: false, provider: 'openai', host: 'api.openai.com', model: 'gpt-4.1', bindingConsent: true, projectConsent: true, allowedHosts: [], activeRemoteProviders: [], lastTestedAt: '2026-12-25T00:00:00.000Z', lastTestLatencyMs: 12, restartRequired: true } })
     })
-    const api = createApiClient(fetcher)
+    const api = createApiClient(fetcher, 5_000, () => 'test-bootstrap-secret')
     const tested = await api.testProvider({ provider: 'openai', model: 'gpt-4.1', apiKey: 'secret-key-value', acknowledgeRemote: true })
     expect(tested).toMatchObject({ ok: true, testId: 't'.repeat(32), host: 'api.openai.com' })
     expect(fetcher.mock.calls[1]?.[1]).toMatchObject({
