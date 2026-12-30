@@ -1,6 +1,6 @@
 # Current state
 
-Updated 2026-12-31 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B5-B7 are built on PR #250. B8 C12-C15 implementation is now committed on the same PR; latest source head `25eebe07e8492c6fa0739a73aaf827822e1becca` has required CI pending. B8 is not marked built until the latest PR-head checks pass. Browser, real provider, real AGM/MCP and Vercel acceptance remain pending.
+Updated 2026-12-31 against current `main` `02a349ec2171721cb69396745e2ae35431f9dfd0`. B1 and B2 are tested; B3 and B4 are built. B5-B7 are built on PR #250. B8 C12-C15 implementation is now committed on the same PR; latest B8 source head `514562d0edb1c08c627112a118a3b04a1d0ed23c` has required CI pending in run #52842174394. B8 is not marked built until the latest PR-head checks pass. Browser, real provider, real AGM/MCP and Vercel acceptance remain pending.
 
 
 ## B8 hardening implementation

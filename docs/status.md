@@ -1,6 +1,6 @@
 ## 2026-12-31 B8 hardening implementation (C12-C15)
 
-PR #250 remains open and unmerged. The B8 implementation has been added to the existing B5-B7 branch to keep the build-plan sequence in one task PR. Latest source head before this status update: `25eebe07e8492c6fa0739a73aaf827822e1becca`. Required GitHub Actions verification is pending; no B8 loop is marked built or tested yet.
+PR #250 remains open and unmerged. The B8 implementation has been added to the existing B5-B7 branch to keep the build-plan sequence in one task PR. Latest B8 source head: `514562d0edb1c08c627112a118a3b04a1d0ed23c`. Required GitHub Actions verification is pending; no B8 loop is marked built or tested yet.
 
 | Loop | Implementation | Verification |
 |---|---|---|
