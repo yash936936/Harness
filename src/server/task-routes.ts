@@ -93,6 +93,9 @@ export function summarizeTaskSessionEvent(event: SessionEvent): Readonly<Record<
       }
       copyBoolean('diffTruncated')
       return summary
+    case 'memory.write-warning':
+      copyString('warning', 180)
+      return summary
     case 'memory.recall':
       copyString('status', 32)
       copyString('warning', 180)

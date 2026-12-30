@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { CredentialStore } from '../app-core/credentials.js'
+import type { EgressPolicy } from '../egress/index.js'
 import type { MemoryExternalService } from './index.js'
 import { AGMRestAdapter } from './agm-rest.js'
 import { MCPHttpAdapter } from './mcp-http.js'
@@ -63,6 +64,7 @@ export class ExternalMemorySetupService {
     credentials: CredentialStore
     store: ExternalMemorySQLiteStore
     memory: MemoryExternalService
+    egress: Pick<EgressPolicy, 'registerSecret'>
     createId?: () => string
     now?: () => number
   }) {}
@@ -117,7 +119,10 @@ export class ExternalMemorySetupService {
       enabled: false, consented: false, autoWriteSummaries: false,
       lastTestedAt: new Date(this.now()).toISOString(),
     }
-    if (pending.input.apiKey) await this.dependencies.credentials.set(keyRef, pending.input.apiKey)
+    if (pending.input.apiKey) {
+      await this.dependencies.credentials.set(keyRef, pending.input.apiKey)
+      this.dependencies.egress.registerSecret('external-memory-api-key', pending.input.apiKey)
+    }
     try { await this.dependencies.store.save(settings) }
     catch (error) {
       if (pending.input.apiKey) await this.dependencies.credentials.delete(keyRef).catch(() => {})
@@ -212,6 +217,7 @@ export class ExternalMemorySetupService {
       return
     }
     const apiKey = await this.dependencies.credentials.get(settings.keyRef)
+    if (apiKey) this.dependencies.egress.registerSecret('external-memory-api-key', apiKey)
     if (settings.transport === 'agm-rest' && !apiKey) {
       this.dependencies.memory.configure({ enabled: false, consented: false, autoWriteSummaries: false })
       throw new ExternalMemoryError('external memory credential is missing; test and save the endpoint again')

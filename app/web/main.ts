@@ -648,6 +648,8 @@ function renderTasks(): string {
       <span class="task-row-main"><strong>${escapeHtml(task.prompt.slice(0, 110))}</strong><small>${escapeHtml(task.id)} · ${escapeHtml(new Date(task.createdAt).toLocaleString())}</small></span>
       <span class="pill">${escapeHtml(task.status.replace('_', ' '))}</span>
     </button>`).join('')
+  const recallEvents = (taskEvents ?? []).filter((event) => event.type === 'memory.recall')
+  const recallList = recallEvents.map((event) => { const summary = event.summary; return '<li><strong>' + escapeHtml(String(summary.status ?? 'unknown')) + '</strong> · ' + escapeHtml(String(summary.count ?? 0)) + ' items · ' + escapeHtml(String(summary.chars ?? 0)) + ' chars' + (typeof summary.sources === 'string' ? '<p>' + escapeHtml(summary.sources) + '</p>' : '') + (typeof summary.warning === 'string' ? '<p>' + escapeHtml(summary.warning) + '</p>' : '') + '</li>' }).join('')
   const timelineRows = (taskEvents ?? []).map((event) => {
     const summary = event.summary
     const diffKey = taskSelected ? `${taskSelected.id}:${event.seq}` : ''
@@ -669,6 +671,7 @@ function renderTasks(): string {
       ${taskSelected.resultTruncated ? '<p class="muted">The stored result exceeds the response preview limit and is shown partially.</p>' : ''}
       ${taskSelected.error ? `<section class="notice"><div><strong>Execution stopped</strong><p>${escapeHtml(taskSelected.error)}</p>${taskSelected.errorTruncated ? '<p>The error detail was clipped at the API response limit.</p>' : ''}</div></section>` : ''}
       ${['queued', 'running', 'waiting_approval'].includes(taskSelected.status) ? `<button class="button button-danger" type="button" data-task-cancel ${taskCancelling ? 'disabled' : ''}>${taskCancelling ? 'Cancelling…' : 'Cancel task'}</button>` : ''}
+      ${recallEvents.length ? `<section class="panel"><div class="section-heading"><div><p class="eyebrow">EXTERNAL MEMORY</p><h3>Recall</h3></div><span class="subtle">${recallEvents.length} searches</span></div><ul>${recallList}</ul></section>` : ''}
       <div class="section-heading task-timeline-heading"><div><p class="eyebrow">EXECUTION TRACE</p><h3>Timeline</h3></div><span class="subtle">${taskEvents?.length ?? 0} events</span></div>
       ${timelineRows ? `<ol class="task-timeline">${timelineRows}</ol>` : '<p class="muted">Execution events will appear here as the task runs.</p>'}
       ${taskEventsNextAfterSeq !== undefined ? '<button class="button button-secondary" type="button" data-task-events-next>Load next events</button>' : ''}

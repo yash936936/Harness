@@ -1,5 +1,6 @@
 import { LocalApiRouteError, type LocalApiMutationRoute, type LocalApiHandler } from '../../server/local-api.js'
 import type { ExternalMemorySetupService } from './setup.js'
+import { ExternalMemoryError } from './types.js'
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -14,6 +15,7 @@ export function createExternalMemoryMutationRoutes(service: ExternalMemorySetupS
     try { return await fn() }
     catch (error) {
       if (error instanceof TypeError) throw new LocalApiRouteError(400, 'invalid_request', 'external memory request is invalid')
+      if (error instanceof ExternalMemoryError) throw new LocalApiRouteError(409, 'conflict', error.message)
       if (error instanceof Error && /consent is required|not configured|expired or unknown|already/i.test(error.message)) {
         throw new LocalApiRouteError(409, 'conflict', error.message)
       }
