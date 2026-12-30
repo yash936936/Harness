@@ -66,7 +66,7 @@ Composes the episodic and hot memory tiers behind `ctx.memory`. It records one l
 
 **Imports other areas:** `agent-loop`, `session-log`, `vectorstore-lancedb`
 
-**Tests:** `test/memory-compaction.test.ts`, `test/memory-derive.test.ts`, `test/memory-episodic.test.ts`, `test/memory-hot.test.ts`, `test/memory-integration.test.ts`, `test/memory-scope.test.ts`, `test/memory-semantic-concurrency-stress.test.ts`, `test/memory-semantic-multiprocess.test.ts`, `test/memory-semantic.test.ts`
+**Tests:** `test/memory-compaction.test.ts`, `test/memory-derive.test.ts`, `test/memory-episodic.test.ts`, `test/memory-external.test.ts`, `test/memory-hot.test.ts`, `test/memory-integration.test.ts`, `test/memory-scope.test.ts`, `test/memory-semantic-concurrency-stress.test.ts`, `test/memory-semantic-multiprocess.test.ts`, `test/memory-semantic.test.ts`
 
 <!-- END GENERATED -->
 
