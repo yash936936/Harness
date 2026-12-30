@@ -28,7 +28,7 @@ import { migrateLegacyProviderSetup, ModelPoolProviderSetupService, toConfigEntr
 import { createModelPoolSetupMutationRoutes } from './model-pool-setup-routes.js'
 import { ExternalMemorySQLiteStore } from '../bundles/memory-external/persistence.js'
 import { ExternalMemorySetupService } from '../bundles/memory-external/setup.js'
-import { createExternalMemoryReadRoutes, createExternalMemoryMutationRoutes } from '../bundles/memory-external/routes.js'
+import { createExternalMemoryReadRoutes, createExternalMemoryMutationRoutes } from './external-memory-routes.js'
 import type { WizardIO } from '../cli/io.js'
 import { LockTimeoutError, withFileLock } from '../util/filelock.js'
 

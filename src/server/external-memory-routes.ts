@@ -1,4 +1,4 @@
-import { LocalApiRouteError, type LocalApiMutationRoute, type LocalApiHandler } from '../../server/local-api.js'
+import { LocalApiRouteError, type LocalApiMutationRoute, type LocalApiHandler } from './local-api.js'
 import type { ExternalMemorySetupService } from './setup.js'
 import { ExternalMemoryError } from './types.js'
 
