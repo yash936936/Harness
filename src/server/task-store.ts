@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { SQLiteDatabase, type SQLiteConnection, type SQLiteValue, type SQLiteDatabaseOptions } from '../util/sqlite.js'
 import { BUDGET_RESERVATION_MIGRATIONS } from '../bundles/app-core/budgets.js'
 
-export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
+export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
 
 export interface TaskRecord {
   readonly id: string
@@ -47,6 +47,16 @@ export interface TaskTimelinePage {
   readonly nextAfterSeq?: number
 }
 
+export interface TaskDiffPage {
+  readonly taskId: string
+  readonly seq: number
+  readonly offsetBytes: number
+  readonly totalBytes: number
+  readonly sha256: string
+  readonly content: string
+  readonly nextOffsetBytes?: number
+}
+
 export interface TaskStoreOptions extends SQLiteDatabaseOptions {
   readonly now?: () => number
 }
@@ -63,7 +73,8 @@ const TASK_MIGRATIONS = BUDGET_RESERVATION_MIGRATIONS
 
 const TRANSITIONS: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
   queued: ['running', 'cancelled', 'interrupted'],
-  running: ['cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'],
+  running: ['waiting_approval', 'cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'],
+  waiting_approval: ['running', 'cancel_requested', 'failed', 'cancelled', 'interrupted'],
   cancel_requested: ['cancelled', 'failed', 'interrupted'],
   completed: [],
   failed: [],
@@ -224,7 +235,7 @@ export class SQLiteTaskStore {
       const row = rows(db, 'SELECT * FROM ui_tasks WHERE project_id = ? AND task_id = ?', [projectId, id])[0]
       return row ? toTask(row) : undefined
     })
-    if (task && ['queued', 'running', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
+    if (task && ['queued', 'running', 'waiting_approval', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
     return task
   }
 
@@ -248,12 +259,12 @@ export class SQLiteTaskStore {
       }
     })
     for (const task of page.items) {
-      if (['queued', 'running', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
+      if (['queued', 'running', 'waiting_approval', 'cancel_requested'].includes(task.status)) this.rememberSession(projectId, task.sessionId, task.id)
     }
     return page
   }
 
-  async appendTimelineEvent(projectId: string, event: { sessionId: string; seq: number; ts: string; type: string; actor?: string }, summary: Readonly<Record<string, string | number | boolean | null>>): Promise<boolean> {
+  async appendTimelineEvent(projectId: string, event: { sessionId: string; seq: number; ts: string; type: string; actor?: string }, summary: Readonly<Record<string, string | number | boolean | null>>, diffContent?: string): Promise<boolean> {
     required('projectId', projectId, 256)
     required('sessionId', event.sessionId, 256)
     required('event type', event.type, 128)
@@ -264,10 +275,10 @@ export class SQLiteTaskStore {
     const taskId = explicitTaskId ?? this.sessionTasks.get(key)
     if (!taskId) return false
     const summaryJson = JSON.stringify(summary)
-    if (Buffer.byteLength(summaryJson, 'utf8') > 2_048) throw new TypeError('task store: timeline summary exceeds 2048 bytes')
+    if (Buffer.byteLength(summaryJson, 'utf8') > 4_096) throw new TypeError('task store: timeline summary exceeds 4096 bytes')
     await this.ready()
     return this.database.transaction((db) => {
-      const task = rows(db, 'SELECT task_id FROM ui_tasks WHERE project_id = ? AND task_id = ? AND session_id = ?', [projectId, taskId, event.sessionId])[0]
+      const task = rows(db, 'SELECT task_id, status FROM ui_tasks WHERE project_id = ? AND task_id = ? AND session_id = ?', [projectId, taskId, event.sessionId])[0]
       if (!task) return false
       const prior = rows(db, 'SELECT seq FROM ui_task_events WHERE project_id = ? AND session_id = ? AND seq = ?', [projectId, event.sessionId, event.seq])[0]
       if (prior) return false
@@ -275,6 +286,33 @@ export class SQLiteTaskStore {
         'INSERT INTO ui_task_events (project_id, task_id, session_id, seq, event_type, actor, summary_json, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [projectId, taskId, event.sessionId, event.seq, event.type, event.actor ?? null, summaryJson, event.ts],
       )
+      if (event.type === 'file.change' && diffContent !== undefined) {
+        const diffBytes = Buffer.from(diffContent, 'utf8')
+        if (diffBytes.byteLength > 2_097_152) throw new RangeError('task store: write diff exceeds 2 MiB')
+        const requiredSummaryString = (key: string): string => {
+          const value = summary[key]
+          if (typeof value !== 'string' || !value) throw new TypeError(`task store: file change is missing ${key}`)
+          return value
+        }
+        const requiredSummaryNumber = (key: string): number => {
+          const value = summary[key]
+          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new TypeError(`task store: file change has invalid ${key}`)
+          return value
+        }
+        const operation = requiredSummaryString('operation')
+        if (operation !== 'create' && operation !== 'edit') throw new TypeError('task store: file change operation is invalid')
+        if (requiredSummaryNumber('diffBytes') !== diffBytes.byteLength) throw new TypeError('task store: file change diff byte count does not match its content')
+        const diffSha256 = createHash('sha256').update(diffBytes).digest('hex')
+        db.run(
+          'INSERT INTO ui_task_diffs (project_id, task_id, seq, path, operation, before_sha256, after_sha256, before_bytes, after_bytes, diff_text, diff_bytes, diff_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [projectId, taskId, event.seq, requiredSummaryString('path'), operation, requiredSummaryString('beforeSha256'), requiredSummaryString('afterSha256'), requiredSummaryNumber('beforeBytes'), requiredSummaryNumber('afterBytes'), diffContent, diffBytes.byteLength, diffSha256, Date.parse(event.ts)],
+        )
+      }
+      if (event.type === 'approval.pending' && task['status'] === 'running') {
+        db.run("UPDATE ui_tasks SET status = 'waiting_approval', updated_at = ?, version = version + 1 WHERE project_id = ? AND task_id = ? AND status = 'running'", [Date.parse(event.ts), projectId, taskId])
+      } else if (event.type === 'approval.resolved' && summary['outcome'] === 'approved' && task['status'] === 'waiting_approval') {
+        db.run("UPDATE ui_tasks SET status = 'running', updated_at = ?, version = version + 1 WHERE project_id = ? AND task_id = ? AND status = 'waiting_approval'", [Date.parse(event.ts), projectId, taskId])
+      }
       db.run(
         'DELETE FROM ui_task_events WHERE project_id = ? AND task_id = ? AND seq NOT IN (SELECT seq FROM ui_task_events WHERE project_id = ? AND task_id = ? ORDER BY seq DESC LIMIT 500)',
         [projectId, taskId, projectId, taskId],
@@ -356,6 +394,35 @@ export class SQLiteTaskStore {
     })
   }
 
+  async readDiffPage(projectId: string, taskId: string, seq: number, offsetBytes = 0, limitBytes = 64 * 1024): Promise<TaskDiffPage | undefined> {
+    required('projectId', projectId, 256)
+    required('taskId', taskId, 64)
+    if (!Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 || offsetBytes > 2_097_152 ||
+        !Number.isSafeInteger(limitBytes) || limitBytes < 1 || limitBytes > 64 * 1024) {
+      throw new RangeError('task store: diff page sequence, offset or size is invalid')
+    }
+    await this.ready()
+    return this.database.read((db) => {
+      const row = rows(db, 'SELECT diff_text, diff_bytes, diff_sha256 FROM ui_task_diffs WHERE project_id = ? AND task_id = ? AND seq = ?', [projectId, taskId, seq])[0]
+      if (!row) return undefined
+      const bytes = Buffer.from(String(row['diff_text']), 'utf8')
+      const expectedBytes = Number(row['diff_bytes'])
+      const expectedHash = String(row['diff_sha256'])
+      const actualHash = createHash('sha256').update(bytes).digest('hex')
+      if (bytes.byteLength !== expectedBytes || actualHash !== expectedHash) throw new TaskStoreError('task store: persisted diff integrity check failed')
+      if (offsetBytes > bytes.byteLength || (offsetBytes < bytes.byteLength && offsetBytes > 0 && (bytes[offsetBytes]! & 0xc0) === 0x80)) {
+        throw new RangeError('task store: diff offset is not a UTF-8 boundary')
+      }
+      let end = Math.min(bytes.byteLength, offsetBytes + limitBytes)
+      while (end > offsetBytes && end < bytes.byteLength && (bytes[end]! & 0xc0) === 0x80) end--
+      return {
+        taskId, seq, offsetBytes, totalBytes: bytes.byteLength, sha256: expectedHash,
+        content: bytes.subarray(offsetBytes, end).toString('utf8'),
+        ...(end < bytes.byteLength ? { nextOffsetBytes: end } : {}),
+      }
+    })
+  }
+
   async transition(input: { projectId: string; taskId: string; expectedVersion: number; to: TaskStatus; result?: string; error?: string }): Promise<TaskRecord> {
     required('projectId', input.projectId, 256)
     required('taskId', input.taskId, 64)
@@ -385,7 +452,7 @@ export class SQLiteTaskStore {
     if (!task) throw new TaskStoreError('task store: task not found')
     if (task.version !== expectedVersion) throw new TaskConflictError('task store: stale task version')
     if (task.status === 'queued') return this.transition({ projectId, taskId, expectedVersion, to: 'cancelled' })
-    if (task.status === 'running') return this.transition({ projectId, taskId, expectedVersion, to: 'cancel_requested' })
+    if (task.status === 'running' || task.status === 'waiting_approval') return this.transition({ projectId, taskId, expectedVersion, to: 'cancel_requested' })
     if (task.status === 'cancel_requested') return task
     throw new TaskConflictError('task store: terminal task cannot be cancelled')
   }
@@ -395,11 +462,11 @@ export class SQLiteTaskStore {
     required('projectId', projectId, 256)
     await this.ready()
     return this.database.transaction((db) => {
-      const active = rows(db, 'SELECT task_id FROM ui_tasks WHERE project_id = ? AND status IN (\'queued\',\'running\',\'cancel_requested\')', [projectId])
+      const active = rows(db, 'SELECT task_id FROM ui_tasks WHERE project_id = ? AND status IN (\'queued\',\'running\',\'waiting_approval\',\'cancel_requested\')', [projectId])
       if (!active.length) return 0
       const now = this.currentTime()
       db.run(
-        'UPDATE ui_tasks SET status = \'interrupted\', error = \'process restarted; automatic replay is disabled\', updated_at = ?, version = version + 1 WHERE project_id = ? AND status IN (\'queued\',\'running\',\'cancel_requested\')',
+        'UPDATE ui_tasks SET status = \'interrupted\', error = \'process restarted; automatic replay is disabled\', updated_at = ?, version = version + 1 WHERE project_id = ? AND status IN (\'queued\',\'running\',\'waiting_approval\',\'cancel_requested\')',
         [now, projectId],
       )
       return active.length

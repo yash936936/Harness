@@ -11,7 +11,7 @@ import { LocalApiServer } from './local-api.js'
 import { createProviderSetupMutationRoutes } from './provider-setup-routes.js'
 import { FileProviderSetupAudit } from './provider-setup-audit.js'
 import { createMemoryReadRoutes } from './memory-routes.js'
-import { createApprovalReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
+import { createApprovalReadRoutes, createApprovalContentReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
 import { SQLiteTaskStore } from './task-store.js'
 import { SQLiteApprovalStore } from './approval-store.js'
 import { SQLiteSessionIndexStore } from './session-index-store.js'
@@ -30,6 +30,8 @@ export interface UiOptions {
   projectRoot?: string
   projectId?: string
   port?: number
+  /** Approval holds are denied when unanswered after this many milliseconds. */
+  approvalTimeoutMs?: number
 }
 
 function safeProjectId(label: string, identity: string): string {
@@ -49,6 +51,9 @@ export function resolveUiProjectId(projectRoot: string, explicitProjectId?: stri
  * Project-local ownership is single-instance; task workers are drained before profile teardown.
  */
 export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}): Promise<void> {
+  if (options.approvalTimeoutMs !== undefined && (!Number.isSafeInteger(options.approvalTimeoutMs) || options.approvalTimeoutMs < 1 || options.approvalTimeoutMs > 2_147_483_647)) {
+    throw new RangeError('ui: approvalTimeoutMs must be from 1 to 2147483647 milliseconds')
+  }
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
   const projectInfo = await stat(projectRoot).catch(() => undefined)
   if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
@@ -98,7 +103,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
     const consentStore = new FileConsentStore(join(projectRoot, '.harness', 'consent.json'))
     await taskStore.recoverInterrupted(projectId)
     ctx = await bootProfileCoding({
-      policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId },
+      policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
@@ -111,17 +116,19 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       } } : {}),
     })
     disposeTaskTimeline = ctx.log.addListener(async (event, metadata) => {
+      const eventData = event.data && typeof event.data === 'object' && !Array.isArray(event.data) ? event.data as Record<string, unknown> : undefined
+      const diffContent = event.type === 'file.change' && typeof eventData?.['diff'] === 'string' ? eventData['diff'] : undefined
       let indexed: Awaited<ReturnType<SQLiteSessionIndexStore['get']>> | undefined
       try { indexed = await sessionIndexStore.get(projectId, event.sessionId) } catch { /* keep durable task history independent of the catalog */ }
       let nextSeq = (indexed?.lastSeq ?? 0) + 1
       if (event.seq < nextSeq) {
         // Repair task history even when the session catalog already has this event.
-        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event), diffContent)
         return
       }
       const gap = event.seq - nextSeq
       if (gap > 5_000) {
-        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+        await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event), diffContent)
         return
       }
       try {
@@ -136,7 +143,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         // JSONL is the durable source of truth. The session catalog can be rebuilt on the next read.
       }
       // Task history is required for continuation and must not be silently dropped.
-      await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event))
+      await taskStore.appendTimelineEvent(projectId, event, summarizeTaskSessionEvent(event), diffContent)
       try {
         await sessionIndexStore.append(projectId, event, summarizeTaskSessionEvent(event), metadata && 'nextByteOffset' in metadata ? metadata.nextByteOffset : undefined)
       } catch {
@@ -153,6 +160,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       readRoutes: {
         ...createMemoryReadRoutes(ctx),
         ...createApprovalReadRoutes(ctx),
+        ...createApprovalContentReadRoutes(ctx),
         ...createTaskReadRoutes(ctx, taskStore, projectId, sessionIndexStore),
         ...createSessionReadRoutes(ctx, sessionIndexStore, projectId),
         ...createProjectReadRoutes(ctx, projectRoot, projectId),

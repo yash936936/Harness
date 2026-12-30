@@ -18,6 +18,7 @@ async function main(): Promise<number> {
           port: { type: 'string', default: '4173' },
           project: { type: 'string' },
           'project-root': { type: 'string' },
+          'approval-timeout-ms': { type: 'string' },
         },
       })
       const port = Number(values.port)
@@ -25,8 +26,14 @@ async function main(): Promise<number> {
         io.print('--port must be an integer from 0 to 65535')
         return 2
       }
+      const approvalTimeoutMs = values['approval-timeout-ms'] === undefined ? undefined : Number(values['approval-timeout-ms'])
+      if (approvalTimeoutMs !== undefined && (!/^\d+$/.test(values['approval-timeout-ms']!) || !Number.isSafeInteger(approvalTimeoutMs) || approvalTimeoutMs < 1 || approvalTimeoutMs > 2_147_483_647)) {
+        io.print('--approval-timeout-ms must be an integer from 1 to 2147483647')
+        return 2
+      }
       await runUi(io, {
         port,
+        ...(approvalTimeoutMs !== undefined ? { approvalTimeoutMs } : {}),
         ...(values.project ? { projectId: values.project } : {}),
         ...(values['project-root'] ? { projectRoot: values['project-root'] } : {}),
       })

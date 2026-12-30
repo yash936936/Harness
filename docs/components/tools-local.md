@@ -18,6 +18,7 @@ profile-coding installs LocalTools with the project root, enables bounded in-pro
 - Search and listing are read-only. Returned snippets are nonce-fenced untrusted project data.
 - Reads and outputs are bounded. Secret reads default to false; .git internals are inaccessible through file tools.
 - Writes use atomic/exclusive operations and reject ambiguous edits.
+- Successful `write_file` and `edit_file` operations append a redacted `file.change` event with before/after SHA-256 hashes and the unified diff. The task store retains the full redacted diff separately and serves bounded pages. Secret-like paths are rejected for writes unless the explicit secret-access setting is enabled; when enabled, their diff content is still omitted from the audit event.
 - Search is a bounded linear scan, not a complete index. A truncated result requires narrowing the path.
 - Commands accept argv only and require a registered, explicitly selected remote provider. The coding profile keeps COMMAND_TOOL filtered until workspace transfer, safe result synchronization, lifecycle audit, and policy integration are complete.
 

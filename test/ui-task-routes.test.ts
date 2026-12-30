@@ -56,6 +56,29 @@ function fakeContext(
 }
 
 describe('task API routes', () => {
+  it('serves full task diffs through bounded authenticated route pages', async () => {
+    const store = new SQLiteTaskStore(join(temp(), 'tasks.sqlite'))
+    const sessions = new SQLiteSessionIndexStore(join(temp(), 'sessions.sqlite'))
+    const task = (await store.create({
+      projectId: 'project-a', sessionId: 'session-diff', idempotencyKey: 'diff-route',
+      prompt: 'edit file', provider: 'mock',
+    })).task
+    const diff = `--- a/a.ts\\n+++ b/a.ts\\n-old\\n+new\\n`.repeat(40)
+    const summary = {
+      path: 'a.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64),
+      beforeBytes: 4, afterBytes: 3, diffPreview: diff.slice(0, 350), diffPreviewTruncated: true,
+      diffBytes: Buffer.byteLength(diff, 'utf8'), diffTruncated: false,
+    }
+    await store.appendTimelineEvent('project-a', {
+      sessionId: task.sessionId, seq: 1, ts: new Date().toISOString(), type: 'file.change',
+    }, summary, diff)
+    const route = createTaskReadRoutes(fakeContext().ctx, store, 'project-a', sessions)['/api/v1/tasks/diff']!
+    const page = await route({ request: { method: 'GET', path: '/api/v1/tasks/diff', query: { taskId: task.id, seq: '1', offsetBytes: '0', limitBytes: '128' } } } as any)
+    expect(page).toMatchObject({ taskId: task.id, seq: 1, offsetBytes: 0, totalBytes: Buffer.byteLength(diff), sha256: expect.any(String) })
+    expect(Array.isArray((page as any).chunks)).toBe(true)
+    expect((page as any).chunks.join('')).toBe(diff.slice(0, 128))
+  })
+
   it('projects only safe metadata into the task timeline, never tool inputs or outputs', () => {
     const call = summarizeTaskSessionEvent({
       seq: 4, ts: new Date().toISOString(), sessionId: 'session-a', type: 'tool.call',
@@ -73,6 +96,17 @@ describe('task API routes', () => {
       data: { id: 'ap-1', tool: 'write_file', class: 'real-fs-write', reason: 'review', input: { content: 'private payload' } },
     })
     expect(approval).toEqual({ id: 'ap-1', tool: 'write_file', class: 'real-fs-write', reason: 'review' })
+    const change = summarizeTaskSessionEvent({
+      seq: 7, ts: new Date().toISOString(), sessionId: 'session-a', type: 'file.change',
+      data: {
+        path: 'src/a.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64),
+        beforeBytes: 12, afterBytes: 13, diff: '--- a/src/a.ts\\n+++ b/src/a.ts\\n-old\\n+new', diffTruncated: false,
+        before: 'private content must not be copied', after: 'also private',
+      },
+    })
+    expect(change).toMatchObject({ path: 'src/a.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64), diffTruncated: false })
+    expect(change.diffPreview).toContain('-old')
+    expect(JSON.stringify(change)).not.toContain('private content')
   })
 
   it('validates exact create DTOs, executes through the orchestrator, and exposes durable task pages', async () => {
@@ -99,6 +133,38 @@ describe('task API routes', () => {
       .resolves.toMatchObject({ items: [{ id: response.task.id, status: 'completed' }] })
     await expect(reads['/api/v1/tasks/detail']!({ request: { method: 'GET', path: '/api/v1/tasks/detail', query: { id: response.task.id } } }))
       .resolves.toMatchObject({ task: { id: response.task.id } })
+  })
+
+  it('serves full task diffs in bounded chunks through the authenticated read route', async () => {
+    const path = join(temp(), 'state.sqlite')
+    const store = new SQLiteTaskStore(path)
+    const sessions = new SQLiteSessionIndexStore(path)
+    const created = await store.create({
+      projectId: 'project-a', sessionId: 'session-diff', idempotencyKey: 'diff-task',
+      prompt: 'Review a changed file',
+    })
+    const diff = 'x'.repeat(9_000)
+    await store.appendTimelineEvent('project-a', {
+      sessionId: 'session-diff', seq: 1, ts: new Date().toISOString(), type: 'file.change',
+    }, {
+      path: 'src/change.ts', operation: 'edit', beforeSha256: 'a'.repeat(64), afterSha256: 'b'.repeat(64),
+      beforeBytes: 10, afterBytes: 11, diffBytes: Buffer.byteLength(diff, 'utf8'),
+    }, diff)
+    const { ctx } = fakeContext()
+    const route = createTaskReadRoutes(ctx, store, 'project-a', sessions)['/api/v1/tasks/diff']!
+    const page = await route({ request: {
+      method: 'GET', path: '/api/v1/tasks/diff',
+      query: { taskId: created.task.id, seq: '1' },
+    } }) as { chunks: string[]; totalBytes: number; sha256: string; offsetBytes: number }
+    expect(page.offsetBytes).toBe(0)
+    expect(page.totalBytes).toBe(9_000)
+    expect(page.chunks.join('')).toBe(diff)
+    expect(page.chunks.every((chunk) => chunk.length <= 3_000)).toBe(true)
+    expect(page).not.toHaveProperty('content')
+    await expect(route({ request: {
+      method: 'GET', path: '/api/v1/tasks/diff',
+      query: { taskId: created.task.id, seq: 'not-a-number' },
+    } })).rejects.toMatchObject({ status: 400 })
   })
 
   it('allows sequential tasks in one session and carries bounded prior prompts/results into planner and agents', async () => {

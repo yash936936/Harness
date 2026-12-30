@@ -150,7 +150,7 @@ export interface BudgetSnapshot {
   }
 }
 
-export type TaskStatus = 'queued' | 'running' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
+export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
 export interface TaskRecord {
   id: string
   projectId: string
@@ -171,6 +171,7 @@ export interface TaskRecord {
 export interface TaskPage { items: TaskRecord[]; nextCursor?: string }
 export interface TaskTimelineEvent { seq: number; ts: string; type: string; actor?: string; summary: Record<string, string | number | boolean | null> }
 export interface TaskTimelinePage { items: TaskTimelineEvent[]; nextAfterSeq?: number }
+export interface TaskDiffPage { taskId: string; seq: number; offsetBytes: number; totalBytes: number; sha256: string; content: string; nextOffsetBytes?: number }
 export interface ApprovalItem {
   id: string
   sessionId: string
@@ -178,14 +179,15 @@ export interface ApprovalItem {
   tool: string
   actionClass: string
   reason: string
-  input: unknown
+  inputBytes: number
   score?: number
   requestedAt: string
   status: 'pending'
   expiresAt: string
   version: number
 }
-export interface ApprovalPage { items: ApprovalItem[]; nextCursor?: string }
+export interface ApprovalPage { items: ApprovalItem[]; pendingCount: number; nextCursor?: string }
+export interface ApprovalContentPage { id: string; offsetBytes: number; totalBytes: number; sha256: string; chunks: string[]; nextOffsetBytes?: number }
 export interface ApprovalHistoryItem {
   id: string; sessionId: string; tool: string; actionClass: string; reason: string; requestedAt: string;
   status: 'approved' | 'denied' | 'expired'; expiresAt: string; version: number;
@@ -219,9 +221,11 @@ export interface ApiClient {
   forkSession(sessionId: string, atSeq: number): Promise<SessionForkResult>
   getTask(id: string): Promise<TaskRecord>
   getTaskEvents(id: string, options?: { limit?: number; afterSeq?: number }): Promise<TaskTimelinePage>
+  getTaskDiff(id: string, seq: number, offsetBytes?: number): Promise<TaskDiffPage>
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
+  getApprovalContent(id: string, offsetBytes?: number): Promise<ApprovalContentPage>
   getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
   resolveApproval(body: { id: string; expectedVersion: number; approve: boolean; note?: string }): Promise<void>
   getProviderSetup(): Promise<ProviderSetupStatus>
@@ -270,7 +274,7 @@ function parseWorkspaceSession(value: unknown): WorkspaceSession {
   return value as unknown as WorkspaceSession
 }
 function parseWorkspaceList(value: unknown): WorkspaceSession[] {
-  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50) {
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 1) {
     throw new ApiClientError('invalid-response', 'The workspace endpoint returned an invalid page.')
   }
   return value.data.items.map(parseWorkspaceSession)
@@ -367,7 +371,7 @@ function parseSessionForkResult(value: unknown): SessionForkResult {
 function parseTask(value: unknown): TaskRecord {
   if (!isRecord(value) || typeof value.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.id) ||
       typeof value.projectId !== 'string' || typeof value.sessionId !== 'string' ||
-      !['queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'].includes(String(value.status)) ||
+      !['queued', 'running', 'waiting_approval', 'cancel_requested', 'completed', 'failed', 'cancelled', 'interrupted'].includes(String(value.status)) ||
       typeof value.prompt !== 'string' || value.prompt.length > 16_000 ||
       typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt)) ||
       typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt)) ||
@@ -390,6 +394,31 @@ function parseTaskPage(value: unknown): TaskPage {
     throw new ApiClientError('invalid-response', 'The tasks endpoint returned an invalid page.')
   }
   return { items: value.data.items.map(parseTask), ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseTaskDiffPage(value: unknown, taskId: string, seq: number, expectedOffset: number): TaskDiffPage {
+  if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task diff endpoint returned an invalid response.')
+  const data = value.data
+  if (data.taskId !== taskId || data.seq !== seq || data.offsetBytes !== expectedOffset ||
+      !Number.isSafeInteger(data.totalBytes) || (data.totalBytes as number) < 0 || (data.totalBytes as number) > 2 * 1024 * 1024 ||
+      !Array.isArray(data.chunks) || data.chunks.length > 32 ||
+      data.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > 3_000) ||
+      typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256)) {
+    throw new ApiClientError('invalid-response', 'The task diff endpoint returned an invalid page.')
+  }
+  const content = (data.chunks as string[]).join('')
+  const pageBytes = new TextEncoder().encode(content).byteLength
+  if (pageBytes > 64 * 1024 ||
+      (data.nextOffsetBytes !== undefined &&
+        (!Number.isSafeInteger(data.nextOffsetBytes) || (data.nextOffsetBytes as number) !== expectedOffset + pageBytes || (data.nextOffsetBytes as number) >= (data.totalBytes as number))) ||
+      (data.nextOffsetBytes === undefined && expectedOffset + pageBytes !== (data.totalBytes as number))) {
+    throw new ApiClientError('invalid-response', 'The task diff page is incomplete or exceeds its byte limit.')
+  }
+  return {
+    taskId, seq, offsetBytes: expectedOffset, totalBytes: data.totalBytes as number,
+    sha256: data.sha256, content,
+    ...(typeof data.nextOffsetBytes === 'number' ? { nextOffsetBytes: data.nextOffsetBytes } : {}),
+  }
 }
 
 function parseTaskTimelinePage(value: unknown): TaskTimelinePage {
@@ -416,14 +445,15 @@ function parseTaskTimelinePage(value: unknown): TaskTimelinePage {
 }
 
 function parseApprovalPage(value: unknown): ApprovalPage {
-  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 50 ||
+  if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items) || value.data.items.length > 1 ||
+      typeof value.data.pendingCount !== 'number' || !Number.isSafeInteger(value.data.pendingCount) || value.data.pendingCount < 0 ||
       (value.data.nextCursor !== undefined && (typeof value.data.nextCursor !== 'string' || value.data.nextCursor.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value.data.nextCursor)))) {
     throw new ApiClientError('invalid-response', 'The approvals endpoint returned an invalid page.')
   }
   const items = value.data.items.map((item) => {
     if (!isRecord(item) || typeof item.id !== 'string' || !/^ap-[0-9a-f-]{36}$/i.test(item.id) ||
         typeof item.sessionId !== 'string' || typeof item.tool !== 'string' || typeof item.actionClass !== 'string' ||
-        typeof item.reason !== 'string' || item.reason.length > 2_000 || typeof item.requestedAt !== 'string' || !Number.isFinite(Date.parse(item.requestedAt)) ||
+        typeof item.reason !== 'string' || item.reason.length > 2_000 || typeof item.inputBytes !== 'number' || !Number.isSafeInteger(item.inputBytes) || item.inputBytes < 0 || item.inputBytes > 2 * 1024 * 1024 || typeof item.requestedAt !== 'string' || !Number.isFinite(Date.parse(item.requestedAt)) ||
         item.status !== 'pending' || typeof item.expiresAt !== 'string' || !Number.isFinite(Date.parse(item.expiresAt)) ||
         typeof item.version !== 'number' || !Number.isSafeInteger(item.version) || item.version < 1 ||
         (item.actor !== undefined && typeof item.actor !== 'string') ||
@@ -432,7 +462,35 @@ function parseApprovalPage(value: unknown): ApprovalPage {
     }
     return item as unknown as ApprovalItem
   })
-  return { items, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+  return { items, pendingCount: value.data.pendingCount as number, ...(typeof value.data.nextCursor === 'string' ? { nextCursor: value.data.nextCursor } : {}) }
+}
+
+function parseApprovalContentPage(value: unknown, expectedId: string, expectedOffset: number): ApprovalContentPage {
+  if (!isRecord(value) || !isRecord(value.data) || value.data.id !== expectedId ||
+      value.data.offsetBytes !== expectedOffset || typeof value.data.totalBytes !== 'number' ||
+      !Number.isSafeInteger(value.data.totalBytes) || value.data.totalBytes < 0 || value.data.totalBytes > 2 * 1024 * 1024 ||
+      typeof value.data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.data.sha256) ||
+      !Array.isArray(value.data.chunks) || value.data.chunks.length > 32 ||
+      value.data.chunks.some((chunk) => typeof chunk !== 'string' || chunk.length > 3_000)) {
+    throw new ApiClientError('invalid-response', 'The approval content endpoint returned an invalid page.')
+  }
+  const chunks = value.data.chunks as string[]
+  const pageBytes = new TextEncoder().encode(chunks.join('')).byteLength
+  if (pageBytes > 64 * 1024) throw new ApiClientError('invalid-response', 'The approval content page exceeds its byte limit.')
+  const nextOffsetBytes = value.data.nextOffsetBytes
+  if (nextOffsetBytes !== undefined) {
+    if (typeof nextOffsetBytes !== 'number' || !Number.isSafeInteger(nextOffsetBytes) ||
+        nextOffsetBytes !== expectedOffset + pageBytes || nextOffsetBytes >= value.data.totalBytes) {
+      throw new ApiClientError('invalid-response', 'The approval content cursor is invalid.')
+    }
+  } else if (expectedOffset + pageBytes !== value.data.totalBytes) {
+    throw new ApiClientError('invalid-response', 'The approval content page ended before the snapshot was complete.')
+  }
+  return {
+    id: expectedId, offsetBytes: expectedOffset, totalBytes: value.data.totalBytes,
+    sha256: value.data.sha256, chunks,
+    ...(typeof nextOffsetBytes === 'number' ? { nextOffsetBytes } : {}),
+  }
 }
 
 function parseApprovalHistoryPage(value: unknown): ApprovalHistoryPage {
@@ -805,6 +863,13 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task detail endpoint returned an invalid response.')
       return parseTask(value.data.task)
     },
+    async getTaskDiff(id, seq, offsetBytes = 0) {
+      if (!/^[0-9a-f-]{36}$/i.test(id) || !Number.isSafeInteger(seq) || seq < 1 || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0 || offsetBytes > 2 * 1024 * 1024) {
+        throw new ApiClientError('invalid-response', 'The task diff request is invalid.')
+      }
+      const params = new URLSearchParams({ taskId: id, seq: String(seq), offsetBytes: String(offsetBytes), limitBytes: String(64 * 1024) })
+      return parseTaskDiffPage(await request(`/api/v1/tasks/diff?${params.toString()}`), id, seq, offsetBytes)
+    },
     async getTaskEvents(id, options = {}) {
       const params = new URLSearchParams({ taskId: id })
       if (options.limit !== undefined) params.set('limit', String(options.limit))
@@ -828,6 +893,13 @@ export function createApiClient(fetcher: Fetcher = fetch, timeoutMs = 5_000): Ap
       const encoded = params.toString()
       const suffix = encoded ? `?${encoded}` : ''
       return parseApprovalPage(await request(`/api/v1/approvals${suffix}`))
+    },
+    async getApprovalContent(id: string, offsetBytes = 0) {
+      if (!/^ap-[0-9a-f-]{36}$/i.test(id) || !Number.isSafeInteger(offsetBytes) || offsetBytes < 0) {
+        throw new TypeError('approval content request is invalid')
+      }
+      const params = new URLSearchParams({ id, offsetBytes: String(offsetBytes), limitBytes: String(64 * 1024) })
+      return parseApprovalContentPage(await request(`/api/v1/approvals/content?${params.toString()}`), id, offsetBytes)
     },
     async getApprovalHistory(options = {}) {
       const params = new URLSearchParams()

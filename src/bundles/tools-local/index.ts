@@ -2,8 +2,9 @@ import { Context, Service } from 'cordis'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { lstat, opendir, link, mkdir, open, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import '../tool-registry/index.js'
+import '../session-log/index.js'
 import '../sandbox/index.js'
 import { confidenceProperty as strictConfidence } from '../policy-gates/index.js'
 
@@ -18,7 +19,7 @@ const confidenceProperty = {
   type: ['number', 'string', 'null'],
   description: 'Use the exact confidence value requested by the user as a JSON number. Example: if the user requests 0.95, send 0.95 (not 0 and not a quoted string). Do not default or guess. For edit_file only, a strict plain-decimal string is also normalized; other string values remain untrusted and cause the policy gate to hold the write.',
 } as const
-import type { ToolDefinition } from '../tool-registry/types.js'
+import type { ToolDefinition, ToolContext } from '../tool-registry/types.js'
 import { GIT_READ_SUBCOMMANDS, hardenGit, repoFilterDrivers, type HardenedGit } from './git-harden.js'
 import { createCommandTool } from './command.js'
 import { FileTooLarge, readBounded } from './bounded-read.js'
@@ -39,6 +40,35 @@ declare module 'cordis' {
 export const READ_TOOL = 'read_file'
 export const EDIT_TOOL = 'edit_file'
 export const WRITE_TOOL = 'write_file'
+
+const MAX_CHANGE_DIFF_BYTES = 1_048_576
+
+function boundedTextDiff(path: string, before: string, after: string): { diff: string; truncated: boolean } {
+  const oldLines = before.split(/\r?\n/)
+  const newLines = after.split(/\r?\n/)
+  let prefix = 0
+  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix++
+  let suffix = 0
+  while (suffix < oldLines.length - prefix && suffix < newLines.length - prefix &&
+    oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]) suffix++
+  const removed = oldLines.slice(prefix, oldLines.length - suffix)
+  const added = newLines.slice(prefix, newLines.length - suffix)
+  const safePath = path.replace(/[\r\n\t\u0000-\u001f\u007f]/g, '?').slice(0, 400)
+  const body = [
+    '--- a/' + safePath,
+    '+++ b/' + safePath,
+    '@@ -' + (prefix + 1) + ',' + removed.length + ' +' + (prefix + 1) + ',' + added.length + ' @@',
+    ...(prefix > 0 ? [' ' + oldLines[prefix - 1]] : []),
+    ...removed.map((line) => '-' + line),
+    ...added.map((line) => '+' + line),
+    ...(suffix > 0 ? [' ' + oldLines[oldLines.length - suffix]] : []),
+  ].join('\n')
+  const bytes = Buffer.from(body, 'utf8')
+  if (bytes.byteLength <= MAX_CHANGE_DIFF_BYTES) return { diff: body, truncated: false }
+  let end = MAX_CHANGE_DIFF_BYTES
+  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--
+  return { diff: bytes.subarray(0, end).toString('utf8') + '\n[diff truncated]', truncated: true }
+}
 
 const MAX_EDIT_STRING = 20_000
 const MAX_WRITE_CHARS = 100_000
@@ -136,7 +166,7 @@ function normalizeEditInput(input: unknown): unknown {
 class ExistsError extends Error {}
 
 export class LocalTools extends Service {
-  static inject = ['tools', 'sandbox']
+  static inject = ['tools', 'sandbox', 'log']
 
   private readonly realRoot: string
   private readonly maxReadChars: number
@@ -171,6 +201,20 @@ export class LocalTools extends Service {
     if (config.enableRetrieval) definitions.push(this.searchTool(), this.listTool())
     if (config.enableCommand !== false) definitions.push(this.commandTool())
     for (const def of definitions) this.ctx.effect(() => this.ctx.tools.register(def))
+  }
+
+  private async recordFileChange(tctx: ToolContext, path: string, operation: 'create' | 'edit', before: string, after: string): Promise<void> {
+    const diff = isSecretPath(path) ? { diff: '[diff omitted for secret-like path]', truncated: true } : boundedTextDiff(path, before, after)
+    await this.ctx.log.append(tctx.sessionId, 'file.change', {
+      path: path.replace(/[\r\n\t\u0000-\u001f\u007f]/g, '?').slice(0, 256),
+      operation,
+      beforeSha256: createHash('sha256').update(before, 'utf8').digest('hex'),
+      afterSha256: createHash('sha256').update(after, 'utf8').digest('hex'),
+      beforeBytes: Buffer.byteLength(before, 'utf8'),
+      afterBytes: Buffer.byteLength(after, 'utf8'),
+      diff: diff.diff,
+      diffTruncated: diff.truncated,
+    }, tctx.actor ?? 'local-tools')
   }
 
   /** The real path of the project root the tools are confined to. */
@@ -568,7 +612,7 @@ export class LocalTools extends Service {
         required: ['path', 'old_string', 'new_string'],
         additionalProperties: false,
       },
-      execute: async (input) => {
+      execute: async (input, tctx) => {
         const { abs, rel } = this.path(input.path)
         if (isHarnessInternal(rel)) throw new Error(`"${input.path}" is inside .harness control state and cannot be changed through this tool`)
         if (isGitInternal(rel)) throw new Error(`"${input.path}" is inside .git and cannot be changed through this tool`)
@@ -584,6 +628,7 @@ export class LocalTools extends Service {
           // The one empty-old_string case that is unambiguous: filling a file that is empty (otherwise an empty file could never be edited, D-086).
           if (text !== '') throw new Error(`old_string is empty but "${input.path}" is not empty. To replace all of it, give its whole current text as old_string.`)
           await this.writeAtomic(abs, newS, { expectedOriginal: text })
+          await this.recordFileChange(tctx, rel, 'edit', text, newS)
           return `Edited ${input.path}: it was empty; wrote ${newS.length} characters.`
         }
         let at = text.indexOf(oldS)
@@ -608,7 +653,9 @@ export class LocalTools extends Service {
           const n = text.split(oldS).length - 1
           throw new Error(`old_string appears ${n} times in "${input.path}"; it must appear exactly once. Include more surrounding lines to make it unique.`)
         }
-        await this.writeAtomic(abs, text.slice(0, at) + replacement + text.slice(at + len), { expectedOriginal: text })
+        const updated = text.slice(0, at) + replacement + text.slice(at + len)
+        await this.writeAtomic(abs, updated, { expectedOriginal: text })
+        await this.recordFileChange(tctx, rel, 'edit', text, updated)
         return `Edited ${input.path}: replaced ${len} characters with ${replacement.length}${note}.`
       },
     }
@@ -631,10 +678,11 @@ export class LocalTools extends Service {
         required: ['path', 'content'],
         additionalProperties: false,
       },
-      execute: async (input) => {
+      execute: async (input, tctx) => {
         const { abs, rel } = this.path(input.path)
         if (isHarnessInternal(rel)) throw new Error(`"${input.path}" is inside .harness control state and cannot be written through this tool`)
         if (isGitInternal(rel)) throw new Error(`"${input.path}" is inside .git and cannot be written through this tool`)
+        if (!this.allowSecrets && isSecretPath(rel)) throw new Error(`"${input.path}" looks like a secrets file and cannot be written through this tool`)
         // Early, friendly refusal; the real guarantee is the no-replace create below (BUG-03).
         if (existsSync(abs)) throw new Error(`"${input.path}" already exists; use edit_file to change it`)
         await mkdir(dirname(abs), { recursive: true })
@@ -646,6 +694,7 @@ export class LocalTools extends Service {
           if (e instanceof ExistsError) throw new Error(`"${input.path}" already exists; use edit_file to change it`)
           throw e
         }
+        await this.recordFileChange(tctx, rel, 'create', '', input.content)
         return `Created ${input.path} (${input.content.length} characters).`
       },
     }
