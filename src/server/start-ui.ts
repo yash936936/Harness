@@ -62,7 +62,7 @@ export async function runUi(io: Pick<WizardIO, 'print'>, options: UiOptions = {}
   }
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
   const projectInfo = await stat(projectRoot).catch(() => undefined)
-  if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
+  if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot} (create the folder first, then start again)`)
   await mkdir(join(projectRoot, '.harness'), { recursive: true })
   await ignoreStateDirectory(join(projectRoot, '.harness'))
   const lockPath = join(projectRoot, '.harness', 'ui-instance.lock')
@@ -86,7 +86,7 @@ export async function ignoreStateDirectory(stateDirectory: string): Promise<void
 async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Promise<void> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
   const projectInfo = await stat(projectRoot).catch(() => undefined)
-  if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot}`)
+  if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot} (create the folder first, then start again)`)
 
   const harnessRoot = fileURLToPath(new URL('../../', import.meta.url))
   const staticRoot = join(harnessRoot, 'dist', 'web')

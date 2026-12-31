@@ -29,7 +29,7 @@
     "bench:retrieval-memory": "tsx scripts/architecture-retrieval-memory-baseline.ts",
     "start": "npm run build:ui && tsx src/cli/index.ts ui",
     "dev:ui": "vite app/web",
-    "build:ui": "vite build app/web --outDir ../../dist/web",
+    "build:ui": "vite build app/web --outDir ../../dist/web --emptyOutDir",
     "preview:ui": "vite preview app/web"
   },
   "dependencies": {

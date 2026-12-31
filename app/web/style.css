@@ -318,3 +318,6 @@ img, video, canvas, svg { max-width: 100%; }
 .getting-started ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; line-height: 1.5; }
 .getting-started a { text-decoration: underline; }
 .runtime-summary { padding-inline: 24px; }
+
+.nav-advanced > summary { cursor: pointer; padding: 10px 11px; font: 600 12px var(--font-sans); color: var(--harness-color-ink-muted); }
+.nav-advanced > .nav-link { display: flex; }

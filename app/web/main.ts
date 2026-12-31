@@ -18,6 +18,8 @@ const nav = [
   { id: 'settings', label: 'Settings', path: '/settings' },
 ] as const;
 
+const primaryNav: readonly string[] = ['overview', 'tasks', 'approvals', 'sessions', 'setup', 'settings'];
+
 const descriptions: Record<string, string> = {
   setup: 'Connect a model provider and review project consent.',
   tasks: 'Create coding tasks and follow their execution.',
@@ -167,6 +169,7 @@ function renderOverview(): string {
   const taskAction = capabilities?.routes.tasks
     ? '<a class="button button-primary" href="/tasks" data-route="tasks">Open tasks</a>'
     : '<span class="muted">Task API is not exposed by the active profile.</span>'
+  const hasProvider = Boolean(providerSetup?.provider)
   return `
     <section class="page-intro runtime-intro">
       <p class="eyebrow">HARNESS / LOCAL RUNTIME</p>
@@ -182,18 +185,18 @@ function renderOverview(): string {
       <dl class="runtime-facts">
         <div><dt>Profile</dt><dd>${escapeHtml(profile)}</dd></div>
         <div><dt>Provider</dt><dd>${escapeHtml(providerSetup?.provider ?? 'Not configured')}</dd></div>
-        <div><dt>Task execution</dt><dd>${capabilities?.routes.tasks ? 'Available' : 'Not exposed'}</dd></div>
+        <div><dt>Task execution</dt><dd>${!capabilities?.routes.tasks ? 'Not exposed' : hasProvider ? 'Ready' : 'Needs a provider'}</dd></div>
       </dl>
       <div class="runtime-actions">${taskAction}<a class="button button-secondary" href="/setup" data-route="setup">Provider setup</a></div>
     </section>
-    <section class="runtime-summary getting-started" aria-labelledby="start-heading">
+    ${hasProvider ? '' : `<section class="runtime-summary getting-started" aria-labelledby="start-heading">
       <h3 id="start-heading">Getting started</h3>
       <ol>
         <li><a href="/setup" data-route="setup">Set up a provider</a>: test your key, then grant both consents.</li>
         <li>Restart Harness so the saved provider is loaded, and open the new sign-in link.</li>
         <li><a href="/tasks" data-route="tasks">Create a task</a>. It can read and write files in this project.</li>
       </ol>
-    </section>`
+    </section>`}`
 }
 
 function renderUnavailable(id: string): string {
@@ -1422,7 +1425,8 @@ function render(): void {
         <a class="brand" href="/" data-route="overview"><span class="brand-mark">H</span><span>Harness<small>LOCAL AGENT PLATFORM</small></span></a>
         <button class="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false">Menu</button>
         <nav id="main-navigation" data-open="false" aria-label="Main navigation">
-          ${nav.map((item) => navLink(item)).join('')}
+          ${primaryNav.map((id) => navLink(nav.find((item) => item.id === id)!)).join('')}
+          <details class="nav-advanced"${primaryNav.includes(current) ? '' : ' open'}><summary>Advanced</summary>${nav.filter((item) => !primaryNav.includes(item.id)).map((item) => navLink(item)).join('')}</details>
         </nav>
         <div class="sidebar-bottom"><div class="runtime-card"><span class="runtime-indicator ${health}"></span><div><strong>Local runtime</strong><small>${statusLabel()}</small></div></div></div>
       </aside>
