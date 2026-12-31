@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A saved provider now loads without restarting Harness.
+- Added a compiled server and a `harness` command, installable from an `npm pack` tarball.
+- The UI now asks before every file write.
+- A task shows `failed` when an action was denied or blocked, or a file change failed.
+- Added "Revert file changes" on finished tasks. It skips files edited since the task, and files over 2 MB.
+
 ## v0.1.0 (2026-12-31): first local prototype
 
 - Fixed: every task started from the UI failed because the session-history code had been removed.

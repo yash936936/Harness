@@ -30,7 +30,10 @@
     "start": "npm run build:ui && tsx src/cli/index.ts ui",
     "dev:ui": "vite app/web",
     "build:ui": "vite build app/web --outDir ../../dist/web --emptyOutDir",
-    "preview:ui": "vite preview app/web"
+    "preview:ui": "vite preview app/web",
+    "build:server": "tsc -p tsconfig.build.json",
+    "build": "npm run build:server && npm run build:ui",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@lancedb/lancedb": "0.30.0",
@@ -60,5 +63,14 @@
       "undici": "7.30.2"
     },
     "cross-spawn": "7.1.2"
-  }
+  },
+  "bin": {
+    "harness": "dist/server/cli/index.js"
+  },
+  "files": [
+    "dist/server",
+    "dist/web",
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.generated.md"
+  ]
 }

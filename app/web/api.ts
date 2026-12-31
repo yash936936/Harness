@@ -119,7 +119,7 @@ export interface ProviderTestResponse {
   latencyMs?: number
   error?: { kind: string; message: string }
 }
-export interface ProviderSaveResponse { saved: true; provider: 'openai' | 'openrouter'; host: string; model: string; restartRequired: true }
+export interface ProviderSaveResponse { saved: true; provider: 'openai' | 'openrouter'; host: string; model: string; restartRequired: boolean }
 export interface MemoryEpisodeItem {
   id: string
   ts: string
@@ -224,6 +224,7 @@ export interface ApiClient {
   getTaskDiff(id: string, seq: number, offsetBytes?: number): Promise<TaskDiffPage>
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
+  revertTask(body: { id: string }): Promise<{ restored: string[]; skipped: string[] }>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
   getApprovalContent(id: string, offsetBytes?: number): Promise<ApprovalContentPage>
   getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
@@ -937,6 +938,11 @@ export function createApiClient(
       if (!isRecord(value) || !isRecord(value.data) || typeof value.data.created !== 'boolean') throw new ApiClientError('invalid-response', 'The task creation endpoint returned an invalid response.')
       return { task: parseTask(value.data.task), created: value.data.created }
     },
+    async revertTask(body) {
+      const value = await this.postJson('/api/v1/tasks/revert', body)
+      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.restored) || !Array.isArray(value.data.skipped)) throw new ApiClientError('invalid-response', 'The revert endpoint returned an invalid response.')
+      return { restored: value.data.restored.map(String), skipped: value.data.skipped.map(String) }
+    },
     async cancelTask(body) {
       const value = await this.postJson('/api/v1/tasks/cancel', body)
       if (!isRecord(value) || !isRecord(value.data)) throw new ApiClientError('invalid-response', 'The task cancellation endpoint returned an invalid response.')
@@ -1001,7 +1007,7 @@ export function createApiClient(
     },
     async saveProvider(body) {
       const value = await this.postJson('/api/v1/providers/save', body)
-      if (!isRecord(value) || !isRecord(value.data) || value.data.saved !== true || value.data.restartRequired !== true || (value.data.provider !== 'openai' && value.data.provider !== 'openrouter') || typeof value.data.host !== 'string' || typeof value.data.model !== 'string') {
+      if (!isRecord(value) || !isRecord(value.data) || value.data.saved !== true || typeof value.data.restartRequired !== 'boolean' || (value.data.provider !== 'openai' && value.data.provider !== 'openrouter') || typeof value.data.host !== 'string' || typeof value.data.model !== 'string') {
         throw new ApiClientError('invalid-response', 'The provider save endpoint returned an unexpected response.')
       }
       return value.data as unknown as ProviderSaveResponse

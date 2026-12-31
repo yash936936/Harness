@@ -98,6 +98,7 @@ export class PolicyGates extends Service {
       case 'external-side-effect':
         return { verdict: 'hold', class: cls, reason: 'external side effect: always requires approval, whatever any confidence score says' }
       case 'real-fs-write':
+        if (this.config.holdAllWrites) return { verdict: 'hold', class: cls, reason: 'every file write needs your approval' }
         return this.scoreWrite(ev)
     }
   }

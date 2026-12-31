@@ -2,17 +2,19 @@
 import { mkdir, writeFile, stat } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { basename, join, resolve } from 'node:path'
+import { dirname, basename, join, resolve } from 'node:path'
 import type { Context } from 'cordis'
 import { AutoCredentialStore, describeCredentialStore, FileCredentialStore, KeychainCredentialStore } from '../bundles/app-core/credentials.js'
 import { FileConsentStore } from '../bundles/egress/store.js'
 import { bootProfileCoding } from '../profiles/profile-coding.js'
 import { LocalApiServer } from './local-api.js'
+import { OpenAICompatibleProvider } from '../bundles/model-adapter/index.js'
 import { createProviderSetupMutationRoutes } from './provider-setup-routes.js'
 import { FileProviderSetupAudit } from './provider-setup-audit.js'
 import { createMemoryReadRoutes } from './memory-routes.js'
 import { createApprovalReadRoutes, createApprovalContentReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
 import { SQLiteTaskStore } from './task-store.js'
+import { TaskUndo } from './task-undo.js'
 import { SQLiteApprovalStore } from './approval-store.js'
 import { SQLiteSessionIndexStore } from './session-index-store.js'
 import { SQLiteWorkspaceStore } from '../bundles/app-core/workspaces.js'
@@ -83,12 +85,20 @@ export async function ignoreStateDirectory(stateDirectory: string): Promise<void
   }
 }
 
+/** The installed package folder: the same answer from `src/` and from the compiled `dist/server/`. */
+async function packageRoot(start: string): Promise<string> {
+  for (let directory = start; ; directory = dirname(directory)) {
+    if (await stat(join(directory, 'package.json')).catch(() => undefined)) return directory
+    if (dirname(directory) === directory) throw new Error('ui: the Harness installation folder could not be found')
+  }
+}
+
 async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Promise<void> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
   const projectInfo = await stat(projectRoot).catch(() => undefined)
   if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot} (create the folder first, then start again)`)
 
-  const harnessRoot = fileURLToPath(new URL('../../', import.meta.url))
+  const harnessRoot = await packageRoot(dirname(fileURLToPath(import.meta.url)))
   const staticRoot = join(harnessRoot, 'dist', 'web')
   const staticInfo = await stat(staticRoot).catch(() => undefined)
   if (!staticInfo?.isDirectory()) {
@@ -143,7 +153,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       ...(savedProvider ? [savedProvider.host] : []),
     ])]
     ctx = await bootProfileCoding({
-      policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
+      policy: { holdAllWrites: true, approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
@@ -245,11 +255,18 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         }),
       },
       mutationRoutes: {
-        ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
+        ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders, async () => {
+          const config = await loadSavedProviderConfig(credentials, providerStorageKey)
+          if (!config?.bindingConsent || ctx!.llm.has(config.provider)) return false
+          ctx!.egress.registerSecret('provider-setup-key', config.apiKey)
+          ctx!.egress.addAllowedHost(config.host, true)
+          ctx!.llm.register(config.provider, new OpenAICompatibleProvider({ name: config.provider, baseUrl: config.baseUrl, model: config.model, apiKey: config.apiKey }), { default: true, consent: true })
+          return true
+        }),
         ...createModelPoolSetupMutationRoutes(modelPoolSetup),
         ...createExternalMemoryMutationRoutes(externalMemorySetup),
         ...createApprovalMutationRoutes(ctx),
-        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns, taskRuntime),
+        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns, taskRuntime, new TaskUndo(projectRoot)),
         ...createSessionMutationRoutes(ctx, sessionIndexStore, projectId),
       },
       capabilities: () => ({

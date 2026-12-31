@@ -9,6 +9,8 @@ import type { ProviderSetupService } from './provider-setup.js'
 export function createProviderSetupMutationRoutes(
   service: ProviderSetupService,
   activeRemoteProviders: () => readonly string[],
+  /** Load the just-saved provider into the running process. */
+  activate?: () => Promise<boolean>,
 ): Readonly<Record<string, LocalApiMutationRoute>> {
   return {
     '/api/v1/providers/test': {
@@ -17,7 +19,12 @@ export function createProviderSetupMutationRoutes(
     },
     '/api/v1/providers/save': {
       validate: validateProviderSaveBody,
-      handle: ({ request }) => providerSetupAction(() => service.save(request.body, activeRemoteProviders())),
+      handle: ({ request }) => providerSetupAction(async () => {
+        const saved = await service.save(request.body, activeRemoteProviders())
+        // The save is already durable: if loading fails, a restart still picks it up.
+        const loaded = await activate?.().catch(() => false)
+        return { ...saved, restartRequired: !loaded }
+      }),
     },
     '/api/v1/providers/revoke-binding-consent': {
       validate: validateProviderConfirmationBody,

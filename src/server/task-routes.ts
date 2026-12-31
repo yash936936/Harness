@@ -1,3 +1,4 @@
+import type { TaskUndo } from './task-undo.js'
 import type { Context } from 'cordis'
 import '../bundles/memory-external/index.js'
 import { LocalApiRouteError, type LocalApiHandler, type LocalApiMutationRoute } from './local-api.js'
@@ -381,6 +382,7 @@ export function createTaskMutationRoutes(
   sessions: SQLiteSessionIndexStore,
   activeRuns: Set<Promise<void>> = new Set(),
   runtime?: TaskMutationRuntime,
+  undo?: TaskUndo,
 ): Readonly<Record<string, LocalApiMutationRoute>> {
   const pendingTasks: TaskRecord[] = []
   const maxConcurrentTasks = 1
@@ -403,11 +405,22 @@ export function createTaskMutationRoutes(
       try {
         // Scoped to this run: a session can hold several tasks.
         let refusedActions = 0
+        let failedWrites = 0
         const stopWatching = ctx.log.addListener?.((event) => {
-          const data = event.data as { outcome?: unknown } | undefined
+          const data = event.data as { outcome?: unknown; verdict?: unknown; name?: unknown; ok?: unknown } | undefined
           if (event.sessionId === task.sessionId && event.type === 'approval.resolved' && data?.outcome !== 'approved') refusedActions++
+          if (event.sessionId !== task.sessionId) return
+          if (event.type === 'policy.decision' && data?.verdict === 'deny') refusedActions++
+          if (event.type === 'tool.result' && data?.ok === false && (data.name === 'write_file' || data.name === 'edit_file')) failedWrites++
         })
         if (stopWatching) disposers.push(stopWatching)
+        if (undo && typeof ctx.on === 'function') {
+          // Registered after the policy gate, so it only sees writes that were allowed. One task runs at a time.
+          disposers.push(ctx.on('tools/pre-execute', async (event) => {
+            const path = (event.input as { path?: unknown } | null)?.path
+            if ((event.tool.name === 'write_file' || event.tool.name === 'edit_file') && typeof path === 'string') await undo.capture(task.id, path)
+          }))
+        }
         await ctx.log.append(task.sessionId, 'task.started', { taskId: task.id, version: running.version }, 'ui-task')
         const context = await priorTaskContext(ctx, store, projectId, task)
         const hostProcessTools = new Set([COMMAND_TOOL])
@@ -438,7 +451,7 @@ export function createTaskMutationRoutes(
         if (controller.signal.aborted || latest.status === 'cancel_requested') {
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'cancelled' })
           await ctx.log.append(task.sessionId, 'task.cancelled', { taskId: task.id }, 'ui-task')
-        } else if (execution.status === 'completed' && execution.audit.complete && refusedActions === 0) {
+        } else if (execution.status === 'completed' && execution.audit.complete && refusedActions === 0 && failedWrites === 0) {
           const memoryWrite = ctx.memoryExternal
             ? await ctx.memoryExternal.writeTaskSummary(task.sessionId, task.id, `${task.prompt}\n\n${result}`.slice(0, 1_000)).catch((error) => ({ attempted: true, ok: false, warning: error instanceof Error ? error.message.slice(0, 180) : 'external memory write failed' }))
             : { attempted: false, ok: false }
@@ -447,7 +460,8 @@ export function createTaskMutationRoutes(
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'completed', result: typeof safeResult === 'string' ? safeResult : String(safeResult) })
           await ctx.log.append(task.sessionId, 'task.completed', { taskId: task.id, auditComplete: true }, 'ui-task')
         } else {
-          const reason = refusedActions > 0 ? 'an action was denied or timed out, so the task did not finish as requested'
+          const reason = refusedActions > 0 ? 'an action was denied, blocked or timed out, so the task did not finish as requested'
+            : failedWrites > 0 ? 'a file change failed, so check the files before relying on this task'
             : execution.audit.complete ? 'one or more subtasks failed' : 'execution audit is incomplete'
           await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: 'failed', error: reason })
           await ctx.log.append(task.sessionId, 'task.failed', { taskId: task.id, reason }, 'ui-task')
@@ -474,6 +488,7 @@ export function createTaskMutationRoutes(
         await store.transition({ projectId, taskId: task.id, expectedVersion: latest.version, to: cancelled ? 'cancelled' : 'failed', ...(cancelled ? {} : { error: 'task runtime failed before execution completed' }) }).catch(() => undefined)
       }
     } finally {
+      await undo?.seal(task.id).catch(() => undefined)
       if (controllers.get(task.id) === controller) for (const dispose of disposers) dispose()
       controllers.delete(task.id)
     }
@@ -537,6 +552,20 @@ export function createTaskMutationRoutes(
             }
           }
         }
+      },
+    },
+    '/api/v1/tasks/revert': {
+      validate(body) {
+        return isRecord(body) && Object.keys(body).every((key) => key === 'id') && typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id)
+      },
+      async handle({ request }) {
+        const { id } = request.body as { id: string }
+        const task = await store.get(projectId, id)
+        if (!task || !undo) throw new LocalApiRouteError(404, 'not_found', 'task not found')
+        if (controllers.size) throw new LocalApiRouteError(409, 'conflict', 'wait for the running task to finish before reverting')
+        const outcome = await undo.revert(id)
+        await ctx.log.append(task.sessionId, 'task.reverted', { taskId: id, restored: outcome.restored.length, skipped: outcome.skipped.length }, 'ui-task')
+        return outcome
       },
     },
     '/api/v1/tasks/cancel': {
