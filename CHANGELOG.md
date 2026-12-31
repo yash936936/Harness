@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A saved provider now loads without restarting Harness.
 - Added a compiled server and a `harness` command, installable from an `npm pack` tarball.
 - The UI now asks before every file write.
 - A task shows `failed` when an action was denied or blocked, or a file change failed.

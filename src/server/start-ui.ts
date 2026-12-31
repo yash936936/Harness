@@ -8,6 +8,7 @@ import { AutoCredentialStore, describeCredentialStore, FileCredentialStore, Keyc
 import { FileConsentStore } from '../bundles/egress/store.js'
 import { bootProfileCoding } from '../profiles/profile-coding.js'
 import { LocalApiServer } from './local-api.js'
+import { OpenAICompatibleProvider } from '../bundles/model-adapter/index.js'
 import { createProviderSetupMutationRoutes } from './provider-setup-routes.js'
 import { FileProviderSetupAudit } from './provider-setup-audit.js'
 import { createMemoryReadRoutes } from './memory-routes.js'
@@ -254,7 +255,14 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         }),
       },
       mutationRoutes: {
-        ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders),
+        ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders, async () => {
+          const config = await loadSavedProviderConfig(credentials, providerStorageKey)
+          if (!config?.bindingConsent || ctx!.llm.has(config.provider)) return false
+          ctx!.egress.registerSecret('provider-setup-key', config.apiKey)
+          ctx!.egress.addAllowedHost(config.host, true)
+          ctx!.llm.register(config.provider, new OpenAICompatibleProvider({ name: config.provider, baseUrl: config.baseUrl, model: config.model, apiKey: config.apiKey }), { default: true, consent: true })
+          return true
+        }),
         ...createModelPoolSetupMutationRoutes(modelPoolSetup),
         ...createExternalMemoryMutationRoutes(externalMemorySetup),
         ...createApprovalMutationRoutes(ctx),

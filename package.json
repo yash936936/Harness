@@ -33,7 +33,7 @@
     "preview:ui": "vite preview app/web",
     "build:server": "tsc -p tsconfig.build.json",
     "build": "npm run build:server && npm run build:ui",
-    "prepare": "npm run build"
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@lancedb/lancedb": "0.30.0",

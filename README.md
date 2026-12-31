@@ -15,14 +15,13 @@ npm start -- --project-root /path/to/your/project
 
 1. Open the one-time sign-in link printed in the terminal.
 2. Under **Setup**, test your provider key and grant both consents.
-3. Stop Harness (Ctrl+C), start it again and open the new link.
-4. Under **Tasks**, describe the change you want.
+3. Under **Tasks**, describe the change you want.
 
 Harness can create and edit files inside the project root, and it asks before each write in the UI. Still use a Git repository and review the diff. It cannot run commands. Local state, including the encrypted API key and its key file, lives in `.harness/`; never share that folder.
 
 ## Install as a command
 
-From a source checkout (`npm ci` also builds):
+From a source checkout (`npm pack` also builds):
 
 ```sh
 npm pack

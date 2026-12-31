@@ -194,7 +194,6 @@ function renderOverview(): string {
       <h3 id="start-heading">Getting started</h3>
       <ol>
         <li><a href="/setup" data-route="setup">Set up a provider</a>: test your key, then grant both consents.</li>
-        <li>Restart Harness so the saved provider is loaded, and open the new sign-in link.</li>
         <li><a href="/tasks" data-route="tasks">Create a task</a>. It can read and write files in this project.</li>
       </ol>
     </section>`}`
@@ -359,7 +358,7 @@ function renderSetup(): string {
   const statusHtml = status ? `<div class="setup-status"><div><span class="eyebrow">SAVED PROVIDER</span><strong>${status.saved ? escapeHtml(status.provider ?? 'Provider') : 'None'}</strong><p>${escapeHtml(runtimeState)}</p></div>${status.host ? `<code>${escapeHtml(status.host)}</code>` : ''}${status.lastTestedAt ? `<small>Last successful test: ${escapeHtml(status.lastTestedAt)}${status.lastTestLatencyMs === undefined ? '' : ` · ${status.lastTestLatencyMs} ms`}</small>` : ''}</div>` : `<div class="setup-status"><p>Loading saved provider state...</p></div>`;
   const canSave = !!status && !status.registered && (!status.stored || (status.saved && !status.bindingConsent));
   const testHtml = providerTest ? `<div class="setup-result ${providerTest.ok ? 'success' : 'failure'}" role="status" aria-live="polite"><strong>${providerTest.ok ? 'Connection test passed' : 'Connection test failed'}</strong><p>${escapeHtml(providerTest.provider)} at ${escapeHtml(providerTest.host)} · ${escapeHtml(providerTest.model)}${providerTest.latencyMs === undefined ? '' : ` · ${providerTest.latencyMs} ms`}</p>${providerTest.error ? `<p>${escapeHtml(providerTest.error.kind)}: ${escapeHtml(providerTest.error.message)}</p>` : ''}</div>` : '';
-  const saveHtml = providerTest?.ok && providerTest.testId && canSave ? `<form id="provider-save-form" class="setup-form"><p class="eyebrow">ONGOING CONSENT</p><label class="consent-row"><input type="checkbox" name="bindingConsent" required><span><strong>Provider binding consent</strong><small>Allow Harness to use this saved provider for model calls after restart.</small></span></label><label class="consent-row"><input type="checkbox" name="projectConsent" required><span><strong>Project model-egress consent</strong><small>Allow model requests to ${escapeHtml(providerTest.host)} for this project. Sandbox egress is separate and is not granted here.</small></span></label><button class="button button-primary" type="submit">Save provider and grant both consents</button></form>` : '';
+  const saveHtml = providerTest?.ok && providerTest.testId && canSave ? `<form id="provider-save-form" class="setup-form"><p class="eyebrow">ONGOING CONSENT</p><label class="consent-row"><input type="checkbox" name="bindingConsent" required><span><strong>Provider binding consent</strong><small>Allow Harness to use this saved provider for model calls.</small></span></label><label class="consent-row"><input type="checkbox" name="projectConsent" required><span><strong>Project model-egress consent</strong><small>Allow model requests to ${escapeHtml(providerTest.host)} for this project. Sandbox egress is separate and is not granted here.</small></span></label><button class="button button-primary" type="submit">Save provider and grant both consents</button></form>` : '';
   const saveNotice = providerTest?.ok && providerTest.testId && !canSave ? `<p class="setup-message">${!status ? 'Provider status is unavailable. Refresh before saving.' : status.registered && !status.stored ? 'A remote provider is still loaded in the current process. Restart Harness UI to unload it before saving another.' : 'The connection test passed, but the existing provider binding must be revoked or deleted and the UI restarted before another binding can be saved.'}</p>` : '';
   const controls = status && (status.stored || status.projectConsent) ? `<div class="setup-actions">${status.bindingConsent && !status.projectConsent && !!status.host && status.allowedHosts.includes(status.host) ? '<button class="button button-primary" type="button" data-setup-action="grant-project">Grant project egress consent</button>' : ''}${status.projectConsent ? '<button class="button button-secondary" type="button" data-setup-action="revoke-project">Revoke project egress consent</button>' : ''}${status.stored ? '<button class="button button-secondary" type="button" data-setup-action="revoke-binding">Revoke provider binding consent</button><button class="button button-danger" type="button" data-setup-action="delete-provider">Delete saved provider</button>' : ''}</div>` : '';
   return `<section class="page-intro"><p class="eyebrow">HARNESS / CONFIGURE</p><h2>Provider setup</h2><p class="muted">Configure one supported cloud provider. Provider setup is separate from task execution and does not send project files.</p></section>
@@ -615,10 +614,11 @@ async function handleProviderSave(event: SubmitEvent, form: HTMLFormElement): Pr
   providerSetupMessage = 'Saving the provider credential and consent records...';
   render();
   try {
-    await api.saveProvider({ testId: providerTest.testId, bindingConsent: true, projectConsent: true });
+    const saved = await api.saveProvider({ testId: providerTest.testId, bindingConsent: true, projectConsent: true });
     providerTest = undefined;
-    providerSetupMessage = 'Provider saved. Restart Harness UI to load it into the active profile.';
+    providerSetupMessage = saved.restartRequired ? 'Provider saved. Restart Harness to load it.' : 'Provider saved and loaded. You can create a task now.';
     await refreshProviderSetup();
+    providers = (await api.getProviders().catch(() => undefined))?.providers ?? providers;
   } catch (error) {
     providerSetupMessage = error instanceof ApiClientError ? error.message : 'The provider could not be saved.';
   }
