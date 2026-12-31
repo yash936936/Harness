@@ -632,6 +632,11 @@ function parseBudgets(value: unknown): BudgetSnapshot {
 
 const SESSION_TOKEN_STORAGE_KEY = 'harness.local-api.session-token'
 
+/** The local API deliberately binds to loopback; hosted origins cannot bootstrap it. */
+export function isLocalHarnessOrigin(hostname: string): boolean {
+  return hostname === '127.0.0.1' || hostname === 'localhost'
+}
+
 function readStoredSessionToken(): string | undefined {
   try { return typeof localStorage === 'undefined' ? undefined : localStorage.getItem(SESSION_TOKEN_STORAGE_KEY) ?? undefined } catch { return undefined }
 }
@@ -658,10 +663,11 @@ export function takeSecretFromLink(
 export function createApiClient(
   fetcher: Fetcher = fetch,
   timeoutMs = 5_000,
-  bootstrapSecretProvider: () => string | null = () =>
-    typeof window === 'undefined' ? null
-      : takeSecretFromLink(window.location, window.history)
-        ?? window.prompt('Open the sign-in link printed in the terminal, or paste its key here.'),
+  bootstrapSecretProvider: () => string | null = () => {
+    if (typeof window === 'undefined' || !isLocalHarnessOrigin(window.location.hostname)) return null
+    return takeSecretFromLink(window.location, window.history)
+      ?? window.prompt('Open the sign-in link printed in the terminal, or paste its key here.')
+  },
 ): ApiClient {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
     throw new RangeError('API timeout must be an integer from 1 to 60000 ms')
@@ -715,7 +721,10 @@ export function createApiClient(
     const pending = (async () => {
       const secret = bootstrapSecretProvider()
       if (typeof secret !== 'string' || !secret.trim()) {
-        throw new ApiClientError('http', 'A one-time Harness startup secret is required to open this browser session.', 403, 'forbidden')
+        const message = typeof window !== 'undefined' && !isLocalHarnessOrigin(window.location.hostname)
+          ? 'The hosted Harness UI has no remote runtime configured. Start Harness locally with npm start and open the 127.0.0.1 sign-in URL printed in the terminal.'
+          : 'A one-time Harness startup secret is required to open this browser session.'
+        throw new ApiClientError('http', message, 403, 'forbidden')
       }
       const session = await performRequest('/api/v1/session', {
         method: 'POST',
