@@ -52,6 +52,8 @@ export interface DenyRule {
 }
 
 export interface PolicyConfig {
+  /** Hold every real file write for a person, whatever any score says. */
+  holdAllWrites?: boolean
   /** Paths are judged relative to this. Default: `process.cwd()`. */
   projectRoot?: string
   /** A real-fs-write or sandbox `run_command` is auto-allowed only if its combined score is at least this. Default 0.8. */

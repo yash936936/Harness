@@ -18,7 +18,7 @@ npm start -- --project-root /path/to/your/project
 3. Stop Harness (Ctrl+C), start it again and open the new link.
 4. Under **Tasks**, describe the change you want.
 
-Harness can create and edit files inside the project root, and some writes run without asking, so use a Git repository and review the diff. It cannot run commands. Local state, including the encrypted API key and its key file, lives in `.harness/`; never share that folder.
+Harness can create and edit files inside the project root, and it asks before each write in the UI. Still use a Git repository and review the diff. It cannot run commands. Local state, including the encrypted API key and its key file, lives in `.harness/`; never share that folder.
 
 ## Current decisions
 

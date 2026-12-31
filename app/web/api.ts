@@ -224,6 +224,7 @@ export interface ApiClient {
   getTaskDiff(id: string, seq: number, offsetBytes?: number): Promise<TaskDiffPage>
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
+  revertTask(body: { id: string }): Promise<{ restored: string[]; skipped: string[] }>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
   getApprovalContent(id: string, offsetBytes?: number): Promise<ApprovalContentPage>
   getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
@@ -936,6 +937,11 @@ export function createApiClient(
       const value = await this.postJson('/api/v1/tasks/create', body)
       if (!isRecord(value) || !isRecord(value.data) || typeof value.data.created !== 'boolean') throw new ApiClientError('invalid-response', 'The task creation endpoint returned an invalid response.')
       return { task: parseTask(value.data.task), created: value.data.created }
+    },
+    async revertTask(body) {
+      const value = await this.postJson('/api/v1/tasks/revert', body)
+      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.restored) || !Array.isArray(value.data.skipped)) throw new ApiClientError('invalid-response', 'The revert endpoint returned an invalid response.')
+      return { restored: value.data.restored.map(String), skipped: value.data.skipped.map(String) }
     },
     async cancelTask(body) {
       const value = await this.postJson('/api/v1/tasks/cancel', body)

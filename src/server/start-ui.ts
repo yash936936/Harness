@@ -13,6 +13,7 @@ import { FileProviderSetupAudit } from './provider-setup-audit.js'
 import { createMemoryReadRoutes } from './memory-routes.js'
 import { createApprovalReadRoutes, createApprovalContentReadRoutes, createApprovalMutationRoutes } from './approval-routes.js'
 import { SQLiteTaskStore } from './task-store.js'
+import { TaskUndo } from './task-undo.js'
 import { SQLiteApprovalStore } from './approval-store.js'
 import { SQLiteSessionIndexStore } from './session-index-store.js'
 import { SQLiteWorkspaceStore } from '../bundles/app-core/workspaces.js'
@@ -143,7 +144,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       ...(savedProvider ? [savedProvider.host] : []),
     ])]
     ctx = await bootProfileCoding({
-      policy: { approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
+      policy: { holdAllWrites: true, approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
@@ -249,7 +250,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         ...createModelPoolSetupMutationRoutes(modelPoolSetup),
         ...createExternalMemoryMutationRoutes(externalMemorySetup),
         ...createApprovalMutationRoutes(ctx),
-        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns, taskRuntime),
+        ...createTaskMutationRoutes(ctx, taskStore, projectId, taskControllers, sessionIndexStore, activeTaskRuns, taskRuntime, new TaskUndo(projectRoot)),
         ...createSessionMutationRoutes(ctx, sessionIndexStore, projectId),
       },
       capabilities: () => ({
