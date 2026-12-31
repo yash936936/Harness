@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ApiClientError, createApiClient, takeSecretFromLink, type TaskRecord } from '../app/web/api.js'
+import { ApiClientError, createApiClient, isLocalHarnessOrigin, takeSecretFromLink, type TaskRecord } from '../app/web/api.js'
 
 const task: TaskRecord = {
   id: 'a2e4b9f0-3a2c-4d5e-8f90-123456789abc',
@@ -281,6 +281,13 @@ describe('typed task and approval API client', () => {
 })
 
 describe('one-time sign-in link', () => {
+  it('recognizes only loopback origins for local terminal authentication', () => {
+    expect(isLocalHarnessOrigin('127.0.0.1')).toBe(true)
+    expect(isLocalHarnessOrigin('localhost')).toBe(true)
+    expect(isLocalHarnessOrigin('harness-mu-ashen.vercel.app')).toBe(false)
+    expect(isLocalHarnessOrigin('example.com')).toBe(false)
+  })
+
   it('returns the key and strips it from the address bar', () => {
     const replaceState = vi.fn()
     const key = 'a'.repeat(43)
