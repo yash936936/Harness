@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a compiled server and a `harness` command, installable from an `npm pack` tarball.
 - The UI now asks before every file write.
 - A task shows `failed` when an action was denied or blocked, or a file change failed.
 - Added "Revert file changes" on finished tasks. It skips files edited since the task, and files over 2 MB.

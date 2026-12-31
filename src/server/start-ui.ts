@@ -2,7 +2,7 @@
 import { mkdir, writeFile, stat } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { basename, join, resolve } from 'node:path'
+import { dirname, basename, join, resolve } from 'node:path'
 import type { Context } from 'cordis'
 import { AutoCredentialStore, describeCredentialStore, FileCredentialStore, KeychainCredentialStore } from '../bundles/app-core/credentials.js'
 import { FileConsentStore } from '../bundles/egress/store.js'
@@ -84,12 +84,20 @@ export async function ignoreStateDirectory(stateDirectory: string): Promise<void
   }
 }
 
+/** The installed package folder: the same answer from `src/` and from the compiled `dist/server/`. */
+async function packageRoot(start: string): Promise<string> {
+  for (let directory = start; ; directory = dirname(directory)) {
+    if (await stat(join(directory, 'package.json')).catch(() => undefined)) return directory
+    if (dirname(directory) === directory) throw new Error('ui: the Harness installation folder could not be found')
+  }
+}
+
 async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Promise<void> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd())
   const projectInfo = await stat(projectRoot).catch(() => undefined)
   if (!projectInfo?.isDirectory()) throw new Error(`ui: project root is not an accessible directory: ${projectRoot} (create the folder first, then start again)`)
 
-  const harnessRoot = fileURLToPath(new URL('../../', import.meta.url))
+  const harnessRoot = await packageRoot(dirname(fileURLToPath(import.meta.url)))
   const staticRoot = join(harnessRoot, 'dist', 'web')
   const staticInfo = await stat(staticRoot).catch(() => undefined)
   if (!staticInfo?.isDirectory()) {

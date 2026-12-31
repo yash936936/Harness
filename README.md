@@ -20,6 +20,17 @@ npm start -- --project-root /path/to/your/project
 
 Harness can create and edit files inside the project root, and it asks before each write in the UI. Still use a Git repository and review the diff. It cannot run commands. Local state, including the encrypted API key and its key file, lives in `.harness/`; never share that folder.
 
+## Install as a command
+
+From a source checkout (`npm ci` also builds):
+
+```sh
+npm pack
+npm install -g ./harness-0.1.0.tgz
+cd /path/to/your/project
+harness ui
+```
+
 ## Current decisions
 
 - D-110: Docker/WSL/Crabbox S0 is permanently held; S1 is deferred.
