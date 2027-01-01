@@ -9,6 +9,8 @@ import { FileConsentStore } from '../bundles/egress/store.js'
 import { bootProfileCoding } from '../profiles/profile-coding.js'
 import { LocalApiServer } from './local-api.js'
 import { OpenAICompatibleProvider } from '../bundles/model-adapter/index.js'
+import { loadUiSettings, uiSettingsRoutes } from './ui-settings.js'
+import { createLocalModelSetup } from './local-model.js'
 import { createProviderSetupMutationRoutes } from './provider-setup-routes.js'
 import { FileProviderSetupAudit } from './provider-setup-audit.js'
 import { createMemoryReadRoutes } from './memory-routes.js'
@@ -152,8 +154,17 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       ...savedPoolEntries.filter((entry) => entry.hostConsented).map((entry) => entry.host),
       ...(savedProvider ? [savedProvider.host] : []),
     ])]
+    const settingsPath = join(projectRoot, '.harness', 'settings.json')
+    const settings = await loadUiSettings(settingsPath)
+    const uiRoutes = uiSettingsRoutes(projectRoot, settingsPath)
+    const limit = (hard: number) => ({ soft: Math.floor(hard * 0.8), hard })
+    const budgets = {
+      requests: { session: limit(settings.requestsPerDay), day: limit(settings.requestsPerDay) },
+      tokens: { session: limit(settings.tokensPerDay), day: limit(settings.tokensPerDay) },
+    }
     ctx = await bootProfileCoding({
-      policy: { holdAllWrites: true, approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
+      agentLoop: { maxSteps: settings.maxSteps },
+      policy: { approvalTimeoutMs: settings.approvalTimeoutSeconds * 1000, holdAllWrites: settings.askBeforeWrites === 1, approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
       projectId,
       projectRoot,
       sessionLog: { path: join(projectRoot, '.harness', 'sessions') },
@@ -176,7 +187,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         entries: savedPoolEntries.map(toConfigEntry),
         persistence: { databasePath: statePath, projectId },
       },
-      ...(modelAdapterConfig ? { modelAdapter: modelAdapterConfig } : {}),
+      modelAdapter: { ...modelAdapterConfig, budgets },
     })
     disposeTaskTimeline = ctx.log.addListener(async (event, metadata) => {
       const eventData = event.data && typeof event.data === 'object' && !Array.isArray(event.data) ? event.data as Record<string, unknown> : undefined
@@ -226,7 +237,11 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
     const providerSetup = new ProviderSetupService({ credentials, storageKey: providerStorageKey, egress: ctx.egress, audit: providerSetupAudit })
     const activeRemoteProviders = () => Object.keys(SUPPORTED_REMOTE_PROVIDERS).filter((name) => ctx!.llm.has(name))
 
+    const localModel = createLocalModelSetup(ctx.llm, join(projectRoot, '.harness', 'local-model.json'))
+    await localModel.restore()
+
     api = new LocalApiServer({
+      maxBodyBytes: 400 * 1024,
       staticRoot,
       redact: (value) => ctx!.egress.redactValue(value),
       readRoutes: {
@@ -239,6 +254,8 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         ...createProjectReadRoutes(ctx, projectRoot, projectId),
         ...createWorkspaceReadRoutes(workspaceStore, workspaceSnapshotStore, projectId),
         ...createEvaluationReadRoutes(ctx, sessionIndexStore, projectId),
+        ...localModel.readRoutes,
+        ...uiRoutes.readRoutes,
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -255,6 +272,8 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         }),
       },
       mutationRoutes: {
+        ...localModel.mutationRoutes,
+        ...uiRoutes.mutationRoutes,
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders, async () => {
           const config = await loadSavedProviderConfig(credentials, providerStorageKey)
           if (!config?.bindingConsent || ctx!.llm.has(config.provider)) return false

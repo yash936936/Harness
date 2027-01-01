@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Dark full-screen chat with recent conversations, formatted replies, a model picker and drag-and-drop uploads.
+- Conversation layout for Chat, text file attachments, adjustable limits in Settings, and a Windows installer workflow.
+- Local models through Ollama or LM Studio, set up in the UI.
+- Chat is the home screen, with slash commands and live tool steps.
+- Chat shows pending changes as readable added and removed lines.
+- Added a Chat screen with follow-up messages, inline approve and deny, stop and revert.
 - A saved provider now loads without restarting Harness.
 - Added a compiled server and a `harness` command, installable from an `npm pack` tarball.
 - The UI now asks before every file write.

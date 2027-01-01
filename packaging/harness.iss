@@ -1,0 +1,26 @@
+[Setup]
+AppName=Harness
+AppVersion=0.2.0
+AppId=Harness-local-agent
+DefaultDirName={localappdata}\Programs\Harness
+DefaultGroupName=Harness
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+OutputDir=..\dist
+OutputBaseFilename=Harness-Setup
+Compression=lzma2
+SolidCompression=yes
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+
+[Files]
+Source: "..\dist\stage\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "launch.ps1"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\Harness"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launch.ps1"""
+Name: "{userdesktop}\Harness"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launch.ps1"""; Tasks: desktopicon
+
+[Run]
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\launch.ps1"""; Description: "Open Harness"; Flags: postinstall nowait skipifsilent

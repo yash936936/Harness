@@ -1,0 +1,43 @@
+name: windows-installer
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm ci
+      - run: npm pack
+      - name: Stage the app with its own Node runtime
+        shell: pwsh
+        run: |
+          npm install --prefix dist\stage (Get-ChildItem harness-*.tgz).FullName --omit=dev --no-audit --no-fund
+          Copy-Item (Get-Command node).Source dist\stage\node.exe
+      - run: choco install innosetup -y --no-progress
+      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\harness.iss'
+        shell: pwsh
+      - name: Install silently and check the installed app starts
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\install test\Harness"
+          $s = Start-Process dist\Harness-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$dir`"" -Wait -PassThru
+          if ($s.ExitCode -ne 0) { exit 1 }
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\proj" | Out-Null
+          $p = Start-Process "$dir\node.exe" -ArgumentList "`"$dir\node_modules\harness\dist\server\cli\index.js`"","ui","--project-root","`"$env:RUNNER_TEMP\proj`"" -PassThru -RedirectStandardOutput out.log
+          Start-Sleep 20
+          $page = (Invoke-WebRequest http://127.0.0.1:4173/ -UseBasicParsing).StatusCode
+          Stop-Process $p
+          if ($page -ne 200) { Get-Content out.log; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: Harness-Setup, path: dist/Harness-Setup.exe }
+      - if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: gh release create "${{ github.ref_name }}" dist/Harness-Setup.exe --prerelease --title "Harness ${{ github.ref_name }}" --notes "Early prototype. Windows installer (unsigned)."
+        env:
+          GH_TOKEN: ${{ github.token }}

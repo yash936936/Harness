@@ -225,6 +225,13 @@ export interface ApiClient {
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
   revertTask(body: { id: string }): Promise<{ restored: string[]; skipped: string[] }>
+  getUiSettings(): Promise<{ key: string; label: string; min: number; max: number; value: number }[]>
+  saveUiSettings(values: Record<string, number>): Promise<void>
+  uploadFile(body: { name: string; data: string }): Promise<{ path: string }>
+  getLocalModel(): Promise<{ configured: { kind: string; model: string } | null }>
+  detectLocalModels(body: { kind: 'ollama' | 'lmstudio'; baseUrl?: string }): Promise<{ models: string[] }>
+  useLocalModel(body: { kind: 'ollama' | 'lmstudio'; baseUrl?: string; model: string; textToolCalls?: boolean }): Promise<void>
+  removeLocalModel(): Promise<void>
   getApprovals(options?: { limit?: number; cursor?: string }): Promise<ApprovalPage>
   getApprovalContent(id: string, offsetBytes?: number): Promise<ApprovalContentPage>
   getApprovalHistory(options?: { limit?: number; cursor?: string; status?: 'approved' | 'denied' | 'expired' }): Promise<ApprovalHistoryPage>
@@ -938,6 +945,29 @@ export function createApiClient(
       if (!isRecord(value) || !isRecord(value.data) || typeof value.data.created !== 'boolean') throw new ApiClientError('invalid-response', 'The task creation endpoint returned an invalid response.')
       return { task: parseTask(value.data.task), created: value.data.created }
     },
+    async getUiSettings() {
+      const value = await request('/api/v1/ui-settings')
+      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.settings)) throw new ApiClientError('invalid-response', 'The settings were not understood.')
+      return value.data.settings.filter(isRecord).map((entry) => ({ key: String(entry.key), label: String(entry.label), min: Number(entry.min), max: Number(entry.max), value: Number(entry.value) }))
+    },
+    async saveUiSettings(values) { await this.postJson('/api/v1/ui-settings/save', values) },
+    async uploadFile(body) {
+      const value = await this.postJson('/api/v1/uploads', body)
+      if (!isRecord(value) || !isRecord(value.data) || typeof value.data.path !== 'string') throw new ApiClientError('invalid-response', 'The upload was not understood.')
+      return { path: value.data.path }
+    },
+    async getLocalModel() {
+      const value = await request('/api/v1/local-model')
+      const configured = isRecord(value) && isRecord(value.data) && isRecord(value.data.configured) ? value.data.configured : null
+      return { configured: configured ? { kind: String(configured.kind), model: String(configured.model) } : null }
+    },
+    async detectLocalModels(body) {
+      const value = await this.postJson('/api/v1/local-model/detect', body)
+      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.models)) throw new ApiClientError('invalid-response', 'The model list was not understood.')
+      return { models: value.data.models.map(String) }
+    },
+    async useLocalModel(body) { await this.postJson('/api/v1/local-model/use', body) },
+    async removeLocalModel() { await this.postJson('/api/v1/local-model/remove', {}) },
     async revertTask(body) {
       const value = await this.postJson('/api/v1/tasks/revert', body)
       if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.restored) || !Array.isArray(value.data.skipped)) throw new ApiClientError('invalid-response', 'The revert endpoint returned an invalid response.')
