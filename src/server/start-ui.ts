@@ -10,6 +10,7 @@ import { bootProfileCoding } from '../profiles/profile-coding.js'
 import { LocalApiServer } from './local-api.js'
 import { OpenAICompatibleProvider } from '../bundles/model-adapter/index.js'
 import { loadUiSettings, uiSettingsRoutes } from './ui-settings.js'
+import { skillRoutes } from './skill-routes.js'
 import { createLocalModelSetup } from './local-model.js'
 import { createProviderSetupMutationRoutes } from './provider-setup-routes.js'
 import { FileProviderSetupAudit } from './provider-setup-audit.js'
@@ -162,7 +163,11 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       requests: { session: limit(settings.requestsPerDay), day: limit(settings.requestsPerDay) },
       tokens: { session: limit(settings.tokensPerDay), day: limit(settings.tokensPerDay) },
     }
+    const skillsDirectory = join(projectRoot, '.harness', 'skills')
+    await mkdir(skillsDirectory, { recursive: true })
+    const skills = skillRoutes(skillsDirectory)
     ctx = await bootProfileCoding({
+      skills: { dirs: [skillsDirectory] },
       agentLoop: { maxSteps: settings.maxSteps },
       policy: { approvalTimeoutMs: settings.approvalTimeoutSeconds * 1000, holdAllWrites: settings.askBeforeWrites === 1, approvalStore, approvalProjectId: projectId, approvalOwnerId, ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}) },
       projectId,
@@ -256,6 +261,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
         ...createEvaluationReadRoutes(ctx, sessionIndexStore, projectId),
         ...localModel.readRoutes,
         ...uiRoutes.readRoutes,
+        ...skills.readRoutes,
         '/api/v1/providers': () => ({ providers: ctx!.llm.list(32).map((name) => name.slice(0, 128)) }),
         '/api/v1/tools': () => ({ tools: ctx!.tools.list(100).map((tool) => ({ name: tool.name.slice(0, 128), description: tool.description.slice(0, 512), actionClass: tool.actionClass.slice(0, 32) })) }),
         '/api/v1/tool-activity': () => ({ entries: ctx!.tools.activity(100) }),
@@ -274,6 +280,7 @@ async function runUiLocked(io: Pick<WizardIO, 'print'>, options: UiOptions): Pro
       mutationRoutes: {
         ...localModel.mutationRoutes,
         ...uiRoutes.mutationRoutes,
+        ...skills.mutationRoutes,
         ...createProviderSetupMutationRoutes(providerSetup, activeRemoteProviders, async () => {
           const config = await loadSavedProviderConfig(credentials, providerStorageKey)
           if (!config?.bindingConsent || ctx!.llm.has(config.provider)) return false

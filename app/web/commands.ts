@@ -13,3 +13,21 @@ export function parseCommand(text: string): { name: string; argument: string } |
   const match = /^\/([a-z]+)(?:\s+(\S+))?\s*$/.exec(text.trim())
   return match ? { name: match[1]!, argument: match[2] ?? '' } : undefined
 }
+
+export type CustomCommands = Record<string, string>
+const KEY = 'harness-commands'
+
+export function loadCustomCommands(): CustomCommands {
+  try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as CustomCommands } catch { return {} }
+}
+
+export function saveCustomCommands(commands: CustomCommands): void {
+  try { localStorage.setItem(KEY, JSON.stringify(commands)) } catch { /* kept for this visit only */ }
+}
+
+/** A custom command is a saved prompt; `$ARGS` is replaced by whatever follows the command name. */
+export function expandCommand(text: string, commands: CustomCommands): string {
+  const match = /^\/([a-z][a-z0-9-]*)(?:\s+([\s\S]*))?$/.exec(text.trim())
+  const template = match && Object.hasOwn(commands, match[1]!) ? commands[match[1]!] : undefined
+  return template === undefined ? text : template.replaceAll('$ARGS', () => match![2]?.trim() ?? '')
+}

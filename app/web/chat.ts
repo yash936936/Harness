@@ -1,4 +1,4 @@
-import { COMMANDS, parseCommand } from './commands'
+import { COMMANDS, expandCommand, loadCustomCommands, parseCommand } from './commands'
 import { renderMarkdown } from './markdown'
 import { describeChange, type ChangeView } from './diff'
 import { ApiClientError, type ApiClient, type ApprovalItem, type TaskRecord } from './api'
@@ -121,7 +121,7 @@ export function createChat(api: ApiClient, openSetup: () => void = () => {}, sho
   }
 
   async function command(name: string, argument: string): Promise<void> {
-    if (name === 'help') return say(COMMANDS.map(([usage, what]) => `${usage}  ${what}`).join('\n'))
+    if (name === 'help') return say([...COMMANDS.map(([usage, what]) => `${usage.padEnd(16)}${what}`), ...Object.keys(loadCustomCommands()).map((name) => `/${name}`.padEnd(16) + 'Your command')].join('\n'))
     if (name === 'stop') return stopRunning()
     if (name === 'setup') return openSetup()
     if (busy) return say('Wait for the task to finish, or type /stop.')
@@ -234,8 +234,9 @@ export function createChat(api: ApiClient, openSetup: () => void = () => {}, sho
   }
 
   async function submit(): Promise<void> {
-    const prompt = input.value.trim()
-    if (!prompt) return
+    const typed = input.value.trim()
+    if (!typed) return
+    const prompt = expandCommand(typed, loadCustomCommands())
     const slash = parseCommand(prompt)
     if (slash) { input.value = ''; return command(slash.name, slash.argument) }
     if (busy) { notice.textContent = 'A task is running. Wait for it, or type /stop.'; return }

@@ -50,6 +50,17 @@ async function until(f: () => boolean, ms = 2000) {
   }
 }
 
+describe('harness state protection', () => {
+  it('denies model writes into .harness under any spelling', async () => {
+    const { Context } = await import('cordis')
+    const { PolicyGates } = await import('../src/bundles/policy-gates/index.js')
+    const gates = new PolicyGates(new Context(), {})
+    for (const path of ['.harness/skills/x/SKILL.md', 'a\\.Harness\\settings.json', '.harness./x']) {
+      expect(gates.evaluate({ tool: { name: 'write_file', actionClass: 'real-fs-write' }, input: { path } } as never).verdict).toBe('deny')
+    }
+  })
+})
+
 describe('deny-list rules (5.5)', () => {
   const hits = (s: string | string[]) => BUILTIN_DENY_RULES.filter((r) => r.matches(Array.isArray(s) ? s : [s])).map((r) => r.id)
   const deny = (cases: string[], rule?: string) => {

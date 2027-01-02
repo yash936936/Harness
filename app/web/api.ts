@@ -225,6 +225,9 @@ export interface ApiClient {
   createTask(body: { prompt: string; idempotencyKey: string; provider?: string; model?: string; sessionId?: string }): Promise<{ task: TaskRecord; created: boolean }>
   cancelTask(body: { id: string; expectedVersion: number }): Promise<TaskRecord>
   revertTask(body: { id: string }): Promise<{ restored: string[]; skipped: string[] }>
+  getSkills(): Promise<{ name: string; description: string }[]>
+  saveSkill(markdown: string): Promise<void>
+  deleteSkill(name: string): Promise<void>
   getUiSettings(): Promise<{ key: string; label: string; min: number; max: number; value: number }[]>
   saveUiSettings(values: Record<string, number>): Promise<void>
   uploadFile(body: { name: string; data: string }): Promise<{ path: string }>
@@ -945,6 +948,13 @@ export function createApiClient(
       if (!isRecord(value) || !isRecord(value.data) || typeof value.data.created !== 'boolean') throw new ApiClientError('invalid-response', 'The task creation endpoint returned an invalid response.')
       return { task: parseTask(value.data.task), created: value.data.created }
     },
+    async getSkills() {
+      const value = await request('/api/v1/skills')
+      if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.skills)) throw new ApiClientError('invalid-response', 'The skill list was not understood.')
+      return value.data.skills.filter(isRecord).map((entry) => ({ name: String(entry.name), description: String(entry.description) }))
+    },
+    async saveSkill(markdown) { await this.postJson('/api/v1/skills/save', { markdown }) },
+    async deleteSkill(name) { await this.postJson('/api/v1/skills/delete', { name }) },
     async getUiSettings() {
       const value = await request('/api/v1/ui-settings')
       if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.settings)) throw new ApiClientError('invalid-response', 'The settings were not understood.')

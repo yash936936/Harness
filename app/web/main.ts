@@ -1,6 +1,8 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
 import { createChat, type Chat } from './chat'
+import { createSkillsPanel } from './skills-panel'
+import { applyTheme, isLight, loadTheme, MOON, SUN, THEMES, type ThemeId } from './theme'
 import { createSettingsPanel } from './settings-panel'
 import { createLocalSetup } from './local-setup'
 import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent, type CurrentProject, type ProjectContent, type ProjectSearchResult, type WorkspaceSession, type WorkspaceSnapshotSummary, type EvaluationReadiness } from './api'
@@ -11,6 +13,7 @@ const nav = [
   { id: 'chat', label: 'Chat', path: '/' },
   { id: 'overview', label: 'Overview', path: '/overview' },
   { id: 'setup', label: 'Setup', path: '/setup' },
+  { id: 'skills', label: 'Skills & commands', path: '/skills' },
   { id: 'tasks', label: 'Tasks', path: '/tasks' },
   { id: 'approvals', label: 'Approvals', path: '/approvals' },
   { id: 'projects', label: 'Projects', path: '/projects' },
@@ -22,9 +25,10 @@ const nav = [
   { id: 'settings', label: 'Settings', path: '/settings' },
 ] as const;
 
-const primaryNav: readonly string[] = ['chat', 'overview', 'tasks', 'approvals', 'sessions', 'setup', 'settings'];
+const primaryNav: readonly string[] = ['chat', 'overview', 'tasks', 'approvals', 'sessions', 'setup', 'skills', 'settings'];
 
 const descriptions: Record<string, string> = {
+  skills: 'Add guidance and saved prompts.',
   chat: 'Work with Harness in one conversation.',
   setup: 'Connect a model provider and review project consent.',
   tasks: 'Create coding tasks and follow their execution.',
@@ -133,7 +137,8 @@ let evaluationError = ''
 const api = createApiClient();
 // Built once and re-attached on each render, so the conversation and draft survive navigation.
 let chat: Chat | undefined
-let theme = (() => { try { return localStorage.getItem('harness-theme') ?? 'dark' } catch { return 'dark' } })()
+let theme = loadTheme()
+let skillsPanel: HTMLElement | undefined
 let refreshedRoute: string | undefined
 let localSetup: HTMLElement | undefined
 let settingsPanel: HTMLElement | undefined
@@ -196,7 +201,7 @@ function renderOverview(): string {
       <p class="runtime-summary-detail">${escapeHtml(healthDetail)}</p>
       <dl class="runtime-facts">
         <div><dt>Profile</dt><dd>${escapeHtml(profile)}</dd></div>
-        <div><dt>Provider</dt><dd>${escapeHtml(providerSetup?.provider ?? 'Not configured')}</dd></div>
+        <div><dt>Provider</dt><dd>${escapeHtml(providerSetup?.provider ?? providers?.[0] ?? 'Not configured')}</dd></div>
         <div><dt>Task execution</dt><dd>${!capabilities?.routes.tasks ? 'Not exposed' : hasProvider ? 'Ready' : 'Needs a provider'}</dd></div>
       </dl>
       <div class="runtime-actions">${taskAction}<a class="button button-secondary" href="/setup" data-route="setup">Provider setup</a></div>
@@ -1433,6 +1438,7 @@ function render(): void {
   document.title = `${title} · Harness`;
   const content = current === 'overview' ? renderOverview()
     : current === 'setup' ? '<div id="local-mount"></div>' + renderSetup()
+    : current === 'skills' ? '<div id="skills-mount"></div>'
     : current === 'chat' ? '<div id="chat-mount"></div>'
     : current === 'memory' ? renderMemory()
     : current === 'tasks' ? renderTasks()
@@ -1457,7 +1463,8 @@ function render(): void {
           <details class="nav-advanced"${primaryNav.includes(current) ? '' : ' open'}><summary>Advanced</summary>${nav.filter((item) => !primaryNav.includes(item.id)).map((item) => navLink(item)).join('')}</details>
         </nav>
         <div id="history-mount" class="history-mount"></div>
-        <div class="sidebar-bottom"><button type="button" class="nav-link sidebar-button" data-theme-toggle>Light / dark</button><div class="runtime-card"><span class="runtime-indicator ${health}"></span><div><strong>Local runtime</strong><small>${statusLabel()}</small></div></div></div>
+        <div class="sidebar-bottom"><button type="button" class="nav-link sidebar-button" data-theme-toggle aria-label="${isLight(theme) ? 'Switch to dark mode' : 'Switch to light mode'}">${isLight(theme) ? MOON : SUN}</button>
+        <select class="theme-select" aria-label="Colour theme" data-theme-select>${THEMES.map(([id, label]) => `<option value="${id}"${id === theme ? ' selected' : ''}>${label}</option>`).join('')}</select><div class="runtime-card"><span class="runtime-indicator ${health}"></span><div><strong>Local runtime</strong><small>${statusLabel()}</small></div></div></div>
       </aside>
       <main id="main-content" class="main" tabindex="-1">
         <h1 class="sr-only">${escapeHtml(title)}</h1>
@@ -1475,14 +1482,15 @@ function render(): void {
   })
 
   chat ??= createChat(api, () => { router.navigate('setup') }, () => { if (current !== 'chat') router.navigate('chat') });
-  document.documentElement.dataset.theme = theme
+  applyTheme(theme)
+  app!.querySelector('#skills-mount')?.append(skillsPanel ??= createSkillsPanel(api));
+  app!.querySelector<HTMLSelectElement>('[data-theme-select]')?.addEventListener('change', (event) => { theme = (event.target as HTMLSelectElement).value as ThemeId; render() });
   app!.querySelector('#chat-mount')?.append(chat.root);
   app!.querySelector('#history-mount')?.append(chat.history);
   app!.querySelector('[data-new-chat]')?.addEventListener('click', () => chat!.newChat());
   app!.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
-    theme = theme === 'dark' ? 'light' : 'dark'
-    try { localStorage.setItem('harness-theme', theme) } catch { /* not remembered */ }
-    document.documentElement.dataset.theme = theme
+    theme = isLight(theme) ? 'dark-modern' : 'light'
+    render()
   });
   // Reload the model list and recent chats only when the screen changes, not on every repaint.
   if (refreshedRoute !== current) { refreshedRoute = current; void chat.refresh() }
