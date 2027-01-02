@@ -86,6 +86,11 @@ export class PolicyGates extends Service {
       const hit = rule.matches(strings)
       if (hit) return { verdict: 'deny', class: cls, rule: rule.id, reason: `deny-listed (${rule.id}): matched ${hit}. This cannot be overridden.` }
     }
+    // Harness's own state (skills, settings, credentials) is changed by the person, never by a model's file write.
+    const path = (ev.input as { path?: unknown } | null)?.path
+    if (cls === 'real-fs-write' && typeof path === 'string' && path.replace(/\\/g, '/').split('/').some((part) => part.replace(/[. ]+$/, '').toLowerCase() === '.harness')) {
+      return { verdict: 'deny', class: cls, reason: 'Harness control state cannot be written by a tool' }
+    }
     switch (cls) {
       case 'read-only':
         return { verdict: 'allow', class: cls, reason: 'read-only: no approval step' }

@@ -398,3 +398,34 @@ img, video, canvas, svg { max-width: 100%; }
 .chat-history { display: flex; flex-direction: column; gap: 2px; }
 .chat-history-item { border: 0; background: transparent; color: var(--harness-color-ink-muted); text-align: left; padding: 7px 11px; border-radius: 8px; cursor: pointer; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .chat-history-item:hover { background: var(--harness-color-surface-strong); }
+
+/* Palettes refine the dark or light base. */
+:root[data-palette="dark-modern"] { --harness-color-canvas: #1f1f1f; --harness-color-surface-card: #181818; --harness-color-surface-strong: #2b2b2b; --harness-color-hairline: #2b2b2b; --harness-color-ink: #cccccc; --harness-color-primary: #0078d4; --harness-color-on-primary: #ffffff; --composer: #313131; }
+:root[data-palette="dark-plus"] { --harness-color-canvas: #1e1e1e; --harness-color-surface-card: #252526; --harness-color-surface-strong: #37373d; --harness-color-hairline: #3c3c3c; --harness-color-ink: #d4d4d4; --harness-color-primary: #0e639c; --harness-color-on-primary: #ffffff; --composer: #2d2d30; }
+:root[data-palette="monokai"] { --harness-color-canvas: #272822; --harness-color-surface-card: #1e1f1c; --harness-color-surface-strong: #3e3d32; --harness-color-hairline: #49483e; --harness-color-ink: #f8f8f2; --harness-color-primary: #a6e22e; --harness-color-on-primary: #272822; --composer: #3a3b32; }
+:root[data-palette="solarized-dark"] { --harness-color-canvas: #002b36; --harness-color-surface-card: #00212b; --harness-color-surface-strong: #073642; --harness-color-hairline: #0f4b5a; --harness-color-ink: #b9c6c6; --harness-color-ink-muted: #93a1a1; --harness-color-primary: #2aa198; --harness-color-on-primary: #002b36; --composer: #073642; }
+:root[data-palette="high-contrast"] { --harness-color-canvas: #000000; --harness-color-surface-card: #000000; --harness-color-surface-strong: #1a1a1a; --harness-color-hairline: #6fc3df; --harness-color-ink: #ffffff; --harness-color-ink-muted: #ffffff; --harness-color-ink-subtle: #e0e0e0; --harness-color-primary: #ffff00; --harness-color-on-primary: #000000; --composer: #000000; }
+:root[data-palette="solarized-light"] { --harness-color-canvas: #fdf6e3; --harness-color-surface-card: #eee8d5; --harness-color-surface-strong: #e6dfc8; --harness-color-hairline: #d6cfb8; --harness-color-ink: #073642; --harness-color-ink-muted: #495f66; --harness-color-primary: #1b6fae; --harness-color-on-primary: #ffffff; --composer: #eee8d5; }
+:root[data-palette="solarized-light"] body, :root[data-palette="solarized-light"] .main, :root[data-palette="solarized-light"] .sidebar { background: var(--harness-color-canvas); color: var(--harness-color-ink); }
+.button-primary { background: var(--harness-color-primary); color: var(--harness-color-on-primary); }
+:root[data-theme] .chat-composer { background: var(--composer, var(--harness-color-surface-card)); }
+
+/* Footer follows the theme instead of a fixed black band. */
+.main footer { background: var(--harness-color-surface-card); border-top: 1px solid var(--harness-color-hairline); }
+.main footer, .main footer * { color: var(--harness-color-ink-muted); }
+
+/* Readable text everywhere. */
+body { line-height: 1.6; -webkit-font-smoothing: antialiased; }
+.main p, .main li, .main dd { font-size: 14px; line-height: 1.65; }
+.main h1, .main h2, .main h3 { line-height: 1.25; }
+.main p { max-width: 75ch; }
+.chat-user { font-size: 15px; line-height: 1.6; }
+.chat-system { font-size: 13px; line-height: 1.8; overflow-x: auto; white-space: pre; }
+.chat .chat-disclaimer { font-size: 12px; max-width: none; text-align: center; }
+.skills-page { display: grid; gap: 20px; }
+.skills-page ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; width: 100%; }
+.skills-page li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.skills-page textarea { min-width: min(520px, 80vw); padding: 8px; font: inherit; }
+.theme-select { width: 100%; margin: 4px 0 8px; padding: 6px; border-radius: 8px; border: 1px solid var(--harness-color-hairline); background: var(--harness-color-surface-card); color: var(--harness-color-ink); }
+:root[data-theme] .pill { color: var(--harness-color-ink); }
+:root[data-theme] .main footer span:last-child { color: var(--harness-color-ink-muted); }
