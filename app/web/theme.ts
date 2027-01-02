@@ -10,7 +10,7 @@ export function loadTheme(): ThemeId {
     const saved = localStorage.getItem('harness-theme')
     if (THEMES.some(([id]) => id === saved)) return saved as ThemeId
   } catch { /* default */ }
-  return 'dark-modern'
+  return 'dark-plus'
 }
 
 export const isLight = (theme: ThemeId): boolean => theme === 'light' || theme === 'solarized-light'

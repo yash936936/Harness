@@ -1,8 +1,10 @@
 import './style.css'
 import { createHistoryRouter, routeFromPath } from './routing'
 import { createChat, type Chat } from './chat'
+import { createSettingsDialog } from './settings-dialog'
+import { renderGuide } from './guide'
 import { createSkillsPanel } from './skills-panel'
-import { applyTheme, isLight, loadTheme, MOON, SUN, THEMES, type ThemeId } from './theme'
+import { applyTheme, loadTheme } from './theme'
 import { createSettingsPanel } from './settings-panel'
 import { createLocalSetup } from './local-setup'
 import { ApiClientError, createApiClient, type BudgetSnapshot, type CapabilitySnapshot, type DoctorSnapshot, type EgressSnapshot, type ProviderSetupStatus, type ProviderTestResponse, type ToolActivityEntry, type ToolSummary, type MemoryEpisodeItem, type MemoryCompactionSnapshot, type TaskRecord, type TaskTimelineEvent, type ApprovalItem, type ApprovalHistoryItem, type IndexedSession, type SessionEvent, type CurrentProject, type ProjectContent, type ProjectSearchResult, type WorkspaceSession, type WorkspaceSnapshotSummary, type EvaluationReadiness } from './api'
@@ -13,6 +15,7 @@ const nav = [
   { id: 'chat', label: 'Chat', path: '/' },
   { id: 'overview', label: 'Overview', path: '/overview' },
   { id: 'setup', label: 'Setup', path: '/setup' },
+  { id: 'guide', label: 'Install & guide', path: '/guide' },
   { id: 'skills', label: 'Skills & commands', path: '/skills' },
   { id: 'tasks', label: 'Tasks', path: '/tasks' },
   { id: 'approvals', label: 'Approvals', path: '/approvals' },
@@ -25,9 +28,8 @@ const nav = [
   { id: 'settings', label: 'Settings', path: '/settings' },
 ] as const;
 
-const primaryNav: readonly string[] = ['chat', 'overview', 'tasks', 'approvals', 'sessions', 'setup', 'skills', 'settings'];
-
 const descriptions: Record<string, string> = {
+  guide: 'Install Harness and learn to use it.',
   skills: 'Add guidance and saved prompts.',
   chat: 'Work with Harness in one conversation.',
   setup: 'Connect a model provider and review project consent.',
@@ -140,6 +142,8 @@ let chat: Chat | undefined
 let theme = loadTheme()
 let skillsPanel: HTMLElement | undefined
 let refreshedRoute: string | undefined
+let settingsDialog: { open(): void } | undefined
+const hosted = !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
 let localSetup: HTMLElement | undefined
 let settingsPanel: HTMLElement | undefined
 let current = routeFromPath(location.pathname, nav);
@@ -1439,6 +1443,7 @@ function render(): void {
   const content = current === 'overview' ? renderOverview()
     : current === 'setup' ? '<div id="local-mount"></div>' + renderSetup()
     : current === 'skills' ? '<div id="skills-mount"></div>'
+    : current === 'guide' ? renderGuide(hosted)
     : current === 'chat' ? '<div id="chat-mount"></div>'
     : current === 'memory' ? renderMemory()
     : current === 'tasks' ? renderTasks()
@@ -1458,13 +1463,10 @@ function render(): void {
         <a class="brand" href="/" data-route="chat"><span class="brand-mark">H</span><span>Harness<small>LOCAL AGENT PLATFORM</small></span></a>
         <button class="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false">Menu</button>
         <button type="button" class="nav-link sidebar-button new-chat" data-new-chat>+ New chat</button>
-        <nav id="main-navigation" data-open="false" aria-label="Main navigation">
-          ${primaryNav.map((id) => navLink(nav.find((item) => item.id === id)!)).join('')}
-          <details class="nav-advanced"${primaryNav.includes(current) ? '' : ' open'}><summary>Advanced</summary>${nav.filter((item) => !primaryNav.includes(item.id)).map((item) => navLink(item)).join('')}</details>
-        </nav>
+        <nav id="main-navigation" data-open="false" aria-label="Main navigation">${navLink(nav.find((item) => item.id === 'chat')!)}</nav>
+        <p class="sidebar-label">Recent chats</p>
         <div id="history-mount" class="history-mount"></div>
-        <div class="sidebar-bottom"><button type="button" class="nav-link sidebar-button" data-theme-toggle aria-label="${isLight(theme) ? 'Switch to dark mode' : 'Switch to light mode'}">${isLight(theme) ? MOON : SUN}</button>
-        <select class="theme-select" aria-label="Colour theme" data-theme-select>${THEMES.map(([id, label]) => `<option value="${id}"${id === theme ? ' selected' : ''}>${label}</option>`).join('')}</select><div class="runtime-card"><span class="runtime-indicator ${health}"></span><div><strong>Local runtime</strong><small>${statusLabel()}</small></div></div></div>
+        <div class="sidebar-bottom">${navLink(nav.find((item) => item.id === 'guide')!)}<button type="button" class="nav-link sidebar-button" data-open-settings>Settings</button><div class="runtime-card"><span class="runtime-indicator ${health}"></span><div><strong>Local runtime</strong><small>${statusLabel()}</small></div></div></div>
       </aside>
       <main id="main-content" class="main" tabindex="-1">
         <h1 class="sr-only">${escapeHtml(title)}</h1>
@@ -1481,17 +1483,24 @@ function render(): void {
     if (mobileNavigation) mobileNavigation.dataset.open = String(!expanded)
   })
 
+  applyTheme(theme)
+  // The hosted copy has no server behind it: show the guide and make no API calls.
+  if (hosted) return
+  settingsDialog ??= createSettingsDialog({
+    api,
+    links: nav.filter((item) => !['chat', 'guide'].includes(item.id)),
+    navigate: (id) => router.navigate(id as Parameters<typeof router.navigate>[0]),
+    modelsChanged: async () => { providers = (await api.getProviders().catch(() => undefined))?.providers ?? providers },
+    getTheme: () => theme,
+    setTheme: (next) => { theme = next; applyTheme(theme) },
+  })
+  app!.querySelector('[data-open-settings]')?.addEventListener('click', () => settingsDialog!.open())
   chat ??= createChat(api, () => { router.navigate('setup') }, () => { if (current !== 'chat') router.navigate('chat') });
   applyTheme(theme)
   app!.querySelector('#skills-mount')?.append(skillsPanel ??= createSkillsPanel(api));
-  app!.querySelector<HTMLSelectElement>('[data-theme-select]')?.addEventListener('change', (event) => { theme = (event.target as HTMLSelectElement).value as ThemeId; render() });
   app!.querySelector('#chat-mount')?.append(chat.root);
   app!.querySelector('#history-mount')?.append(chat.history);
   app!.querySelector('[data-new-chat]')?.addEventListener('click', () => chat!.newChat());
-  app!.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
-    theme = isLight(theme) ? 'dark-modern' : 'light'
-    render()
-  });
   // Reload the model list and recent chats only when the screen changes, not on every repaint.
   if (refreshedRoute !== current) { refreshedRoute = current; void chat.refresh() }
   app!.querySelector('#settings-mount')?.append(settingsPanel ??= createSettingsPanel(api));
@@ -1612,5 +1621,10 @@ async function checkHealth(): Promise<void> {
 
 window.addEventListener('popstate', () => router.syncFromLocation());
 
-enterRoute(current);
-if (current !== 'settings') void checkHealth();
+if (hosted) {
+  router.navigate('guide')
+  render()
+} else {
+  enterRoute(current);
+  if (current !== 'settings') void checkHealth();
+}

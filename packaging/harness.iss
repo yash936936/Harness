@@ -1,6 +1,6 @@
 [Setup]
 AppName=Harness
-AppVersion=0.2.0
+AppVersion=0.4.0
 AppId=Harness-local-agent
 DefaultDirName={localappdata}\Programs\Harness
 DefaultGroupName=Harness

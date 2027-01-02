@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed sidebar with recent chats, one Settings window, an Install & guide page, Dark+ by default.
+- `npm run harness` now rebuilds the screens, so it cannot serve an old build.
 - VS Code style themes, icon toggle, themed footer, a Skills & commands page and a no-command install guide.
 - Dark full-screen chat with recent conversations, formatted replies, a model picker and drag-and-drop uploads.
 - Conversation layout for Chat, text file attachments, adjustable limits in Settings, and a Windows installer workflow.
